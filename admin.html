@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Админ-панель — 1Кооперативный</title>
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+        body{font-family:'Inter',sans-serif;background:#F4F6F8;color:#1A1A2E;min-height:100vh}
+        :root{--p:#2E7D32;--g:linear-gradient(135deg,#2E7D32,#43A047);--bd:#E5E7EB}
+        .al-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:#F4F6F8;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;transition:opacity .5s,visibility .5s}
+        .al-overlay.hidden{opacity:0;visibility:hidden;pointer-events:none}
+        .al-logo{font-size:20px;font-weight:700;color:var(--p);display:flex;align-items:center;gap:10px}
+        .al-logo-img{width:44px;height:44px;border-radius:10px;object-fit:cover;animation:alPulse 1.2s ease-in-out infinite;box-shadow:0 4px 16px rgba(46,125,50,.2)}
+        @keyframes alPulse{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.08);opacity:1}}
+        .al-bar{width:200px;height:4px;background:#e8f5e9;border-radius:4px;overflow:hidden}
+        .al-bar::after{content:'';display:block;width:0%;height:100%;background:var(--g);border-radius:4px;animation:alb 1.3s ease-in-out infinite}
+        @keyframes alb{0%{width:0%;margin-left:0}50%{width:55%;margin-left:22%}100%{width:0%;margin-left:100%}}
+        .admin-toast{position:fixed;bottom:24px;right:24px;padding:12px 18px;border-radius:10px;font-size:14px;font-weight:500;z-index:9999;transform:translateY(80px);opacity:0;transition:all .35s cubic-bezier(.16,1,.3,1);display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);max-width:320px;pointer-events:none}
+        .admin-toast.show{transform:translateY(0);opacity:1}
+        .admin-toast.success{background:#EAFAF1;color:#1e8449;border:1px solid #a9dfbf}
+        .admin-toast.error{background:#FDEDEC;color:#c0392b;border:1px solid #f1948a}
+        .btn:disabled{opacity:.6;cursor:not-allowed;transform:none!important;box-shadow:none!important}
+        .btn-primary:active{transform:scale(.97)}
+        tr{transition:background .15s}
+        tr:hover td{background:#f0fdf4!important}
+        .ac-hidden{opacity:0}.ac-revealed{animation:acr .5s ease forwards}
+        @keyframes acr{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+        .admin-header{background:white;border-bottom:1px solid var(--bd);padding:0 24px;display:flex;align-items:center;justify-content:space-between;height:60px;position:sticky;top:0;z-index:100;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+        .admin-logo{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;color:var(--p)}
+        .admin-nav a{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;color:#6B7280;font-size:14px;text-decoration:none;border-radius:8px;transition:all .2s}
+        .admin-nav a:hover{background:rgba(46,125,50,.08);color:var(--p)}
+        .admin-wrap{max-width:1200px;margin:0 auto;padding:24px 20px}
+        .stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+        .stat-card{background:white;border-radius:12px;padding:20px;border:1px solid var(--bd);display:flex;align-items:center;gap:14px}
+        .stat-icon{width:44px;height:44px;border-radius:10px;background:rgba(46,125,50,.1);display:flex;align-items:center;justify-content:center;color:var(--p);font-size:18px;flex-shrink:0}
+        .stat-val{font-size:26px;font-weight:800;color:var(--p);line-height:1}
+        .stat-lbl{font-size:12px;color:#6B7280;margin-top:3px}
+        .tabs{display:flex;gap:4px;margin-bottom:20px;background:white;border-radius:12px;padding:6px;border:1px solid var(--bd);overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none;}
+        .tabs::-webkit-scrollbar{display:none;}
+        .tab-btn{flex-shrink:0;padding:10px 14px;background:none;border:none;color:#6B7280;cursor:pointer;border-radius:8px;font-size:13px;font-weight:600;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;}
+        .tab-btn:hover{color:var(--p)}
+        .tab-btn.active{background:var(--g);color:white;box-shadow:0 2px 8px rgba(46,125,50,.3)}
+        .tab-content{display:none}.tab-content.active{display:block}
+        .card{background:white;border-radius:12px;padding:22px;border:1px solid var(--bd);margin-bottom:20px}
+        .card-title{font-size:16px;font-weight:700;color:var(--p);margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:8px}
+        .form-row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+        .form-group{margin-bottom:15px}
+        .form-group label{display:block;font-size:13px;font-weight:600;color:#374151;margin-bottom:6px}
+        .form-group input,.form-group select,.form-group textarea{width:100%;padding:10px 13px;border:1.5px solid var(--bd);border-radius:8px;font-size:14px;color:#1A1A2E;background:white;transition:all .2s;font-family:inherit}
+        .form-group input:focus,.form-group select:focus,.form-group textarea:focus{outline:none;border-color:var(--p);box-shadow:0 0 0 3px rgba(46,125,50,.1)}
+        .form-group textarea{resize:vertical;min-height:72px}
+        .btn{padding:10px 18px;border:none;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:7px;transition:all .2s}
+        .btn-primary{background:var(--g);color:white;box-shadow:0 2px 8px rgba(46,125,50,.2)}
+        .btn-primary:hover{transform:translateY(-1px);box-shadow:0 4px 14px rgba(46,125,50,.3)}
+        .btn-danger{background:#e74c3c;color:white}.btn-danger:hover{background:#c0392b}
+        .btn-secondary{background:#F4F6F8;color:#6B7280;border:1px solid var(--bd)}.btn-secondary:hover{background:#E5E7EB}
+        .btn-sm{padding:6px 11px;font-size:12px}
+        .table-wrap{overflow-x:auto;border-radius:8px;border:1px solid var(--bd)}
+        table{width:100%;border-collapse:collapse}
+        th{background:#F9FAFB;padding:10px 13px;text-align:left;font-size:12px;font-weight:700;color:#6B7280;text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--bd)}
+        td{padding:12px 13px;font-size:14px;border-bottom:1px solid #F3F4F6;vertical-align:middle}
+        tr:last-child td{border-bottom:none}
+        tr:hover td{background:#FAFAFA}
+        .actions{display:flex;gap:6px}
+        .badge{padding:3px 9px;border-radius:20px;font-size:11px;font-weight:700}
+        .badge-new{background:#EBF5FB;color:#2980b9}.badge-hit{background:#FDEDEC;color:#e74c3c}
+        .badge-sale{background:#EAFAF1;color:#27ae60}.badge-vip{background:#FEF9E7;color:#d4ac0d}
+        .badge-status-new{background:#EBF5FB;color:#2980b9}.badge-status-processing{background:#FEF9E7;color:#d4ac0d}
+        .badge-status-done{background:#EAFAF1;color:#27ae60}.badge-status-cancelled{background:#FDEDEC;color:#e74c3c}
+        .alert{padding:12px 16px;border-radius:8px;margin-bottom:16px;font-size:14px;display:none}
+        .alert.visible{display:flex;align-items:center;gap:8px}
+        .alert-success{background:#EAFAF1;color:#1e8449;border:1px solid #a9dfbf}
+        .alert-error{background:#FDEDEC;color:#c0392b;border:1px solid #f1948a}
+        .modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.5);z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px}
+        .modal-box{background:white;border-radius:16px;padding:26px;width:100%;max-width:520px;max-height:90vh;overflow-y:auto}
+        .modal-title{font-size:17px;font-weight:700;color:var(--p);margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--bd)}
+        .search-bar{position:relative;margin-bottom:14px}
+        .search-bar i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#9CA3AF;font-size:14px}
+        .search-bar input{width:100%;padding:10px 14px 10px 36px;border:1.5px solid var(--bd);border-radius:8px;font-size:14px}
+        .search-bar input:focus{outline:none;border-color:var(--p)}
+        .img-prev{width:80px;height:60px;object-fit:cover;border-radius:6px;border:1px solid var(--bd)}
+        .pass-gate{position:fixed;top:0;left:0;width:100%;height:100%;background:linear-gradient(135deg,#1B5E20,#2E7D32 50%,#1565C0);z-index:9998;display:flex;align-items:center;justify-content:center}
+        .pass-box{background:white;border-radius:20px;padding:40px 36px;max-width:380px;width:90%;box-shadow:0 24px 64px rgba(0,0,0,.25);text-align:center}
+        .pass-logo-wrap{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:24px}
+        .pass-logo-img{width:52px;height:52px;border-radius:12px;}
+        .pass-logo-text{font-size:18px;font-weight:800;color:var(--p)}
+        .pass-icon{width:56px;height:56px;background:linear-gradient(135deg,#2E7D32,#43A047);border-radius:14px;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;color:white;font-size:22px;box-shadow:0 4px 16px rgba(46,125,50,.3)}
+        .pass-title{font-size:20px;font-weight:800;margin-bottom:4px;color:#1A1A2E}
+        .pass-sub{font-size:13px;color:#6B7280;margin-bottom:24px}
+        .pass-input{width:100%;padding:13px 14px;border:1.5px solid #E5E7EB;border-radius:10px;font-size:15px;margin-bottom:14px;font-family:inherit;transition:all .2s}
+        .pass-input:focus{outline:none;border-color:var(--p);box-shadow:0 0 0 3px rgba(46,125,50,.12)}
+        .pass-btn{width:100%;padding:13px;background:linear-gradient(135deg,#2E7D32,#43A047);color:white;border:none;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;transition:all .2s;box-shadow:0 4px 16px rgba(46,125,50,.25)}
+        .pass-btn:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(46,125,50,.35)}
+        .pass-btn:active{transform:scale(.97)}
+        .pass-error{color:#e74c3c;font-size:13px;margin-top:8px;display:none;padding:8px 12px;background:#fff0f0;border-radius:8px}
+        @media(max-width:768px){.stats-grid{grid-template-columns:1fr 1fr}.form-row{grid-template-columns:1fr}}
+        @media(max-width:480px){.stats-grid{grid-template-columns:1fr}}
+    </style>
+</head>
+<body>
+<div class="pass-gate" id="passGate">
+    <div class="pass-box">
+        <div class="pass-logo-wrap"><img src="logo.png" class="pass-logo-img" alt=""><span class="pass-logo-text">1Кооперативный</span></div>
+        <div class="pass-icon"><i class="fas fa-shield-halved"></i></div>
+        <div class="pass-title">Войти в панель</div>
+        <div class="pass-sub">Логин или пароль администратора</div>
+        <input type="text" class="pass-input" id="passUsername" placeholder="Логин (необязательно)" onkeypress="if(event.key==='Enter')checkPass()" autocomplete="username">
+        <input type="password" class="pass-input" id="passInput" placeholder="Пароль" onkeypress="if(event.key==='Enter')checkPass()" autocomplete="current-password">
+        <button class="pass-btn" onclick="checkPass()"><i class="fas fa-sign-in-alt" style="margin-right:6px"></i>Войти</button>
+        <div class="pass-error" id="passError"><i class="fas fa-exclamation-circle"></i> Неверный логин или пароль</div>
+    </div>
+</div>
+<div class="al-overlay hidden" id="alOverlay"><div class="al-logo"><img src="logo.png" class="al-logo-img" alt=""> 1Кооперативный</div><div class="al-bar"></div></div>
+<div id="adminToast" class="admin-toast"></div>
+<div class="ac-hidden" id="adminContent">
+<header class="admin-header">
+    <div class="admin-logo"><img src="logo.png" class="pass-logo-img"> Админ-панель</div>
+    <nav class="admin-nav"><a href="index.html"><i class="fas fa-arrow-left"></i> На сайт</a></nav>
+</header>
+<div class="admin-wrap">
+<div class="stats-grid">
+    <div class="stat-card"><div class="stat-icon"><i class="fas fa-box"></i></div><div><div class="stat-val" id="stProducts">0</div><div class="stat-lbl">Товаров</div></div></div>
+    <div class="stat-card"><div class="stat-icon"><i class="fas fa-layer-group"></i></div><div><div class="stat-val" id="stCategories">0</div><div class="stat-lbl">Категорий</div></div></div>
+    <div class="stat-card"><div class="stat-icon"><i class="fas fa-shopping-bag"></i></div><div><div class="stat-val" id="stOrders">0</div><div class="stat-lbl">Заказов</div></div></div>
+    <div class="stat-card"><div class="stat-icon"><i class="fas fa-users"></i></div><div><div class="stat-val" id="stUsers">0</div><div class="stat-lbl">Пользователей</div></div></div>
+</div>
+<div class="alert" id="adminAlert"></div>
+<div class="tabs">
+    <button class="tab-btn active" data-tab="products"><i class="fas fa-box"></i> Товары</button>
+    <button class="tab-btn" data-tab="categories"><i class="fas fa-layer-group"></i> Категории</button>
+    <button class="tab-btn" data-tab="orders"><i class="fas fa-shopping-bag"></i> Заказы</button>
+    <button class="tab-btn" data-tab="users"><i class="fas fa-users"></i> Участники</button>
+    <button class="tab-btn" data-tab="suppliers"><i class="fas fa-truck"></i> Поставщики</button>
+    <button class="tab-btn" data-tab="music"><i class="fas fa-music"></i> Музыка</button>
+    <button class="tab-btn" data-tab="admins"><i class="fas fa-shield-halved"></i> Администраторы</button>
+</div>
+<!-- PRODUCTS TAB -->
+<div id="tab-products" class="tab-content active">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-plus"></i> Добавить товар</div>
+        <div class="form-row">
+            <div class="form-group"><label>Название</label><input type="text" id="pName" placeholder="Яблоки Голден, 1 кг"></div>
+            <div class="form-group"><label>Цена (₽)</label><input type="number" id="pPrice" placeholder="150"></div>
+        </div>
+        <div class="form-group"><label>Описание</label><textarea id="pDesc" placeholder="Краткое описание товара..."></textarea></div>
+        <div class="form-row">
+            <div class="form-group"><label>Категория</label><select id="pCategory"><option value="">Выберите категорию</option></select></div>
+            <div class="form-group"><label>Значок</label><select id="pBadge"><option value="">Без значка</option><option value="new">NEW</option><option value="hit">HIT</option><option value="sale">SALE</option><option value="vip">VIP</option></select></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Поставщик</label><select id="pSupplier"><option value="">Не указан</option></select></div>
+            <div class="form-group" style="display:flex;align-items:center;gap:12px;padding-top:26px;">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;font-weight:600;">
+                    <input type="checkbox" id="pAvailable" checked style="width:18px;height:18px;accent-color:var(--p);">
+                    Доступно для заказа
+                </label>
+            </div>
+        </div>
+        <div class="form-group"><label>URL изображения</label><input type="text" id="pImageUrl" placeholder="https://example.com/image.jpg"></div>
+        <div class="form-group"><label>Или загрузить файл</label><input type="file" id="pImageFile" accept="image/*"></div>
+        <button class="btn btn-primary" onclick="addProductHandler()"><i class="fas fa-plus"></i> Добавить товар</button>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-list"></i> Список товаров</div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+            <div class="search-bar" style="flex:1;min-width:160px;margin-bottom:0;"><i class="fas fa-search"></i><input type="text" id="searchProduct" placeholder="Поиск..." oninput="filterProducts()"></div>
+            <select id="filterProdCategory" onchange="filterProducts()" style="padding:8px 10px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;">
+                <option value="">Все категории</option>
+            </select>
+            <select id="filterProdSupplier" onchange="filterProducts()" style="padding:8px 10px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;">
+                <option value="">Все поставщики</option>
+            </select>
+            <select id="filterProdAvail" onchange="filterProducts()" style="padding:8px 10px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;">
+                <option value="">Доступность</option>
+                <option value="1">Доступен</option>
+                <option value="0">Недоступен</option>
+            </select>
+            <select id="filterProdBadge" onchange="filterProducts()" style="padding:8px 10px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;">
+                <option value="">Все значки</option>
+                <option value="new">NEW</option>
+                <option value="hit">HIT</option>
+                <option value="sale">SALE</option>
+                <option value="vip">VIP</option>
+                <option value="__none__">Без значка</option>
+            </select>
+            <button class="btn btn-secondary btn-sm" onclick="clearProductFilters()" style="white-space:nowrap;"><i class="fas fa-times"></i> Сбросить</button>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Фото</th><th>Название</th><th>Цена</th><th>Категория</th><th>Поставщик</th><th>Значок</th><th>Доступен</th><th>Действия</th></tr></thead><tbody id="productsTableBody"></tbody></table></div>
+    </div>
+</div>
+<!-- CATEGORIES TAB -->
+<div id="tab-categories" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-plus"></i> Добавить категорию</div>
+        <div class="form-row">
+            <div class="form-group"><label>Название</label><input type="text" id="cName" placeholder="Фрукты, Заморозка..."></div>
+            <div class="form-group"><label>Описание</label><input type="text" id="cDesc" placeholder="Краткое описание"></div>
+        </div>
+        <button class="btn btn-primary" onclick="addCategoryHandler()"><i class="fas fa-plus"></i> Добавить категорию</button>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-layer-group"></i> Список категорий</div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Название</th><th>Описание</th><th>Товаров</th><th>Действия</th></tr></thead><tbody id="categoriesTableBody"></tbody></table></div>
+    </div>
+</div>
+<!-- ORDERS TAB -->
+<div id="tab-orders" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-shopping-bag"></i> Заказы
+            <div style="margin-left:auto;display:flex;gap:8px;">
+                <button class="btn btn-secondary btn-sm" onclick="toggleAggregateView()"><i class="fas fa-chart-bar"></i> Сводка закупок</button>
+                <button class="btn btn-secondary btn-sm" onclick="exportOrdersPDF()"><i class="fas fa-file-pdf"></i> PDF</button>
+            </div>
+        </div>
+        <!-- Aggregate view -->
+        <div id="aggregatePanel" style="display:none;margin-bottom:20px;">
+            <div style="background:#f0fdf4;border:1.5px solid #a7f3d0;border-radius:10px;padding:16px;">
+                <div style="font-weight:700;color:var(--p);margin-bottom:12px;"><i class="fas fa-chart-bar"></i> Сводка по позициям</div>
+                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+                    <div style="display:flex;flex-direction:column;gap:4px;">
+                        <label style="font-size:12px;font-weight:600;color:#6B7280;">С</label>
+                        <input type="datetime-local" id="aggFrom" style="padding:6px 10px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;">
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:4px;">
+                        <label style="font-size:12px;font-weight:600;color:#6B7280;">По</label>
+                        <input type="datetime-local" id="aggTo" style="padding:6px 10px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;">
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:4px;">
+                        <label style="font-size:12px;font-weight:600;color:#6B7280;">Поставщик</label>
+                        <select id="aggSupplier" style="padding:6px 10px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;"><option value="">Все поставщики</option></select>
+                    </div>
+                    <button class="btn btn-primary btn-sm" style="margin-top:16px;" onclick="buildAggregate()"><i class="fas fa-search"></i> Построить</button>
+                    <button class="btn btn-secondary btn-sm" style="margin-top:16px;" onclick="exportAggregatePDF()"><i class="fas fa-file-pdf"></i> PDF</button>
+                </div>
+                <div id="aggregateResult"></div>
+            </div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+            <div class="search-bar" style="flex:1;min-width:180px;margin-bottom:0;"><i class="fas fa-search"></i><input type="text" id="searchOrder" placeholder="Поиск..." oninput="filterOrders()"></div>
+            <select id="filterOrderStatus" onchange="filterOrders()" style="padding:8px 10px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;">
+                <option value="">Все статусы</option>
+                <option value="new">Новый</option>
+                <option value="processing">В обработке</option>
+                <option value="done">Выполнен</option>
+                <option value="cancelled">Отменён</option>
+            </select>
+            <select id="filterOrderSupplier" onchange="filterOrders()" style="padding:8px 10px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;">
+                <option value="">Все поставщики</option>
+            </select>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+            <div style="display:flex;align-items:center;gap:6px;">
+                <label style="font-size:12px;font-weight:600;color:#6B7280;white-space:nowrap;">С</label>
+                <input type="date" id="filterOrderFrom" onchange="filterOrders()" style="padding:7px 10px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;">
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+                <label style="font-size:12px;font-weight:600;color:#6B7280;white-space:nowrap;">По</label>
+                <input type="date" id="filterOrderTo" onchange="filterOrders()" style="padding:7px 10px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;">
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="clearOrderFilters()" style="white-space:nowrap;"><i class="fas fa-times"></i> Сбросить</button>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>ФИО</th><th>Телефон</th><th>Адрес</th><th>Сумма</th><th>Статус</th><th>Дата</th><th>Действия</th></tr></thead><tbody id="ordersTableBody"></tbody></table></div>
+    </div>
+</div>
+<!-- USERS TAB -->
+<div id="tab-users" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-users"></i> Участники кооператива
+            <button class="btn btn-secondary btn-sm" style="margin-left:auto;" onclick="exportUsersPDF()"><i class="fas fa-file-pdf"></i> PDF</button>
+        </div>
+        <div class="search-bar"><i class="fas fa-search"></i><input type="text" id="searchUser" placeholder="Поиск..." oninput="filterUsers()"></div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>ФИО</th><th>Телефон</th><th>Telegram</th><th>Адрес</th><th>Дата регистрации</th><th>Действия</th></tr></thead><tbody id="usersTableBody"></tbody></table></div>
+    </div>
+</div>
+<!-- SUPPLIERS TAB -->
+<div id="tab-suppliers" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-plus"></i> Добавить поставщика</div>
+        <div class="form-row">
+            <div class="form-group"><label>Название поставщика</label><input type="text" id="sName" placeholder="Андрей фрукты"></div>
+            <div class="form-group"><label>День доставки</label><input type="text" id="sDay" placeholder="Среда, Суббота..."></div>
+        </div>
+        <div class="form-group"><label>Примечание к доставке</label><input type="text" id="sNote" placeholder="Доставка с 10:00 до 18:00"></div>
+        <button class="btn btn-primary" onclick="addSupplierHandler()"><i class="fas fa-plus"></i> Добавить поставщика</button>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-truck"></i> Список поставщиков</div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Название</th><th>День доставки</th><th>Примечание</th><th>Товаров</th><th>Действия</th></tr></thead><tbody id="suppliersTableBody"></tbody></table></div>
+    </div>
+</div>
+<!-- MUSIC TAB -->
+<div id="tab-music" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-plus"></i> Добавить трек</div>
+        <div class="form-row">
+            <div class="form-group"><label>Название трека</label><input type="text" id="mTitle" placeholder="Летнее настроение"></div>
+            <div class="form-group"><label>Исполнитель</label><input type="text" id="mArtist" placeholder="Необязательно"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>URL (mp3/ogg)</label><input type="text" id="mUrl" placeholder="https://cdn.example.com/track.mp3"></div>
+            <div class="form-group"><label>Или загрузить файл</label><input type="file" id="mFile" accept="audio/*"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Порядок</label><input type="number" id="mOrder" placeholder="0" value="0"></div>
+            <div class="form-group"></div>
+        </div>
+        <button class="btn btn-primary" id="addMusicBtn" onclick="addMusicHandler()"><i class="fas fa-plus"></i> Добавить трек</button>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-music"></i> Плейлист</div>
+        <div class="table-wrap"><table><thead><tr><th>#</th><th>Название</th><th>Исполнитель</th><th>Порядок</th><th>Действия</th></tr></thead><tbody id="musicTableBody"></tbody></table></div>
+    </div>
+</div>
+<!-- ADMINS TAB -->
+<div id="tab-admins" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-user-plus"></i> Добавить администратора</div>
+        <div class="form-row">
+            <div class="form-group"><label>Логин</label><input type="text" id="aUsername" placeholder="admin2"></div>
+            <div class="form-group"><label>Пароль</label><input type="password" id="aPassword" placeholder="Минимум 6 символов"></div>
+        </div>
+        <div class="form-group"><label>Имя / должность</label><input type="text" id="aDisplayName" placeholder="Мария — модератор"></div>
+        <button class="btn btn-primary" onclick="addAdminHandler()"><i class="fas fa-user-plus"></i> Добавить</button>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-shield-halved"></i> Список администраторов</div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Логин</th><th>Имя</th><th>Дата добавления</th><th>Действия</th></tr></thead><tbody id="adminsTableBody"></tbody></table></div>
+    </div>
+</div>
+</div>
+</div>
+<!-- EDIT PRODUCT MODAL -->
+<div class="modal" id="editProductModal" style="display:none">
+    <div class="modal-box">
+        <div class="modal-title"><i class="fas fa-edit"></i> Редактировать товар</div>
+        <input type="hidden" id="editPId">
+        <div class="form-row">
+            <div class="form-group"><label>Название</label><input type="text" id="editPName"></div>
+            <div class="form-group"><label>Цена (₽)</label><input type="number" id="editPPrice"></div>
+        </div>
+        <div class="form-group"><label>Описание</label><textarea id="editPDesc"></textarea></div>
+        <div class="form-row">
+            <div class="form-group"><label>Категория</label><select id="editPCategory"></select></div>
+            <div class="form-group"><label>Значок</label><select id="editPBadge"><option value="">Без значка</option><option value="new">NEW</option><option value="hit">HIT</option><option value="sale">SALE</option><option value="vip">VIP</option></select></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Поставщик</label><select id="editPSupplier"></select></div>
+            <div class="form-group" style="display:flex;align-items:center;gap:10px;padding-top:26px;">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:14px;">
+                    <input type="checkbox" id="editPAvailable" style="width:18px;height:18px;accent-color:var(--p);">
+                    Доступно для заказа
+                </label>
+            </div>
+        </div>
+        <div class="form-group"><label>URL изображения</label><input type="text" id="editPImageUrl"></div>
+        <div style="display:flex;gap:10px;margin-top:4px">
+            <button class="btn btn-primary" onclick="saveProductEdit()"><i class="fas fa-save"></i> Сохранить</button>
+            <button class="btn btn-secondary" onclick="closeModal('editProductModal')"><i class="fas fa-times"></i> Отмена</button>
+        </div>
+    </div>
+</div>
+<!-- EDIT CATEGORY MODAL -->
+<div class="modal" id="editCategoryModal" style="display:none">
+    <div class="modal-box">
+        <div class="modal-title"><i class="fas fa-edit"></i> Редактировать категорию</div>
+        <input type="hidden" id="editCId">
+        <div class="form-group"><label>Название</label><input type="text" id="editCName"></div>
+        <div class="form-group"><label>Описание</label><input type="text" id="editCDesc"></div>
+        <div style="display:flex;gap:10px;margin-top:4px">
+            <button class="btn btn-primary" onclick="saveCategoryEdit()"><i class="fas fa-save"></i> Сохранить</button>
+            <button class="btn btn-secondary" onclick="closeModal('editCategoryModal')"><i class="fas fa-times"></i> Отмена</button>
+        </div>
+    </div>
+</div>
+<!-- EDIT SUPPLIER MODAL -->
+<div class="modal" id="editSupplierModal" style="display:none">
+    <div class="modal-box">
+        <div class="modal-title"><i class="fas fa-edit"></i> Редактировать поставщика</div>
+        <input type="hidden" id="editSId">
+        <div class="form-group"><label>Название</label><input type="text" id="editSName"></div>
+        <div class="form-group"><label>День доставки</label><input type="text" id="editSDay"></div>
+        <div class="form-group"><label>Примечание</label><input type="text" id="editSNote"></div>
+        <div style="display:flex;gap:10px;margin-top:4px">
+            <button class="btn btn-primary" onclick="saveSupplierEdit()"><i class="fas fa-save"></i> Сохранить</button>
+            <button class="btn btn-secondary" onclick="closeModal('editSupplierModal')"><i class="fas fa-times"></i> Отмена</button>
+        </div>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="supabase.js"></script>
+<script>
+const ADMIN_PASSWORD = 'admin1coop';
+let adminCategories=[], adminProducts=[], adminOrders=[], adminUsers=[];
+let adminSuppliers=[], adminMusicTracks=[], adminAdminsList=[];
+
+// ---- PASS ----
+function grantAdminAccess(btn){
+    btn.innerHTML='<i class="fas fa-check" style="margin-right:6px"></i>Входим!';
+    document.getElementById('passGate').style.display='none';
+    const ov=document.getElementById('alOverlay');
+    if(ov)ov.classList.remove('hidden');
+    initAdmin();
+}
+function failAdminAccess(btn,err){
+    btn.disabled=false; btn.innerHTML='<i class="fas fa-sign-in-alt" style="margin-right:6px"></i>Войти';
+    err.style.display='block';
+    document.getElementById('passInput').style.borderColor='#e74c3c';
+    setTimeout(()=>{err.style.display='none';document.getElementById('passInput').style.borderColor='';},2500);
+}
+async function checkPass(){
+    const username=document.getElementById('passUsername').value.trim();
+    const val=document.getElementById('passInput').value.trim();
+    const err=document.getElementById('passError');
+    const btn=document.querySelector('.pass-btn');
+    if(!val)return;
+    btn.disabled=true; btn.innerHTML='<i class="fas fa-spinner fa-spin" style="margin-right:6px"></i>Проверяем...';
+    try{
+        // 1. Try coop_admins table first if username provided
+        if(username){
+            const admin=await loginAdmin(username,val);
+            if(admin){ grantAdminAccess(btn); return; }
+        }
+        // 2. Try master password from coop_settings
+        const {data}=await supabaseClient.from('coop_settings').select('value').eq('key','admin_password').single();
+        const correct=data?.value||ADMIN_PASSWORD;
+        if(val===correct){ grantAdminAccess(btn); return; }
+        // 3. If username given, check coop_admins with only password match
+        if(!username){
+            const {data:admRow}=await supabaseClient.from('coop_admins').select('id').eq('password',val).limit(1);
+            if(admRow&&admRow.length>0){ grantAdminAccess(btn); return; }
+        }
+        failAdminAccess(btn,err);
+    }catch(e){
+        console.error(e);
+        if(val===ADMIN_PASSWORD){ grantAdminAccess(btn); }
+        else{ failAdminAccess(btn,err); }
+    }
+}
+
+// ---- INIT ----
+async function initAdmin(){
+    const overlay=document.getElementById('alOverlay');
+    const content=document.getElementById('adminContent');
+    try{
+        const [cats,prods,ords,supp,music,admins]=await Promise.all([fetchCategories(),fetchProducts(),fetchOrders(),fetchSuppliers(),fetchMusic(),fetchAdmins()]);
+        adminCategories=cats; adminProducts=prods; adminOrders=ords;
+        adminSuppliers=supp; adminMusicTracks=music; adminAdminsList=admins;
+        const {data:users}=await supabaseClient.from('coop_users').select('*').order('created_at',{ascending:false});
+        adminUsers=users||[];
+    }catch(e){console.error(e);}
+    updateAdminStats();
+    populateCategorySelects();
+    populateSupplierSelects();
+    renderProductsTable();
+    renderCategoriesTable();
+    renderOrdersTable();
+    renderUsersTable();
+    renderSuppliersTable();
+    renderMusicTable();
+    renderAdminsTable();
+    initTabs();
+    if(overlay) overlay.classList.add('hidden');
+    if(content){content.classList.remove('ac-hidden');content.classList.add('ac-revealed');}
+}
+
+function updateAdminStats(){
+    document.getElementById('stProducts').textContent=adminProducts.length;
+    document.getElementById('stCategories').textContent=adminCategories.length;
+    document.getElementById('stOrders').textContent=adminOrders.length;
+    document.getElementById('stUsers').textContent=adminUsers.length;
+}
+
+// ---- TABS ----
+function initTabs(){
+    document.querySelectorAll('.tab-btn').forEach(btn=>{
+        btn.addEventListener('click',()=>{
+            document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+            btn.classList.add('active');
+            const tab=document.getElementById('tab-'+btn.dataset.tab);
+            if(tab) tab.classList.add('active');
+        });
+    });
+}
+
+// ---- ALERT ----
+function showAlert(msg,type='success'){
+    const el=document.getElementById('adminAlert');
+    if(el){
+        el.className=`alert visible alert-${type}`;
+        el.innerHTML=`<i class="fas fa-${type==='success'?'check-circle':'exclamation-circle'}"></i> ${msg}`;
+        setTimeout(()=>el.classList.remove('visible'),3500);
+    }
+    showAdminToast(msg,type);
+}
+function showAdminToast(msg,type='success'){
+    const el=document.getElementById('adminToast');
+    if(!el)return;
+    el.className=`admin-toast ${type}`;
+    el.innerHTML=`<i class="fas fa-${type==='success'?'check-circle':'exclamation-circle'}"></i> ${msg}`;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t=setTimeout(()=>el.classList.remove('show'),3000);
+}
+
+// ---- CATEGORY SELECTS ----
+function populateCategorySelects(){
+    ['pCategory','editPCategory','filterProdCategory'].forEach(id=>{
+        const sel=document.getElementById(id);
+        if(!sel) return;
+        sel.innerHTML=id==='filterProdCategory'?'<option value="">Все категории</option>':'<option value="">Выберите категорию</option>';
+        adminCategories.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.name;sel.appendChild(o);});
+    });
+}
+function populateSupplierSelects(){
+    ['pSupplier','editPSupplier','aggSupplier','filterOrderSupplier','filterProdSupplier'].forEach(id=>{
+        const sel=document.getElementById(id);
+        if(!sel) return;
+        sel.innerHTML=(id==='aggSupplier'||id==='filterOrderSupplier'||id==='filterProdSupplier')?'<option value="">Все поставщики</option>':'<option value="">Не указан</option>';
+        adminSuppliers.forEach(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.name+(s.delivery_day?' ('+s.delivery_day+')':'');sel.appendChild(o);});
+    });
+}
+
+function getCatName(id){
+    const c=adminCategories.find(c=>String(c.id)===String(id));
+    return c?c.name:'—';
+}
+
+function formatPrice(p){
+    if(!p&&p!==0) return '—';
+    return Number(p).toLocaleString('ru-RU')+' ₽';
+}
+
+// ---- PRODUCTS ----
+async function addProductHandler(){
+    const name=document.getElementById('pName').value.trim();
+    const price=document.getElementById('pPrice').value.trim();
+    const desc=document.getElementById('pDesc').value.trim();
+    const category_id=document.getElementById('pCategory').value;
+    const badge=document.getElementById('pBadge').value;
+    const imageFile=document.getElementById('pImageFile').files[0];
+    let image_url=document.getElementById('pImageUrl').value.trim();
+    const supplier_id=document.getElementById('pSupplier').value||null;
+    const is_available=document.getElementById('pAvailable').checked;
+    if(!name){showAlert('Введите название товара','error');return;}
+    if(imageFile){
+        const uploaded=await uploadProductImage(imageFile);
+        if(uploaded) image_url=uploaded;
+    }
+    const product={name,price:price?Number(price):null,description:desc,category_id:category_id||null,badge:badge||null,image_url:image_url||null,supplier_id,is_available};
+    const result=await addProduct(product);
+    if(result){
+        adminProducts.push(result);
+        updateAdminStats();
+        renderProductsTable();
+        populateCategorySelects();
+        ['pName','pPrice','pDesc','pImageUrl'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+        document.getElementById('pCategory').value='';
+        document.getElementById('pBadge').value='';
+        document.getElementById('pImageFile').value='';
+        showAlert('Товар добавлен!');
+    }else{showAlert('Ошибка при добавлении','error');}
+}
+
+function getSupplierName(id){const s=adminSuppliers.find(x=>String(x.id)===String(id));return s?s.name:'—';}
+function renderProductsTable(filtered){
+    const tbody=document.getElementById('productsTableBody');
+    if(!tbody) return;
+    const list=filtered||adminProducts;
+    if(!list.length){tbody.innerHTML='<tr><td colspan="9" style="text-align:center;color:#9CA3AF;padding:30px">Нет товаров</td></tr>';return;}
+    tbody.innerHTML=list.map(p=>{
+        const avail=p.is_available!==false;
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${p.id}</td>
+            <td>${p.image_url?`<img src="${p.image_url}" style="width:52px;height:40px;object-fit:cover;border-radius:6px;">`:'<span style="color:#9CA3AF;font-size:12px">Нет фото</span>'}</td>
+            <td><strong>${p.name}</strong>${p.description?`<br><span style="font-size:12px;color:#9CA3AF;">${p.description.length>40?p.description.slice(0,40)+'…':p.description}</span>`:''}</td>
+            <td><strong>${formatPrice(p.price)}</strong></td>
+            <td>${getCatName(p.category_id)}</td>
+            <td style="font-size:12px;color:#6B7280;">${getSupplierName(p.supplier_id)}</td>
+            <td>${p.badge?`<span class="badge badge-${p.badge}">${p.badge.toUpperCase()}</span>`:'—'}</td>
+            <td><label style="cursor:pointer;display:flex;align-items:center;justify-content:center;"><input type="checkbox" ${avail?'checked':''} onchange="toggleAvailability(${p.id},this.checked)" style="width:18px;height:18px;accent-color:var(--p);"></label></td>
+            <td><div class="actions">
+                <button class="btn btn-secondary btn-sm" onclick="openEditProduct(${p.id})"><i class="fas fa-edit"></i></button>
+                <button class="btn btn-danger btn-sm" onclick="deleteProductHandler(${p.id})"><i class="fas fa-trash"></i></button>
+            </div></td>
+        </tr>`;
+    }).join('');
+}
+async function toggleAvailability(id,val){
+    const result=await updateProduct(id,{is_available:val});
+    if(result){
+        const idx=adminProducts.findIndex(p=>String(p.id)===String(id));
+        if(idx>=0) adminProducts[idx].is_available=val;
+        showAlert(val?'Доступно для заказа':'Снято с продажи');
+    }else showAlert('Ошибка','error');
+}
+
+function filterProducts(){
+    const q=(document.getElementById('searchProduct')?.value||'').toLowerCase();
+    const catId=document.getElementById('filterProdCategory')?.value||'';
+    const suppId=document.getElementById('filterProdSupplier')?.value||'';
+    const avail=document.getElementById('filterProdAvail')?.value||'';
+    const badge=document.getElementById('filterProdBadge')?.value||'';
+    renderProductsTable(adminProducts.filter(p=>{
+        const mq=!q||p.name.toLowerCase().includes(q)||(p.description||'').toLowerCase().includes(q)||getCatName(p.category_id).toLowerCase().includes(q)||getSupplierName(p.supplier_id).toLowerCase().includes(q);
+        const mc=!catId||String(p.category_id)===catId;
+        const ms=!suppId||String(p.supplier_id)===suppId;
+        const ma=avail===''?true:(avail==='1'?(p.is_available!==false):(p.is_available===false));
+        const mb=!badge?true:(badge==='__none__'?!p.badge:p.badge===badge);
+        return mq&&mc&&ms&&ma&&mb;
+    }));
+}
+function clearProductFilters(){
+    document.getElementById('searchProduct').value='';
+    ['filterProdCategory','filterProdSupplier','filterProdAvail','filterProdBadge'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+    filterProducts();
+}
+
+function openEditProduct(id){
+    const p=adminProducts.find(x=>x.id===id);
+    if(!p) return;
+    document.getElementById('editPId').value=p.id;
+    document.getElementById('editPName').value=p.name||'';
+    document.getElementById('editPPrice').value=p.price||'';
+    document.getElementById('editPDesc').value=p.description||'';
+    document.getElementById('editPImageUrl').value=p.image_url||'';
+    document.getElementById('editPBadge').value=p.badge||'';
+    document.getElementById('editPAvailable').checked=p.is_available!==false;
+    const catSel=document.getElementById('editPCategory');
+    catSel.innerHTML='<option value="">Категория</option>';
+    adminCategories.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.name;catSel.appendChild(o);});
+    catSel.value=p.category_id||'';
+    const suppSel=document.getElementById('editPSupplier');
+    suppSel.innerHTML='<option value="">Не указан</option>';
+    adminSuppliers.forEach(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.name;suppSel.appendChild(o);});
+    suppSel.value=p.supplier_id||'';
+    document.getElementById('editProductModal').style.display='flex';
+}
+
+async function saveProductEdit(){
+    const id=document.getElementById('editPId').value;
+    const updates={
+        name:document.getElementById('editPName').value.trim(),
+        price:document.getElementById('editPPrice').value||null,
+        description:document.getElementById('editPDesc').value.trim(),
+        category_id:document.getElementById('editPCategory').value||null,
+        badge:document.getElementById('editPBadge').value||null,
+        image_url:document.getElementById('editPImageUrl').value.trim()||null,
+        supplier_id:document.getElementById('editPSupplier').value||null,
+        is_available:document.getElementById('editPAvailable').checked
+    };
+    const result=await updateProduct(id,updates);
+    if(result){
+        const idx=adminProducts.findIndex(p=>String(p.id)===String(id));
+        if(idx>=0) adminProducts[idx]={...adminProducts[idx],...updates};
+        renderProductsTable();
+        closeModal('editProductModal');
+        showAlert('Товар обновлён!');
+    }else{showAlert('Ошибка обновления','error');}
+}
+
+async function deleteProductHandler(id){
+    if(!confirm('Удалить товар?')) return;
+    const ok=await deleteProductById(id);
+    if(ok){
+        adminProducts=adminProducts.filter(p=>p.id!==id);
+        updateAdminStats();
+        renderProductsTable();
+        showAlert('Товар удалён!');
+    }else{showAlert('Ошибка удаления','error');}
+}
+
+// ---- CATEGORIES ----
+async function addCategoryHandler(){
+    const name=document.getElementById('cName').value.trim();
+    const description=document.getElementById('cDesc').value.trim();
+    if(!name){showAlert('Введите название категории','error');return;}
+    const result=await addCategory({name,description});
+    if(result){
+        adminCategories.push(result);
+        updateAdminStats();
+        renderCategoriesTable();
+        populateCategorySelects();
+        document.getElementById('cName').value='';
+        document.getElementById('cDesc').value='';
+        showAlert('Категория добавлена!');
+    }else{showAlert('Ошибка при добавлении','error');}
+}
+
+function renderCategoriesTable(){
+    const tbody=document.getElementById('categoriesTableBody');
+    if(!tbody) return;
+    if(adminCategories.length===0){tbody.innerHTML='<tr><td colspan="5" style="text-align:center;color:#9CA3AF;padding:30px">Нет категорий</td></tr>';return;}
+    tbody.innerHTML=adminCategories.map(c=>`
+        <tr>
+            <td style="color:#9CA3AF;font-size:12px">#${c.id}</td>
+            <td><strong>${c.name}</strong></td>
+            <td>${c.description||'—'}</td>
+            <td>${adminProducts.filter(p=>String(p.category_id)===String(c.id)).length}</td>
+            <td><div class="actions">
+                <button class="btn btn-secondary btn-sm" onclick="openEditCategory(${c.id})"><i class="fas fa-edit"></i></button>
+                <button class="btn btn-danger btn-sm" onclick="deleteCategoryHandler(${c.id})"><i class="fas fa-trash"></i></button>
+            </div></td>
+        </tr>`).join('');
+}
+
+function openEditCategory(id){
+    const c=adminCategories.find(x=>x.id===id);
+    if(!c) return;
+    document.getElementById('editCId').value=c.id;
+    document.getElementById('editCName').value=c.name||'';
+    document.getElementById('editCDesc').value=c.description||'';
+    document.getElementById('editCategoryModal').style.display='flex';
+}
+
+async function saveCategoryEdit(){
+    const id=document.getElementById('editCId').value;
+    const updates={name:document.getElementById('editCName').value.trim(),description:document.getElementById('editCDesc').value.trim()};
+    const result=await updateCategory(id,updates);
+    if(result){
+        const idx=adminCategories.findIndex(c=>String(c.id)===String(id));
+        if(idx>=0) adminCategories[idx]={...adminCategories[idx],...updates};
+        renderCategoriesTable();
+        populateCategorySelects();
+        closeModal('editCategoryModal');
+        showAlert('Категория обновлена!');
+    }else{showAlert('Ошибка обновления','error');}
+}
+
+async function deleteCategoryHandler(id){
+    if(!confirm('Удалить категорию? Товары в ней останутся.')) return;
+    const ok=await deleteCategoryById(id);
+    if(ok){
+        adminCategories=adminCategories.filter(c=>c.id!==id);
+        updateAdminStats();
+        renderCategoriesTable();
+        populateCategorySelects();
+        showAlert('Категория удалена!');
+    }else{showAlert('Ошибка удаления','error');}
+}
+
+// ---- ORDERS ----
+const STATUS_MAP={new:'Новый',processing:'В обработке',done:'Выполнен',cancelled:'Отменён'};
+
+function renderOrdersTable(filtered){
+    const tbody=document.getElementById('ordersTableBody');
+    if(!tbody) return;
+    const list=filtered||adminOrders;
+    if(list.length===0){tbody.innerHTML='<tr><td colspan="8" style="text-align:center;color:#9CA3AF;padding:30px">Нет заказов</td></tr>';return;}
+    tbody.innerHTML=list.map(o=>{
+        const date=o.created_at?new Date(o.created_at).toLocaleDateString('ru-RU'):'—';
+        let items='—';
+        try{const arr=JSON.parse(o.items||'[]');items=arr.map(i=>`${i.name}×${i.qty||1}`).join(', ');}catch(e){}
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${o.id}</td>
+            <td><strong>${o.full_name||'—'}</strong></td>
+            <td>${o.phone||'—'}</td>
+            <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.address||'—'}</td>
+            <td><strong>${formatPrice(o.total)}</strong></td>
+            <td><span class="badge badge-status-${o.status||'new'}">${STATUS_MAP[o.status]||o.status||'Новый'}</span></td>
+            <td>${date}</td>
+            <td><div class="actions">
+                <select class="btn btn-secondary btn-sm" onchange="changeOrderStatus(${o.id},this.value)" style="cursor:pointer">
+                    ${Object.entries(STATUS_MAP).map(([k,v])=>`<option value="${k}"${o.status===k?' selected':''}>${v}</option>`).join('')}
+                </select>
+                <button class="btn btn-danger btn-sm" onclick="deleteOrderHandler(${o.id})"><i class="fas fa-trash"></i></button>
+            </div></td>
+        </tr>`;
+    }).join('');
+}
+
+let lastFilteredOrders=null;
+let lastFilteredUsers=null;
+
+function getFilteredOrders(){
+    const q=(document.getElementById('searchOrder')?.value||'').toLowerCase();
+    const st=document.getElementById('filterOrderStatus')?.value||'';
+    const suppId=document.getElementById('filterOrderSupplier')?.value||'';
+    const fromVal=document.getElementById('filterOrderFrom')?.value||'';
+    const toVal=document.getElementById('filterOrderTo')?.value||'';
+    const from=fromVal?new Date(fromVal+'T00:00:00'):null;
+    const to=toVal?new Date(toVal+'T23:59:59'):null;
+    return adminOrders.filter(o=>{
+        const mq=!q||(o.full_name||'').toLowerCase().includes(q)||(o.phone||'').toLowerCase().includes(q);
+        const ms=!st||o.status===st;
+        let md=true;
+        if(from||to){const d=new Date(o.created_at);if(from&&d<from)md=false;if(to&&d>to)md=false;}
+        let msupp=true;
+        if(suppId){
+            try{
+                const items=JSON.parse(o.items||'[]');
+                msupp=items.some(i=>{const prod=adminProducts.find(p=>p.name===i.name);return prod&&String(prod.supplier_id)===String(suppId);});
+            }catch(e){msupp=false;}
+        }
+        return mq&&ms&&md&&msupp;
+    });
+}
+
+function filterOrders(){
+    lastFilteredOrders=getFilteredOrders();
+    renderOrdersTable(lastFilteredOrders);
+}
+
+function clearOrderFilters(){
+    const ids=['searchOrder','filterOrderFrom','filterOrderTo'];
+    ids.forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+    const sel1=document.getElementById('filterOrderStatus');if(sel1)sel1.value='';
+    const sel2=document.getElementById('filterOrderSupplier');if(sel2)sel2.value='';
+    filterOrders();
+}
+
+function filterUsers(){
+    const q=document.getElementById('searchUser')?.value.toLowerCase()||'';
+    lastFilteredUsers=adminUsers.filter(u=>(u.full_name||'').toLowerCase().includes(q)||(u.phone||'').toLowerCase().includes(q));
+    renderUsersTable(lastFilteredUsers);
+}
+
+async function changeOrderStatus(id,status){
+    const result=await updateOrderStatus(id,status);
+    if(result){
+        const idx=adminOrders.findIndex(o=>o.id===id);
+        if(idx>=0) adminOrders[idx].status=status;
+        showAlert('Статус заказа обновлён!');
+    }else{showAlert('Ошибка обновления','error');}
+}
+
+async function deleteOrderHandler(id){
+    if(!confirm('Удалить заказ?')) return;
+    const ok=await deleteOrderById(id);
+    if(ok){
+        adminOrders=adminOrders.filter(o=>o.id!==id);
+        updateAdminStats();
+        renderOrdersTable();
+        showAlert('Заказ удалён!');
+    }else{showAlert('Ошибка удаления','error');}
+}
+
+// ---- USERS ----
+function renderUsersTable(filtered){
+    const tbody=document.getElementById('usersTableBody');
+    if(!tbody) return;
+    const list=filtered||adminUsers;
+    if(!list.length){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:#9CA3AF;padding:30px">\u041d\u0435\u0442 \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0435\u0439</td></tr>';return;}
+    tbody.innerHTML=list.map(u=>{
+        const date=u.created_at?new Date(u.created_at).toLocaleDateString('ru-RU'):'—';
+        const tgLink=u.telegram_username?`<a href="https://t.me/${u.telegram_username.replace('@','')}" target="_blank" style="color:var(--p);">${u.telegram_username}</a>`:'—';
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${u.id}</td>
+            <td><strong>${u.full_name||'—'}</strong></td>
+            <td>${u.phone||'—'}</td>
+            <td>${tgLink}</td>
+            <td>${u.address||'—'}</td>
+            <td>${date}</td>
+            <td><button class="btn btn-danger btn-sm" onclick="deleteUserHandler(${u.id})"><i class="fas fa-trash"></i></button></td>
+        </tr>`;
+    }).join('');
+}
+
+async function deleteUserHandler(id){
+    if(!confirm('Удалить пользователя?')) return;
+    const {error}=await supabaseClient.from('coop_users').delete().eq('id',id);
+    if(!error){
+        adminUsers=adminUsers.filter(u=>u.id!==id);
+        updateAdminStats();
+        renderUsersTable();
+        showAlert('Пользователь удалён!');
+    }else{showAlert('Ошибка удаления','error');}
+}
+
+// ---- SUPPLIERS ----
+async function addSupplierHandler(){
+    const name=document.getElementById('sName').value.trim();
+    const delivery_day=document.getElementById('sDay').value.trim();
+    const delivery_note=document.getElementById('sNote').value.trim();
+    if(!name){showAlert('Введите название поставщика','error');return;}
+    const result=await addSupplier({name,delivery_day,delivery_note});
+    if(result){
+        adminSuppliers.push(result);
+        renderSuppliersTable();
+        populateSupplierSelects();
+        ['sName','sDay','sNote'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+        showAlert('Поставщик добавлен!');
+    }else{showAlert('Ошибка','error');}
+}
+function renderSuppliersTable(){
+    const tbody=document.getElementById('suppliersTableBody');
+    if(!tbody) return;
+    if(!adminSuppliers.length){tbody.innerHTML='<tr><td colspan="6" style="text-align:center;color:#9CA3AF;padding:30px">Нет поставщиков</td></tr>';return;}
+    tbody.innerHTML=adminSuppliers.map(s=>{
+        const cnt=adminProducts.filter(p=>String(p.supplier_id)===String(s.id)).length;
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${s.id}</td>
+            <td><strong>${s.name}</strong></td>
+            <td>${s.delivery_day||'—'}</td>
+            <td style="font-size:12px;color:#6B7280;">${s.delivery_note||'—'}</td>
+            <td><strong style="color:var(--p)">${cnt}</strong></td>
+            <td><div class="actions">
+                <button class="btn btn-secondary btn-sm" onclick="openEditSupplier(${s.id})"><i class="fas fa-edit"></i></button>
+                <button class="btn btn-danger btn-sm" onclick="deleteSupplierHandler(${s.id})"><i class="fas fa-trash"></i></button>
+            </div></td>
+        </tr>`;
+    }).join('');
+}
+function openEditSupplier(id){
+    const s=adminSuppliers.find(x=>x.id===id);if(!s) return;
+    document.getElementById('editSId').value=s.id;
+    document.getElementById('editSName').value=s.name||'';
+    document.getElementById('editSDay').value=s.delivery_day||'';
+    document.getElementById('editSNote').value=s.delivery_note||'';
+    document.getElementById('editSupplierModal').style.display='flex';
+}
+async function saveSupplierEdit(){
+    const id=document.getElementById('editSId').value;
+    const updates={name:document.getElementById('editSName').value.trim(),delivery_day:document.getElementById('editSDay').value.trim(),delivery_note:document.getElementById('editSNote').value.trim()};
+    const result=await updateSupplier(id,updates);
+    if(result){
+        const idx=adminSuppliers.findIndex(s=>String(s.id)===String(id));
+        if(idx>=0) adminSuppliers[idx]={...adminSuppliers[idx],...updates};
+        renderSuppliersTable();populateSupplierSelects();closeModal('editSupplierModal');showAlert('Поставщик обновлён!');
+    }else{showAlert('Ошибка','error');}
+}
+async function deleteSupplierHandler(id){
+    if(!confirm('Удалить поставщика?')) return;
+    const ok=await deleteSupplierById(id);
+    if(ok){adminSuppliers=adminSuppliers.filter(s=>s.id!==id);renderSuppliersTable();populateSupplierSelects();showAlert('Удалён!');}
+    else{showAlert('Ошибка','error');}
+}
+
+// ---- MUSIC ----
+async function addMusicHandler(){
+    const title=document.getElementById('mTitle').value.trim();
+    const artist=document.getElementById('mArtist').value.trim();
+    let url=document.getElementById('mUrl').value.trim();
+    const fileInput=document.getElementById('mFile');
+    const file=fileInput?.files?.[0];
+    const sort_order=parseInt(document.getElementById('mOrder').value)||0;
+    if(!title){showAlert('Заполните название трека','error');return;}
+    if(!url&&!file){showAlert('Укажите URL или загрузите аудиофайл','error');return;}
+    const btn=document.getElementById('addMusicBtn');
+    btn.disabled=true;btn.innerHTML='<i class="fas fa-spinner fa-spin"></i> Загрузка...';
+    try{
+        if(file&&!url){
+            const uploaded=await uploadMusicFile(file);
+            if(!uploaded){showAlert('Ошибка загрузки файла','error');return;}
+            url=uploaded;
+        }
+        const result=await addMusic({title,artist,url,sort_order});
+        if(result){
+            adminMusicTracks.push(result);
+            renderMusicTable();
+            ['mTitle','mArtist','mUrl'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+            if(fileInput) fileInput.value='';
+            document.getElementById('mOrder').value='0';
+            showAlert('Трек добавлен!');
+        }else{showAlert('Ошибка добавления','error');}
+    }catch(e){console.error(e);showAlert('Ошибка','error');}
+    finally{btn.disabled=false;btn.innerHTML='<i class="fas fa-plus"></i> Добавить трек';}
+}
+function renderMusicTable(){
+    const tbody=document.getElementById('musicTableBody');
+    if(!tbody) return;
+    if(!adminMusicTracks.length){tbody.innerHTML='<tr><td colspan="5" style="text-align:center;color:#9CA3AF;padding:30px">Плейлист пуст — добавьте треки</td></tr>';return;}
+    tbody.innerHTML=adminMusicTracks.map((t,i)=>`
+        <tr>
+            <td style="color:#9CA3AF;font-size:12px">${i+1}</td>
+            <td><strong>${t.title}</strong></td>
+            <td>${t.artist||'—'}</td>
+            <td>${t.sort_order||0}</td>
+            <td><button class="btn btn-danger btn-sm" onclick="deleteMusicHandler(${t.id})"><i class="fas fa-trash"></i></button></td>
+        </tr>`).join('');
+}
+async function deleteMusicHandler(id){
+    if(!confirm('Удалить трек?')) return;
+    const ok=await deleteMusicById(id);
+    if(ok){adminMusicTracks=adminMusicTracks.filter(t=>t.id!==id);renderMusicTable();showAlert('Трек удалён!');}
+    else{showAlert('Ошибка','error');}
+}
+
+// ---- ADMINS ----
+async function addAdminHandler(){
+    const username=document.getElementById('aUsername').value.trim();
+    const password=document.getElementById('aPassword').value.trim();
+    const display_name=document.getElementById('aDisplayName').value.trim();
+    if(!username||!password){showAlert('Заполните логин и пароль','error');return;}
+    if(password.length<6){showAlert('Пароль минимум 6 символов','error');return;}
+    const result=await addAdmin({username,password,display_name});
+    if(result){
+        adminAdminsList.push(result);renderAdminsTable();
+        ['aUsername','aPassword','aDisplayName'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+        showAlert('Администратор добавлен!');
+    }else{showAlert('Ошибка — логин уже занят','error');}
+}
+function renderAdminsTable(){
+    const tbody=document.getElementById('adminsTableBody');
+    if(!tbody) return;
+    if(!adminAdminsList.length){tbody.innerHTML='<tr><td colspan="5" style="text-align:center;color:#9CA3AF;padding:30px">Нет дополнительных администраторов</td></tr>';return;}
+    tbody.innerHTML=adminAdminsList.map(a=>`
+        <tr>
+            <td style="color:#9CA3AF;font-size:12px">#${a.id}</td>
+            <td><strong>${a.username}</strong></td>
+            <td>${a.display_name||'—'}</td>
+            <td>${a.created_at?new Date(a.created_at).toLocaleDateString('ru-RU'):'—'}</td>
+            <td><button class="btn btn-danger btn-sm" onclick="deleteAdminHandler(${a.id})"><i class="fas fa-trash"></i></button></td>
+        </tr>`).join('');
+}
+async function deleteAdminHandler(id){
+    if(!confirm('Удалить администратора?')) return;
+    const ok=await deleteAdminById(id);
+    if(ok){adminAdminsList=adminAdminsList.filter(a=>a.id!==id);renderAdminsTable();showAlert('Удалён!');}
+    else{showAlert('Ошибка','error');}
+}
+
+// ---- AGGREGATE ORDERS ----
+function toggleAggregateView(){
+    const p=document.getElementById('aggregatePanel');
+    p.style.display=p.style.display==='none'?'block':'none';
+}
+function buildAggregate(){
+    const fromVal=document.getElementById('aggFrom').value;
+    const toVal=document.getElementById('aggTo').value;
+    const suppId=document.getElementById('aggSupplier').value;
+    const from=fromVal?new Date(fromVal):null;
+    const to=toVal?new Date(toVal):null;
+    const filtered=adminOrders.filter(o=>{
+        const d=new Date(o.created_at);
+        if(from&&d<from) return false;
+        if(to&&d>to) return false;
+        return true;
+    });
+    const totals={};
+    filtered.forEach(o=>{
+        let items=[];
+        try{items=JSON.parse(o.items||'[]');}catch(e){}
+        items.forEach(item=>{
+            const prod=adminProducts.find(p=>p.name===item.name);
+            const pSuppId=prod?.supplier_id;
+            if(suppId&&String(pSuppId)!==String(suppId)) return;
+            const key=item.name;
+            if(!totals[key]) totals[key]={name:item.name,qty:0,total:0,supplier:getSupplierName(pSuppId)};
+            totals[key].qty+=(item.qty||1);
+            totals[key].total+=(Number(item.price)||0)*(item.qty||1);
+        });
+    });
+    const rows=Object.values(totals).sort((a,b)=>b.qty-a.qty);
+    const el=document.getElementById('aggregateResult');
+    if(!rows.length){el.innerHTML='<p style="color:#9CA3AF;text-align:center;padding:16px">Нет данных за выбранный период</p>';return;}
+    const grandTotal=rows.reduce((s,r)=>s+r.total,0);
+    el.innerHTML=`<div class="table-wrap"><table>
+        <thead><tr><th>Товар</th><th>Поставщик</th><th>Кол-во</th><th>Сумма</th></tr></thead>
+        <tbody>${rows.map(r=>`<tr>
+            <td><strong>${r.name}</strong></td>
+            <td style="font-size:12px;color:#6B7280;">${r.supplier}</td>
+            <td><span style="font-weight:700;color:var(--p)">${r.qty} шт.</span></td>
+            <td><strong>${formatPrice(r.total)}</strong></td>
+        </tr>`).join('')}
+        <tr style="background:#f0fdf4;"><td colspan="2"><strong>Итого</strong></td><td><strong>${rows.reduce((s,r)=>s+r.qty,0)} шт.</strong></td><td><strong>${formatPrice(grandTotal)}</strong></td></tr>
+        </tbody></table></div>`;
+}
+
+// ---- PDF EXPORT (Cyrillic, branded) ----
+let _robotoFontBase64=null;
+let _robotoBoldBase64=null;
+async function loadCyrillicFont(){
+    if(_robotoFontBase64) return _robotoFontBase64;
+    try{
+        const resp=await fetch('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/fonts/Roboto/Roboto-Regular.ttf');
+        if(!resp.ok) throw new Error('Font fetch failed');
+        const buf=await resp.arrayBuffer();
+        const bytes=new Uint8Array(buf);
+        let bin='';for(let i=0;i<bytes.length;i++) bin+=String.fromCharCode(bytes[i]);
+        _robotoFontBase64=btoa(bin);
+        return _robotoFontBase64;
+    }catch(e){console.error('Cyrillic font load error:',e);return null;}
+}
+async function loadCyrillicBold(){
+    if(_robotoBoldBase64) return _robotoBoldBase64;
+    try{
+        const resp=await fetch('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/fonts/Roboto/Roboto-Medium.ttf');
+        if(!resp.ok) throw new Error('Bold font fetch failed');
+        const buf=await resp.arrayBuffer();
+        const bytes=new Uint8Array(buf);
+        let bin='';for(let i=0;i<bytes.length;i++) bin+=String.fromCharCode(bytes[i]);
+        _robotoBoldBase64=btoa(bin);
+        return _robotoBoldBase64;
+    }catch(e){return null;}
+}
+
+const PDF_GREEN=[46,125,50];
+const PDF_GREEN_LIGHT=[240,253,244];
+const PDF_GREEN_BG=[232,248,232];
+const PDF_GRAY=[107,114,128];
+const PDF_DARK=[17,24,39];
+
+function pdfAddFooter(doc,fontName){
+    const pageCount=doc.internal.getNumberOfPages();
+    for(let i=1;i<=pageCount;i++){
+        doc.setPage(i);
+        const pw=doc.internal.pageSize.getWidth();
+        const ph=doc.internal.pageSize.getHeight();
+        // Footer line
+        doc.setDrawColor(220,220,220);
+        doc.setLineWidth(0.3);
+        doc.line(14,ph-15,pw-14,ph-15);
+        // Footer text
+        doc.setFont(fontName);doc.setFontSize(7.5);doc.setTextColor(160);
+        doc.text('1Коперативный — автоотчёт',14,ph-10);
+        doc.text('Стр. '+i+' из '+pageCount,pw-14,ph-10,{align:'right'});
+        doc.text(new Date().toLocaleString('ru-RU'),pw/2,ph-10,{align:'center'});
+    }
+    doc.setTextColor(0);
+}
+
+async function getPDF(title,subtitle,summaryCards){
+    const {jsPDF}=window.jspdf;
+    const doc=new jsPDF();
+    let fontName='helvetica';
+    let boldName='helvetica';
+    try{
+        const [fontData,boldData]=await Promise.all([loadCyrillicFont(),loadCyrillicBold()]);
+        if(fontData){
+            doc.addFileToVFS('Roboto-Regular.ttf',fontData);
+            doc.addFont('Roboto-Regular.ttf','Roboto','normal');
+            fontName='Roboto';
+        }
+        if(boldData){
+            doc.addFileToVFS('Roboto-Medium.ttf',boldData);
+            doc.addFont('Roboto-Medium.ttf','RobotoBold','normal');
+            boldName='RobotoBold';
+        }else{boldName=fontName;}
+    }catch(e){console.warn('Font fallback',e);}
+    const pw=doc.internal.pageSize.getWidth();
+    // Green header bar
+    doc.setFillColor(...PDF_GREEN);
+    doc.rect(0,0,pw,28,'F');
+    // Title on bar
+    doc.setFont(boldName);doc.setFontSize(18);doc.setTextColor(255);
+    doc.text(title,14,17);
+    // Subtitle on bar
+    doc.setFont(fontName);doc.setFontSize(9);doc.setTextColor(200,235,200);
+    doc.text(new Date().toLocaleString('ru-RU'),pw-14,11,{align:'right'});
+    if(subtitle){doc.text(subtitle,14,24);}
+    doc.setTextColor(...PDF_DARK);
+    let curY=35;
+    // Summary cards
+    if(summaryCards&&summaryCards.length){
+        const cardW=(pw-28-(summaryCards.length-1)*6)/summaryCards.length;
+        summaryCards.forEach((c,i)=>{
+            const x=14+i*(cardW+6);
+            doc.setFillColor(...PDF_GREEN_LIGHT);
+            doc.roundedRect(x,curY,cardW,22,3,3,'F');
+            doc.setFont(boldName);doc.setFontSize(14);doc.setTextColor(...PDF_GREEN);
+            doc.text(c.value,x+cardW/2,curY+10,{align:'center'});
+            doc.setFont(fontName);doc.setFontSize(7.5);doc.setTextColor(...PDF_GRAY);
+            doc.text(c.label,x+cardW/2,curY+17,{align:'center'});
+        });
+        curY+=30;
+    }
+    doc.setTextColor(...PDF_DARK);
+    return {doc,startY:curY,fontName,boldName};
+}
+
+function getAutoTableOpts(startY,head,body,fontName,boldName){
+    const fn=fontName||'Roboto';
+    const bn=boldName||fn;
+    return {
+        startY,head:[head],body,
+        styles:{font:fn,fontSize:8.5,cellPadding:{top:4,right:4,bottom:4,left:4},lineColor:[230,230,230],lineWidth:0.2,textColor:PDF_DARK},
+        headStyles:{fillColor:PDF_GREEN,font:bn,fontStyle:'normal',textColor:[255,255,255],fontSize:8.5,cellPadding:{top:5,right:4,bottom:5,left:4}},
+        alternateRowStyles:{fillColor:[250,252,250]},
+        columnStyles:{0:{font:bn,cellWidth:'auto'}},
+        margin:{left:14,right:14},
+        didDrawPage:function(){},
+        tableLineColor:[230,230,230],
+        tableLineWidth:0.2
+    };
+}
+
+function pdfAddSummaryBox(doc,y,text,fontName,boldName){
+    const pw=doc.internal.pageSize.getWidth();
+    doc.setFillColor(...PDF_GREEN_BG);
+    doc.roundedRect(14,y,pw-28,14,3,3,'F');
+    doc.setFont(boldName||fontName);doc.setFontSize(11);doc.setTextColor(...PDF_GREEN);
+    doc.text(text,pw/2,y+9.5,{align:'center'});
+    doc.setTextColor(...PDF_DARK);
+    return y+20;
+}
+
+const PDF_STATUS_COLORS={new:[59,130,246],processing:[234,179,8],done:[34,197,94],cancelled:[239,68,68]};
+
+function buildOrdersFilterSubtitle(){
+    const parts=[];
+    const st=document.getElementById('filterOrderStatus')?.value;
+    if(st) parts.push('Статус: '+(STATUS_MAP[st]||st));
+    const sup=document.getElementById('filterOrderSupplier')?.value;
+    if(sup){const s=adminSuppliers.find(x=>String(x.id)===sup);if(s) parts.push('Поставщик: '+s.name);}
+    const f=document.getElementById('filterOrderFrom')?.value;
+    const t=document.getElementById('filterOrderTo')?.value;
+    if(f) parts.push('С: '+f);
+    if(t) parts.push('По: '+t);
+    const q=document.getElementById('searchOrder')?.value?.trim();
+    if(q) parts.push('Поиск: '+q);
+    return parts.length?parts.join(' | '):'Все заказы';
+}
+
+async function exportOrdersPDF(){
+    showAlert('Генерация PDF...');
+    try{
+        const list=lastFilteredOrders||adminOrders;
+        const total=list.reduce((s,o)=>s+(Number(o.total)||0),0);
+        const doneCount=list.filter(o=>o.status==='done').length;
+        const sub=buildOrdersFilterSubtitle();
+        const cards=[
+            {value:String(list.length),label:'Всего заказов'},
+            {value:formatPrice(total),label:'Общая сумма'},
+            {value:String(doneCount),label:'Выполнено'},
+        ];
+        const {doc,startY,fontName,boldName}=await getPDF('Заказы — 1Кооперативный',sub,cards);
+        const rows=list.map(o=>{
+            let itemsStr='';
+            try{const arr=JSON.parse(o.items||'[]');itemsStr=arr.map(i=>i.name+' x'+(i.qty||1)).join(', ');}catch(e){}
+            return [`#${o.id}`,o.full_name||'',o.phone||'',formatPrice(o.total),STATUS_MAP[o.status]||o.status||'',o.created_at?new Date(o.created_at).toLocaleDateString('ru-RU'):'',itemsStr];
+        });
+        const opts=getAutoTableOpts(startY,['ID','ФИО','Телефон','Сумма','Статус','Дата','Состав'],rows,fontName,boldName);
+        opts.didParseCell=function(data){
+            if(data.section==='body'&&data.column.index===4){
+                const raw=list[data.row.index];
+                if(raw){const c=PDF_STATUS_COLORS[raw.status];if(c) data.cell.styles.textColor=c;}
+            }
+        };
+        opts.columnStyles={0:{font:boldName,cellWidth:12},6:{cellWidth:50,fontSize:7.5}};
+        doc.autoTable(opts);
+        const finalY=doc.lastAutoTable.finalY+6;
+        pdfAddSummaryBox(doc,finalY,'Итого: '+formatPrice(total)+' за '+list.length+' заказ(ов)',fontName,boldName);
+        pdfAddFooter(doc,fontName);
+        doc.save('orders_'+new Date().toISOString().slice(0,10)+'.pdf');
+        showAlert('PDF сохранён!');
+    }catch(e){console.error(e);showAlert('Ошибка генерации PDF','error');}
+}
+
+async function exportUsersPDF(){
+    showAlert('Генерация PDF...');
+    try{
+        const list=lastFilteredUsers||adminUsers;
+        const q=document.getElementById('searchUser')?.value?.trim();
+        const sub=q?'Поиск: '+q:'Все участники';
+        const tgCount=list.filter(u=>u.telegram_username).length;
+        const cards=[
+            {value:String(list.length),label:'Участников'},
+            {value:String(tgCount),label:'С Telegram'},
+        ];
+        const {doc,startY,fontName,boldName}=await getPDF('Участники — 1Кооперативный',sub,cards);
+        const rows=list.map(u=>[`#${u.id}`,u.full_name||'',u.phone||'',u.telegram_username?'@'+u.telegram_username.replace('@',''):'—',u.address||'',u.created_at?new Date(u.created_at).toLocaleDateString('ru-RU'):'']);
+        const opts=getAutoTableOpts(startY,['ID','ФИО','Телефон','Telegram','Адрес','Дата рег.'],rows,fontName,boldName);
+        opts.columnStyles={0:{font:boldName,cellWidth:12},4:{cellWidth:45,fontSize:7.5}};
+        doc.autoTable(opts);
+        pdfAddFooter(doc,fontName);
+        doc.save('users_'+new Date().toISOString().slice(0,10)+'.pdf');
+        showAlert('PDF сохранён!');
+    }catch(e){console.error(e);showAlert('Ошибка генерации PDF','error');}
+}
+
+async function exportAggregatePDF(){
+    buildAggregate();
+    showAlert('Генерация PDF...');
+    try{
+        const rows=[];
+        document.querySelectorAll('#aggregateResult tbody tr:not(:last-child)').forEach(tr=>{
+            const cells=[...tr.querySelectorAll('td')].map(td=>td.textContent.trim());
+            rows.push(cells);
+        });
+        if(!rows.length){showAlert('Нет данных для экспорта','error');return;}
+        const fv=document.getElementById('aggFrom')?.value;
+        const tv=document.getElementById('aggTo')?.value;
+        const sv=document.getElementById('aggSupplier')?.value;
+        const parts=[];
+        if(fv) parts.push('С: '+fv);
+        if(tv) parts.push('По: '+tv);
+        if(sv){const s=adminSuppliers.find(x=>String(x.id)===sv);if(s) parts.push('Поставщик: '+s.name);}
+        const sub=parts.length?parts.join(' | '):'Все позиции';
+        // Compute totals from data
+        const totalQty=rows.reduce((s,r)=>s+parseInt(r[2])||0,0);
+        const totalSum=rows.reduce((s,r)=>{const n=r[3].replace(/[^\d]/g,'');return s+(parseInt(n)||0);},0);
+        const cards=[
+            {value:String(rows.length),label:'Позиций'},
+            {value:totalQty+' шт.',label:'Общее кол-во'},
+            {value:formatPrice(totalSum),label:'Сумма'},
+        ];
+        const {doc,startY,fontName,boldName}=await getPDF('Сводка закупок — 1Кооперативный',sub,cards);
+        const opts=getAutoTableOpts(startY,['Товар','Поставщик','Кол-во','Сумма'],rows,fontName,boldName);
+        doc.autoTable(opts);
+        const finalY=doc.lastAutoTable.finalY+6;
+        pdfAddSummaryBox(doc,finalY,'Итого: '+totalQty+' шт. на сумму '+formatPrice(totalSum),fontName,boldName);
+        pdfAddFooter(doc,fontName);
+        doc.save('aggregate_'+new Date().toISOString().slice(0,10)+'.pdf');
+        showAlert('PDF сохранён!');
+    }catch(e){console.error(e);showAlert('Ошибка генерации PDF','error');}
+}
+
+// ---- MODAL ----
+function closeModal(id){document.getElementById(id).style.display='none';}
+document.querySelectorAll('.modal').forEach(m=>{
+    m.addEventListener('click',e=>{if(e.target===m) m.style.display='none';});
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>1Кооперативный — Товары кооператива</title>
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="loadingOverlay" class="loading-overlay">
+    <div class="loading-logo">
+        <img src="logo.png" alt="" class="logo-icon">
+        <span>1Кооперативный</span>
+    </div>
+    <div class="loading-bar"><div class="loading-bar-fill"></div></div>
+    <p class="loading-hint">Загружаем товары...</p>
+</div>
+
+<div id="siteContent">
+
+<!-- HEADER -->
+<header class="header">
+    <div class="container">
+        <div class="header-content">
+            <a href="#" class="logo-section">
+                <div class="logo-icon"><img src="logo.png" alt="1К" style="width:100%;height:100%;object-fit:contain;border-radius:8px;"></div>
+                <div class="logo-text">
+                    <h1>1Кооперативный</h1>
+                    <p>Товары участников</p>
+                </div>
+            </a>
+            <nav class="nav">
+                <a href="#products" class="nav-link">Товары</a>
+                <a href="#banners" class="nav-link">Направления</a>
+                <a href="#features" class="nav-link">О нас</a>
+                <a href="#contacts" class="nav-link">Контакты</a>
+            </nav>
+            <div class="header-actions">
+                <!-- MUSIC PLAYER -->
+                <div class="music-player" id="musicPlayer" style="display:none;">
+                    <button class="music-btn" onclick="prevTrack()" title="Назад"><i class="fas fa-step-backward"></i></button>
+                    <button class="music-btn music-toggle" id="musicToggleBtn" onclick="toggleMusic()" title="Плай/Пауза"><i class="fas fa-music"></i></button>
+                    <button class="music-btn" onclick="nextTrack()" title="Вперёд"><i class="fas fa-step-forward"></i></button>
+                    <span class="music-track-title" id="musicTrackTitle"></span>
+                </div>
+                <button class="cart-btn" id="cartBtn">
+                    <i class="fas fa-shopping-cart"></i>
+                    <span>Корзина</span>
+                    <span class="cart-badge" id="cartBadge">0</span>
+                </button>
+                <div id="userMenuWrapper"></div>
+                <button class="mobile-menu-btn" id="mobileMenuBtn">
+                    <span></span><span></span><span></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</header>
+
+<!-- MOBILE MENU -->
+<div class="mobile-menu" id="mobileMenu">
+    <a href="#products" class="mobile-nav-link">Товары</a>
+    <a href="#banners" class="mobile-nav-link">Направления</a>
+    <a href="#features" class="mobile-nav-link">О нас</a>
+    <a href="#contacts" class="mobile-nav-link">Контакты</a>
+    <div id="mobileAuthWrapper" style="margin-top:8px;"></div>
+</div>
+
+<!-- HERO -->
+<section class="hero">
+    <div class="container">
+        <div class="hero-layout">
+        <div class="hero-content">
+            <div class="hero-badge"><i class="fas fa-handshake"></i> Кооператив участников</div>
+            <h2 class="hero-title">Один кооператив —<br><span>тысячи возможностей</span></h2>
+            <p class="hero-subtitle">Фрукты, заморозка, овощи и другие товары от участников кооператива. Свои помогают своим.</p>
+            <div class="hero-actions">
+                <button class="btn-hero-primary" onclick="document.getElementById('products').scrollIntoView({behavior:'smooth'})">
+                    <i class="fas fa-shopping-bag"></i> Смотреть товары
+                </button>
+                <button class="btn-hero-secondary" id="heroJoinBtn">
+                    Вступить в кооператив
+                </button>
+            </div>
+            <div class="hero-stats">
+                <div class="hero-stat">
+                    <div class="hero-stat-value" id="statProducts">0</div>
+                    <div class="hero-stat-label">Товаров</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-value" id="statCategories">0</div>
+                    <div class="hero-stat-label">Категорий</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-value">24/7</div>
+                    <div class="hero-stat-label">Поддержка</div>
+                </div>
+            </div>
+        </div>
+        <div class="hero-visual">
+            <img src="mascot.png" class="hero-mascot" alt="Кооператив">
+        </div>
+        </div>
+    </div>
+</section>
+
+<!-- BANNERS (Static, links to TG) -->
+<section class="banners-section" id="banners">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-label">Направления</span>
+            <h2 class="section-title">Наши направления</h2>
+            <p class="section-subtitle">Нажмите на направление, чтобы перейти в Telegram</p>
+        </div>
+        <div class="banners-grid" id="bannersGrid">
+            <a href="https://t.me/coop1" target="_blank" class="banner-card">
+                <div class="banner-icon"><i class="fas fa-apple-whole"></i></div>
+                <div class="banner-title">Фрукты</div>
+                <div class="banner-desc">Свежие фрукты от производителей</div>
+            </a>
+            <a href="https://t.me/coop1" target="_blank" class="banner-card">
+                <div class="banner-icon"><i class="fas fa-snowflake"></i></div>
+                <div class="banner-title">Заморозка</div>
+                <div class="banner-desc">Замороженные продукты высокого качества</div>
+            </a>
+            <a href="https://t.me/coop1" target="_blank" class="banner-card">
+                <div class="banner-icon"><i class="fas fa-carrot"></i></div>
+                <div class="banner-title">Овощи</div>
+                <div class="banner-desc">Овощи с фермерских хозяйств</div>
+            </a>
+            <a href="https://t.me/coop1" target="_blank" class="banner-card">
+                <div class="banner-icon"><i class="fas fa-seedling"></i></div>
+                <div class="banner-title">Зелень</div>
+                <div class="banner-desc">Свежая зелень и травы</div>
+            </a>
+            <a href="https://t.me/coop1" target="_blank" class="banner-card">
+                <div class="banner-icon"><i class="fas fa-egg"></i></div>
+                <div class="banner-title">Яйцо и молоко</div>
+                <div class="banner-desc">Фермерская молочная продукция</div>
+            </a>
+            <a href="https://t.me/coop1" target="_blank" class="banner-card">
+                <div class="banner-icon"><i class="fas fa-wheat-awn"></i></div>
+                <div class="banner-title">Зерно и крупы</div>
+                <div class="banner-desc">Злаки и крупы от участников</div>
+            </a>
+            <a href="https://t.me/coop1" target="_blank" class="banner-card">
+                <div class="banner-icon"><i class="fas fa-jar"></i></div>
+                <div class="banner-title">Консервация</div>
+                <div class="banner-desc">Домашняя консервация и варенья</div>
+            </a>
+            <a href="https://t.me/coop1" target="_blank" class="banner-card">
+                <div class="banner-icon"><i class="fas fa-boxes-stacked"></i></div>
+                <div class="banner-title">Прочее</div>
+                <div class="banner-desc">Другие товары кооператива</div>
+            </a>
+        </div>
+    </div>
+</section>
+
+<!-- PRODUCTS -->
+<section class="products-section" id="products">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-label">Каталог</span>
+            <h2 class="section-title">Товары кооператива</h2>
+            <p class="section-subtitle">Нажмите «В корзину» чтобы добавить товар</p>
+        </div>
+        <div class="category-tabs-wrap">
+            <div class="category-tabs" id="categoryTabs"></div>
+        </div>
+        <!-- Guest CTA (hidden after login) -->
+        <div class="products-guest-cta" id="productsGuestCta">
+            <div class="pgc-icon"><i class="fas fa-lock"></i></div>
+            <div class="pgc-text">
+                <h3>Цены доступны только участникам</h3>
+                <p>Вступите бесплатно — получите доступ к ценам на 30–50% ниже рынка</p>
+            </div>
+            <div class="pgc-actions">
+                <button class="pgc-btn-primary" onclick="openAuthModal('register')"><i class="fas fa-user-plus"></i> Вступить бесплатно</button>
+                <button class="pgc-btn-secondary" onclick="openAuthModal('login')">Уже участник</button>
+            </div>
+        </div>
+        <div id="productsContainer">
+            <div style="text-align:center;padding:60px 0;color:#9CA3AF;">
+                <i class="fas fa-spinner fa-spin" style="font-size:32px;margin-bottom:12px;display:block;"></i>
+                Загрузка товаров...
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- FEATURES -->
+<section class="features-section" id="features">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-label">Преимущества</span>
+            <h2 class="section-title">Почему выбирают нас</h2>
+        </div>
+        <div class="features-grid">
+            <div class="feature-card">
+                <div class="feature-icon"><i class="fas fa-users"></i></div>
+                <div class="feature-title">Свои помогают своим</div>
+                <div class="feature-desc">Товары от проверенных участников кооператива</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon"><i class="fas fa-shield-halved"></i></div>
+                <div class="feature-title">Проверенные участники</div>
+                <div class="feature-desc">Все поставщики прошли проверку качества</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon"><i class="fas fa-tag"></i></div>
+                <div class="feature-title">Выгодные цены</div>
+                <div class="feature-desc">Прямые поставки без лишних наценок</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon"><i class="fas fa-headset"></i></div>
+                <div class="feature-title">Поддержка 24/7</div>
+                <div class="feature-desc">Всегда готовы помочь с вашим заказом</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- FOOTER -->
+<footer class="footer" id="contacts">
+    <div class="container">
+        <div class="footer-grid">
+            <div>
+                <div class="footer-logo-text">1Кооперативный</div>
+                <div class="footer-tagline">Один кооператив — тысячи возможностей. Работа, услуги, товары и проекты в одном сообществе.</div>
+                <div class="social-links">
+                    <a href="https://t.me/coop1" target="_blank" class="social-link tg"><i class="fab fa-telegram"></i></a>
+                    <a href="https://wa.me/79001234567" target="_blank" class="social-link wa"><i class="fab fa-whatsapp"></i></a>
+                </div>
+            </div>
+            <div>
+                <div class="footer-heading">Навигация</div>
+                <div class="footer-links">
+                    <a href="#products" class="footer-link">Товары</a>
+                    <a href="#banners" class="footer-link">Направления</a>
+                    <a href="#features" class="footer-link">О нас</a>
+                </div>
+            </div>
+            <div>
+                <div class="footer-heading">Контакты</div>
+                <div class="footer-links">
+                    <a href="https://t.me/coop1" target="_blank" class="footer-link"><i class="fab fa-telegram"></i> Telegram</a>
+                    <a href="https://wa.me/79001234567" target="_blank" class="footer-link"><i class="fab fa-whatsapp"></i> WhatsApp</a>
+                    <a href="mailto:info@1coop.ru" class="footer-link"><i class="fas fa-envelope"></i> info@1coop.ru</a>
+                </div>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <div class="footer-copy">© 2026 1Кооперативный. Все права защищены.</div>
+        </div>
+    </div>
+</footer>
+
+</div><!-- /siteContent -->
+
+<!-- CART OVERLAY -->
+<div class="cart-overlay" id="cartOverlay"></div>
+<div class="cart-sidebar" id="cartSidebar">
+    <div class="cart-header">
+        <div class="cart-title"><i class="fas fa-shopping-cart"></i> Корзина</div>
+        <button class="cart-close" id="cartClose"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="cart-items" id="cartItemsList"></div>
+    <div class="cart-footer">
+        <div class="cart-total">
+            <span class="cart-total-label">Итого:</span>
+            <span class="cart-total-value" id="cartTotalValue">0 ₽</span>
+        </div>
+        <button class="checkout-btn" id="checkoutBtn">
+            <i class="fas fa-check"></i> Оформить заказ
+        </button>
+    </div>
+</div>
+
+<!-- AUTH MODAL -->
+<div class="modal-overlay" id="authModal">
+    <div class="modal-box">
+        <button class="modal-close" id="authModalClose"><i class="fas fa-times"></i></button>
+        <div id="authContent">
+            <div class="tabs-nav">
+                <button class="tab-nav-btn active" data-tab="login">Вход</button>
+                <button class="tab-nav-btn" data-tab="register">Регистрация</button>
+            </div>
+            <!-- LOGIN -->
+            <div class="tab-panel active" id="tab-login">
+                <div style="margin-bottom:6px;margin-top:20px;">
+                    <h3 class="modal-title">Вход в аккаунт</h3>
+                    <p class="modal-subtitle">Введите номер телефона и пароль</p>
+                </div>
+                <div class="form-error" id="loginError"></div>
+                <div class="form-group">
+                    <label>Номер телефона</label>
+                    <input type="tel" id="loginPhone" placeholder="89991234567" maxlength="11" oninput="this.value=this.value.replace(/\D/g,'').slice(0,11)">
+                </div>
+                <div class="form-group">
+                    <label>Пароль</label>
+                    <input type="password" id="loginPassword" placeholder="Введите пароль">
+                </div>
+                <button class="form-btn" id="loginBtn">Войти</button>
+                <div class="form-switch">Нет аккаунта? <a id="switchToRegister">Зарегистрироваться</a></div>
+            </div>
+            <!-- REGISTER -->
+            <div class="tab-panel" id="tab-register">
+                <div style="margin-bottom:6px;margin-top:20px;">
+                    <h3 class="modal-title">Вступление в кооператив</h3>
+                    <p class="modal-subtitle">Заполните данные — это бесплатно!</p>
+                </div>
+                <div class="form-error" id="registerError"></div>
+                <div class="form-success" id="registerSuccess"></div>
+                <div class="form-group">
+                    <label>Фамилия *</label>
+                    <input type="text" id="regSurname" placeholder="Иванов" autocomplete="family-name">
+                </div>
+                <div class="fio-row">
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label>Имя *</label>
+                        <input type="text" id="regName" placeholder="Иван" autocomplete="given-name">
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label>Отчество</label>
+                        <input type="text" id="regPatronymic" placeholder="Иванович">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Номер телефона *</label>
+                    <input type="tel" id="regPhone" placeholder="89991234567" maxlength="11" oninput="this.value=this.value.replace(/\D/g,'').slice(0,11)">
+                </div>
+                <div class="form-group">
+                    <label>Адрес доставки *</label>
+                    <input type="text" id="regAddress" placeholder="г. Москва, ул. Примерная, д. 1">
+                </div>
+                <div class="form-group">
+                    <label>Telegram username *</label>
+                    <input type="text" id="regTelegram" placeholder="@username" autocomplete="off">
+                </div>
+                <div class="form-group">
+                    <label>Пароль *</label>
+                    <input type="password" id="regPassword" placeholder="Минимум 6 символов">
+                </div>
+                <div class="charter-box">
+                    <div class="charter-text"><strong>УСТАВ КООПЕРАТИВА «1КООПЕРАТИВНЫЙ»</strong>
+
+<b>1. Общие положения.</b> Потребительский кооператив «1Кооперативный» — добровольное объединение граждан для совместных закупок товаров по ценам ниже рынка напрямую от поставщиков.
+
+<b>2. Членство.</b> Членом кооператива может стать любой гражданин с 18 лет. Вступление — заполнение регистрационной формы и ознакомление с уставом.
+
+<b>3. Обязанности участника.</b> Предоставлять достоверные данные. Не передавать доступ третьим лицам. Согласиться на обработку персональных данных в целях кооператива.
+
+<b>4. Персональные данные.</b> Кооператив собирает ФИО, телефон, адрес, Telegram. Данные используются только для закупок и доставки и не передаются третьим лицам.
+
+<b>5. Заказы.</b> Цены устанавливаются поставщиками и могут меняться. Оплата и доставка согласовываются с координатором кооператива.
+
+<b>6. Выход.</b> Участник может выйти из кооператива в любой момент, обратившись к администратору.</div>
+                </div>
+                <div class="charter-agree">
+                    <input type="checkbox" id="regCharterCheck">
+                    <label for="regCharterCheck">Я прочитал(а) устав и согласен(а) с его условиями</label>
+                </div>
+                <button class="form-btn" id="registerBtn"><i class="fas fa-user-plus"></i> Зарегистрироваться</button>
+                <div class="form-switch">Уже есть аккаунт? <a id="switchToLogin">Войти</a></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ORDER MODAL -->
+<div class="modal-overlay" id="orderModal">
+    <div class="modal-box">
+        <button class="modal-close" id="orderModalClose"><i class="fas fa-times"></i></button>
+        <h3 class="modal-title">Оформление заказа</h3>
+        <p class="modal-subtitle">Проверьте данные и подтвердите заказ</p>
+        <div class="form-error" id="orderError"></div>
+        <div class="form-success" id="orderSuccess"></div>
+        <div class="order-summary">
+            <div class="order-summary-title">Состав заказа</div>
+            <div id="orderSummaryItems"></div>
+            <div class="order-summary-total">
+                <span>Итого</span>
+                <span id="orderSummaryTotal">0 ₽</span>
+            </div>
+        </div>
+        <div class="form-group">
+            <label>ФИО</label>
+            <input type="text" id="orderFullName" placeholder="Иванов Иван Иванович">
+        </div>
+        <div class="form-group">
+            <label>Номер телефона</label>
+            <input type="tel" id="orderPhone" placeholder="89991234567" maxlength="11" oninput="this.value=this.value.replace(/\D/g,'').slice(0,11)">
+        </div>
+        <div class="form-group">
+            <label>Адрес доставки</label>
+            <input type="text" id="orderAddress" placeholder="г. Москва, ул. Примерная, д. 1">
+        </div>
+        <div class="form-group">
+            <label>Комментарий (необязательно)</label>
+            <textarea id="orderComment" placeholder="Дополнительные пожелания..."></textarea>
+        </div>
+        <button class="form-btn" id="submitOrderBtn"><i class="fas fa-check"></i> Подтвердить заказ</button>
+    </div>
+</div>
+
+<!-- PROFILE MODAL -->
+<div class="modal-overlay" id="profileModal">
+    <div class="modal-box">
+        <button class="modal-close" id="profileModalClose"><i class="fas fa-times"></i></button>
+        <div class="profile-modal-header">
+            <div class="profile-avatar-big" id="profileAvatarBig">ИИ</div>
+            <div>
+                <h3 class="modal-title" id="profileModalName">Имя</h3>
+                <p class="modal-subtitle" style="margin-bottom:0;">Участник кооператива</p>
+            </div>
+        </div>
+        <div class="form-error" id="profileError"></div>
+        <div class="form-success" id="profileSuccess"></div>
+        <div class="form-group">
+            <label>Фамилия *</label>
+            <input type="text" id="profileSurname" placeholder="Иванов">
+        </div>
+        <div class="fio-row">
+            <div class="form-group" style="margin-bottom:0;">
+                <label>Имя *</label>
+                <input type="text" id="profileName" placeholder="Иван">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label>Отчество</label>
+                <input type="text" id="profilePatronymic" placeholder="Иванович">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>Номер телефона</label>
+            <input type="tel" id="profilePhone" placeholder="89991234567" maxlength="11" oninput="this.value=this.value.replace(/\D/g,'').slice(0,11)">
+            <div style="font-size:11px;color:#9CA3AF;margin-top:4px;">Номер используется для входа в аккаунт</div>
+        </div>
+        <div class="form-group">
+            <label>Адрес доставки *</label>
+            <input type="text" id="profileAddress" placeholder="г. Москва, ул. Примерная, д. 1">
+        </div>
+        <div class="form-group">
+            <label>Telegram username</label>
+            <input type="text" id="profileTelegram" placeholder="@username (необязательно)">
+        </div>
+        <div style="border-top:1px solid var(--border);margin:20px 0 18px;"></div>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:14px;font-weight:600;">Сменить пароль (оставьте пустым, если не меняете)</p>
+        <div class="form-group">
+            <label>Новый пароль</label>
+            <input type="password" id="profileNewPassword" placeholder="Минимум 6 символов">
+        </div>
+        <div class="form-group">
+            <label>Повторите новый пароль</label>
+            <input type="password" id="profileNewPassword2" placeholder="Повторите пароль">
+        </div>
+        <button class="form-btn" id="profileSaveBtn"><i class="fas fa-save"></i> Сохранить изменения</button>
+    </div>
+</div>
+
+<!-- STICKY JOIN BAR (shown to guests) -->
+<div class="join-bar" id="joinBar">
+    <div class="jb-text"><i class="fas fa-lock"></i> <span>Вступите в кооператив — цены на 30–50% ниже рынка, бесплатно!</span></div>
+    <div class="jb-actions">
+        <button class="jb-btn-primary" onclick="openAuthModal('register')"><i class="fas fa-user-plus"></i> Вступить</button>
+        <button class="jb-btn-secondary" onclick="openAuthModal('login')">Уже участник</button>
+    </div>
+</div>
+
+<!-- MUSIC CONSENT MODAL -->
+<div class="modal-overlay" id="musicConsentModal">
+    <div class="modal-box" style="max-width:360px;text-align:center;">
+        <div style="width:64px;height:64px;background:linear-gradient(135deg,#2E7D32,#43A047);border-radius:20px;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;">
+            <i class="fas fa-music" style="font-size:26px;color:white;"></i>
+        </div>
+        <h3 class="modal-title" style="text-align:center;">Музыкальное сопровождение</h3>
+        <p class="modal-subtitle" style="text-align:center;margin-bottom:24px;">Хотите продолжить покупки с приятной музыкой?</p>
+        <div style="display:flex;gap:10px;">
+            <button class="form-btn" onclick="acceptMusic()" style="flex:1;"><i class="fas fa-play"></i> Да, включить</button>
+            <button class="form-btn" onclick="declineMusic()" style="flex:1;background:var(--bg);color:var(--muted);box-shadow:none;border:1.5px solid var(--border);"><i class="fas fa-volume-mute"></i> Нет</button>
+        </div>
+    </div>
+</div>
+
+<!-- FLOATING CART FAB (mobile only) -->
+<button class="cart-fab" id="cartFab" onclick="openCart()">
+    <i class="fas fa-shopping-cart"></i>
+    <span class="cart-fab-badge" id="cartFabBadge">0</span>
+</button>
+
+<!-- TG BOT LINK MODAL -->
+<div class="modal-overlay" id="tgLinkModal">
+    <div class="modal-box" style="max-width:380px;text-align:center;">
+        <button class="modal-close" onclick="closeTgLinkModal()"><i class="fas fa-times"></i></button>
+        <div style="width:64px;height:64px;background:linear-gradient(135deg,#2CA5E0,#0088cc);border-radius:20px;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;">
+            <i class="fab fa-telegram" style="font-size:28px;color:white;"></i>
+        </div>
+        <h3 class="modal-title" style="text-align:center;">Привяжите Telegram-бота</h3>
+        <p class="modal-subtitle" style="text-align:center;margin-bottom:20px;">Чтобы получать уведомления о заказах, привяжите аккаунт к боту. Нажмите кнопку ниже и отправьте боту /start</p>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+            <a id="tgLinkBotBtn" href="#" target="_blank" class="form-btn" style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;"><i class="fab fa-telegram"></i> Открыть бота</a>
+            <button class="form-btn" onclick="skipTgLink()" style="background:var(--bg);color:var(--muted);box-shadow:none;border:1.5px solid var(--border);">Пропустить и оформить заказ</button>
+        </div>
+    </div>
+</div>
+
+<!-- NOTIFICATION -->
+<div class="notification" id="notification">
+    <i class="fas fa-check-circle"></i>
+    <span id="notificationText"></span>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
