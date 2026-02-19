@@ -409,6 +409,7 @@ function initCartUI() {
 function openCart() {
     document.getElementById('cartOverlay')?.classList.add('open');
     document.getElementById('cartSidebar')?.classList.add('open');
+    document.querySelector('.header')?.classList.add('cart-open');
     document.body.style.overflow = 'hidden';
     refreshCartUI();
 }
@@ -416,6 +417,7 @@ function openCart() {
 function closeCart() {
     document.getElementById('cartOverlay')?.classList.remove('open');
     document.getElementById('cartSidebar')?.classList.remove('open');
+    document.querySelector('.header')?.classList.remove('cart-open');
     document.body.style.overflow = '';
 }
 
@@ -483,6 +485,10 @@ function initAuthModal() {
     document.getElementById('switchToLogin')?.addEventListener('click', () => switchAuthTab('login'));
     document.getElementById('loginBtn')?.addEventListener('click', handleLogin);
     document.getElementById('registerBtn')?.addEventListener('click', handleRegister);
+    document.getElementById('regCharterCheck')?.addEventListener('change', function() {
+        const btn = document.getElementById('registerBtn');
+        if (btn) btn.disabled = !this.checked;
+    });
     ['loginPhone','loginPassword'].forEach(id =>
         document.getElementById(id)?.addEventListener('keypress', e => { if (e.key === 'Enter') handleLogin(); })
     );

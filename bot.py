@@ -35,7 +35,11 @@ load_dotenv()
 BOT_TOKEN: str = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 SUPABASE_URL: str = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY: str = os.environ.get("SUPABASE_KEY", "")
-ADMIN_CHAT_ID: str = os.environ.get("TELEGRAM_ADMIN_CHAT_ID", "")
+# Support multiple admins: comma-separated chat IDs in TELEGRAM_ADMIN_CHAT_IDS
+# Also supports legacy TELEGRAM_ADMIN_CHAT_ID (single value)
+_raw_admins = os.environ.get("TELEGRAM_ADMIN_CHAT_IDS") or os.environ.get("TELEGRAM_ADMIN_CHAT_ID", "")
+ADMIN_CHAT_IDS: set[str] = {cid.strip() for cid in _raw_admins.split(",") if cid.strip()}
+WEBSITE_URL: str = os.environ.get("WEBSITE_URL", "")
 
 if not BOT_TOKEN or not SUPABASE_URL or not SUPABASE_KEY:
     raise SystemExit("❌ Заполните .env файл: TELEGRAM_BOT_TOKEN, SUPABASE_URL, SUPABASE_KEY")
@@ -47,6 +51,7 @@ _rate_store: dict[int, list[float]] = defaultdict(list)
 # Order notification polling
 ORDER_POLL_INTERVAL = 15  # seconds
 _last_notified_order_id: int = 0
+_poll_task: asyncio.Task | None = None
 
 STATUS_MAP = {
     "new": "🆕 Новый",
@@ -155,7 +160,7 @@ def rate_limited(user_id: int) -> bool:
 
 
 def is_admin(chat_id: int) -> bool:
-    return str(chat_id) == ADMIN_CHAT_ID
+    return str(chat_id) in ADMIN_CHAT_IDS
 
 
 def get_display_name(user: dict) -> str:
@@ -168,6 +173,8 @@ def get_display_name(user: dict) -> str:
 # ──────────────────────────────────────────────
 def main_menu_kb(is_linked: bool = True) -> InlineKeyboardMarkup:
     buttons = []
+    if WEBSITE_URL:
+        buttons.append([InlineKeyboardButton("🌐 Сайт кооператива", url=WEBSITE_URL)])
     if is_linked:
         buttons.append([InlineKeyboardButton("📦 Мои заказы", callback_data="orders")])
         buttons.append([
@@ -440,6 +447,23 @@ async def cmd_help(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
 
+# ───────────────────────────────
+# /menu
+# ───────────────────────────────
+async def cmd_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
+    if rate_limited(update.effective_user.id):
+        await update.effective_message.reply_text("⏳ Подождите минуту.")
+        return
+    username = update.effective_user.username or ""
+    user = await find_user_by_tg(username) if username else None
+    linked = user is not None
+    await update.effective_message.reply_text(
+        WELCOME_TEXT,
+        parse_mode=ParseMode.HTML,
+        reply_markup=main_menu_kb(is_linked=linked),
+    )
+
+
 # ──────────────────────────────────────────────
 # Inline button handler
 # ──────────────────────────────────────────────
@@ -626,7 +650,7 @@ async def poll_new_orders(app) -> None:
                         user_chat_id = u.get("telegram_chat_id")
 
                 # ── Admin notification ──
-                if ADMIN_CHAT_ID:
+                if ADMIN_CHAT_IDS:
                     admin_msg = (
                         f"🛒 <b>Новый заказ #{oid}</b>\n\n"
                         f"👤 ФИО: {full_name}\n"
@@ -637,12 +661,13 @@ async def poll_new_orders(app) -> None:
                         f"━━━━━━━━━━━━━━━\n"
                         f"💰 Общая сумма: <b>{fmt_price(total)}</b>"
                     )
-                    try:
-                        await bot.send_message(
-                            chat_id=ADMIN_CHAT_ID, text=admin_msg, parse_mode=ParseMode.HTML,
-                        )
-                    except Exception as e:
-                        logger.error("Admin notify #%d: %s", oid, e)
+                    for admin_id in ADMIN_CHAT_IDS:
+                        try:
+                            await bot.send_message(
+                                chat_id=admin_id, text=admin_msg, parse_mode=ParseMode.HTML,
+                            )
+                        except Exception as e:
+                            logger.error("Admin notify #%d (chat %s): %s", oid, admin_id, e)
 
                 # ── User notification ──
                 if user_chat_id:
@@ -690,8 +715,10 @@ async def poll_new_orders(app) -> None:
 # Startup & Shutdown
 # ──────────────────────────────────────────────
 async def post_init(app) -> None:
+    global _poll_task
     await app.bot.set_my_commands([
         BotCommand("start", "Привязать аккаунт"),
+        BotCommand("menu", "Главное меню"),
         BotCommand("orders", "Мои заказы"),
         BotCommand("status", "Статус заказа"),
         BotCommand("help", "Справка"),
@@ -699,14 +726,21 @@ async def post_init(app) -> None:
     me = await app.bot.get_me()
     logger.info("✅ Бот @%s запущен (polling)", me.username)
     logger.info("   Supabase: %s", SUPABASE_URL)
-    logger.info("   Admin chat: %s", ADMIN_CHAT_ID or "(не задан)")
+    logger.info("   Website: %s", WEBSITE_URL or "(не задан)")
+    logger.info("   Admins (%d): %s", len(ADMIN_CHAT_IDS), ", ".join(ADMIN_CHAT_IDS) if ADMIN_CHAT_IDS else "(не задан)")
 
     # Start order notification polling as background task
-    asyncio.create_task(poll_new_orders(app))
+    _poll_task = asyncio.create_task(poll_new_orders(app))
 
 
 async def shutdown(app) -> None:
-    global _http
+    global _http, _poll_task
+    if _poll_task and not _poll_task.done():
+        _poll_task.cancel()
+        try:
+            await _poll_task
+        except asyncio.CancelledError:
+            pass
     if _http and not _http.is_closed:
         await _http.aclose()
 
@@ -721,6 +755,7 @@ def main() -> None:
     )
 
     app.add_handler(CommandHandler("start", cmd_start))
+    app.add_handler(CommandHandler("menu", cmd_menu))
     app.add_handler(CommandHandler("orders", cmd_orders))
     app.add_handler(CommandHandler("myorders", cmd_orders))
     app.add_handler(CommandHandler("status", cmd_status))

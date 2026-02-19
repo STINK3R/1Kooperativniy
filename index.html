@@ -50,6 +50,10 @@
                     <button class="music-btn" onclick="nextTrack()" title="Вперёд"><i class="fas fa-step-forward"></i></button>
                     <span class="music-track-title" id="musicTrackTitle"></span>
                 </div>
+                <a href="https://t.me/Kooperativ1_bot" target="_blank" class="tg-bot-btn" title="Открыть бота в Telegram">
+                    <i class="fab fa-telegram-plane"></i>
+                    <span>Бот</span>
+                </a>
                 <button class="cart-btn" id="cartBtn">
                     <i class="fas fa-shopping-cart"></i>
                     <span>Корзина</span>
@@ -70,6 +74,9 @@
     <a href="#banners" class="mobile-nav-link">Направления</a>
     <a href="#features" class="mobile-nav-link">О нас</a>
     <a href="#contacts" class="mobile-nav-link">Контакты</a>
+    <a href="https://t.me/Kooperativ1_bot" target="_blank" class="mobile-nav-link mobile-tg-link">
+        <i class="fab fa-telegram-plane" style="color:#2CA5E0;margin-right:8px;"></i>Telegram-бот
+    </a>
     <div id="mobileAuthWrapper" style="margin-top:8px;"></div>
 </div>
 
@@ -368,7 +375,7 @@
                     <input type="checkbox" id="regCharterCheck">
                     <label for="regCharterCheck">Я прочитал(а) устав и согласен(а) с его условиями</label>
                 </div>
-                <button class="form-btn" id="registerBtn"><i class="fas fa-user-plus"></i> Зарегистрироваться</button>
+                <button class="form-btn" id="registerBtn" disabled><i class="fas fa-user-plus"></i> Зарегистрироваться</button>
                 <div class="form-switch">Уже есть аккаунт? <a id="switchToLogin">Войти</a></div>
             </div>
         </div>
