@@ -1,0 +1,197 @@
+import { useState, useEffect } from 'react';
+import { Check, Loader2, AlertTriangle } from 'lucide-react';
+import Modal from '../ui/Modal';
+import AddressFields from '../ui/AddressFields';
+import { useOrderStore, useCartStore, useAuthStore, useNotificationStore } from '../../store';
+import { createOrder, fetchUserById } from '../../api/client';
+import { formatPrice } from '../../utils/format';
+
+const TG_BOT_USERNAME = 'Kooperativ1_bot';
+
+export default function OrderModal() {
+  const { orderModalOpen, closeOrderModal } = useOrderStore();
+  const { items, total, clearCart } = useCartStore();
+  const { user, setUser } = useAuthStore();
+  const show = useNotificationStore((s) => s.show);
+  const [orderCounts, setOrderCounts] = useState<Record<number, number>>({});
+
+  useEffect(() => {
+    if (orderModalOpen) {
+      fetch('/api/product-order-counts')
+        .then(r => r.json())
+        .then(data => { if (data && typeof data === 'object') setOrderCounts(data); })
+        .catch(() => {});
+    }
+  }, [orderModalOpen]);
+
+  const [fullName, setFullName] = useState(user?.full_name || '');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [address, setAddress] = useState(user?.address || '');
+  const [comment, setComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [showTgLink, setShowTgLink] = useState(false);
+
+  const cartTotal = total();
+
+  const handleSubmit = async () => {
+    if (submitting) return;
+    if (!fullName.trim() || !phone.trim() || !address.trim()) {
+      setError('Заполните ФИО, телефон и адрес');
+      return;
+    }
+
+
+    // Refresh user to check TG link
+    if (user?.id) {
+      try {
+        const fresh = await fetchUserById(user.id);
+        if (fresh) { setUser(fresh); }
+      } catch { /* ignore */ }
+    }
+
+    // Check TG bot link
+    if (user && !user.telegram_chat_id && TG_BOT_USERNAME && !showTgLink) {
+      setShowTgLink(true);
+      return;
+    }
+
+    setError('');
+    setSubmitting(true);
+
+    const order = {
+      full_name: fullName.trim(),
+      phone: phone.trim(),
+      address: address.trim(),
+      comment: comment.trim(),
+      items: JSON.stringify(items.map(i => ({ id: i.id, name: i.name, qty: i.qty, price: i.price }))),
+      total: cartTotal,
+      status: 'new' as const,
+      user_id: user?.id || null,
+    };
+
+    const result = await createOrder(order);
+    setSubmitting(false);
+
+    if (!result) {
+      setError('Ошибка при оформлении. Попробуйте ещё раз.');
+      return;
+    }
+
+    const tg = user?.telegram_username;
+    setSuccess(`✅ Заказ #${result.id} принят! ${tg ? 'Бот уведомит вас в Telegram.' : 'Свяжемся по телефону.'}`);
+    clearCart();
+    show('Заказ оформлен!', 'success');
+    window.dispatchEvent(new Event('order-placed'));
+
+    setTimeout(() => {
+      closeOrderModal();
+      setSuccess('');
+      setComment('');
+      setShowTgLink(false);
+    }, 3500);
+  };
+
+  return (
+    <Modal
+      open={orderModalOpen}
+      onClose={closeOrderModal}
+      title="Оформление заказа"
+      subtitle="Проверьте данные и подтвердите"
+    >
+      {error && (
+        <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-4">{error}</div>
+      )}
+      {success && (
+        <div className="text-[13px] text-primary bg-primary/10 px-3.5 py-2.5 rounded-lg mb-4">{success}</div>
+      )}
+
+      {/* TG Link Prompt — styled like the reference screenshot */}
+      {showTgLink && !success && (
+        <div className="text-center mb-4">
+          <div className="w-14 h-14 bg-[#2CA5E0] rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg width={28} height={28} viewBox="0 0 24 24" fill="white">
+              <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" />
+            </svg>
+          </div>
+          <h4 className="text-lg font-extrabold text-text mb-2">Привяжите Telegram-бота</h4>
+          <p className="text-sm text-muted mb-5 leading-relaxed">
+            Чтобы получать уведомления о заказах, привяжите аккаунт к боту. Нажмите кнопку ниже и отправьте боту /start
+          </p>
+          <a
+            href={`https://t.me/${TG_BOT_USERNAME}?start=link`}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-center gap-2 w-full py-3.5 bg-[#2CA5E0] text-white rounded-xl text-[15px] font-bold hover:bg-[#1a96d4] transition-all mb-3"
+          >
+            <svg width={18} height={18} viewBox="0 0 24 24" fill="white">
+              <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" />
+            </svg>
+            Открыть бота
+          </a>
+          <button
+            onClick={() => { setShowTgLink(false); handleSubmit(); }}
+            className="w-full py-3 bg-white text-muted border-[1.5px] border-border rounded-xl text-sm font-semibold hover:bg-bg transition-all cursor-pointer"
+          >
+            Пропустить и оформить заказ
+          </button>
+        </div>
+      )}
+
+      {!success && !showTgLink && (
+        <>
+          {/* Order Summary */}
+          <div className="bg-bg rounded-lg p-3.5 mb-4">
+            <div className="text-xs font-bold text-muted uppercase tracking-wider mb-2.5">Ваш заказ</div>
+            {items.map(i => {
+              const oc = orderCounts[i.id] || 0;
+              const isRisky = i.product_type === 'box' && i.box_size && (oc % i.box_size) < i.box_size / 2;
+              return (
+                <div key={i.id} className="flex items-center justify-between text-[13px] py-1 text-text gap-1.5">
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    {isRisky && <AlertTriangle size={13} className="shrink-0 text-amber-500" />}
+                    <span className="truncate">{i.name} × {i.qty}</span>
+                  </span>
+                  <span className="whitespace-nowrap">{formatPrice((Number(i.price) || 0) * i.qty)}</span>
+                </div>
+              );
+            })}
+            <div className="flex justify-between text-[15px] font-bold pt-2.5 mt-1.5 border-t border-border text-text">
+              <span>Итого</span>
+              <span>{formatPrice(cartTotal)}</span>
+            </div>
+          </div>
+
+
+          {/* Form */}
+          <div className="mb-4">
+            <label className="block text-[13px] font-semibold text-text mb-1.5">ФИО *</label>
+            <input value={fullName} onChange={e => setFullName(e.target.value)} className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit]" />
+          </div>
+          <div className="mb-4">
+            <label className="block text-[13px] font-semibold text-text mb-1.5">Телефон *</label>
+            <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit]" />
+          </div>
+          <div className="mb-4">
+            <label className="block text-[13px] font-semibold text-text mb-1.5">Адрес доставки *</label>
+            <AddressFields value={address} onChange={setAddress} />
+          </div>
+          <div className="mb-4">
+            <label className="block text-[13px] font-semibold text-text mb-1.5">Комментарий</label>
+            <textarea value={comment} onChange={e => setComment(e.target.value)} placeholder="Пожелания к заказу..." className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white resize-y min-h-[60px] focus:outline-none focus:border-primary transition-all font-[inherit]" />
+          </div>
+
+          <button
+            onClick={handleSubmit}
+            disabled={submitting}
+            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-lg text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {submitting ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
+            {submitting ? 'Обработка...' : 'Подтвердить заказ'}
+          </button>
+        </>
+      )}
+    </Modal>
+  );
+}

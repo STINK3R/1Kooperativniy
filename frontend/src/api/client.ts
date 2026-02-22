@@ -1,0 +1,264 @@
+import type { Category, Subcategory, Product, Supplier, MusicTrack, User, Order, Review, Admin } from '../types';
+
+const API_BASE = '';
+
+async function _api<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(API_BASE + path, options);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(err.error || 'Ошибка сервера');
+  }
+  return res.json();
+}
+
+function _post<T = unknown>(path: string, body: unknown): Promise<T> {
+  return _api<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+function _patch<T = unknown>(path: string, body: unknown): Promise<T> {
+  return _api<T>(path, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+function _del(path: string): Promise<unknown> {
+  return _api(path, { method: 'DELETE' });
+}
+
+// ==================== PUBLIC DATA ====================
+interface AllData {
+  categories: Category[];
+  products: Product[];
+  suppliers: Supplier[];
+  music: MusicTrack[];
+  subcategories: Subcategory[];
+}
+
+export async function loadAllData(): Promise<AllData> {
+  const [data, subcategories] = await Promise.all([
+    _api<AllData>('/api/data'),
+    _api<Subcategory[]>('/api/subcategories').catch(() => []),
+  ]);
+  return {
+    categories: data.categories || [],
+    products: data.products || [],
+    suppliers: data.suppliers || [],
+    music: data.music || [],
+    subcategories: subcategories || [],
+  };
+}
+
+// ==================== AUTH ====================
+export async function registerUser(
+  full_name: string, phone: string, email: string, address: string,
+  password: string, telegram_username: string
+): Promise<{ user?: User; error?: string }> {
+  try {
+    return await _post('/api/register', { full_name, phone, email, address, password, telegram_username });
+  } catch (e: unknown) {
+    return { error: (e as Error).message };
+  }
+}
+
+export async function loginUser(phone: string, password: string): Promise<{ user?: User; error?: string }> {
+  try {
+    return await _post('/api/login', { phone, password });
+  } catch (e: unknown) {
+    return { error: (e as Error).message };
+  }
+}
+
+export async function updateUser(id: number, updates: Partial<User & { password?: string }>): Promise<{ user?: User; error?: string }> {
+  try {
+    return await _patch(`/api/user/${id}`, updates);
+  } catch (e: unknown) {
+    return { error: (e as Error).message };
+  }
+}
+
+export async function fetchUserById(id: number): Promise<User | null> {
+  try {
+    const d = await _api<{ user: User }>(`/api/user/${id}`);
+    return d.user || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function forgotPassword(email: string): Promise<{ success?: boolean; error?: string }> {
+  try {
+    return await _post('/api/forgot-password', { email });
+  } catch (e: unknown) {
+    return { error: (e as Error).message };
+  }
+}
+
+// ==================== ORDERS ====================
+export async function createOrder(order: Partial<Order>): Promise<Order | null> {
+  try {
+    return await _post('/api/orders', order);
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchUserOrders(userId: number): Promise<Order[]> {
+  try {
+    return await _api(`/api/user/${userId}/orders`);
+  } catch {
+    return [];
+  }
+}
+
+export async function cancelOrder(orderId: number): Promise<{ ok?: boolean; error?: string }> {
+  try {
+    return await _patch(`/api/orders/${orderId}/cancel`, {});
+  } catch (e: unknown) {
+    return { error: (e as Error).message };
+  }
+}
+
+export async function modifyOrder(orderId: number, items: string, total: number): Promise<{ ok?: boolean; error?: string }> {
+  try {
+    return await _patch(`/api/orders/${orderId}/modify`, { items, total });
+  } catch (e: unknown) {
+    return { error: (e as Error).message };
+  }
+}
+
+// ==================== REVIEWS ====================
+export async function fetchReviews(): Promise<Review[]> {
+  try {
+    return await _api('/api/reviews');
+  } catch {
+    return [];
+  }
+}
+
+export async function addReview(review: { user_id: number; text: string; rating: number }): Promise<Review | null> {
+  try {
+    return await _post('/api/reviews', review);
+  } catch {
+    return null;
+  }
+}
+
+// ==================== ADMIN ====================
+export async function loginAdmin(username: string, password: string): Promise<Admin | null> {
+  try {
+    const d = await _post<{ admin: Admin }>('/api/admin/login', { username, password });
+    return d.admin || null;
+  } catch {
+    return null;
+  }
+}
+
+interface AdminData {
+  categories: Category[];
+  products: Product[];
+  orders: Order[];
+  suppliers: Supplier[];
+  music: MusicTrack[];
+  admins: Admin[];
+  users: User[];
+}
+
+export async function fetchAdminData(): Promise<AdminData> {
+  return _api('/api/admin/data');
+}
+
+export async function addCategory(cat: Partial<Category>): Promise<Category | null> {
+  try { return await _post('/api/admin/categories', cat); } catch { return null; }
+}
+export async function updateCategory(id: number, updates: Partial<Category>): Promise<Category | null> {
+  try { return await _patch(`/api/admin/categories/${id}`, updates); } catch { return null; }
+}
+export async function deleteCategory(id: number): Promise<boolean> {
+  try { await _del(`/api/admin/categories/${id}`); return true; } catch { return false; }
+}
+
+export async function addProduct(product: Partial<Product>): Promise<Product | null> {
+  try { return await _post('/api/admin/products', product); } catch { return null; }
+}
+export async function updateProduct(id: number, updates: Partial<Product>): Promise<Product | null> {
+  try { return await _patch(`/api/admin/products/${id}`, updates); } catch { return null; }
+}
+export async function deleteProduct(id: number): Promise<boolean> {
+  try { await _del(`/api/admin/products/${id}`); return true; } catch { return false; }
+}
+
+export async function fetchOrders(): Promise<Order[]> {
+  try { return await _api('/api/admin/orders'); } catch { return []; }
+}
+export async function updateOrderStatus(id: number, status: string): Promise<Order | null> {
+  try { return await _patch(`/api/admin/orders/${id}`, { status }); } catch { return null; }
+}
+export async function deleteOrder(id: number): Promise<boolean> {
+  try { await _del(`/api/admin/orders/${id}`); return true; } catch { return false; }
+}
+
+export async function addSupplier(supplier: Partial<Supplier>): Promise<Supplier | null> {
+  try { return await _post('/api/admin/suppliers', supplier); } catch { return null; }
+}
+export async function updateSupplier(id: number, updates: Partial<Supplier>): Promise<Supplier | null> {
+  try { return await _patch(`/api/admin/suppliers/${id}`, updates); } catch { return null; }
+}
+export async function deleteSupplier(id: number): Promise<boolean> {
+  try { await _del(`/api/admin/suppliers/${id}`); return true; } catch { return false; }
+}
+
+export async function addMusic(track: Partial<MusicTrack>): Promise<MusicTrack | null> {
+  try { return await _post('/api/admin/music', track); } catch { return null; }
+}
+export async function deleteMusic(id: number): Promise<boolean> {
+  try { await _del(`/api/admin/music/${id}`); return true; } catch { return false; }
+}
+
+export async function addAdmin(admin: Partial<Admin>): Promise<Admin | null> {
+  try { return await _post('/api/admin/admins', admin); } catch { return null; }
+}
+export async function deleteAdmin(id: number): Promise<boolean> {
+  try { await _del(`/api/admin/admins/${id}`); return true; } catch { return false; }
+}
+
+export async function approveUser(id: number): Promise<boolean> {
+  try { await _patch(`/api/admin/users/${id}/approve`, {}); return true; } catch { return false; }
+}
+export async function deleteUser(id: number): Promise<boolean> {
+  try { await _del(`/api/admin/users/${id}`); return true; } catch { return false; }
+}
+
+export async function uploadFile(file: File, prefix: string): Promise<string | null> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('prefix', prefix);
+  try {
+    const d = await _api<{ url: string }>('/api/admin/upload', { method: 'POST', body: form });
+    return d.url || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchTurnover(): Promise<number> {
+  try {
+    const d = await _api<{ turnover: number }>('/api/turnover');
+    return d.turnover || 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function fetchMembers(): Promise<{ name: string }[]> {
+  try {
+    return await _api('/api/members');
+  } catch {
+    return [];
+  }
+}

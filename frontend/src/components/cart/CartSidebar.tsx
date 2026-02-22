@@ -1,0 +1,130 @@
+import { useState, useEffect } from 'react';
+import { X, ShoppingCart, Minus, Plus, Trash2, AlertTriangle } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useCartStore, useOrderStore, useNotificationStore, useAuthStore } from '../../store';
+import { formatPrice } from '../../utils/format';
+
+export default function CartSidebar() {
+  const { items, sidebarOpen, closeSidebar, changeQty, removeItem, total } = useCartStore();
+  const { openOrderModal } = useOrderStore();
+  const { user, openAuth } = useAuthStore();
+  const show = useNotificationStore((s) => s.show);
+  const cartTotal = total();
+  const [orderCounts, setOrderCounts] = useState<Record<number, number>>({});
+
+  useEffect(() => {
+    if (sidebarOpen) {
+      fetch('/api/product-order-counts')
+        .then(r => r.json())
+        .then(data => { if (data && typeof data === 'object') setOrderCounts(data); })
+        .catch(() => {});
+    }
+  }, [sidebarOpen]);
+  const handleCheckout = () => {
+    if (items.length === 0) { show('Корзина пуста', 'error'); return; }
+    if (!user) { closeSidebar(); openAuth('login'); return; }
+    if (user.is_approved === false) { show('Ваш аккаунт ожидает одобрения администратором', 'error'); return; }
+    closeSidebar();
+    openOrderModal();
+  };
+
+  return (
+    <>
+      <AnimatePresence>
+        {sidebarOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 z-[2000] backdrop-blur-sm"
+            onClick={closeSidebar}
+          />
+        )}
+      </AnimatePresence>
+
+      <div className={`fixed top-0 right-0 w-[420px] max-sm:w-full h-full bg-white z-[2100] flex flex-col shadow-[-8px_0_40px_rgba(0,0,0,0.15)] transition-transform duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] ${sidebarOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-5 border-b border-border max-sm:px-4 max-sm:py-4">
+          <div className="flex items-center gap-2.5 text-xl font-bold text-text">
+            <ShoppingCart size={22} />
+            Корзина
+          </div>
+          <button onClick={closeSidebar} className="w-9 h-9 bg-bg border-none rounded-full flex items-center justify-center text-muted hover:bg-red-50 hover:text-danger transition-all cursor-pointer">
+            <X size={18} />
+          </button>
+        </div>
+
+
+        {/* Items */}
+        <div className="flex-1 overflow-y-auto px-6 py-4 max-sm:px-4">
+          {items.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full gap-3 text-muted text-center py-10">
+              <ShoppingCart size={56} className="opacity-30" />
+              <p className="text-[15px]">Корзина пуста</p>
+              <p className="text-[13px] text-muted">Добавьте товары из каталога</p>
+            </div>
+          ) : (
+            items.map(item => (
+              <div key={item.id} className="flex gap-3.5 py-3.5 border-b border-border last:border-b-0 items-start">
+                {item.image_url ? (
+                  <img src={item.image_url} alt={item.name} className="w-[72px] h-[72px] rounded-[10px] object-cover bg-bg shrink-0 border border-border" />
+                ) : (
+                  <div className="w-[72px] h-[72px] rounded-[10px] bg-bg shrink-0 border border-border flex items-center justify-center text-2xl text-border">📷</div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-text leading-snug mb-1">{item.name}</div>
+                  {item.product_type === 'box' && (
+                    <span className="inline-block text-[9px] px-1.5 py-0.5 rounded font-bold uppercase mb-1 bg-blue-100 text-blue-700">
+                      📦 Коробочный
+                    </span>
+                  )}
+                  <div className="text-sm font-bold text-primary mb-2.5">{formatPrice(item.price)}</div>
+                  <div className="flex items-center gap-2.5">
+                    <button onClick={() => changeQty(item.id, -1)} className="w-7 h-7 border-[1.5px] border-border rounded-md bg-white flex items-center justify-center text-text hover:border-primary hover:text-primary transition-all cursor-pointer">
+                      <Minus size={14} />
+                    </button>
+                    <span className="text-[15px] font-bold min-w-6 text-center">{item.qty}</span>
+                    <button onClick={() => changeQty(item.id, 1)} className="w-7 h-7 border-[1.5px] border-border rounded-md bg-white flex items-center justify-center text-text hover:border-primary hover:text-primary transition-all cursor-pointer">
+                      <Plus size={14} />
+                    </button>
+                    <button onClick={() => removeItem(item.id)} className="w-7 h-7 bg-red-50 border-none rounded-md flex items-center justify-center text-danger hover:bg-red-100 transition-all cursor-pointer ml-auto">
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                  {item.product_type === 'box' && item.box_size && (() => {
+                    const oc = orderCounts[item.id] || 0;
+                    const cur = oc % item.box_size;
+                    if (cur >= item.box_size / 2) return null;
+                    return (
+                      <div className="flex flex-col gap-0.5 mt-1.5 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
+                        <div className="flex items-center gap-1.5">
+                          <AlertTriangle size={12} className="shrink-0" />
+                          <span>{cur} из {item.box_size} шт. — менее половины коробки</span>
+                        </div>
+                        <div className="text-[10px] text-amber-600/80 pl-[18px]">Посмотрите похожие товары в этой категории</div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-5 border-t border-border bg-bg max-sm:px-4">
+          <div className="flex justify-between items-center mb-4">
+            <span className="text-[15px] font-semibold text-muted">Итого:</span>
+            <span className="text-[22px] font-extrabold text-text">{formatPrice(cartTotal)}</span>
+          </div>
+          <button
+            onClick={handleCheckout}
+            className="w-full py-3.5 bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-lg text-[15px] font-bold cursor-pointer shadow-[0_4px_20px_rgba(46,125,50,0.25)] hover:-translate-y-0.5 hover:shadow-[0_6px_24px_rgba(46,125,50,0.35)] transition-all"
+          >
+            Оформить заказ
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}

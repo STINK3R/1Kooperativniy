@@ -652,14 +652,17 @@ async def poll_new_orders(app) -> None:
                 # ── Admin notification ──
                 if ADMIN_CHAT_IDS:
                     admin_msg = (
-                        f"🛒 <b>Новый заказ #{oid}</b>\n\n"
-                        f"👤 ФИО: {full_name}\n"
-                        f"📱 Тел: {phone}{tg_info}\n"
-                        f"📍 Адрес: {address}"
-                        f"{chr(10) + '💬 Комментарий: ' + comment if comment else ''}"
+                        f"┏━━━━━━━━━━━━━━━━━━━━━━┓\n"
+                        f"   🛒 <b>НОВЫЙ ЗАКАЗ #{oid}</b>\n"
+                        f"┗━━━━━━━━━━━━━━━━━━━━━━┛\n\n"
+                        f"👤 <b>Клиент:</b> {full_name}\n"
+                        f"📱 <b>Тел:</b> {phone}{tg_info}\n"
+                        f"📍 <b>Адрес:</b> {address}"
+                        f"{chr(10) + '💬 <b>Комментарий:</b> <i>' + comment + '</i>' if comment else ''}"
                         f"{supp_block}\n\n"
-                        f"━━━━━━━━━━━━━━━\n"
-                        f"💰 Общая сумма: <b>{fmt_price(total)}</b>"
+                        f"┌──────────────────────┐\n"
+                        f"  💰 <b>ИТОГО: {fmt_price(total)}</b>\n"
+                        f"└──────────────────────┘"
                     )
                     for admin_id in ADMIN_CHAT_IDS:
                         try:
@@ -688,11 +691,15 @@ async def poll_new_orders(app) -> None:
                         delivery_block = "\n\n📅 <b>Примерные сроки доставки:</b>\n" + "\n".join(delivery_lines)
 
                     user_msg = (
-                        f"✅ <b>Ваш заказ #{oid} принят!</b>\n\n"
-                        f"📦 Состав:\n{items_list}\n\n"
-                        f"💰 Итого: <b>{fmt_price(total)}</b>"
+                        f"┏━━━━━━━━━━━━━━━━━━━━━━┓\n"
+                        f"   ✅ <b>ЗАКАЗ #{oid} ПРИНЯТ!</b>\n"
+                        f"┗━━━━━━━━━━━━━━━━━━━━━━┛\n\n"
+                        f"📦 <b>Состав заказа:</b>\n{items_list}\n\n"
+                        f"┌──────────────────────┐\n"
+                        f"  💰 <b>ИТОГО: {fmt_price(total)}</b>\n"
+                        f"└──────────────────────┘"
                         f"{delivery_block}\n\n"
-                        f"Статус заказа: /status {oid}"
+                        f"📋 Статус заказа: /status {oid}"
                     )
                     try:
                         await bot.send_message(

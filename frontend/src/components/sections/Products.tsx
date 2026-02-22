@@ -1,0 +1,600 @@
+import { useState, useMemo, useRef, useEffect, useCallback, memo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Search, Star, ChevronDown, Lock, UserPlus, ShoppingCart, Check, Clock, Truck, Package, X, AlertTriangle } from 'lucide-react';
+import { useAppStore, useAuthStore, useCartStore, useNotificationStore } from '../../store';
+import { formatPrice, getBadgePriority } from '../../utils/format';
+import type { Product, Supplier } from '../../types';
+
+const PRODUCTS_PER_LOAD = 8;
+
+export default function Products() {
+  const { products, categories, subcategories, suppliers, loading: appLoading } = useAppStore();
+  const { user, openAuth } = useAuthStore();
+  const { items: cartItems, addItem, removeItem } = useCartStore();
+  const show = useNotificationStore((s) => s.show);
+  const [activeCategory, setActiveCategory] = useState<string>('__aktual__');
+  const [activeSubcategory, setActiveSubcategory] = useState<number | null>(null);
+  const [searchInput, setSearchInput] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // Debounce search input by 250ms
+  const handleSearch = useCallback((value: string) => {
+    setSearchInput(value);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => setSearchQuery(value), 250);
+  }, []);
+  const [shownCount, setShownCount] = useState<Record<string, number>>({});
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [orderCounts, setOrderCounts] = useState<Record<number, number>>({});
+
+  // Fetch order counts for box aggregation display
+  const refreshOrderCounts = useCallback(() => {
+    fetch('/api/product-order-counts')
+      .then(r => r.json())
+      .then(data => { if (data && typeof data === 'object') setOrderCounts(data); })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshOrderCounts();
+    // Listen for silent refresh after order is placed
+    const handler = () => refreshOrderCounts();
+    window.addEventListener('order-placed', handler);
+    return () => window.removeEventListener('order-placed', handler);
+  }, [refreshOrderCounts]);
+
+  // Subcategories for active category
+  const activeSubs = useMemo(() => {
+    if (activeCategory === '__aktual__' || !activeCategory) return [];
+    return subcategories.filter(sc => String(sc.category_id) === activeCategory);
+  }, [subcategories, activeCategory]);
+
+  const filtered = useMemo(() => {
+    let list: Product[];
+    if (activeCategory === '__aktual__') {
+      list = products.filter(p => p.is_available === true);
+    } else if (activeCategory) {
+      list = products.filter(p => String(p.category_id) === activeCategory);
+    } else {
+      list = products;
+    }
+    if (activeSubcategory) {
+      list = list.filter(p => (p as any).subcategory_id === activeSubcategory);
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      list = list.filter(p =>
+        p.name.toLowerCase().includes(q) ||
+        (p.description || '').toLowerCase().includes(q)
+      );
+    }
+    return [...list].sort((a, b) => getBadgePriority(a.badge) - getBadgePriority(b.badge));
+  }, [products, activeCategory, activeSubcategory, searchQuery]);
+
+  const availCount = products.filter(p => p.is_available === true).length;
+  const key = `cat_${activeCategory || 'all'}_sub_${activeSubcategory || ''}`;
+  const shown = shownCount[key] || PRODUCTS_PER_LOAD;
+  const visible = filtered.slice(0, shown);
+  const remaining = filtered.length - shown;
+
+  const loadMore = () => {
+    setShownCount(prev => ({ ...prev, [key]: (prev[key] || PRODUCTS_PER_LOAD) + PRODUCTS_PER_LOAD }));
+  };
+
+  // Draggable category pills — track drag distance to prevent click on swipe
+  const pillsRef = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+  const dragMoved = useRef(false);
+  const startX = useRef(0);
+  const scrollLeft = useRef(0);
+
+  const onMouseDown = useCallback((e: React.MouseEvent) => {
+    const el = pillsRef.current;
+    if (!el) return;
+    dragging.current = true;
+    dragMoved.current = false;
+    startX.current = e.pageX - el.offsetLeft;
+    scrollLeft.current = el.scrollLeft;
+    el.style.cursor = 'grabbing';
+    el.style.userSelect = 'none';
+  }, []);
+
+  const onMouseMove = useCallback((e: React.MouseEvent) => {
+    if (!dragging.current) return;
+    const el = pillsRef.current;
+    if (!el) return;
+    e.preventDefault();
+    const x = e.pageX - el.offsetLeft;
+    const distance = Math.abs(x - startX.current);
+    if (distance > 5) dragMoved.current = true;
+    el.scrollLeft = scrollLeft.current - (x - startX.current);
+  }, []);
+
+  const onMouseUp = useCallback(() => {
+    dragging.current = false;
+    const el = pillsRef.current;
+    if (el) { el.style.cursor = 'grab'; el.style.userSelect = ''; }
+  }, []);
+
+  const onPillClick = useCallback((cb: () => void) => {
+    if (dragMoved.current) return; // Ignore click if was dragging
+    cb();
+  }, []);
+
+  return (
+    <section id="products" className="py-16 max-sm:py-10">
+      <div className="max-w-[1200px] mx-auto px-5">
+        <div className="text-center mb-9">
+          <span className="inline-block px-3.5 py-1 bg-primary/10 text-primary rounded-full text-xs font-semibold tracking-wider uppercase mb-2.5">
+            Каталог
+          </span>
+          <h3 className="text-[30px] font-extrabold text-text tracking-tight max-md:text-2xl max-sm:text-[22px]">
+            Наши товары
+          </h3>
+          <p className="text-[15px] text-muted mt-2 max-sm:text-[13px]">
+            Свежие продукты от проверенных поставщиков
+          </p>
+        </div>
+
+        {/* Guest CTA */}
+        {!user && (
+          <div className="flex items-center gap-4 bg-gradient-to-br from-primary/8 to-secondary/5 border-[1.5px] border-primary/20 rounded-2xl p-5 mb-6 flex-wrap max-sm:flex-col max-sm:items-start max-sm:gap-3 max-sm:p-4">
+            <div className="w-11 h-11 bg-gradient-to-br from-primary to-primary-light rounded-xl flex items-center justify-center text-white shrink-0">
+              <Lock size={18} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h4 className="text-[15px] font-bold text-text mb-0.5">Цены доступны участникам</h4>
+              <p className="text-[13px] text-muted">Вступите в кооператив, чтобы видеть цены и оформлять заказы</p>
+            </div>
+            <div className="flex gap-2 shrink-0 flex-wrap max-sm:w-full max-sm:flex-row">
+              <button onClick={() => openAuth('register')} className="px-4.5 py-2.5 bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-lg text-[13px] font-bold cursor-pointer whitespace-nowrap hover:opacity-90 hover:-translate-y-0.5 transition-all max-sm:flex-1 max-sm:text-center">
+                Вступить
+              </button>
+              <button onClick={() => openAuth('login')} className="px-4 py-2.5 bg-transparent text-primary border-[1.5px] border-primary rounded-lg text-[13px] font-semibold cursor-pointer whitespace-nowrap hover:bg-primary/5 transition-all max-sm:flex-1 max-sm:text-center">
+                Войти
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Search */}
+        <div className="relative mb-6 max-w-md mx-auto">
+          <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={e => handleSearch(e.target.value)}
+            placeholder="Поиск товаров..."
+            className="w-full pl-11 pr-4 py-3 border-[1.5px] border-border rounded-full text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]"
+          />
+        </div>
+
+        {/* Category Tabs — draggable */}
+        <div
+          ref={pillsRef}
+          className="overflow-x-auto mb-7 scrollbar-hide cursor-grab select-none"
+          onMouseDown={onMouseDown}
+          onMouseMove={onMouseMove}
+          onMouseUp={onMouseUp}
+          onMouseLeave={onMouseUp}
+        >
+          <div className="flex gap-2 pb-1 min-w-max">
+            <button
+              onClick={() => onPillClick(() => { setActiveCategory('__aktual__'); setActiveSubcategory(null); setShownCount({}); })}
+              className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold whitespace-nowrap border-[1.5px] transition-all cursor-pointer shrink-0 ${
+                activeCategory === '__aktual__'
+                  ? 'bg-gradient-to-br from-primary to-primary-light text-white border-transparent shadow-[0_4px_20px_rgba(46,125,50,0.25)]'
+                  : 'bg-gradient-to-br from-primary/10 to-primary-light/15 text-primary border-primary/30 hover:border-primary'
+              }`}
+            >
+              <Star size={11} />
+              Актуальное
+              <span className={`text-[11px] px-1.5 rounded-[10px] ${activeCategory === '__aktual__' ? 'bg-white/25' : 'bg-primary/8 text-primary'}`}>
+                {availCount}
+              </span>
+            </button>
+            {categories.map(cat => {
+              const count = products.filter(p => String(p.category_id) === String(cat.id)).length;
+              return (
+                <button
+                  key={cat.id}
+                  onClick={() => onPillClick(() => { setActiveCategory(String(cat.id)); setActiveSubcategory(null); setShownCount({}); })}
+                  className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold whitespace-nowrap border-[1.5px] transition-all cursor-pointer shrink-0 ${
+                    activeCategory === String(cat.id)
+                      ? 'bg-gradient-to-br from-primary to-primary-light text-white border-transparent shadow-[0_4px_20px_rgba(46,125,50,0.25)]'
+                      : 'bg-white text-muted border-border hover:border-primary hover:text-primary'
+                  }`}
+                >
+                  {cat.name}
+                  <span className={`text-[11px] px-1.5 rounded-[10px] ${activeCategory === String(cat.id) ? 'bg-white/25' : 'bg-primary/8 text-primary'}`}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Subcategory pills */}
+        {activeSubs.length > 0 && (
+          <div className="flex gap-2 mb-5 overflow-x-auto scrollbar-hide pb-1">
+            <button
+              onClick={() => { setActiveSubcategory(null); setShownCount({}); }}
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border-[1.5px] transition-all cursor-pointer shrink-0 ${
+                !activeSubcategory
+                  ? 'bg-secondary/15 text-secondary border-secondary/40'
+                  : 'bg-white text-muted border-border hover:border-secondary hover:text-secondary'
+              }`}
+            >
+              Все
+            </button>
+            {activeSubs.map(sc => (
+              <button
+                key={sc.id}
+                onClick={() => { setActiveSubcategory(sc.id); setShownCount({}); }}
+                className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border-[1.5px] transition-all cursor-pointer shrink-0 ${
+                  activeSubcategory === sc.id
+                    ? 'bg-secondary/15 text-secondary border-secondary/40'
+                    : 'bg-white text-muted border-border hover:border-secondary hover:text-secondary'
+                }`}
+              >
+                {sc.name}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Products Grid */}
+        {appLoading ? (
+          <div className="grid grid-cols-4 gap-5 max-lg:grid-cols-3 max-md:grid-cols-2 max-md:gap-3 max-sm:gap-2.5">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="bg-white rounded-xl border-[1.5px] border-border overflow-hidden animate-pulse">
+                <div className="w-full pt-[70%] bg-gray-100" />
+                <div className="p-4 space-y-3">
+                  <div className="h-4 bg-gray-100 rounded w-3/4" />
+                  <div className="h-3 bg-gray-100 rounded w-full" />
+                  <div className="h-3 bg-gray-100 rounded w-1/2" />
+                  <div className="flex justify-between items-center pt-3 border-t border-border">
+                    <div className="h-5 bg-gray-100 rounded w-16" />
+                    <div className="h-9 bg-gray-100 rounded w-24" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="text-center py-16 text-light">
+            <div className="text-4xl opacity-30 mb-3">{activeCategory === '__aktual__' ? '⭐' : '📦'}</div>
+            <p className="text-[15px]">
+              {searchQuery ? 'Ничего не найдено' : activeCategory === '__aktual__' ? 'Сейчас нет актуальных товаров' : 'Товаров в этой категории пока нет'}
+            </p>
+            {activeCategory === '__aktual__' && !searchQuery && (
+              <p className="text-[13px] text-muted mt-1">Загляните в другие категории</p>
+            )}
+          </div>
+        ) : (
+          <>
+            <div key={activeCategory} className="grid grid-cols-4 gap-5 max-lg:grid-cols-3 max-md:grid-cols-2 max-md:gap-3 max-sm:gap-2.5">
+              {visible.map((product, i) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  index={i}
+                  user={user}
+                  inCart={cartItems.some(ci => ci.id === product.id)}
+                  supplier={suppliers.find(s => s.id === product.supplier_id)}
+                  orderCount={orderCounts[product.id] || 0}
+                  onAdd={() => {
+                    addItem(product);
+                    show(`"${product.name}" в корзине`, 'success');
+                    if (product.product_type === 'box' && product.box_size) {
+                      const oc = orderCounts[product.id] || 0;
+                      if (oc < product.box_size / 2) {
+                        setTimeout(() => show(`Внимание: набрано ${oc} из ${product.box_size} шт. — менее половины коробки`, 'error'), 400);
+                      }
+                    }
+                  }}
+                  onRemove={() => removeItem(product.id)}
+                  onJoin={() => openAuth('register')}
+                  onDetail={() => setSelectedProduct(product)}
+                />
+              ))}
+            </div>
+            {remaining > 0 && (
+              <button
+                onClick={loadMore}
+                className="flex items-center justify-center gap-2 w-full py-3 mt-4 bg-white text-primary border-[1.5px] border-primary/30 rounded-lg text-sm font-semibold cursor-pointer hover:bg-primary/5 hover:border-primary transition-all"
+              >
+                <ChevronDown size={16} />
+                Ещё {Math.min(remaining, PRODUCTS_PER_LOAD)} товаров
+              </button>
+            )}
+          </>
+        )}
+        {/* Product Detail Modal */}
+        <AnimatePresence>
+          {selectedProduct && (
+            <ProductDetailModal
+              product={selectedProduct}
+              supplier={suppliers.find(s => s.id === selectedProduct.supplier_id)}
+              user={user}
+              inCart={cartItems.some(ci => ci.id === selectedProduct.id)}
+              orderCount={orderCounts[selectedProduct.id] || 0}
+              onAdd={() => { addItem(selectedProduct); show(`"${selectedProduct.name}" в корзине`, 'success'); }}
+              onRemove={() => removeItem(selectedProduct.id)}
+              onJoin={() => openAuth('register')}
+              onClose={() => setSelectedProduct(null)}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+    </section>
+  );
+}
+
+/* ── Box aggregation helpers ── */
+function BoxAggBadge({ product, orderCount }: { product: Product; orderCount: number }) {
+  if (product.product_type === 'box' && product.box_size) {
+    const boxSize = product.box_size;
+    const currentBoxItems = orderCount % boxSize;
+    const completedBoxes = Math.floor(orderCount / boxSize);
+    
+    return (
+      <div className="flex flex-col gap-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-blue-50 text-blue-800">
+        <div className="flex items-center gap-1.5">
+          <Package size={11} />
+          <span>Заказано: {completedBoxes} {completedBoxes === 1 ? 'коробка' : completedBoxes > 1 && completedBoxes < 5 ? 'коробки' : 'коробок'}</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Package size={11} className="opacity-0" />
+          <span>Текущая коробка: {currentBoxItems}/{boxSize}</span>
+        </div>
+      </div>
+    );
+  }
+  
+  if (product.product_type === 'piece') {
+    return (
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-green-50 text-green-800">
+        <Package size={11} />
+        <span>Заказано: {orderCount} шт.</span>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+function BoxWarningBanner({ product, orderCount }: { product: Product; orderCount: number }) {
+  if (product.product_type !== 'box' || !product.box_size) return null;
+  const boxSize = product.box_size;
+  const currentBoxItems = orderCount % boxSize;
+  if (currentBoxItems >= boxSize / 2) return null;
+  const msg = currentBoxItems === 0
+    ? `Ещё никто не заказал — нужно минимум ${Math.ceil(boxSize / 2)} шт. для коробки`
+    : `Набрано ${currentBoxItems} из ${boxSize} шт. — менее половины коробки`;
+  return (
+    <div className="flex flex-col gap-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-amber-50 text-amber-700 border border-amber-200">
+      <div className="flex items-center gap-1.5">
+        <AlertTriangle size={12} className="shrink-0" />
+        <span>{msg}</span>
+      </div>
+      <div className="text-[10px] text-amber-600/80 pl-[18px]">Посмотрите похожие товары в этой категории</div>
+    </div>
+  );
+}
+
+/* ── Product Detail Modal ── */
+function ProductDetailModal({ product, supplier, user, inCart, orderCount, onAdd, onRemove, onJoin, onClose }: {
+  product: Product; supplier?: Supplier; user: unknown; inCart: boolean; orderCount: number;
+  onAdd: () => void; onRemove: () => void; onJoin: () => void; onClose: () => void;
+}) {
+  const unavailable = product.is_available === false;
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.15 }}
+      className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/55 p-4"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.96 }}
+        transition={{ duration: 0.15, ease: 'easeOut' }}
+        className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl relative"
+        onClick={e => e.stopPropagation()}
+      >
+        <button onClick={onClose} className="absolute top-4 right-4 w-8 h-8 bg-white/80 backdrop-blur rounded-full flex items-center justify-center text-muted hover:bg-red-50 hover:text-danger transition-colors cursor-pointer z-10">
+          <X size={16} />
+        </button>
+        {product.image_url ? (
+          <img src={product.image_url} alt={product.name} className="w-full h-64 object-cover rounded-t-2xl" />
+        ) : (
+          <div className="w-full h-48 bg-bg flex items-center justify-center text-6xl text-border rounded-t-2xl">📷</div>
+        )}
+        <div className="p-6">
+          <div className="flex items-start justify-between gap-3 mb-3">
+            <h3 className="text-xl font-extrabold text-text">{product.name}</h3>
+            {product.badge && (
+              <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase text-white shrink-0 ${
+                product.badge === 'hit' ? 'bg-danger' : product.badge === 'new' ? 'bg-blue-500' : product.badge === 'sale' ? 'bg-success' : 'bg-gradient-to-br from-yellow-400 to-yellow-600 text-gray-800'
+              }`}>{product.badge.toUpperCase()}</span>
+            )}
+          </div>
+          {product.description && (
+            <p className="text-sm text-muted leading-relaxed mb-4">{product.description}</p>
+          )}
+          {supplier && (
+            <div className="flex items-center gap-2 text-sm text-muted mb-4 bg-bg rounded-lg p-3">
+              <Truck size={14} className="text-primary" />
+              <span className="font-medium text-text">{supplier.name}</span>
+              {supplier.delivery_day && <span>· доставка: {supplier.delivery_day}</span>}
+            </div>
+          )}
+          {/* Box type info */}
+          {product.product_type === 'box' && product.box_size && (
+            <div className="text-xs font-semibold px-3 py-2 rounded-lg mb-2 bg-blue-50 text-blue-700 flex items-center gap-2">
+              <Package size={14} />
+              Коробочный товар — {product.box_size} шт. в коробке
+            </div>
+          )}
+          {/* Order counts */}
+          <div className="mb-4 text-base">
+            <BoxAggBadge product={product} orderCount={orderCount} />
+          </div>
+          <BoxWarningBanner product={product} orderCount={orderCount} />
+          <div className="flex items-center justify-between gap-3 pt-4 border-t border-border">
+            {user ? (
+              <div className="text-2xl font-extrabold text-primary">{formatPrice(product.price)}</div>
+            ) : (
+              <div className="text-sm font-semibold text-muted">Цена для участников</div>
+            )}
+            {!user ? (
+              <button onClick={onJoin} className="flex items-center gap-1.5 px-5 py-2.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-lg text-sm font-bold cursor-pointer hover:-translate-y-0.5 transition-all">
+                <UserPlus size={15} /> Вступить
+              </button>
+            ) : unavailable ? (
+              <button disabled className="flex items-center gap-1.5 px-5 py-2.5 bg-light text-white rounded-lg text-sm font-bold cursor-not-allowed opacity-80">
+                <Clock size={15} /> Недоступно
+              </button>
+            ) : inCart ? (
+              <button onClick={onRemove} className="flex items-center gap-1.5 px-5 py-2.5 bg-danger text-white rounded-lg text-sm font-bold cursor-pointer hover:scale-[0.97] transition-all">
+                <Check size={15} /> В корзине
+              </button>
+            ) : (
+              <button onClick={onAdd} className="flex items-center gap-1.5 px-5 py-2.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-lg text-sm font-bold cursor-pointer hover:-translate-y-0.5 transition-all">
+                <ShoppingCart size={15} /> В корзину
+              </button>
+            )}
+          </div>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+interface ProductCardProps {
+  product: Product;
+  index: number;
+  user: unknown;
+  inCart: boolean;
+  supplier?: { name: string; delivery_day?: string };
+  orderCount: number;
+  onAdd: () => void;
+  onRemove: () => void;
+  onJoin: () => void;
+  onDetail: () => void;
+}
+
+const ProductCard = memo(function ProductCard({ product, index, user, inCart, supplier, orderCount, onAdd, onRemove, onJoin, onDetail }: ProductCardProps) {
+  const unavailable = product.is_available === false;
+
+  const badgeColors: Record<string, string> = {
+    new: 'bg-blue-500',
+    hit: 'bg-danger',
+    sale: 'bg-success',
+    vip: 'bg-gradient-to-br from-yellow-400 to-yellow-600 text-gray-800',
+  };
+
+  const handleCardClick = (e: React.MouseEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('button')) return;
+    onDetail();
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, delay: Math.min(index * 0.03, 0.15), ease: 'easeOut' }}
+      onClick={handleCardClick}
+      className={`bg-white rounded-xl border-[1.5px] border-border overflow-hidden flex flex-col relative shadow-sm transition-all duration-200 cursor-pointer ${unavailable ? 'opacity-75' : 'hover:-translate-y-1 hover:shadow-lg hover:border-primary/20'}`}
+    >
+      {/* Badge */}
+      {unavailable ? (
+        <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase z-[2] bg-light text-white">
+          НЕДОСТУПНО
+        </span>
+      ) : product.badge ? (
+        <span className={`absolute top-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase z-[2] text-white ${badgeColors[product.badge] || 'bg-muted'}`}>
+          {product.badge.toUpperCase()}
+        </span>
+      ) : null}
+
+      {/* Product type indicator */}
+      {product.product_type === 'box' && (
+        <span className="absolute top-3 right-3 px-2 py-0.5 rounded text-[9px] font-bold uppercase z-[2] bg-blue-100 text-blue-700 pointer-events-none">
+          📦 Коробка
+        </span>
+      )}
+
+      {/* Image */}
+      <div className="w-full pt-[70%] relative bg-bg overflow-hidden">
+        {product.image_url ? (
+          <img
+            src={product.image_url}
+            alt={product.name}
+            loading="lazy"
+            className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 hover:scale-105"
+          />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center text-5xl text-border">📷</div>
+        )}
+        {!user && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/18">
+            <Lock size={22} className="text-white drop-shadow-md" />
+          </div>
+        )}
+      </div>
+
+      {/* Body */}
+      <div className="p-4 flex-1 flex flex-col gap-2 max-sm:p-3">
+        <div className="text-[15px] font-bold text-text leading-snug max-sm:text-[13px] hover:text-primary transition-colors">{product.name}</div>
+        {product.description && (
+          <div className="text-[13px] text-muted leading-relaxed flex-1 line-clamp-2">{product.description}</div>
+        )}
+        {supplier && (
+          <div className="flex items-center gap-1.5 text-[11px] text-muted mt-0.5">
+            <Truck size={10} className="text-primary" />
+            Доставка: {supplier.delivery_day}
+          </div>
+        )}
+        {/* Box order aggregation on card */}
+        <BoxAggBadge product={product} orderCount={orderCount} />
+        <BoxWarningBanner product={product} orderCount={orderCount} />
+        <div className="flex items-center justify-between gap-2.5 mt-2 pt-3 border-t border-border max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
+          {user ? (
+            <div className="text-lg font-extrabold text-primary">{formatPrice(product.price)}</div>
+          ) : (
+            <div className="flex items-center gap-1.5 text-[13px] font-semibold text-muted bg-bg px-2.5 py-1.5 rounded-lg max-sm:text-center max-sm:justify-center">
+              <Lock size={11} className="text-primary opacity-70" />
+              Цена для участников
+            </div>
+          )}
+
+          {!user ? (
+            <button onClick={onJoin} className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-lg text-[13px] font-bold cursor-pointer hover:opacity-90 hover:-translate-y-0.5 transition-all whitespace-nowrap max-sm:w-full">
+              <UserPlus size={14} /> Вступить
+            </button>
+          ) : unavailable ? (
+            <button disabled className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-gradient-to-br from-light to-muted text-white border-none rounded-lg text-[13px] font-bold cursor-not-allowed opacity-80 whitespace-nowrap max-sm:w-full">
+              <Clock size={14} /> Недоступно
+            </button>
+          ) : inCart ? (
+            <button onClick={onRemove} className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-gradient-to-br from-danger to-red-700 text-white border-none rounded-lg text-[13px] font-bold cursor-pointer hover:scale-[0.97] transition-all whitespace-nowrap max-sm:w-full">
+              <Check size={14} /> В корзине
+            </button>
+          ) : (
+            <button onClick={onAdd} className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-lg text-[13px] font-bold cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all whitespace-nowrap max-sm:w-full">
+              <ShoppingCart size={14} /> В корзину
+            </button>
+          )}
+        </div>
+      </div>
+    </motion.div>
+  );
+});

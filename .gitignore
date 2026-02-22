@@ -13,6 +13,10 @@ venv/
 
 # Node
 node_modules/
+frontend/dist/
+
+# Uploads (not used — storage is on Supabase)
+uploads/
 
 # OS
 .DS_Store
