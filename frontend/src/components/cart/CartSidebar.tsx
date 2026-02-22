@@ -1,3 +1,4 @@
+import { API_BASE } from '../../api/client';
 import { useState, useEffect } from 'react';
 import { X, ShoppingCart, Minus, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -14,7 +15,7 @@ export default function CartSidebar() {
 
   useEffect(() => {
     if (sidebarOpen) {
-      fetch('/api/product-order-counts')
+      fetch(`${API_BASE}/api/product-order-counts`)
         .then(r => r.json())
         .then(data => { if (data && typeof data === 'object') setOrderCounts(data); })
         .catch(() => {});

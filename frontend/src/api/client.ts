@@ -1,6 +1,6 @@
 import type { Category, Subcategory, Product, Supplier, MusicTrack, User, Order, Review, Admin } from '../types';
 
-const API_BASE = '';
+export const API_BASE = import.meta.env.VITE_API_URL || '';
 
 async function _api<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(API_BASE + path, options);

@@ -1,3 +1,4 @@
+import { API_BASE } from '../../api/client';
 import { useState, useEffect } from 'react';
 import { Check, Loader2, AlertTriangle } from 'lucide-react';
 import Modal from '../ui/Modal';
@@ -17,7 +18,7 @@ export default function OrderModal() {
 
   useEffect(() => {
     if (orderModalOpen) {
-      fetch('/api/product-order-counts')
+      fetch(`${API_BASE}/api/product-order-counts`)
         .then(r => r.json())
         .then(data => { if (data && typeof data === 'object') setOrderCounts(data); })
         .catch(() => {});

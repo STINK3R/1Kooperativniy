@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { Users, ShieldCheck, ArrowRight } from 'lucide-react';
 import { useAppStore, useAuthStore } from '../../store';
 import { useNotificationStore } from '../../store';
+import { API_BASE } from '../../api/client';
 import { useEffect, useState, useCallback } from 'react';
 
 export default function Hero() {
@@ -16,7 +17,7 @@ export default function Hero() {
   const [videoError, setVideoError] = useState(false);
 
   useEffect(() => {
-    fetch('/api/settings')
+    fetch(`${API_BASE}/api/settings`)
       .then(r => r.json())
       .then(data => {
         if (data.hero_video_url) {

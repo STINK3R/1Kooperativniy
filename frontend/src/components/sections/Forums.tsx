@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Globe, MapPin, MessageSquare, Send, X, ArrowLeft, Loader2, Users, Lock } from 'lucide-react';
 import { useAuthStore } from '../../store';
 
+import { API_BASE } from '../../api/client';
+
 interface Forum { id: number; name: string; address_key?: string; description?: string; }
 interface ForumPost { id: number; forum_id: number; user_id?: number; user_name: string; text: string; created_at: string; }
 
@@ -46,7 +48,7 @@ export default function Forums() {
     const counts: Record<number, number> = {};
     for (const f of forums) {
       try {
-        const r = await fetch(`/api/forums/${f.id}/posts`);
+        const r = await fetch(`${API_BASE}/api/forums/${f.id}/posts`);
         const data = await r.json();
         const arr: ForumPost[] = Array.isArray(data) ? data : [];
         const lastRead = getLastReadId(f.id);
@@ -60,7 +62,7 @@ export default function Forums() {
   // Only READ existing forums — never create
   useEffect(() => {
     if (!user) return;
-    fetch('/api/forums')
+    fetch(`${API_BASE}/api/forums`)
       .then(r => r.json())
       .then((data: Forum[]) => {
         const list = Array.isArray(data) ? data : [];
@@ -87,7 +89,7 @@ export default function Forums() {
     }
     const poll = async () => {
       try {
-        const r = await fetch(`/api/forums/${activeForum.id}/posts`);
+        const r = await fetch(`${API_BASE}/api/forums/${activeForum.id}/posts`);
         const data = await r.json();
         if (Array.isArray(data)) setPosts(data);
       } catch { /* silent */ }
@@ -100,7 +102,7 @@ export default function Forums() {
     setActiveForum(forum);
     setLoading(true);
     try {
-      const r = await fetch(`/api/forums/${forum.id}/posts`);
+      const r = await fetch(`${API_BASE}/api/forums/${forum.id}/posts`);
       const data = await r.json();
       const arr = Array.isArray(data) ? data : [];
       setPosts(arr);
@@ -125,7 +127,7 @@ export default function Forums() {
     if (!newMsg.trim() || !activeForum || !user) return;
     setSending(true);
     try {
-      const r = await fetch('/api/forums/posts', {
+      const r = await fetch(`${API_BASE}/api/forums/posts`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ forum_id: activeForum.id, user_id: user.id, user_name: user.full_name, text: newMsg.trim() }),
       });

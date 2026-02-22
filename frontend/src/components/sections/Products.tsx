@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Star, ChevronDown, Lock, UserPlus, ShoppingCart, Check, Clock, Truck, Package, X, AlertTriangle } from 'lucide-react';
 import { useAppStore, useAuthStore, useCartStore, useNotificationStore } from '../../store';
 import { formatPrice, getBadgePriority } from '../../utils/format';
+import { API_BASE } from '../../api/client';
 import type { Product, Supplier } from '../../types';
 
 const PRODUCTS_PER_LOAD = 8;
@@ -30,7 +31,7 @@ export default function Products() {
 
   // Fetch order counts for box aggregation display
   const refreshOrderCounts = useCallback(() => {
-    fetch('/api/product-order-counts')
+    fetch(`${API_BASE}/api/product-order-counts`)
       .then(r => r.json())
       .then(data => { if (data && typeof data === 'object') setOrderCounts(data); })
       .catch(() => {});
