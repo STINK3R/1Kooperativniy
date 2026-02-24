@@ -1,20 +1,30 @@
 import { motion } from 'framer-motion';
-import { Users, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Users, ShieldCheck, ArrowRight, Play, Pause } from 'lucide-react';
 import { useAppStore, useAuthStore } from '../../store';
 import { useNotificationStore } from '../../store';
 import { API_BASE } from '../../api/client';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 
 export default function Hero() {
   const { products, categories, turnover } = useAppStore();
   const { user, openAuth } = useAuthStore();
   const show = useNotificationStore((s) => s.show);
-  // Use cached URL for instant first paint, then refresh from API
+  const mobileVideoRef = useRef<HTMLVideoElement>(null);
+  const desktopVideoRef = useRef<HTMLVideoElement>(null);
   const [videoUrl, setVideoUrl] = useState(() => {
     try { return sessionStorage.getItem('hero_video_url') || '/intro.mp4'; } catch { return '/intro.mp4'; }
   });
   const [videoLoaded, setVideoLoaded] = useState(false);
   const [videoError, setVideoError] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth <= 900);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
 
   useEffect(() => {
     fetch(`${API_BASE}/api/settings`)
@@ -22,7 +32,7 @@ export default function Hero() {
       .then(data => {
         if (data.hero_video_url) {
           setVideoUrl(data.hero_video_url);
-          try { sessionStorage.setItem('hero_video_url', data.hero_video_url); } catch {}
+          try { sessionStorage.setItem('hero_video_url', data.hero_video_url); } catch { return; }
         }
       })
       .catch(() => {});
@@ -30,6 +40,26 @@ export default function Hero() {
 
   const handleVideoReady = useCallback(() => setVideoLoaded(true), []);
   const handleVideoError = useCallback(() => { setVideoError(true); setVideoLoaded(true); }, []);
+
+  const getActiveVideo = useCallback(() => {
+    return isMobile ? mobileVideoRef.current : desktopVideoRef.current;
+  }, [isMobile]);
+
+  const togglePlay = useCallback(() => {
+    const video = getActiveVideo();
+    if (!video) return;
+    if (video.paused) {
+      video.muted = false;
+      video.play().then(() => setIsPlaying(true)).catch(() => {
+        // iOS fallback: try muted first
+        video.muted = true;
+        video.play().then(() => setIsPlaying(true)).catch(() => {});
+      });
+    } else {
+      video.pause();
+      setIsPlaying(false);
+    }
+  }, [getActiveVideo]);
 
   const handleJoin = () => {
     if (user) {
@@ -62,20 +92,81 @@ export default function Hero() {
             </span>
           </h2>
 
+          {/* Video for mobile (moved here for DOM order, hidden on desktop) */}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.6, delay: 0.1 }}
+            className="hidden max-[900px]:flex items-center justify-center w-full mb-6"
+          >
+            <div className="w-full max-w-[400px] h-56 max-sm:h-48 rounded-2xl overflow-hidden shadow-xl bg-black/20 relative">
+              {!videoLoaded && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/30 z-[1]">
+                  <div className="w-8 h-8 border-3 border-white/30 border-t-white rounded-full animate-spin" />
+                </div>
+              )}
+              {videoError ? (
+                <img src="/logo.png" alt="1Кооперативный" className="w-full h-full object-contain p-8 bg-white/10" />
+              ) : (
+                <>
+                  <video
+                    ref={mobileVideoRef}
+                    key={`mobile-${videoUrl}`}
+                    loop
+                    muted
+                    playsInline
+                    preload="metadata"
+                    className={`w-full h-full object-cover transition-opacity duration-300 ${videoLoaded ? 'opacity-100' : 'opacity-0'}`}
+                    onCanPlayThrough={handleVideoReady}
+                    onLoadedData={handleVideoReady}
+                    onPlaying={() => { handleVideoReady(); setIsPlaying(true); }}
+                    onPause={() => setIsPlaying(false)}
+                    onError={handleVideoError}
+                  >
+                    <source src={`${videoUrl}#t=0.001`} type="video/mp4" />
+                  </video>
+                  <button
+                    onClick={togglePlay}
+                    className="absolute inset-0 z-[2] flex items-center justify-center bg-transparent border-none cursor-pointer group"
+                    aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
+                  >
+                    <div className={`w-14 h-14 rounded-full flex items-center justify-center transition-all duration-300 ${isPlaying ? 'bg-black/0 group-hover:bg-black/40' : 'bg-black/50 group-hover:bg-black/60'}`}>
+                      {isPlaying ? (
+                        <Pause size={24} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                      ) : (
+                        <Play size={24} className="text-white ml-1" />
+                      )}
+                    </div>
+                  </button>
+                </>
+              )}
+            </div>
+          </motion.div>
+
           <p className="text-base text-white/80 mb-8 max-w-[480px] leading-relaxed max-md:text-sm max-sm:text-[13px]">
             Объединяем участников для совместных закупок. Проверенные поставщики, честные цены, доставка по адресу.
           </p>
 
           <div className="flex gap-3 flex-wrap max-md:flex-col max-md:gap-2.5">
-            <motion.button
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={handleJoin}
-              className="px-7 py-3.5 bg-white text-primary border-none rounded-full text-[15px] font-bold cursor-pointer shadow-[0_4px_20px_rgba(0,0,0,0.15)] max-md:w-full max-md:text-center flex items-center justify-center gap-2"
-            >
-              {user ? 'Перейти к каталогу' : 'Вступить в кооператив'}
-              <ArrowRight size={18} />
-            </motion.button>
+            {user ? (
+              <a
+                href="#products"
+                className="px-7 py-3.5 bg-white text-primary border-none rounded-full text-[15px] font-bold cursor-pointer shadow-[0_4px_20px_rgba(0,0,0,0.15)] max-md:w-full max-md:text-center flex items-center justify-center gap-2 hover:-translate-y-0.5 transition-all"
+              >
+                Перейти к каталогу
+                <ArrowRight size={18} />
+              </a>
+            ) : (
+              <motion.button
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.97 }}
+                onClick={handleJoin}
+                className="px-7 py-3.5 bg-white text-primary border-none rounded-full text-[15px] font-bold cursor-pointer shadow-[0_4px_20px_rgba(0,0,0,0.15)] max-md:w-full max-md:text-center flex items-center justify-center gap-2"
+              >
+                Вступить в кооператив
+                <ArrowRight size={18} />
+              </motion.button>
+            )}
             <a
               href="#features"
               className="px-7 py-3.5 bg-white/15 text-white border-[1.5px] border-white/40 rounded-full text-[15px] font-semibold hover:bg-white/25 transition-all max-md:w-full text-center"
@@ -105,14 +196,14 @@ export default function Hero() {
           </div>
         </motion.div>
 
-        {/* Video instead of mascot */}
+        {/* Video with play button — desktop only (mobile version is above between title and text) */}
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.8, delay: 0.2 }}
           className="shrink-0 flex items-center justify-center max-[900px]:hidden"
         >
-          <div className="w-80 h-64 rounded-2xl overflow-hidden shadow-2xl bg-black/20 relative">
+          <div className="w-80 h-64 max-[900px]:w-full max-[900px]:max-w-[400px] max-[900px]:h-56 max-sm:h-48 rounded-2xl overflow-hidden shadow-2xl bg-black/20 relative">
             {!videoLoaded && (
               <div className="absolute inset-0 flex items-center justify-center bg-black/30 z-[1]">
                 <div className="w-10 h-10 border-3 border-white/30 border-t-white rounded-full animate-spin" />
@@ -121,21 +212,38 @@ export default function Hero() {
             {videoError ? (
               <img src="/logo.png" alt="1Кооперативный" className="w-full h-full object-contain p-8 bg-white/10" />
             ) : (
-              <video
-                key={videoUrl}
-                autoPlay
-                muted
-                loop
-                playsInline
-                preload="auto"
-                className={`w-full h-full object-cover transition-opacity duration-300 ${videoLoaded ? 'opacity-100' : 'opacity-0'}`}
-                poster="/logo.png"
-                onCanPlayThrough={handleVideoReady}
-                onPlaying={handleVideoReady}
-                onError={handleVideoError}
-              >
-                <source src={videoUrl} type="video/mp4" />
-              </video>
+              <>
+                <video
+                  ref={desktopVideoRef}
+                  key={`desktop-${videoUrl}`}
+                  loop
+                  muted
+                  playsInline
+                  preload="metadata"
+                  className={`w-full h-full object-cover transition-opacity duration-300 ${videoLoaded ? 'opacity-100' : 'opacity-0'}`}
+                  onCanPlayThrough={handleVideoReady}
+                  onLoadedData={handleVideoReady}
+                  onPlaying={() => { handleVideoReady(); setIsPlaying(true); }}
+                  onPause={() => setIsPlaying(false)}
+                  onError={handleVideoError}
+                >
+                  <source src={`${videoUrl}#t=0.001`} type="video/mp4" />
+                </video>
+                {/* Play/Pause overlay button */}
+                <button
+                  onClick={togglePlay}
+                  className="absolute inset-0 z-[2] flex items-center justify-center bg-transparent border-none cursor-pointer group"
+                  aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
+                >
+                  <div className={`w-16 h-16 max-sm:w-14 max-sm:h-14 rounded-full flex items-center justify-center transition-all duration-300 ${isPlaying ? 'bg-black/0 group-hover:bg-black/40' : 'bg-black/50 group-hover:bg-black/60'}`}>
+                    {isPlaying ? (
+                      <Pause size={28} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                    ) : (
+                      <Play size={28} className="text-white ml-1" />
+                    )}
+                  </div>
+                </button>
+              </>
             )}
           </div>
         </motion.div>

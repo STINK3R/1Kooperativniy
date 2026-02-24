@@ -7,6 +7,16 @@ import { formatPrice } from '../../utils/format';
 
 export default function CartSidebar() {
   const { items, sidebarOpen, closeSidebar, changeQty, removeItem, total } = useCartStore();
+
+  // Prevent background scrolling when sidebar is open
+  useEffect(() => {
+    if (sidebarOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => { document.body.style.overflow = ''; };
+  }, [sidebarOpen]);
   const { openOrderModal } = useOrderStore();
   const { user, openAuth } = useAuthStore();
   const show = useNotificationStore((s) => s.show);
@@ -114,9 +124,15 @@ export default function CartSidebar() {
 
         {/* Footer */}
         <div className="px-6 py-5 border-t border-border bg-bg max-sm:px-4">
+          {items.length > 0 && (
+            <div className="flex justify-between items-center mb-1.5 text-[12px] text-muted gap-3">
+              <span className="italic">На развитие, поддержание сайта и продвижение проекта</span>
+              <span className="whitespace-nowrap shrink-0">{`200\u00A0₽`}</span>
+            </div>
+          )}
           <div className="flex justify-between items-center mb-4">
             <span className="text-[15px] font-semibold text-muted">Итого:</span>
-            <span className="text-[22px] font-extrabold text-text">{formatPrice(cartTotal)}</span>
+            <span className="text-[22px] font-extrabold text-text whitespace-nowrap">{formatPrice(items.length > 0 ? cartTotal + 200 : 0)}</span>
           </div>
           <button
             onClick={handleCheckout}

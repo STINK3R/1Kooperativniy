@@ -4,19 +4,39 @@ import Modal from '../ui/Modal';
 import { useAuthStore, useNotificationStore } from '../../store';
 import { updateUser, fetchUserOrders, cancelOrder } from '../../api/client';
 import { getInitials, formatPrice, formatDate } from '../../utils/format';
-import type { Order } from '../../types';
+import type { Order, User } from '../../types';
 
 export default function ProfileModal() {
   const { user, profileModalOpen, closeProfile, setUser } = useAuthStore();
+  if (!profileModalOpen || !user) return null;
+
+  return (
+    <ProfileModalContent
+      user={user}
+      onClose={closeProfile}
+      setUser={setUser}
+    />
+  );
+}
+
+interface ProfileModalContentProps {
+  user: User;
+  onClose: () => void;
+  setUser: (user: User | null) => void;
+}
+
+function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProps) {
   const show = useNotificationStore((s) => s.show);
 
-  const [surname, setSurname] = useState('');
-  const [fname, setFname] = useState('');
-  const [patronymic, setPatronymic] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [address, setAddress] = useState('');
-  const [telegram, setTelegram] = useState('');
+  const initialParts = (user.full_name || '').split(' ');
+
+  const [surname, setSurname] = useState(initialParts[0] || '');
+  const [fname, setFname] = useState(initialParts[1] || '');
+  const [patronymic, setPatronymic] = useState(initialParts[2] || '');
+  const [phone, setPhone] = useState(user.phone || '');
+  const [email, setEmail] = useState(user.email || '');
+  const [address, setAddress] = useState(user.address || '');
+  const [telegram, setTelegram] = useState(user.telegram_username || '');
   const [newPass, setNewPass] = useState('');
   const [newPass2, setNewPass2] = useState('');
   const [loading, setLoading] = useState(false);
@@ -26,25 +46,14 @@ export default function ProfileModal() {
   const [tab, setTab] = useState<'profile' | 'orders'>('profile');
 
   useEffect(() => {
-    if (profileModalOpen && user) {
-      const parts = (user.full_name || '').split(' ');
-      setSurname(parts[0] || '');
-      setFname(parts[1] || '');
-      setPatronymic(parts[2] || '');
-      setPhone(user.phone || '');
-      setEmail(user.email || '');
-      setAddress(user.address || '');
-      setTelegram(user.telegram_username || '');
-      setNewPass('');
-      setNewPass2('');
-      setError('');
-      setSuccess('');
-      // Load orders
-      if (user.id) {
-        fetchUserOrders(user.id).then(setOrders);
-      }
+    let cancelled = false;
+    if (user.id) {
+      fetchUserOrders(user.id).then((data) => {
+        if (!cancelled) setOrders(data);
+      });
     }
-  }, [profileModalOpen, user]);
+    return () => { cancelled = true; };
+  }, [user.id]);
 
   const handleSave = async () => {
     if (!user) return;
@@ -89,10 +98,8 @@ export default function ProfileModal() {
     cancelled: '❌ Отменён',
   };
 
-  if (!user) return null;
-
   return (
-    <Modal open={profileModalOpen} onClose={closeProfile} maxWidth="max-w-lg">
+    <Modal open={true} onClose={onClose} maxWidth="max-w-lg">
       {/* Profile Header */}
       <div className="flex items-center gap-4 mb-6 pb-5 border-b border-border">
         <div className="w-[60px] h-[60px] bg-gradient-to-br from-primary to-primary-light rounded-full flex items-center justify-center text-white text-[22px] font-bold shrink-0">

@@ -61,7 +61,7 @@ export default function Products() {
       list = products;
     }
     if (activeSubcategory) {
-      list = list.filter(p => (p as any).subcategory_id === activeSubcategory);
+      list = list.filter(p => p.subcategory_id === activeSubcategory);
     }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -286,9 +286,15 @@ export default function Products() {
                   inCart={cartItems.some(ci => ci.id === product.id)}
                   supplier={suppliers.find(s => s.id === product.supplier_id)}
                   orderCount={orderCounts[product.id] || 0}
-                  onAdd={() => {
+                  onAdd={(e?: React.MouseEvent) => {
                     addItem(product);
                     show(`"${product.name}" в корзине`, 'success');
+                    if (e) {
+                      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                      window.dispatchEvent(new CustomEvent('cart-item-added', { detail: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } }));
+                    } else {
+                      window.dispatchEvent(new CustomEvent('cart-item-added', { detail: {} }));
+                    }
                     if (product.product_type === 'box' && product.box_size) {
                       const oc = orderCounts[product.id] || 0;
                       if (oc < product.box_size / 2) {
@@ -386,6 +392,46 @@ function BoxWarningBanner({ product, orderCount }: { product: Product; orderCoun
   );
 }
 
+/* ── Image Slider for Product Modal ── */
+function ImageSlider({ images, mainUrl, name }: { images?: { url: string; is_main?: boolean }[]; mainUrl?: string | null; name: string }) {
+  const [idx, setIdx] = useState(0);
+  const allImages = useMemo(() => {
+    const imgs: string[] = [];
+    if (images && images.length > 0) {
+      // Main first, then others
+      const sorted = [...images].sort((a, b) => (b.is_main ? 1 : 0) - (a.is_main ? 1 : 0));
+      sorted.forEach(i => { if (i.url) imgs.push(i.url); });
+    }
+    if (imgs.length === 0 && mainUrl) imgs.push(mainUrl);
+    return imgs;
+  }, [images, mainUrl]);
+
+  if (allImages.length === 0) {
+    return <div className="w-full h-48 bg-bg flex items-center justify-center text-6xl text-border rounded-t-2xl">📷</div>;
+  }
+
+  return (
+    <div className="relative w-full h-64 bg-black/5 rounded-t-2xl overflow-hidden">
+      <img src={allImages[idx]} alt={name} className="w-full h-full object-cover transition-opacity duration-300" />
+      {allImages.length > 1 && (
+        <>
+          <button onClick={(e) => { e.stopPropagation(); setIdx(i => (i - 1 + allImages.length) % allImages.length); }} className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 bg-white/80 backdrop-blur rounded-full flex items-center justify-center text-text hover:bg-white transition-all cursor-pointer z-10 shadow-md">
+            <ChevronDown size={16} className="rotate-90" />
+          </button>
+          <button onClick={(e) => { e.stopPropagation(); setIdx(i => (i + 1) % allImages.length); }} className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 bg-white/80 backdrop-blur rounded-full flex items-center justify-center text-text hover:bg-white transition-all cursor-pointer z-10 shadow-md">
+            <ChevronDown size={16} className="-rotate-90" />
+          </button>
+          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1.5 z-10">
+            {allImages.map((_, i) => (
+              <button key={i} onClick={(e) => { e.stopPropagation(); setIdx(i); }} className={`w-2 h-2 rounded-full transition-all cursor-pointer ${i === idx ? 'bg-white scale-125 shadow-md' : 'bg-white/50'}`} />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 /* ── Product Detail Modal ── */
 function ProductDetailModal({ product, supplier, user, inCart, orderCount, onAdd, onRemove, onJoin, onClose }: {
   product: Product; supplier?: Supplier; user: unknown; inCart: boolean; orderCount: number;
@@ -412,11 +458,7 @@ function ProductDetailModal({ product, supplier, user, inCart, orderCount, onAdd
         <button onClick={onClose} className="absolute top-4 right-4 w-8 h-8 bg-white/80 backdrop-blur rounded-full flex items-center justify-center text-muted hover:bg-red-50 hover:text-danger transition-colors cursor-pointer z-10">
           <X size={16} />
         </button>
-        {product.image_url ? (
-          <img src={product.image_url} alt={product.name} className="w-full h-64 object-cover rounded-t-2xl" />
-        ) : (
-          <div className="w-full h-48 bg-bg flex items-center justify-center text-6xl text-border rounded-t-2xl">📷</div>
-        )}
+        <ImageSlider images={product.images} mainUrl={product.image_url} name={product.name} />
         <div className="p-6">
           <div className="flex items-start justify-between gap-3 mb-3">
             <h3 className="text-xl font-extrabold text-text">{product.name}</h3>
@@ -430,10 +472,21 @@ function ProductDetailModal({ product, supplier, user, inCart, orderCount, onAdd
             <p className="text-sm text-muted leading-relaxed mb-4">{product.description}</p>
           )}
           {supplier && (
-            <div className="flex items-center gap-2 text-sm text-muted mb-4 bg-bg rounded-lg p-3">
-              <Truck size={14} className="text-primary" />
-              <span className="font-medium text-text">{supplier.name}</span>
-              {supplier.delivery_day && <span>· доставка: {supplier.delivery_day}</span>}
+            <div className="flex flex-col gap-1.5 text-sm text-muted mb-4 bg-bg rounded-lg p-3">
+              <div className="flex items-center gap-2">
+                <Truck size={14} className="text-primary" />
+                <span className="font-medium text-text">{supplier.name}</span>
+              </div>
+              {supplier.delivery_day && (
+                <div className="flex items-center gap-2 pl-[22px]">
+                  <span>Доставка: {supplier.delivery_day}</span>
+                </div>
+              )}
+              {supplier.assembly_date && (
+                <div className="flex items-center gap-2 pl-[22px]">
+                  <span className="font-semibold text-secondary">Сборка: {supplier.assembly_date}!</span>
+                </div>
+              )}
             </div>
           )}
           {/* Box type info */}
@@ -483,9 +536,9 @@ interface ProductCardProps {
   index: number;
   user: unknown;
   inCart: boolean;
-  supplier?: { name: string; delivery_day?: string };
+  supplier?: { name: string; delivery_day?: string; assembly_date?: string };
   orderCount: number;
-  onAdd: () => void;
+  onAdd: (e?: React.MouseEvent) => void;
   onRemove: () => void;
   onJoin: () => void;
   onDetail: () => void;
@@ -513,7 +566,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: Math.min(index * 0.03, 0.15), ease: 'easeOut' }}
       onClick={handleCardClick}
-      className={`bg-white rounded-xl border-[1.5px] border-border overflow-hidden flex flex-col relative shadow-sm transition-all duration-200 cursor-pointer ${unavailable ? 'opacity-75' : 'hover:-translate-y-1 hover:shadow-lg hover:border-primary/20'}`}
+      className={`bg-white rounded-xl border-[1.5px] border-border overflow-hidden flex flex-col relative shadow-sm transition-all duration-300 ease-out cursor-pointer ${unavailable ? 'opacity-75' : 'hover:-translate-y-1.5 hover:shadow-xl hover:border-primary/25'}`}
     >
       {/* Badge */}
       {unavailable ? (
@@ -540,7 +593,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
             src={product.image_url}
             alt={product.name}
             loading="lazy"
-            className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 hover:scale-105"
+            className="absolute inset-0 w-full h-full object-cover"
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center text-5xl text-border">📷</div>
@@ -556,18 +609,29 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
       <div className="p-4 flex-1 flex flex-col gap-2 max-sm:p-3">
         <div className="text-[15px] font-bold text-text leading-snug max-sm:text-[13px] hover:text-primary transition-colors">{product.name}</div>
         {product.description && (
-          <div className="text-[13px] text-muted leading-relaxed flex-1 line-clamp-2">{product.description}</div>
+          <div className="text-[13px] text-muted leading-relaxed line-clamp-2">{product.description}</div>
         )}
+        <div className="flex-1" />
         {supplier && (
-          <div className="flex items-center gap-1.5 text-[11px] text-muted mt-0.5">
-            <Truck size={10} className="text-primary" />
-            Доставка: {supplier.delivery_day}
+          <div className="flex flex-col gap-0.5 mt-0.5">
+            {supplier.delivery_day && (
+              <div className="flex items-center gap-1.5 text-[11px] text-muted">
+                <Truck size={10} className="text-primary" />
+                Доставка: {supplier.delivery_day}
+              </div>
+            )}
+            {supplier.assembly_date && (
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-secondary">
+                <Clock size={10} />
+                Сборка: {supplier.assembly_date}!
+              </div>
+            )}
           </div>
         )}
         {/* Box order aggregation on card */}
         <BoxAggBadge product={product} orderCount={orderCount} />
         <BoxWarningBanner product={product} orderCount={orderCount} />
-        <div className="flex items-center justify-between gap-2.5 mt-2 pt-3 border-t border-border max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
+        <div className="flex items-center justify-between gap-2.5 mt-auto pt-3 border-t border-border max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
           {user ? (
             <div className="text-lg font-extrabold text-primary">{formatPrice(product.price)}</div>
           ) : (
@@ -590,7 +654,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
               <Check size={14} /> В корзине
             </button>
           ) : (
-            <button onClick={onAdd} className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-lg text-[13px] font-bold cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all whitespace-nowrap max-sm:w-full">
+            <button onClick={(e) => onAdd(e)} className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-lg text-[13px] font-bold cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all whitespace-nowrap max-sm:w-full">
               <ShoppingCart size={14} /> В корзину
             </button>
           )}

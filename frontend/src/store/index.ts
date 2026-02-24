@@ -57,6 +57,7 @@ interface AuthState {
   user: User | null;
   authModalOpen: boolean;
   authTab: 'login' | 'register';
+  setAuthTab: (tab: 'login' | 'register') => void;
   profileModalOpen: boolean;
   forgotPasswordOpen: boolean;
   setUser: (user: User | null) => void;
@@ -76,6 +77,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: savedUser ? JSON.parse(savedUser) : null,
   authModalOpen: false,
   authTab: 'login',
+  setAuthTab: (tab) => set({ authTab: tab }),
   profileModalOpen: false,
   forgotPasswordOpen: false,
   setUser: (user) => {
@@ -178,6 +180,7 @@ export const useCartStore = create<CartState>((set, get) => ({
 // ==================== ORDER STORE ====================
 interface OrderState {
   orders: Order[];
+  ordersLoading: boolean;
   orderModalOpen: boolean;
   loadOrders: () => Promise<void>;
   openOrderModal: () => void;
@@ -186,12 +189,21 @@ interface OrderState {
 
 export const useOrderStore = create<OrderState>((set) => ({
   orders: [],
+  ordersLoading: false,
   orderModalOpen: false,
   loadOrders: async () => {
     const user = useAuthStore.getState().user;
-    if (!user?.id) return;
-    const orders = await fetchUserOrders(user.id);
-    set({ orders });
+    if (!user?.id) {
+      set({ orders: [], ordersLoading: false });
+      return;
+    }
+    set({ ordersLoading: true });
+    try {
+      const orders = await fetchUserOrders(user.id);
+      set({ orders, ordersLoading: false });
+    } catch {
+      set({ ordersLoading: false });
+    }
   },
   openOrderModal: () => set({ orderModalOpen: true }),
   closeOrderModal: () => set({ orderModalOpen: false }),

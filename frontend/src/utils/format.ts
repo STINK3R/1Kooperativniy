@@ -1,6 +1,6 @@
 export function formatPrice(price: number | null | undefined): string {
   if (price === null || price === undefined) return 'По запросу';
-  return Number(price).toLocaleString('ru-RU') + ' ₽';
+  return Number(price).toLocaleString('ru-RU') + '\u00A0₽';
 }
 
 export function formatDate(iso: string | undefined): string {

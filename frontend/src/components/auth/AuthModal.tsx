@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { LogIn, UserPlus, Loader2, Mail, Phone, Lock, User, AtSign, Eye, EyeOff, Clock, CheckCircle2 } from 'lucide-react';
 import Modal from '../ui/Modal';
 import AddressFields from '../ui/AddressFields';
@@ -6,11 +6,10 @@ import { useAuthStore, useNotificationStore, useAppStore, useMusicStore } from '
 import { registerUser, loginUser } from '../../api/client';
 
 export default function AuthModal() {
-  const { authModalOpen, authTab, closeAuth, setUser, openForgotPassword } = useAuthStore();
+  const { authModalOpen, authTab, setAuthTab, closeAuth, setUser, openForgotPassword } = useAuthStore();
   const show = useNotificationStore((s) => s.show);
   const musicTracks = useAppStore((s) => s.musicTracks);
   const musicPlaying = useMusicStore((s) => s.playing);
-  const [tab, setTab] = useState<'login' | 'register'>(authTab);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -29,15 +28,6 @@ export default function AuthModal() {
   const [regTelegram, setRegTelegram] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regCharter, setRegCharter] = useState(false);
-
-  // Sync tab with store whenever modal opens or authTab changes
-  useEffect(() => {
-    if (authModalOpen) {
-      setTab(authTab);
-      setError('');
-      setSuccess('');
-    }
-  }, [authModalOpen, authTab]);
 
   const handleLogin = async () => {
     if (!loginPhone || !loginPassword) { setError('Заполните все поля'); return; }
@@ -121,31 +111,28 @@ export default function AuthModal() {
       {/* Tabs */}
       <div className="flex gap-0 border-b-2 border-border mb-0">
         <button
-          onClick={() => { setTab('login'); setError(''); }}
+          onClick={() => { setAuthTab('login'); setError(''); }}
           className={`flex-1 flex items-center justify-center gap-1.5 px-5 py-3 bg-transparent border-none text-sm font-semibold cursor-pointer border-b-2 -mb-[2px] transition-all ${
-            tab === 'login' ? 'text-primary border-primary' : 'text-muted border-transparent'
+            authTab === 'login' ? 'text-primary border-primary' : 'text-muted border-transparent'
           }`}
         >
           <LogIn size={15} /> Вход
         </button>
         <button
-          onClick={() => { setTab('register'); setError(''); }}
+          onClick={() => { setAuthTab('register'); setError(''); }}
           className={`flex-1 flex items-center justify-center gap-1.5 px-5 py-3 bg-transparent border-none text-sm font-semibold cursor-pointer border-b-2 -mb-[2px] transition-all ${
-            tab === 'register' ? 'text-primary border-primary' : 'text-muted border-transparent'
+            authTab === 'register' ? 'text-primary border-primary' : 'text-muted border-transparent'
           }`}
         >
           <UserPlus size={15} /> Регистрация
         </button>
       </div>
 
-      {error && (
-        <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mt-4 mb-2">{error}</div>
-      )}
       {success && (
         <div className="text-[13px] text-primary bg-primary/10 px-3.5 py-2.5 rounded-lg mt-4 mb-2">{success}</div>
       )}
 
-      {tab === 'login' ? (
+      {authTab === 'login' ? (
         <div className="pt-5">
           <div className="mb-4">
             <label className="block text-[13px] font-semibold text-text mb-1.5">Телефон</label>
@@ -182,6 +169,9 @@ export default function AuthModal() {
               </button>
             </div>
           </div>
+          {error && (
+            <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-3">{error}</div>
+          )}
           <button
             onClick={handleLogin}
             disabled={loading}
@@ -197,7 +187,7 @@ export default function AuthModal() {
           </div>
           <div className="text-center mt-4 text-[13px] text-muted">
             Нет аккаунта?{' '}
-            <button onClick={() => setTab('register')} className="text-primary font-semibold bg-transparent border-none cursor-pointer hover:underline">
+            <button onClick={() => setAuthTab('register')} className="text-primary font-semibold bg-transparent border-none cursor-pointer hover:underline">
               Зарегистрироваться
             </button>
           </div>
@@ -292,16 +282,27 @@ export default function AuthModal() {
             <p>5. Минимальные требования для заморозки: 1 коробка (10-15 штук).</p>
             <p>6. Для фруктов/овощей: минимум 20 штук на адрес за период.</p>
           </div>
-          <label className="flex items-start gap-2.5 mb-4 text-[13px] text-text cursor-pointer">
-            <input
-              type="checkbox"
-              checked={regCharter}
-              onChange={e => setRegCharter(e.target.checked)}
-              className="w-[18px] h-[18px] shrink-0 accent-primary mt-0.5 cursor-pointer"
-            />
+          <div
+            onClick={() => setRegCharter(!regCharter)}
+            className="flex items-start gap-2.5 mb-4 text-[13px] text-text cursor-pointer select-none"
+          >
+            <span
+              className={`w-[20px] h-[20px] shrink-0 mt-0.5 rounded border-[1.5px] flex items-center justify-center transition-all cursor-pointer ${
+                regCharter ? 'bg-primary border-primary' : 'bg-white border-border'
+              }`}
+            >
+              {regCharter && (
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              )}
+            </span>
             <span>Я ознакомился(ась) с уставом кооператива и согласен(на) с его условиями</span>
-          </label>
+          </div>
 
+          {error && (
+            <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-3">{error}</div>
+          )}
           <button
             onClick={handleRegister}
             disabled={loading || !regCharter}
@@ -312,7 +313,7 @@ export default function AuthModal() {
           </button>
           <div className="text-center mt-4 text-[13px] text-muted">
             Уже есть аккаунт?{' '}
-            <button onClick={() => setTab('login')} className="text-primary font-semibold bg-transparent border-none cursor-pointer hover:underline">
+            <button onClick={() => setAuthTab('login')} className="text-primary font-semibold bg-transparent border-none cursor-pointer hover:underline">
               Войти
             </button>
           </div>

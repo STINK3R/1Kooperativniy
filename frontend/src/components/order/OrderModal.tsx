@@ -8,22 +8,48 @@ import { createOrder, fetchUserById } from '../../api/client';
 import { formatPrice } from '../../utils/format';
 
 const TG_BOT_USERNAME = 'Kooperativ1_bot';
+const DEVELOPMENT_FEE = 200;
 
 export default function OrderModal() {
   const { orderModalOpen, closeOrderModal } = useOrderStore();
   const { items, total, clearCart } = useCartStore();
   const { user, setUser } = useAuthStore();
   const show = useNotificationStore((s) => s.show);
+
+  if (!orderModalOpen) return null;
+
+  return (
+    <OrderModalContent
+      user={user}
+      setUser={setUser}
+      items={items}
+      total={total}
+      clearCart={clearCart}
+      closeOrderModal={closeOrderModal}
+      show={show}
+    />
+  );
+}
+
+interface OrderModalContentProps {
+  user: ReturnType<typeof useAuthStore.getState>['user'];
+  setUser: ReturnType<typeof useAuthStore.getState>['setUser'];
+  items: ReturnType<typeof useCartStore.getState>['items'];
+  total: ReturnType<typeof useCartStore.getState>['total'];
+  clearCart: ReturnType<typeof useCartStore.getState>['clearCart'];
+  closeOrderModal: () => void;
+  show: (text: string, type?: 'success' | 'error') => void;
+}
+
+function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderModal, show }: OrderModalContentProps) {
   const [orderCounts, setOrderCounts] = useState<Record<number, number>>({});
 
   useEffect(() => {
-    if (orderModalOpen) {
-      fetch(`${API_BASE}/api/product-order-counts`)
-        .then(r => r.json())
-        .then(data => { if (data && typeof data === 'object') setOrderCounts(data); })
-        .catch(() => {});
-    }
-  }, [orderModalOpen]);
+    fetch(`${API_BASE}/api/product-order-counts`)
+      .then(r => r.json())
+      .then(data => { if (data && typeof data === 'object') setOrderCounts(data); })
+      .catch(() => {});
+  }, []);
 
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -80,8 +106,7 @@ export default function OrderModal() {
       return;
     }
 
-    const tg = user?.telegram_username;
-    setSuccess(`✅ Заказ #${result.id} принят! ${tg ? 'Бот уведомит вас в Telegram.' : 'Свяжемся по телефону.'}`);
+    setSuccess(`✅ Заказ #${result.id} принят! Уведомление о статусе заказа придёт на вашу электронную почту.`);
     clearCart();
     show('Заказ оформлен!', 'success');
     window.dispatchEvent(new Event('order-placed'));
@@ -96,14 +121,11 @@ export default function OrderModal() {
 
   return (
     <Modal
-      open={orderModalOpen}
+      open={true}
       onClose={closeOrderModal}
       title="Оформление заказа"
       subtitle="Проверьте данные и подтвердите"
     >
-      {error && (
-        <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-4">{error}</div>
-      )}
       {success && (
         <div className="text-[13px] text-primary bg-primary/10 px-3.5 py-2.5 rounded-lg mb-4">{success}</div>
       )}
@@ -158,9 +180,13 @@ export default function OrderModal() {
                 </div>
               );
             })}
+            <div className="flex items-center justify-between text-[13px] py-1 text-text gap-1.5">
+              <span className="truncate text-muted italic">На развитие, поддержание сайта и продвижение проекта</span>
+              <span className="whitespace-nowrap">{formatPrice(DEVELOPMENT_FEE)}</span>
+            </div>
             <div className="flex justify-between text-[15px] font-bold pt-2.5 mt-1.5 border-t border-border text-text">
               <span>Итого</span>
-              <span>{formatPrice(cartTotal)}</span>
+              <span>{formatPrice(cartTotal + DEVELOPMENT_FEE)}</span>
             </div>
           </div>
 
@@ -182,6 +208,10 @@ export default function OrderModal() {
             <label className="block text-[13px] font-semibold text-text mb-1.5">Комментарий</label>
             <textarea value={comment} onChange={e => setComment(e.target.value)} placeholder="Пожелания к заказу..." className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white resize-y min-h-[60px] focus:outline-none focus:border-primary transition-all font-[inherit]" />
           </div>
+
+          {error && (
+            <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-4">{error}</div>
+          )}
 
           <button
             onClick={handleSubmit}

@@ -1,10 +1,11 @@
 """
 1Кооперативный — Python Backend (Flask)
-Proxies all Supabase DB calls so keys stay server-side.
+All DB calls use PostgreSQL directly.
 """
 
 import os
 import re as _re
+import json
 import hashlib
 import time
 import smtplib
@@ -12,21 +13,23 @@ import threading
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from collections import defaultdict
-from urllib.parse import quote as _url_quote
+from contextlib import contextmanager
 
-from flask import Flask, request, jsonify, send_from_directory, abort
+from flask import Flask, request, jsonify, send_from_directory, abort, g
 from flask_cors import CORS
+import hmac
+import base64
 import gzip as _gzip
 from io import BytesIO
 from dotenv import load_dotenv
-import httpx
+import psycopg2
+import psycopg2.extras
+from psycopg2.pool import ThreadedConnectionPool
 
 load_dotenv()
 
 # ── Config ──────────────────────────────────────
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
-SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
-SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", SUPABASE_KEY)  # optional: full access
+DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://coop:coop@localhost:5432/coop")
 SECRET_KEY = os.environ.get("SERVER_SECRET", "coop-secret-change-me")
 
 # ── SMTP Config ─────────────────────────────────
@@ -37,9 +40,6 @@ SMTP_PASS = os.environ.get("SMTP_PASS", "")
 SMTP_FROM = os.environ.get("SMTP_FROM", SMTP_USER or "noreply@1kooperativniy.ru")
 SMTP_ENABLED = bool(SMTP_HOST and SMTP_USER and SMTP_PASS)
 
-if not SUPABASE_URL or not SUPABASE_KEY:
-    raise SystemExit("❌ SUPABASE_URL and SUPABASE_KEY must be set in .env")
-
 if not SMTP_ENABLED:
     print("⚠️  SMTP not configured — email notifications disabled.")
     print(f"   SMTP_HOST={'SET' if SMTP_HOST else 'MISSING'}, SMTP_USER={'SET' if SMTP_USER else 'MISSING'}, SMTP_PASS={'SET' if SMTP_PASS else 'MISSING'}")
@@ -47,18 +47,39 @@ if not SMTP_ENABLED:
 else:
     print(f"✅ SMTP configured: {SMTP_HOST}:{SMTP_PORT} as {SMTP_USER}")
 
-SUPA_HEADERS = {
-    "apikey": SUPABASE_KEY,
-    "Authorization": f"Bearer {SUPABASE_KEY}",
-    "Content-Type": "application/json",
-    "Prefer": "return=representation",
-}
-
-SUPA_REST = f"{SUPABASE_URL}/rest/v1"
-SUPA_STORAGE = f"{SUPABASE_URL}/storage/v1"
+# ── Upload directory for files ──
+UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "uploads")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 app = Flask(__name__, static_folder=None)
+app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB
 CORS(app, resources={r"/api/*": {"origins": "*"}})
+
+
+# ── PostgreSQL connection pool ─────────────────
+_pool = None
+
+def get_pool():
+    global _pool
+    if _pool is None:
+        _pool = ThreadedConnectionPool(2, 20, DATABASE_URL)
+    return _pool
+
+@contextmanager
+def get_db():
+    pool = get_pool()
+    conn = pool.getconn()
+    try:
+        conn.autocommit = False
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        yield cur
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+        pool.putconn(conn)
 
 
 # ── Gzip compression middleware ────────────────
@@ -86,9 +107,68 @@ def compress_response(response):
     response.headers['Vary'] = 'Accept-Encoding'
     return response
 
+
+@app.after_request
+def admin_token_refresh(response):
+    """Auto-refresh admin token if older than 30 min. Sent via response header."""
+    try:
+        payload = getattr(g, 'admin_payload', None)
+        if payload:
+            age = time.time() - payload.get("ts", 0)
+            if age > ADMIN_TOKEN_REFRESH:
+                new_token = _create_admin_token(payload)
+                response.headers['X-Admin-Token-Refresh'] = new_token
+    except Exception:
+        pass
+    return response
+
+
 # ── Rate limiting ───────────────────────────────
 _rate_store: dict[str, list[float]] = defaultdict(list)
 RATE_LIMIT = 30  # requests per minute per IP
+
+# ── Admin HMAC-signed tokens (stateless, survives server restarts) ────
+ADMIN_TOKEN_TTL = 3600  # 1 hour inactivity window
+ADMIN_TOKEN_REFRESH = 1800  # refresh token after 30 min
+
+
+def _create_admin_token(admin_info: dict) -> str:
+    """Create an HMAC-signed token. No server-side state needed."""
+    payload = json.dumps({
+        "id": admin_info.get("id", 0),
+        "u": admin_info.get("username", "admin"),
+        "ts": int(time.time())
+    }, separators=(',', ':'))
+    sig = hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
+    token = base64.urlsafe_b64encode(f"{payload}|{sig}".encode()).decode()
+    return token
+
+
+def _verify_admin_token() -> bool:
+    """Verify HMAC-signed token. No server-side state needed."""
+    auth = request.headers.get("Authorization", "")
+    token_str = ""
+    if auth.startswith("Bearer "):
+        token_str = auth[7:]
+    if not token_str:
+        token_str = request.headers.get("X-Admin-Token", "")
+    if not token_str:
+        return False
+    try:
+        decoded = base64.urlsafe_b64decode(token_str).decode()
+        payload_str, sig = decoded.rsplit("|", 1)
+        expected = hmac.new(SECRET_KEY.encode(), payload_str.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            return False
+        payload = json.loads(payload_str)
+        age = time.time() - payload.get("ts", 0)
+        if age > ADMIN_TOKEN_TTL:
+            return False
+        # Store payload for potential token refresh
+        g.admin_payload = payload
+        return True
+    except Exception:
+        return False
 
 
 def rate_limited():
@@ -102,56 +182,15 @@ def rate_limited():
     return False
 
 
-# ── Supabase helpers ────────────────────────────
-http = httpx.Client(timeout=15)
-
-
-def supa_get(path, params=None):
-    r = http.get(f"{SUPA_REST}/{path}", headers=SUPA_HEADERS, params=params or {})
-    r.raise_for_status()
-    return r.json()
-
-
-def _mutate_headers():
-    # Use service key if provided for mutating operations
-    if SUPABASE_SERVICE_KEY and SUPABASE_SERVICE_KEY != SUPABASE_KEY:
-        h = SUPA_HEADERS.copy()
-        h["apikey"] = SUPABASE_SERVICE_KEY
-        h["Authorization"] = f"Bearer {SUPABASE_SERVICE_KEY}"
-        return h
-    return SUPA_HEADERS
-
-def supa_post(path, json_data):
-    r = http.post(f"{SUPA_REST}/{path}", headers=_mutate_headers(), json=json_data)
-    r.raise_for_status()
-    return r.json()
-
-
-def supa_patch(path, json_data):
-    r = http.patch(f"{SUPA_REST}/{path}", headers=_mutate_headers(), json=json_data)
-    r.raise_for_status()
-    return r.json()
-
-
-def supa_delete(path):
-    r = http.delete(f"{SUPA_REST}/{path}", headers=_mutate_headers())
-    r.raise_for_status()
-    return True
-
-
+# ── Helpers ────────────────────────────────────
 def hash_password(pw: str) -> str:
     """Simple SHA-256 hash for passwords. Better than plaintext."""
     return hashlib.sha256(pw.encode()).hexdigest()
 
 
 def _normalize_address_part(part: str) -> str:
-    """Normalize an address part: strip common prefixes (д, дом, ул, улица, г, город, пр, проспект etc.)
-    and extract the core value for comparison.
-    Examples: 'д5' -> '5', 'дом 5' -> '5', 'ул. Ленина' -> 'ленина', 'г. Москва' -> 'москва'
-    """
     s = part.strip().lower()
     s = s.replace('.', ' ').replace(',', ' ')
-    # Strip common prefixes
     prefixes = [
         r'^дом\s*', r'^д\s*', r'^улица\s*', r'^ул\s*',
         r'^город\s*', r'^гор\s*', r'^г\s*',
@@ -166,71 +205,77 @@ def _normalize_address_part(part: str) -> str:
 
 
 def normalize_address_key(address: str) -> str:
-    """Build a normalized address_key from an address string like 'Город, Улица, Дом'.
-    Only uses city, street, house (first 3 parts). Strips prefixes and lowercases.
-    """
     parts = [p.strip() for p in address.split(',') if p.strip()]
-    # Take up to 3 parts: city, street, house
     normalized = []
     for p in parts[:3]:
         normalized.append(_normalize_address_part(p))
     return ', '.join(normalized)
 
 
-def _find_forum_by_normalized_address(address: str):
-    """Find existing forum matching the normalized address.
-    Compares normalized versions of address_key to handle д5 == 5 etc.
-    """
+def _find_forum_by_normalized_address(cur, address: str):
     target_key = normalize_address_key(address)
     if not target_key:
         return None
     try:
-        # Get all non-general forums
-        forums = supa_get("coop_forums?address_key=neq.general&select=*")
+        cur.execute("SELECT * FROM coop_forums WHERE address_key NOT IN ('general', 'social')")
+        forums = cur.fetchall()
         for f in (forums or []):
             existing_key = normalize_address_key(f.get("address_key", ""))
             if existing_key == target_key:
-                return f
+                return dict(f)
     except:
         pass
     return None
 
 
-def _ensure_local_forum(address: str):
-    """Find or create a local forum for the given address (city, street, house).
-    Uses normalized matching so 'д5' matches '5', 'ул. Ленина' matches 'Ленина', etc.
-    """
+def _ensure_local_forum(cur, address: str):
     if not address:
         return
     parts = [p.strip() for p in address.split(',') if p.strip()]
-    # Build address_key from city, street, house (first 3 parts)
     address_key = ', '.join(parts[:3])
     if not address_key:
         return
     try:
-        # Check exact match first
-        encoded_key = _url_quote(address_key, safe='')
-        existing = supa_get(f"coop_forums?address_key=eq.{encoded_key}&select=id&limit=1")
-        if existing:
-            return  # Forum already exists for this exact address
-        # Check normalized match
-        normalized_match = _find_forum_by_normalized_address(address_key)
+        cur.execute("SELECT id FROM coop_forums WHERE address_key = %s LIMIT 1", (address_key,))
+        if cur.fetchone():
+            return
+        normalized_match = _find_forum_by_normalized_address(cur, address_key)
         if normalized_match:
-            return  # Forum already exists with equivalent address
-        # Create new local forum
-        supa_post("coop_forums", [{
-            "name": address_key,
-            "address_key": address_key,
-            "description": f"Форум для адреса: {address_key}",
-        }])
+            return
+        cur.execute(
+            "INSERT INTO coop_forums (name, address_key, description) VALUES (%s, %s, %s)",
+            (address_key, address_key, f"Форум для адреса: {address_key}")
+        )
         print(f"✅ Created local forum for: {address_key}")
     except Exception as e:
         print(f"⚠️ Forum creation error for '{address_key}': {e}")
 
 
+def _row_to_dict(row):
+    """Convert a RealDictRow to a plain dict with JSON-safe types."""
+    if row is None:
+        return None
+    from decimal import Decimal
+    d = dict(row)
+    for k, v in d.items():
+        if hasattr(v, 'isoformat'):
+            d[k] = v.isoformat()
+        elif isinstance(v, memoryview):
+            d[k] = bytes(v).decode('utf-8', errors='replace')
+        elif isinstance(v, Decimal):
+            d[k] = float(v)
+        elif k == 'items' and isinstance(v, (list, dict)):
+            # JSONB comes as Python object — serialize to string for frontend compatibility
+            d[k] = json.dumps(v, ensure_ascii=False)
+    return d
+
+
+def _rows_to_list(rows):
+    return [_row_to_dict(r) for r in (rows or [])]
+
+
 # ── Email helpers ──────────────────────────────
 def _send_email_sync(to: str, subject: str, html_body: str):
-    """Send an HTML email via SMTP. Called in a background thread."""
     if not SMTP_ENABLED or not to:
         print(f"📧 Email skipped: SMTP_ENABLED={SMTP_ENABLED}, to={to or 'empty'}")
         return
@@ -253,27 +298,22 @@ def _send_email_sync(to: str, subject: str, html_body: str):
 
 
 def send_email(to: str, subject: str, html_body: str):
-    """Fire-and-forget email in a background thread."""
     threading.Thread(target=_send_email_sync, args=(to, subject, html_body), daemon=True).start()
 
 
 def _email_wrapper(content: str) -> str:
-    """Wrap email content in a premium styled template."""
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#f4f6f8;font-family:'Segoe UI',Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased">
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f8;padding:32px 16px">
 <tr><td align="center">
 <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%">
-  <!-- Header -->
   <tr><td style="background:linear-gradient(135deg,#2E7D32 0%,#43A047 100%);padding:28px 32px;border-radius:16px 16px 0 0;text-align:center">
     <div style="font-size:22px;font-weight:800;color:#fff;letter-spacing:-0.3px">1Кооперативный</div>
     <div style="font-size:12px;color:rgba(255,255,255,0.75);margin-top:4px;text-transform:uppercase;letter-spacing:1.5px">Закрытый потребительский кооператив</div>
   </td></tr>
-  <!-- Body -->
   <tr><td style="background:#ffffff;padding:32px;border-left:1px solid #e8e8e8;border-right:1px solid #e8e8e8">
     {content}
   </td></tr>
-  <!-- Footer -->
   <tr><td style="background:#fafafa;padding:20px 32px;border-radius:0 0 16px 16px;border:1px solid #e8e8e8;border-top:none;text-align:center">
     <p style="margin:0;color:#999;font-size:12px;line-height:1.5">С уважением, команда <b style="color:#2E7D32">1Кооперативный</b></p>
     <p style="margin:6px 0 0;color:#bbb;font-size:11px">Это автоматическое письмо, пожалуйста, не отвечайте на него</p>
@@ -286,14 +326,16 @@ def _email_wrapper(content: str) -> str:
 def email_welcome(name: str, email: str):
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
-      <div style="width:64px;height:64px;background:linear-gradient(135deg,#E8F5E9,#C8E6C9);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;margin-bottom:12px">
-        <span style="font-size:28px">👋</span>
-      </div>
+      <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F5E9;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+          &#128075;
+        </td></tr>
+      </table>
       <h2 style="margin:0;color:#1B5E20;font-size:22px;font-weight:700">Добро пожаловать, {name}!</h2>
     </div>
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Вы успешно зарегистрировались в закрытом потребительском кооперативе <b style="color:#2E7D32">1Кооперативный</b>.</p>
     <div style="background:#FFF8E1;border:1px solid #FFE082;border-radius:12px;padding:16px 20px;margin:20px 0">
-      <p style="margin:0;font-size:14px;color:#F57F17;font-weight:600">⏳ Заявка на рассмотрении</p>
+      <p style="margin:0;font-size:14px;color:#F57F17;font-weight:600">&#9203; Заявка на рассмотрении</p>
       <p style="margin:6px 0 0;font-size:13px;color:#795548;line-height:1.5">Администратор рассмотрит вашу заявку. После одобрения вы получите уведомление и сможете оформлять заказы.</p>
     </div>
     <p style="color:#888;font-size:13px;line-height:1.5;margin:20px 0 0">Следите за обновлениями — мы скоро вернёмся к вам!</p>"""
@@ -301,9 +343,8 @@ def email_welcome(name: str, email: str):
 
 
 def email_order_confirmation(name: str, email: str, order_id: int, total: float, items_str: str):
-    import json
     try:
-        items = json.loads(items_str)
+        items = json.loads(items_str) if isinstance(items_str, str) else items_str
         rows = "".join(
             f"<tr><td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;font-size:14px;color:#333'>{it.get('name','')}</td>"
             f"<td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;text-align:center;font-size:14px;color:#666'>{it.get('qty',1)}</td>"
@@ -314,9 +355,11 @@ def email_order_confirmation(name: str, email: str, order_id: int, total: float,
         rows = ""
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
-      <div style="width:64px;height:64px;background:linear-gradient(135deg,#E8F5E9,#C8E6C9);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;margin-bottom:12px">
-        <span style="font-size:28px">✅</span>
-      </div>
+      <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F5E9;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+          &#9989;
+        </td></tr>
+      </table>
       <h2 style="margin:0;color:#1B5E20;font-size:22px;font-weight:700">Заказ #{order_id} принят!</h2>
       <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {name}!</p>
     </div>
@@ -335,16 +378,53 @@ def email_order_confirmation(name: str, email: str, order_id: int, total: float,
       <span style="color:rgba(255,255,255,0.8);font-size:13px">Итого к оплате</span>
       <div style="color:#fff;font-size:26px;font-weight:800;margin-top:4px">{int(total):,} ₽</div>
     </div>
-    <p style="color:#888;font-size:13px;line-height:1.5;margin:0">Вы будете уведомлены об изменении статуса заказа.</p>"""
+    <p style="color:#888;font-size:13px;line-height:1.5;margin:0">Уведомление об изменении статуса заказа придёт на вашу электронную почту.</p>"""
     send_email(email, f"Заказ #{order_id} принят — 1Кооперативный", _email_wrapper(content))
+
+
+def _email_order_status_change(name: str, email: str, order_id: int, total: float, new_status: str):
+    """Send email when order status changes to processing/done/cancelled."""
+    status_map = {
+        "processing": ("В обработке", "#d4ac0d", "&#9881;", "#FEF9E7",
+                        "Ваш заказ принят в обработку. Мы готовим вашу посылку."),
+        "done": ("Выполнен", "#27ae60", "&#9989;", "#EAFAF1",
+                 "Ваш заказ собран и готов! Ожидайте доставку."),
+        "cancelled": ("Отменён", "#e74c3c", "&#10060;", "#FDEDEC",
+                       "К сожалению, ваш заказ был отменён. Свяжитесь с администрацией, если это ошибка."),
+    }
+    info = status_map.get(new_status)
+    if not info:
+        return
+    label, color, icon, bg_color, desc = info
+    content = f"""
+    <div style="text-align:center;margin-bottom:24px">
+      <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:{bg_color};border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+          {icon}
+        </td></tr>
+      </table>
+      <h2 style="margin:0;color:{color};font-size:22px;font-weight:700">Заказ #{order_id} — {label}</h2>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {name}!</p>
+    </div>
+    <div style="background:{bg_color};border:1px solid {color}40;border-radius:12px;padding:16px 20px;margin:20px 0">
+      <p style="margin:0;font-size:14px;color:{color};font-weight:600">Статус: {label}</p>
+      <p style="margin:6px 0 0;font-size:13px;color:#444;line-height:1.5">{desc}</p>
+    </div>
+    <div style="background:linear-gradient(135deg,#2E7D32,#43A047);border-radius:12px;padding:14px 20px;margin:16px 0;text-align:center">
+      <span style="color:rgba(255,255,255,0.8);font-size:12px">Сумма заказа</span>
+      <div style="color:#fff;font-size:22px;font-weight:800;margin-top:2px">{int(total):,} ₽</div>
+    </div>"""
+    send_email(email, f"Заказ #{order_id} — {label} | 1Кооперативный", _email_wrapper(content))
 
 
 def email_forgot_password(name: str, email: str, temp_password: str):
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
-      <div style="width:64px;height:64px;background:linear-gradient(135deg,#FFF3E0,#FFE0B2);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;margin-bottom:12px">
-        <span style="font-size:28px">🔑</span>
-      </div>
+      <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#FFF3E0;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+          &#128273;
+        </td></tr>
+      </table>
       <h2 style="margin:0;color:#1B5E20;font-size:22px;font-weight:700">Восстановление пароля</h2>
       <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {name}!</p>
     </div>
@@ -368,10 +448,14 @@ def serve_index():
     return send_from_directory(FRONTEND_DIST, "index.html")
 
 
+@app.route("/forums")
+def serve_forums_page():
+    return send_from_directory(FRONTEND_DIST, "index.html")
+
+
 @app.route("/assets/<path:filename>")
 def serve_assets(filename):
     resp = send_from_directory(os.path.join(FRONTEND_DIST, "assets"), filename)
-    # Vite hashed assets are immutable — cache for 1 year
     resp.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
     return resp
 
@@ -384,34 +468,50 @@ def serve_admin():
 
 @app.route("/logo.png")
 def serve_logo():
-    return send_from_directory(FRONTEND_DIST, "logo.png")
+    return send_from_directory(os.path.dirname(__file__), "logo.png")
 
 
-@app.route("/supabase.js")
-def serve_supabase_js():
-    return send_from_directory(".", "supabase.js")
+@app.route("/uploads/<path:filename>")
+def serve_upload(filename):
+    return send_from_directory(UPLOAD_DIR, filename)
 
 
 # ══════════════════════════════════════════════════
-#  PUBLIC API  (used by index.html / script.js)
+#  PUBLIC API
 # ══════════════════════════════════════════════════
 
-# ── Load all public data (categories + products + suppliers + music) ──
 @app.route("/api/data")
 def api_data():
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     try:
-        cats = supa_get("coop_categories?order=created_at.asc&select=*")
-        prods = supa_get("coop_products?order=created_at.asc&select=*")
-        supps = supa_get("coop_suppliers?order=name.asc&select=*")
-        music = supa_get("coop_music?order=sort_order.asc&select=*")
-        return jsonify({"categories": cats, "products": prods, "suppliers": supps, "music": music})
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_categories ORDER BY created_at ASC")
+            cats = _rows_to_list(cur.fetchall())
+            cur.execute("SELECT * FROM coop_subcategories ORDER BY created_at ASC")
+            subcats = _rows_to_list(cur.fetchall())
+            cur.execute("SELECT * FROM coop_products ORDER BY created_at ASC")
+            prods = _rows_to_list(cur.fetchall())
+            cur.execute("SELECT * FROM coop_product_images ORDER BY sort_order ASC, id ASC")
+            imgs = _rows_to_list(cur.fetchall())
+            # Attach images array to each product
+            img_map: dict = {}
+            for img in imgs:
+                pid = img.get("product_id")
+                if pid not in img_map:
+                    img_map[pid] = []
+                img_map[pid].append(img)
+            for p in prods:
+                p["images"] = img_map.get(p["id"], [])
+            cur.execute("SELECT * FROM coop_suppliers ORDER BY name ASC")
+            supps = _rows_to_list(cur.fetchall())
+            cur.execute("SELECT * FROM coop_music ORDER BY sort_order ASC")
+            music = _rows_to_list(cur.fetchall())
+        return jsonify({"categories": cats, "subcategories": subcats, "products": prods, "suppliers": supps, "music": music})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
-# ── Auth: register ──
 @app.route("/api/register", methods=["POST"])
 def api_register():
     if rate_limited():
@@ -427,57 +527,27 @@ def api_register():
         return jsonify({"error": "Заполните все обязательные поля"}), 400
     if len(password) < 6:
         return jsonify({"error": "Пароль минимум 6 символов"}), 400
-    # Check existing
-    existing = supa_get(f"coop_users?phone=eq.{phone}&select=id&limit=1")
-    if existing:
-        return jsonify({"error": "Пользователь с таким номером уже существует"}), 409
-    user_data = {
-        "full_name": full_name,
-        "phone": phone,
-        "address": address,
-        "password": hash_password(password),
-        "telegram_username": telegram_username,
-        "email": email,
-        "is_approved": False,
-    }
     try:
-        result = supa_post("coop_users", [user_data])
-        user = result[0] if result else None
-        if not user:
-            # Retry without new columns in case table doesn't have them yet
-            user_data.pop("email", None)
-            user_data.pop("is_approved", None)
-            result = supa_post("coop_users", [user_data])
-            user = result[0] if result else None
-        if not user:
-            return jsonify({"error": "Ошибка регистрации"}), 500
-        # Don't send password hash to client
-        user.pop("password", None)
-        # Create or attach local forum for user's address (city, street, house)
-        _ensure_local_forum(address)
-        # Send welcome email
+        with get_db() as cur:
+            cur.execute("SELECT id FROM coop_users WHERE phone = %s LIMIT 1", (phone,))
+            if cur.fetchone():
+                return jsonify({"error": "Пользователь с таким номером уже существует"}), 409
+            cur.execute(
+                """INSERT INTO coop_users (full_name, phone, address, password, telegram_username, email, is_approved)
+                   VALUES (%s, %s, %s, %s, %s, %s, FALSE) RETURNING *""",
+                (full_name, phone, address, hash_password(password), telegram_username, email)
+            )
+            user = _row_to_dict(cur.fetchone())
+            user.pop("password", None)
+            _ensure_local_forum(cur, address)
         if email:
             email_welcome(full_name, email)
         return jsonify({"user": user})
     except Exception as e:
-        # Retry without new columns
-        try:
-            user_data.pop("email", None)
-            user_data.pop("is_approved", None)
-            result = supa_post("coop_users", [user_data])
-            user = result[0] if result else None
-            if user:
-                user.pop("password", None)
-                if email:
-                    email_welcome(full_name, email)
-                return jsonify({"user": user})
-        except:
-            pass
         app.logger.error(f"Registration error: {e}")
         return jsonify({"error": f"Ошибка регистрации: {e}"}), 500
 
 
-# ── Auth: login ──
 @app.route("/api/login", methods=["POST"])
 def api_login():
     if rate_limited():
@@ -489,46 +559,45 @@ def api_login():
         return jsonify({"error": "Заполните все поля"}), 400
     pw_hash = hash_password(password)
     try:
-        encoded_phone = _url_quote(phone, safe='')
-        users = supa_get(f"coop_users?phone=eq.{encoded_phone}&password=eq.{pw_hash}&select=*&limit=1")
-        if not users:
-            # Fallback: try plaintext password for legacy users
-            users = supa_get(f"coop_users?phone=eq.{encoded_phone}&password=eq.{password}&select=*&limit=1")
-            if users:
-                # Migrate to hashed password
-                supa_patch(f"coop_users?id=eq.{users[0]['id']}", {"password": pw_hash})
-        if not users:
-            return jsonify({"error": "Неверный номер или пароль"}), 401
-        user = users[0]
-        # Check blocked
-        if user.get("is_blocked"):
-            return jsonify({"error": "Ваш аккаунт заблокирован. Обратитесь к администратору."}), 403
-        # Check approved
-        if user.get("is_approved") is False:
-            return jsonify({"error": "Ваша заявка ещё не одобрена администратором. Ожидайте уведомления на email."}), 403
-        user.pop("password", None)
-        return jsonify({"user": user})
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_users WHERE phone = %s AND password = %s LIMIT 1", (phone, pw_hash))
+            user = cur.fetchone()
+            if not user:
+                # Fallback: try plaintext password for legacy users
+                cur.execute("SELECT * FROM coop_users WHERE phone = %s AND password = %s LIMIT 1", (phone, password))
+                user = cur.fetchone()
+                if user:
+                    cur.execute("UPDATE coop_users SET password = %s WHERE id = %s", (pw_hash, user['id']))
+            if not user:
+                return jsonify({"error": "Неверный номер или пароль"}), 401
+            user = _row_to_dict(user)
+            if user.get("is_blocked"):
+                return jsonify({"error": "Ваш аккаунт заблокирован. Обратитесь к администратору."}), 403
+            if user.get("is_approved") is False:
+                return jsonify({"error": "Ваша заявка ещё не одобрена администратором. Ожидайте уведомления на email."}), 403
+            user.pop("password", None)
+            return jsonify({"user": user})
     except Exception as e:
         return jsonify({"error": "Ошибка входа"}), 500
 
 
-# ── User: get by id ──
 @app.route("/api/user/<int:user_id>")
 def api_get_user(user_id):
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     try:
-        users = supa_get(f"coop_users?id=eq.{user_id}&select=*&limit=1")
-        if not users:
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_users WHERE id = %s LIMIT 1", (user_id,))
+            user = cur.fetchone()
+        if not user:
             return jsonify({"error": "not found"}), 404
-        user = users[0]
+        user = _row_to_dict(user)
         user.pop("password", None)
         return jsonify({"user": user})
     except:
         return jsonify({"error": "error"}), 500
 
 
-# ── User: update profile ──
 @app.route("/api/user/<int:user_id>", methods=["PATCH"])
 def api_update_user(user_id):
     if rate_limited():
@@ -547,16 +616,22 @@ def api_update_user(user_id):
     if not updates:
         return jsonify({"error": "Нечего обновлять"}), 400
     try:
-        result = supa_patch(f"coop_users?id=eq.{user_id}", updates)
-        user = result[0] if result else None
-        if user:
-            user.pop("password", None)
+        with get_db() as cur:
+            sets = ', '.join(f"{k} = %s" for k in updates)
+            vals = list(updates.values()) + [user_id]
+            cur.execute(f"UPDATE coop_users SET {sets} WHERE id = %s RETURNING *", vals)
+            user = _row_to_dict(cur.fetchone())
+            if user:
+                user.pop("password", None)
         return jsonify({"user": user})
     except Exception as e:
         return jsonify({"error": "Ошибка обновления"}), 500
 
 
-# ── Orders: create ──
+# ── Development fee constant ──
+DEVELOPMENT_FEE = 200  # рублей
+
+
 @app.route("/api/orders", methods=["POST"])
 def api_create_order():
     if rate_limited():
@@ -566,95 +641,100 @@ def api_create_order():
     for f in required:
         if not d.get(f):
             return jsonify({"error": f"Поле {f} обязательно"}), 400
-    order = {
-        "full_name": d["full_name"],
-        "phone": d["phone"],
-        "address": d["address"],
-        "comment": d.get("comment", ""),
-        "items": d["items"],
-        "total": d["total"],
-        "status": "new",
-        "user_id": d.get("user_id"),
-    }
+    # Add development fee to total
+    total_with_fee = float(d["total"]) + DEVELOPMENT_FEE
+    items_raw = d["items"]
+    if isinstance(items_raw, str):
+        items_list = json.loads(items_raw)
+    else:
+        items_list = items_raw
+    # Add development fee item
+    items_list.append({"name": "На развитие, поддержание сайта и продвижение проекта", "qty": 1, "price": DEVELOPMENT_FEE})
+    items_json = json.dumps(items_list, ensure_ascii=False)
     try:
-        result = supa_post("coop_orders", [order])
-        created = result[0] if result else None
-        # Send order confirmation email
-        if created and d.get("user_id"):
-            try:
-                users = supa_get(f"coop_users?id=eq.{d['user_id']}&select=email,full_name&limit=1")
-                if users and users[0].get("email"):
+        with get_db() as cur:
+            cur.execute(
+                """INSERT INTO coop_orders (full_name, phone, address, comment, items, total, status, user_id)
+                   VALUES (%s, %s, %s, %s, %s, %s, 'new', %s) RETURNING *""",
+                (d["full_name"], d["phone"], d["address"], d.get("comment", ""),
+                 items_json, total_with_fee, d.get("user_id"))
+            )
+            created = _row_to_dict(cur.fetchone())
+            # Send order confirmation email
+            if created and d.get("user_id"):
+                cur.execute("SELECT email, full_name FROM coop_users WHERE id = %s LIMIT 1", (d["user_id"],))
+                u = cur.fetchone()
+                if u and u.get("email"):
                     email_order_confirmation(
-                        users[0]["full_name"], users[0]["email"],
+                        u["full_name"], u["email"],
                         created["id"], float(created.get("total", 0)), created.get("items", "[]")
                     )
-            except:
-                pass
         return jsonify(created)
     except Exception as e:
         return jsonify({"error": "Ошибка создания заказа"}), 500
 
 
-# ── User: get orders ──
 @app.route("/api/user/<int:user_id>/orders")
 def api_user_orders(user_id):
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     try:
-        orders = supa_get(f"coop_orders?user_id=eq.{user_id}&order=created_at.desc&select=*")
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_orders WHERE user_id = %s ORDER BY created_at DESC", (user_id,))
+            orders = _rows_to_list(cur.fetchall())
         return jsonify(orders or [])
     except:
         return jsonify([]), 500
 
 
-# ── Orders: cancel ──
 @app.route("/api/orders/<int:oid>/cancel", methods=["PATCH"])
 def api_cancel_order(oid):
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     try:
-        orders = supa_get(f"coop_orders?id=eq.{oid}&select=*&limit=1")
-        if not orders:
-            return jsonify({"error": "Заказ не найден"}), 404
-        o = orders[0]
-        if o.get("status") not in ("new", "collecting"):
-            return jsonify({"error": "Заказ нельзя отменить в текущем статусе"}), 400
-        supa_patch(f"coop_orders?id=eq.{oid}", {"status": "cancelled"})
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_orders WHERE id = %s LIMIT 1", (oid,))
+            o = cur.fetchone()
+            if not o:
+                return jsonify({"error": "Заказ не найден"}), 404
+            if o.get("status") not in ("new", "collecting"):
+                return jsonify({"error": "Заказ нельзя отменить в текущем статусе"}), 400
+            cur.execute("UPDATE coop_orders SET status = 'cancelled' WHERE id = %s", (oid,))
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
-# ── Orders: modify ──
 @app.route("/api/orders/<int:oid>/modify", methods=["PATCH"])
 def api_modify_order(oid):
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     d = request.json or {}
     try:
-        orders = supa_get(f"coop_orders?id=eq.{oid}&select=*&limit=1")
-        if not orders:
-            return jsonify({"error": "Заказ не найден"}), 404
-        o = orders[0]
-        if o.get("status") not in ("new", "collecting"):
-            return jsonify({"error": "Заказ нельзя изменить в текущем статусе"}), 400
-        updates = {}
-        if "items" in d:
-            updates["items"] = d["items"]
-        if "total" in d:
-            updates["total"] = d["total"]
-        if updates:
-            supa_patch(f"coop_orders?id=eq.{oid}", updates)
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_orders WHERE id = %s LIMIT 1", (oid,))
+            o = cur.fetchone()
+            if not o:
+                return jsonify({"error": "Заказ не найден"}), 404
+            if o.get("status") not in ("new", "collecting"):
+                return jsonify({"error": "Заказ нельзя изменить в текущем статусе"}), 400
+            if "items" in d and "total" in d:
+                cur.execute("UPDATE coop_orders SET items = %s, total = %s WHERE id = %s", (d["items"], d["total"], oid))
+            elif "items" in d:
+                cur.execute("UPDATE coop_orders SET items = %s WHERE id = %s", (d["items"], oid))
+            elif "total" in d:
+                cur.execute("UPDATE coop_orders SET total = %s WHERE id = %s", (d["total"], oid))
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
-# ── Reviews ──
 @app.route("/api/reviews")
 def api_get_reviews():
     try:
-        reviews = supa_get("coop_reviews?order=created_at.desc&select=*&limit=50")
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_reviews ORDER BY created_at DESC LIMIT 50")
+            reviews = _rows_to_list(cur.fetchall())
         return jsonify(reviews or [])
     except:
         return jsonify([])
@@ -670,68 +750,69 @@ def api_add_review():
     rating = d.get("rating", 5)
     if not user_id or not text:
         return jsonify({"error": "Заполните текст отзыва"}), 400
-    # Get user name
-    user_name = ""
     try:
-        users = supa_get(f"coop_users?id=eq.{user_id}&select=full_name&limit=1")
-        if users:
-            user_name = users[0].get("full_name", "")
-    except:
-        pass
-    try:
-        result = supa_post("coop_reviews", [{"user_id": user_id, "user_name": user_name, "text": text, "rating": rating}])
-        return jsonify(result[0] if result else None)
+        with get_db() as cur:
+            cur.execute("SELECT full_name FROM coop_users WHERE id = %s LIMIT 1", (user_id,))
+            u = cur.fetchone()
+            user_name = u["full_name"] if u else ""
+            cur.execute(
+                "INSERT INTO coop_reviews (user_id, user_name, text, rating) VALUES (%s, %s, %s, %s) RETURNING *",
+                (user_id, user_name, text, rating)
+            )
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
-# ── Turnover ──
 @app.route("/api/turnover")
 def api_turnover():
     try:
-        orders = supa_get("coop_orders?status=neq.cancelled&select=total")
-        total = sum(float(o.get("total", 0)) for o in (orders or []))
-        return jsonify({"turnover": total})
+        with get_db() as cur:
+            cur.execute("SELECT COALESCE(SUM(total), 0) AS turnover FROM coop_orders WHERE status != 'cancelled'")
+            row = cur.fetchone()
+        return jsonify({"turnover": float(row["turnover"]) if row else 0})
     except:
         return jsonify({"turnover": 0})
 
 
-# ── Public settings (hero video etc.) ──
 @app.route("/api/settings")
 def api_settings():
-    """Return public settings like hero_video_url."""
     try:
-        rows = supa_get("coop_settings?select=key,value")
+        with get_db() as cur:
+            cur.execute("SELECT key, value FROM coop_settings")
+            rows = cur.fetchall()
         settings = {r["key"]: r["value"] for r in (rows or [])}
         return jsonify(settings)
     except Exception as e:
-        print(f"⚠️ Settings fetch error (coop_settings table may not exist): {e}")
+        print(f"⚠️ Settings fetch error: {e}")
         return jsonify({})
 
 
-# ── Admin: save settings ──
 @app.route("/api/admin/settings", methods=["PATCH"])
 def api_admin_save_settings():
     d = request.json or {}
     results = {}
-    for key, value in d.items():
-        try:
-            existing = supa_get(f"coop_settings?key=eq.{key}&select=key&limit=1")
-            if existing:
-                supa_patch(f"coop_settings?key=eq.{key}", {"value": str(value)})
-            else:
-                supa_post("coop_settings", [{"key": key, "value": str(value)}])
-            results[key] = value
-        except Exception as e:
-            print(f"Settings save error for {key}: {e}")
+    try:
+        with get_db() as cur:
+            for key, value in d.items():
+                cur.execute(
+                    """INSERT INTO coop_settings (key, value) VALUES (%s, %s)
+                       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value""",
+                    (key, str(value))
+                )
+                results[key] = value
+    except Exception as e:
+        print(f"Settings save error: {e}")
     return jsonify(results)
 
 
-# ── Forums ──
 @app.route("/api/forums")
 def api_forums():
     try:
-        forums = supa_get("coop_forums?select=*&order=id.asc")
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_forums ORDER BY id ASC")
+            forums = _rows_to_list(cur.fetchall())
         return jsonify(forums or [])
     except:
         return jsonify([])
@@ -740,7 +821,9 @@ def api_forums():
 @app.route("/api/forums/<int:fid>/posts")
 def api_forum_posts(fid):
     try:
-        posts = supa_get(f"coop_forum_posts?forum_id=eq.{fid}&select=*&order=created_at.desc&limit=100")
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_forum_posts WHERE forum_id = %s ORDER BY created_at DESC LIMIT 100", (fid,))
+            posts = _rows_to_list(cur.fetchall())
         return jsonify(posts or [])
     except:
         return jsonify([])
@@ -758,52 +841,54 @@ def api_create_forum_post():
     if not forum_id or not text:
         return jsonify({"error": "Заполните текст сообщения"}), 400
     try:
-        result = supa_post("coop_forum_posts", [{"forum_id": forum_id, "user_id": user_id, "user_name": user_name, "text": text}])
-        return jsonify(result[0] if result else None)
+        with get_db() as cur:
+            cur.execute(
+                "INSERT INTO coop_forum_posts (forum_id, user_id, user_name, text) VALUES (%s, %s, %s, %s) RETURNING *",
+                (forum_id, user_id, user_name, text)
+            )
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
 @app.route("/api/forums/find-or-create", methods=["POST"])
 def api_find_or_create_forum():
-    """Find a forum by address_key (with normalization) or create one."""
     d = request.json or {}
     address_key = (d.get("address_key") or "").strip()
     name = (d.get("name") or "").strip()
     if not address_key:
         return jsonify({"error": "address_key required"}), 400
     try:
-        # First try exact match
-        encoded_key = _url_quote(address_key, safe='')
-        existing = supa_get(f"coop_forums?address_key=eq.{encoded_key}&select=*&limit=1")
-        if existing:
-            return jsonify(existing[0])
-        # Then try normalized match (д5 == 5, ул. Ленина == Ленина, etc.)
-        normalized_match = _find_forum_by_normalized_address(address_key)
-        if normalized_match:
-            return jsonify(normalized_match)
-        # Create new forum
-        result = supa_post("coop_forums", [{"name": name or address_key, "address_key": address_key, "description": f"Форум для адреса: {name or address_key}"}])
-        return jsonify(result[0] if result else {})
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_forums WHERE address_key = %s LIMIT 1", (address_key,))
+            existing = cur.fetchone()
+            if existing:
+                return jsonify(_row_to_dict(existing))
+            normalized_match = _find_forum_by_normalized_address(cur, address_key)
+            if normalized_match:
+                return jsonify(normalized_match)
+            cur.execute(
+                "INSERT INTO coop_forums (name, address_key, description) VALUES (%s, %s, %s) RETURNING *",
+                (name or address_key, address_key, f"Форум для адреса: {name or address_key}")
+            )
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
     except Exception as e:
         print(f"Forum find-or-create error: {e}")
         return jsonify({"error": str(e)}), 500
 
 
-# ── Members (public, limited info) ──
 @app.route("/api/members")
 def api_members():
     try:
-        # Try with is_approved filter, fallback to all users if column doesn't exist
-        try:
-            users = supa_get("coop_users?is_approved=eq.true&select=full_name&order=full_name.asc")
-        except:
-            users = supa_get("coop_users?select=full_name&order=full_name.asc")
+        with get_db() as cur:
+            cur.execute("SELECT full_name FROM coop_users WHERE is_approved = TRUE ORDER BY full_name ASC")
+            users = cur.fetchall()
         members = []
         for u in (users or []):
             parts = (u.get("full_name") or "").split()
             if len(parts) >= 2:
-                # Name, Patronymic, first letter of surname
                 display = parts[1]
                 if len(parts) >= 3:
                     display += " " + parts[2]
@@ -816,7 +901,6 @@ def api_members():
         return jsonify([])
 
 
-# ── Forgot password ──
 @app.route("/api/forgot-password", methods=["POST"])
 def api_forgot_password():
     if rate_limited():
@@ -826,16 +910,14 @@ def api_forgot_password():
     if not email:
         return jsonify({"error": "Укажите email"}), 400
     try:
-        users = supa_get(f"coop_users?email=eq.{email}&select=id,full_name&limit=1")
-        if not users:
-            return jsonify({"error": "Пользователь с таким email не найден"}), 404
-        user = users[0]
-        # Generate temporary password
-        import secrets
-        temp_pw = secrets.token_urlsafe(8)
-        # Update password in DB
-        supa_patch(f"coop_users?id=eq.{user['id']}", {"password": hash_password(temp_pw)})
-        # Send email with temp password
+        with get_db() as cur:
+            cur.execute("SELECT id, full_name FROM coop_users WHERE email = %s LIMIT 1", (email,))
+            user = cur.fetchone()
+            if not user:
+                return jsonify({"error": "Пользователь с таким email не найден"}), 404
+            import secrets
+            temp_pw = secrets.token_urlsafe(8)
+            cur.execute("UPDATE coop_users SET password = %s WHERE id = %s", (hash_password(temp_pw), user['id']))
         email_forgot_password(user.get("full_name", ""), email, temp_pw)
         return jsonify({"success": True, "message": "Временный пароль отправлен на email"})
     except Exception as e:
@@ -844,10 +926,18 @@ def api_forgot_password():
 
 
 # ══════════════════════════════════════════════════
-#  ADMIN API  (used by admin.html)
+#  ADMIN API
 # ══════════════════════════════════════════════════
 
-# ── Admin: login ──
+@app.before_request
+def admin_auth_guard():
+    """Protect all /api/admin/* routes (except login) with token auth."""
+    path = request.path
+    if path.startswith("/api/admin") and path != "/api/admin/login":
+        if not _verify_admin_token():
+            return jsonify({"error": "Unauthorized"}), 401
+
+
 @app.route("/api/admin/login", methods=["POST"])
 def api_admin_login():
     if rate_limited():
@@ -855,43 +945,59 @@ def api_admin_login():
     d = request.json or {}
     username = (d.get("username") or "").strip()
     password = (d.get("password") or "").strip()
-    if not password:
-        return jsonify({"error": "Введите пароль"}), 400
+    if not username or not password:
+        return jsonify({"error": "Введите логин и пароль"}), 400
     try:
-        # 1. Try coop_admins table (username + password)
-        if username:
-            admins = supa_get(f"coop_admins?username=eq.{username}&password=eq.{password}&select=*&limit=1")
-            if admins:
-                return jsonify({"admin": admins[0]})
-        # 2. Try master password from coop_settings
-        settings = supa_get("coop_settings?key=eq.admin_password&select=value&limit=1")
-        master = settings[0]["value"] if settings else "admin1coop"
-        if password == master:
-            return jsonify({"admin": {"id": 0, "username": "master"}})
-        # 3. Try password-only match in coop_admins
-        if not username:
-            admins = supa_get(f"coop_admins?password=eq.{password}&select=id&limit=1")
-            if admins:
-                return jsonify({"admin": admins[0]})
-        return jsonify({"error": "Неверные данные"}), 401
+        with get_db() as cur:
+            # Check admins table — try hashed password first, then plaintext for migration
+            pw_hash = hash_password(password)
+            cur.execute("SELECT * FROM coop_admins WHERE username = %s AND password = %s LIMIT 1", (username, pw_hash))
+            admin = cur.fetchone()
+            if not admin:
+                # Fallback: plaintext password (legacy), then migrate to hash
+                cur.execute("SELECT * FROM coop_admins WHERE username = %s AND password = %s LIMIT 1", (username, password))
+                admin = cur.fetchone()
+                if admin:
+                    cur.execute("UPDATE coop_admins SET password = %s WHERE id = %s", (pw_hash, admin['id']))
+            if admin:
+                info = _row_to_dict(admin)
+                info.pop("password", None)
+                token = _create_admin_token(info)
+                return jsonify({"admin": info, "token": token})
+            # Check master admin (username must be 'admin')
+            if username == "admin":
+                cur.execute("SELECT value FROM coop_settings WHERE key = 'admin_password' LIMIT 1")
+                row = cur.fetchone()
+                master = row["value"] if row else "admin1coop"
+                if password == master:
+                    info = {"id": 0, "username": "admin", "display_name": "Администратор"}
+                    token = _create_admin_token(info)
+                    return jsonify({"admin": info, "token": token})
+        return jsonify({"error": "Неверный логин или пароль"}), 401
     except Exception as e:
         return jsonify({"error": "Ошибка входа"}), 500
 
 
-# ── Admin: get all data ──
 @app.route("/api/admin/data")
 def api_admin_data():
     try:
-        cats = supa_get("coop_categories?order=created_at.asc&select=*")
-        prods = supa_get("coop_products?order=created_at.asc&select=*")
-        ords = supa_get("coop_orders?order=created_at.desc&select=*")
-        supps = supa_get("coop_suppliers?order=name.asc&select=*")
-        music = supa_get("coop_music?order=sort_order.asc&select=*")
-        admins = supa_get("coop_admins?order=created_at.asc&select=*")
-        users = supa_get("coop_users?order=created_at.desc&select=*")
-        # Strip passwords from users
-        for u in users:
-            u.pop("password", None)
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_categories ORDER BY created_at ASC")
+            cats = _rows_to_list(cur.fetchall())
+            cur.execute("SELECT * FROM coop_products ORDER BY created_at ASC")
+            prods = _rows_to_list(cur.fetchall())
+            cur.execute("SELECT * FROM coop_orders ORDER BY created_at DESC")
+            ords = _rows_to_list(cur.fetchall())
+            cur.execute("SELECT * FROM coop_suppliers ORDER BY name ASC")
+            supps = _rows_to_list(cur.fetchall())
+            cur.execute("SELECT * FROM coop_music ORDER BY sort_order ASC")
+            music = _rows_to_list(cur.fetchall())
+            cur.execute("SELECT * FROM coop_admins ORDER BY created_at ASC")
+            admins = _rows_to_list(cur.fetchall())
+            cur.execute("SELECT * FROM coop_users ORDER BY created_at DESC")
+            users = _rows_to_list(cur.fetchall())
+            for u in users:
+                u.pop("password", None)
         return jsonify({
             "categories": cats, "products": prods, "orders": ords,
             "suppliers": supps, "music": music, "admins": admins, "users": users,
@@ -905,8 +1011,11 @@ def api_admin_data():
 def api_add_category():
     d = request.json or {}
     try:
-        result = supa_post("coop_categories", [d])
-        return jsonify(result[0] if result else None)
+        with get_db() as cur:
+            cur.execute("INSERT INTO coop_categories (name, description) VALUES (%s, %s) RETURNING *",
+                        (d.get("name", ""), d.get("description", "")))
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -915,8 +1024,12 @@ def api_add_category():
 def api_update_category(cid):
     d = request.json or {}
     try:
-        result = supa_patch(f"coop_categories?id=eq.{cid}", d)
-        return jsonify(result[0] if result else None)
+        with get_db() as cur:
+            sets = ', '.join(f"{k} = %s" for k in d)
+            vals = list(d.values()) + [cid]
+            cur.execute(f"UPDATE coop_categories SET {sets} WHERE id = %s RETURNING *", vals)
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -924,7 +1037,8 @@ def api_update_category(cid):
 @app.route("/api/admin/categories/<int:cid>", methods=["DELETE"])
 def api_delete_category(cid):
     try:
-        supa_delete(f"coop_categories?id=eq.{cid}")
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_categories WHERE id = %s", (cid,))
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -935,8 +1049,13 @@ def api_delete_category(cid):
 def api_add_product():
     d = request.json or {}
     try:
-        result = supa_post("coop_products", [d])
-        return jsonify(result[0] if result else None)
+        with get_db() as cur:
+            cols = list(d.keys())
+            placeholders = ', '.join(['%s'] * len(cols))
+            col_names = ', '.join(cols)
+            cur.execute(f"INSERT INTO coop_products ({col_names}) VALUES ({placeholders}) RETURNING *", list(d.values()))
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -945,8 +1064,18 @@ def api_add_product():
 def api_update_product(pid):
     d = request.json or {}
     try:
-        result = supa_patch(f"coop_products?id=eq.{pid}", d)
-        return jsonify(result[0] if result else None)
+        with get_db() as cur:
+            # If making unavailable, set counter_reset_at for box products
+            if 'is_available' in d and not d['is_available']:
+                cur.execute("SELECT product_type FROM coop_products WHERE id = %s", (pid,))
+                row = cur.fetchone()
+                if row and row.get('product_type') == 'box':
+                    d['counter_reset_at'] = time.strftime('%Y-%m-%dT%H:%M:%S')
+            sets = ', '.join(f"{k} = %s" for k in d)
+            vals = list(d.values()) + [pid]
+            cur.execute(f"UPDATE coop_products SET {sets} WHERE id = %s RETURNING *", vals)
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -954,7 +1083,120 @@ def api_update_product(pid):
 @app.route("/api/admin/products/<int:pid>", methods=["DELETE"])
 def api_delete_product(pid):
     try:
-        supa_delete(f"coop_products?id=eq.{pid}")
+        with get_db() as cur:
+            # Collect all image URLs for this product (main + gallery)
+            cur.execute("SELECT image_url FROM coop_products WHERE id = %s", (pid,))
+            prod = cur.fetchone()
+            urls_to_delete = []
+            if prod and prod.get("image_url"):
+                urls_to_delete.append(prod["image_url"])
+            cur.execute("SELECT url FROM coop_product_images WHERE product_id = %s", (pid,))
+            for row in (cur.fetchall() or []):
+                if row.get("url"):
+                    urls_to_delete.append(row["url"])
+            # Delete product (cascades to product_images)
+            cur.execute("DELETE FROM coop_products WHERE id = %s", (pid,))
+        # Remove files from filesystem
+        for url in urls_to_delete:
+            if url and url.startswith("/uploads/"):
+                fpath = os.path.join(UPLOAD_DIR, url.replace("/uploads/", ""))
+                if os.path.exists(fpath):
+                    try:
+                        os.remove(fpath)
+                        print(f"🗑️ Deleted product file: {fpath}")
+                    except:
+                        pass
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ── CRUD: product images ──
+@app.route("/api/admin/products/<int:pid>/images")
+def api_get_product_images(pid):
+    try:
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_product_images WHERE product_id = %s ORDER BY sort_order ASC, id ASC", (pid,))
+            return jsonify(_rows_to_list(cur.fetchall()))
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/admin/products/<int:pid>/images", methods=["POST"])
+def api_add_product_image(pid):
+    try:
+        d = request.json or {}
+        url = d.get("url", "")
+        is_main = d.get("is_main", False)
+        if not url:
+            return jsonify({"error": "URL required"}), 400
+        with get_db() as cur:
+            # Check max 7 images
+            cur.execute("SELECT COUNT(*) as cnt FROM coop_product_images WHERE product_id = %s", (pid,))
+            cnt = cur.fetchone()["cnt"]
+            if cnt >= 7:
+                return jsonify({"error": "Максимум 7 фото на товар"}), 400
+            if is_main:
+                cur.execute("UPDATE coop_product_images SET is_main = FALSE WHERE product_id = %s", (pid,))
+            cur.execute(
+                "INSERT INTO coop_product_images (product_id, url, is_main, sort_order) VALUES (%s, %s, %s, %s) RETURNING *",
+                (pid, url, is_main, cnt)
+            )
+            img = _row_to_dict(cur.fetchone())
+            # If is_main, also update product's main image_url
+            if is_main:
+                cur.execute("UPDATE coop_products SET image_url = %s WHERE id = %s", (url, pid))
+        return jsonify(img)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/admin/product-images/<int:img_id>/set-main", methods=["POST"])
+def api_set_main_image(img_id):
+    try:
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_product_images WHERE id = %s", (img_id,))
+            img = cur.fetchone()
+            if not img:
+                return jsonify({"error": "Image not found"}), 404
+            pid = img["product_id"]
+            cur.execute("UPDATE coop_product_images SET is_main = FALSE WHERE product_id = %s", (pid,))
+            cur.execute("UPDATE coop_product_images SET is_main = TRUE WHERE id = %s", (img_id,))
+            cur.execute("UPDATE coop_products SET image_url = %s WHERE id = %s", (img["url"], pid))
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/admin/product-images/<int:img_id>", methods=["DELETE"])
+def api_delete_product_image(img_id):
+    try:
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_product_images WHERE id = %s", (img_id,))
+            img = cur.fetchone()
+            if not img:
+                return jsonify({"error": "Not found"}), 404
+            url = img.get("url", "")
+            was_main = img.get("is_main", False)
+            pid = img["product_id"]
+            cur.execute("DELETE FROM coop_product_images WHERE id = %s", (img_id,))
+            # If deleted was main, set next image as main
+            if was_main:
+                cur.execute("SELECT * FROM coop_product_images WHERE product_id = %s ORDER BY sort_order ASC, id ASC LIMIT 1", (pid,))
+                nxt = cur.fetchone()
+                if nxt:
+                    cur.execute("UPDATE coop_product_images SET is_main = TRUE WHERE id = %s", (nxt["id"],))
+                    cur.execute("UPDATE coop_products SET image_url = %s WHERE id = %s", (nxt["url"], pid))
+                else:
+                    cur.execute("UPDATE coop_products SET image_url = NULL WHERE id = %s", (pid,))
+        # Remove file
+        if url and url.startswith("/uploads/"):
+            fpath = os.path.join(UPLOAD_DIR, url.replace("/uploads/", ""))
+            if os.path.exists(fpath):
+                try:
+                    os.remove(fpath)
+                except:
+                    pass
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -964,7 +1206,10 @@ def api_delete_product(pid):
 @app.route("/api/admin/orders")
 def api_get_orders():
     try:
-        return jsonify(supa_get("coop_orders?order=created_at.desc&select=*"))
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_orders ORDER BY created_at DESC")
+            orders = _rows_to_list(cur.fetchall())
+        return jsonify(orders)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -972,9 +1217,32 @@ def api_get_orders():
 @app.route("/api/admin/orders/<int:oid>", methods=["PATCH"])
 def api_update_order(oid):
     d = request.json or {}
+    new_status = d.get("status")
     try:
-        result = supa_patch(f"coop_orders?id=eq.{oid}", d)
-        return jsonify(result[0] if result else None)
+        with get_db() as cur:
+            # Get old status before update
+            old_status = None
+            if new_status:
+                cur.execute("SELECT status, user_id FROM coop_orders WHERE id = %s LIMIT 1", (oid,))
+                old_row = cur.fetchone()
+                if old_row:
+                    old_status = old_row.get("status")
+            sets = ', '.join(f"{k} = %s" for k in d)
+            vals = list(d.values()) + [oid]
+            cur.execute(f"UPDATE coop_orders SET {sets} WHERE id = %s RETURNING *", vals)
+            result = _row_to_dict(cur.fetchone())
+            # Send email notification if status changed
+            if new_status and old_status and new_status != old_status and result:
+                uid = result.get("user_id")
+                if uid:
+                    cur.execute("SELECT full_name, email FROM coop_users WHERE id = %s LIMIT 1", (uid,))
+                    u = cur.fetchone()
+                    if u and u.get("email"):
+                        _email_order_status_change(
+                            u["full_name"], u["email"], oid,
+                            float(result.get("total", 0)), new_status
+                        )
+        return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -982,7 +1250,8 @@ def api_update_order(oid):
 @app.route("/api/admin/orders/<int:oid>", methods=["DELETE"])
 def api_delete_order(oid):
     try:
-        supa_delete(f"coop_orders?id=eq.{oid}")
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_orders WHERE id = %s", (oid,))
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -993,8 +1262,13 @@ def api_delete_order(oid):
 def api_add_supplier():
     d = request.json or {}
     try:
-        result = supa_post("coop_suppliers", [d])
-        return jsonify(result[0] if result else None)
+        with get_db() as cur:
+            cols = list(d.keys())
+            placeholders = ', '.join(['%s'] * len(cols))
+            col_names = ', '.join(cols)
+            cur.execute(f"INSERT INTO coop_suppliers ({col_names}) VALUES ({placeholders}) RETURNING *", list(d.values()))
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -1003,8 +1277,12 @@ def api_add_supplier():
 def api_update_supplier(sid):
     d = request.json or {}
     try:
-        result = supa_patch(f"coop_suppliers?id=eq.{sid}", d)
-        return jsonify(result[0] if result else None)
+        with get_db() as cur:
+            sets = ', '.join(f"{k} = %s" for k in d)
+            vals = list(d.values()) + [sid]
+            cur.execute(f"UPDATE coop_suppliers SET {sets} WHERE id = %s RETURNING *", vals)
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -1012,7 +1290,8 @@ def api_update_supplier(sid):
 @app.route("/api/admin/suppliers/<int:sid>", methods=["DELETE"])
 def api_delete_supplier(sid):
     try:
-        supa_delete(f"coop_suppliers?id=eq.{sid}")
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_suppliers WHERE id = %s", (sid,))
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -1023,8 +1302,13 @@ def api_delete_supplier(sid):
 def api_add_music():
     d = request.json or {}
     try:
-        result = supa_post("coop_music", [d])
-        return jsonify(result[0] if result else None)
+        with get_db() as cur:
+            cols = list(d.keys())
+            placeholders = ', '.join(['%s'] * len(cols))
+            col_names = ', '.join(cols)
+            cur.execute(f"INSERT INTO coop_music ({col_names}) VALUES ({placeholders}) RETURNING *", list(d.values()))
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -1032,7 +1316,8 @@ def api_add_music():
 @app.route("/api/admin/music/<int:mid>", methods=["DELETE"])
 def api_delete_music(mid):
     try:
-        supa_delete(f"coop_music?id=eq.{mid}")
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_music WHERE id = %s", (mid,))
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -1043,8 +1328,13 @@ def api_delete_music(mid):
 def api_add_admin():
     d = request.json or {}
     try:
-        result = supa_post("coop_admins", [d])
-        return jsonify(result[0] if result else None)
+        pw = d.get("password", "")
+        pw_hashed = hash_password(pw) if pw else ""
+        with get_db() as cur:
+            cur.execute("INSERT INTO coop_admins (username, display_name, password) VALUES (%s, %s, %s) RETURNING *",
+                        (d.get("username", ""), d.get("display_name", ""), pw_hashed))
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -1052,7 +1342,8 @@ def api_add_admin():
 @app.route("/api/admin/admins/<int:aid>", methods=["DELETE"])
 def api_delete_admin(aid):
     try:
-        supa_delete(f"coop_admins?id=eq.{aid}")
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_admins WHERE id = %s", (aid,))
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -1062,9 +1353,11 @@ def api_delete_admin(aid):
 @app.route("/api/admin/users")
 def api_get_users():
     try:
-        users = supa_get("coop_users?order=created_at.desc&select=*")
-        for u in users:
-            u.pop("password", None)
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_users ORDER BY created_at DESC")
+            users = _rows_to_list(cur.fetchall())
+            for u in users:
+                u.pop("password", None)
         return jsonify(users)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -1073,103 +1366,116 @@ def api_get_users():
 @app.route("/api/admin/users/<int:uid>", methods=["DELETE"])
 def api_delete_user(uid):
     try:
-        supa_delete(f"coop_users?id=eq.{uid}")
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_users WHERE id = %s", (uid,))
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
-# ── Admin: approve user ──
 @app.route("/api/admin/users/<int:uid>/approve", methods=["PATCH"])
 def api_approve_user(uid):
     try:
-        supa_patch(f"coop_users?id=eq.{uid}", {"is_approved": True, "is_blocked": False})
-        # Send approval email
-        users = supa_get(f"coop_users?id=eq.{uid}&select=full_name,email&limit=1")
-        if users and users[0].get("email"):
-            u = users[0]
-            send_email(u["email"], "Заявка одобрена — 1Кооперативный", f"""
-            <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:20px">
-              <h2 style="color:#2E7D32">Добро пожаловать в кооператив!</h2>
-              <p>Здравствуйте, {u['full_name']}!</p>
-              <p>Ваша заявка на вступление в кооператив <b>1Кооперативный</b> одобрена.</p>
-              <p>Теперь вы можете войти на сайт и оформлять заказы.</p>
-              <a href="{os.environ.get('WEBSITE_URL', 'http://localhost:5000')}"
-                 style="display:inline-block;padding:10px 24px;background:#2E7D32;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold;margin-top:12px">
+        with get_db() as cur:
+            cur.execute("UPDATE coop_users SET is_approved = TRUE, is_blocked = FALSE WHERE id = %s", (uid,))
+            cur.execute("SELECT full_name, email FROM coop_users WHERE id = %s LIMIT 1", (uid,))
+            u = cur.fetchone()
+        if u and u.get("email"):
+            website_url = os.environ.get('WEBSITE_URL', 'http://localhost:5000')
+            approval_content = f"""
+            <div style="text-align:center;margin-bottom:24px">
+              <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
+                <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F5E9;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+                  &#127881;
+                </td></tr>
+              </table>
+              <h2 style="margin:0;color:#1B5E20;font-size:22px;font-weight:700">Добро пожаловать в кооператив!</h2>
+              <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {u['full_name']}!</p>
+            </div>
+            <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Ваша заявка на вступление в кооператив <b style="color:#2E7D32">1Кооперативный</b> одобрена.</p>
+            <div style="background:#E8F5E9;border:1px solid #A5D6A7;border-radius:12px;padding:16px 20px;margin:20px 0">
+              <p style="margin:0;font-size:14px;color:#2E7D32;font-weight:600">&#9989; Заявка одобрена</p>
+              <p style="margin:6px 0 0;font-size:13px;color:#444;line-height:1.5">Теперь вы можете войти на сайт и оформлять заказы по выгодным ценам.</p>
+            </div>
+            <div style="text-align:center;margin:24px 0">
+              <a href="{website_url}"
+                 style="display:inline-block;padding:14px 32px;background:linear-gradient(135deg,#2E7D32,#43A047);color:#fff;text-decoration:none;border-radius:10px;font-weight:700;font-size:15px;box-shadow:0 4px 16px rgba(46,125,50,0.25)">
                 Войти на сайт
               </a>
-              <hr style="margin:24px 0;border:none;border-top:1px solid #eee">
-              <p style="color:#888;font-size:12px">С уважением, команда 1Кооперативный</p>
-            </div>""")
+            </div>
+            <p style="color:#888;font-size:13px;line-height:1.5;margin:20px 0 0">Добро пожаловать в сообщество! Мы рады видеть вас среди участников.</p>"""
+            send_email(u["email"], "Заявка одобрена — 1Кооперативный", _email_wrapper(approval_content))
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
-# ── Admin: block user ──
 @app.route("/api/admin/users/<int:uid>/block", methods=["PATCH"])
 def api_block_user(uid):
     try:
-        supa_patch(f"coop_users?id=eq.{uid}", {"is_blocked": True, "is_approved": False})
-        # Send block email
-        users = supa_get(f"coop_users?id=eq.{uid}&select=full_name,email&limit=1")
-        if users and users[0].get("email"):
-            u = users[0]
-            send_email(u["email"], "Аккаунт заблокирован — 1Кооперативный", f"""
-            <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:20px">
-              <h2 style="color:#D32F2F">Аккаунт заблокирован</h2>
-              <p>Здравствуйте, {u['full_name']}.</p>
-              <p>Ваш аккаунт в кооперативе <b>1Кооперативный</b> был заблокирован администратором.</p>
-              <p>Если вы считаете это ошибкой, свяжитесь с администрацией.</p>
-              <hr style="margin:24px 0;border:none;border-top:1px solid #eee">
-              <p style="color:#888;font-size:12px">С уважением, команда 1Кооперативный</p>
-            </div>""")
+        with get_db() as cur:
+            cur.execute("UPDATE coop_users SET is_blocked = TRUE, is_approved = FALSE WHERE id = %s", (uid,))
+            cur.execute("SELECT full_name, email FROM coop_users WHERE id = %s LIMIT 1", (uid,))
+            u = cur.fetchone()
+        if u and u.get("email"):
+            block_content = f"""
+            <div style="text-align:center;margin-bottom:24px">
+              <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
+                <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#FFEBEE;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+                  &#128683;
+                </td></tr>
+              </table>
+              <h2 style="margin:0;color:#C62828;font-size:22px;font-weight:700">Аккаунт заблокирован</h2>
+              <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {u['full_name']}.</p>
+            </div>
+            <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Ваш аккаунт в кооперативе <b style="color:#2E7D32">1Кооперативный</b> был заблокирован администратором.</p>
+            <div style="background:#FFEBEE;border:1px solid #EF9A9A;border-radius:12px;padding:16px 20px;margin:20px 0">
+              <p style="margin:0;font-size:13px;color:#C62828;line-height:1.5">Если вы считаете это ошибкой, свяжитесь с администрацией кооператива.</p>
+            </div>"""
+            send_email(u["email"], "Аккаунт заблокирован — 1Кооперативный", _email_wrapper(block_content))
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
-# ── Admin: unblock user ──
 @app.route("/api/admin/users/<int:uid>/unblock", methods=["PATCH"])
 def api_unblock_user(uid):
     try:
-        supa_patch(f"coop_users?id=eq.{uid}", {"is_blocked": False})
+        with get_db() as cur:
+            cur.execute("UPDATE coop_users SET is_blocked = FALSE WHERE id = %s", (uid,))
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
-# ── Admin: pending users count ──
 @app.route("/api/admin/users/pending-count")
 def api_pending_count():
     try:
-        try:
-            users = supa_get("coop_users?is_approved=eq.false&is_blocked=is.null&select=id")
-        except:
-            try:
-                users = supa_get("coop_users?is_approved=eq.false&select=id")
-            except:
-                users = []
-        return jsonify({"count": len(users or [])})
+        with get_db() as cur:
+            cur.execute("SELECT COUNT(*) AS cnt FROM coop_users WHERE is_approved = FALSE AND (is_blocked IS NULL OR is_blocked = FALSE)")
+            row = cur.fetchone()
+        return jsonify({"count": row["cnt"] if row else 0})
     except:
         return jsonify({"count": 0})
 
 
-# ── Admin: delete review (moderation) ──
 @app.route("/api/admin/reviews/<int:rid>", methods=["DELETE"])
 def api_delete_review(rid):
     try:
-        supa_delete(f"coop_reviews?id=eq.{rid}")
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_reviews WHERE id = %s", (rid,))
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
-# ── CRUD: subcategories ──
+# ── Subcategories ──
 @app.route("/api/subcategories")
 def api_get_subcategories():
     try:
-        subs = supa_get("coop_subcategories?order=name.asc&select=*")
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_subcategories ORDER BY name ASC")
+            subs = _rows_to_list(cur.fetchall())
         return jsonify(subs or [])
     except:
         return jsonify([])
@@ -1179,12 +1485,11 @@ def api_get_subcategories():
 def api_add_subcategory():
     d = request.json or {}
     try:
-        payload = {
-            "name": d.get("name"),
-            "category_id": d.get("category_id")
-        }
-        result = supa_post("coop_subcategories", [payload])
-        return jsonify(result[0] if result else {})
+        with get_db() as cur:
+            cur.execute("INSERT INTO coop_subcategories (name, category_id) VALUES (%s, %s) RETURNING *",
+                        (d.get("name"), d.get("category_id")))
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
     except Exception as e:
         print(f"Subcategory add error: {e}")
         return jsonify({"error": str(e)}), 500
@@ -1194,8 +1499,12 @@ def api_add_subcategory():
 def api_update_subcategory(sid):
     d = request.json or {}
     try:
-        result = supa_patch(f"coop_subcategories?id=eq.{sid}", d)
-        return jsonify(result[0] if result else None)
+        with get_db() as cur:
+            sets = ', '.join(f"{k} = %s" for k in d)
+            vals = list(d.values()) + [sid]
+            cur.execute(f"UPDATE coop_subcategories SET {sets} WHERE id = %s RETURNING *", vals)
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -1203,27 +1512,39 @@ def api_update_subcategory(sid):
 @app.route("/api/admin/subcategories/<int:sid>", methods=["DELETE"])
 def api_delete_subcategory(sid):
     try:
-        supa_delete(f"coop_subcategories?id=eq.{sid}")
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_subcategories WHERE id = %s", (sid,))
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
-# ── Order counts per product (for box aggregation display) ──
 @app.route("/api/product-order-counts")
 def api_product_order_counts():
-    """Return total ordered qty per product from active orders."""
     try:
-        orders = supa_get("coop_orders?status=neq.cancelled&select=items")
-        import json as _json
+        with get_db() as cur:
+            # Get counter_reset_at for box products
+            cur.execute("SELECT id, counter_reset_at FROM coop_products WHERE product_type = 'box' AND counter_reset_at IS NOT NULL")
+            reset_map = {}
+            for r in (cur.fetchall() or []):
+                reset_map[r['id']] = r['counter_reset_at']
+            cur.execute("SELECT items, created_at FROM coop_orders WHERE status != 'cancelled'")
+            orders = cur.fetchall()
         counts = {}
         for o in (orders or []):
             try:
-                items = _json.loads(o.get("items", "[]"))
-                for it in items:
+                items_data = o.get("items", [])
+                if isinstance(items_data, str):
+                    items_data = json.loads(items_data)
+                order_time = o.get("created_at")
+                for it in items_data:
                     pid = it.get("id")
                     qty = it.get("qty", 1)
                     if pid:
+                        # Skip orders before counter reset for box products
+                        reset_at = reset_map.get(pid)
+                        if reset_at and order_time and order_time < reset_at:
+                            continue
                         counts[pid] = counts.get(pid, 0) + qty
             except:
                 pass
@@ -1232,37 +1553,7 @@ def api_product_order_counts():
         return jsonify({})
 
 
-# ── Storage helper: delete old file ──
-def _delete_storage_file(public_url: str):
-    """Delete a file from Supabase Storage by its public URL."""
-    if not public_url:
-        return
-    # Extract filename from URL like .../object/public/coop-images/filename.ext
-    marker = "/object/public/coop-images/"
-    idx = public_url.find(marker)
-    if idx < 0:
-        return
-    filename = public_url[idx + len(marker):]
-    if not filename:
-        return
-    try:
-        r = http.request(
-            "DELETE",
-            f"{SUPA_STORAGE}/object/coop-images/{filename}",
-            headers={
-                "apikey": SUPABASE_SERVICE_KEY or SUPABASE_KEY,
-                "Authorization": f"Bearer {SUPABASE_SERVICE_KEY or SUPABASE_KEY}",
-            },
-        )
-        if r.status_code < 300:
-            print(f"🗑️ Deleted old file: {filename}")
-        else:
-            print(f"⚠️ Could not delete {filename}: {r.status_code}")
-    except Exception as e:
-        print(f"⚠️ Storage delete error: {e}")
-
-
-# ── File upload (images & music) ──
+# ── File upload (images & music) — local filesystem ──
 @app.route("/api/admin/upload", methods=["POST"])
 def api_upload():
     if "file" not in request.files:
@@ -1272,26 +1563,19 @@ def api_upload():
     prefix = request.form.get("prefix", "file")
     old_url = request.form.get("old_url", "")
     filename = f"{prefix}_{int(time.time() * 1000)}.{ext}"
-    content_type = f.content_type or "application/octet-stream"
-    try:
-        r = http.post(
-            f"{SUPA_STORAGE}/object/coop-images/{filename}",
-            headers={
-                "apikey": SUPABASE_KEY,
-                "Authorization": f"Bearer {SUPABASE_KEY}",
-                "Content-Type": content_type,
-                "x-upsert": "true",
-            },
-            content=f.read(),
-        )
-        r.raise_for_status()
-        public_url = f"{SUPA_STORAGE}/object/public/coop-images/{filename}"
-        # Delete old file from storage if provided
-        if old_url:
-            _delete_storage_file(old_url)
-        return jsonify({"url": public_url})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    filepath = os.path.join(UPLOAD_DIR, filename)
+    f.save(filepath)
+    public_url = f"/uploads/{filename}"
+    # Delete old file if provided
+    if old_url and old_url.startswith("/uploads/"):
+        old_path = os.path.join(UPLOAD_DIR, old_url.replace("/uploads/", ""))
+        if os.path.exists(old_path):
+            try:
+                os.remove(old_path)
+                print(f"🗑️ Deleted old file: {old_path}")
+            except:
+                pass
+    return jsonify({"url": public_url})
 
 
 # ══════════════════════════════════════════════════

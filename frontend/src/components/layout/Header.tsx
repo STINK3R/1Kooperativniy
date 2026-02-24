@@ -1,18 +1,33 @@
-import { useState } from 'react';
-import { ShoppingCart, LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag } from 'lucide-react';
-import { useAuthStore, useCartStore, useNotificationStore } from '../../store';
+import { useState, useCallback } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag } from 'lucide-react';
+import { useAuthStore, useNotificationStore } from '../../store';
 import { getInitials, getFirstName } from '../../utils/format';
 import MusicPlayer from '../music/MusicPlayer';
 import OrdersHistoryModal from '../order/OrdersHistoryModal';
 
 export default function Header() {
   const { user, openAuth, openProfile, logout } = useAuthStore();
-  const { totalItems, openSidebar } = useCartStore();
   const show = useNotificationStore((s) => s.show);
   const [menuOpen, setMenuOpen] = useState(false);
   const [userDropdown, setUserDropdown] = useState(false);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
-  const count = totalItems();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isHome = location.pathname === '/';
+
+  const scrollToSection = useCallback((hash: string) => {
+    if (isHome) {
+      const el = document.querySelector(hash);
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      navigate('/');
+      setTimeout(() => {
+        const el = document.querySelector(hash);
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 100);
+    }
+  }, [isHome, navigate]);
 
   const handleInvite = () => {
     const url = window.location.origin;
@@ -29,24 +44,24 @@ export default function Header() {
         <div className="max-w-[1200px] mx-auto px-5">
           <div className="flex items-center justify-between h-[68px] gap-4 max-sm:h-14 max-sm:gap-2">
             {/* Logo */}
-            <a href="/" className="flex items-center gap-2.5 shrink-0">
+            <Link to="/" className="flex items-center gap-2.5 shrink-0">
               <img src="/logo.png" alt="logo" className="w-9 h-9 max-sm:w-9 max-sm:h-9" />
               <div className="min-w-0">
                 <h1 className="text-[17px] font-extrabold text-primary leading-none max-sm:text-[15px] truncate">1Кооперативный</h1>
                 <p className="text-[10px] text-muted tracking-wide uppercase max-sm:hidden">Закрытый потребительский кооператив</p>
               </div>
-            </a>
+            </Link>
 
             {/* Desktop Nav */}
             <nav className="hidden md:flex items-center gap-0.5">
-              <a href="#products" className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all">Каталог</a>
-              <a href="#features" className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all">О нас</a>
-              <a href="#forums" className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all">Форумы</a>
-              <a href="#reviews" className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all">Отзывы</a>
+              <button onClick={() => scrollToSection('#products')} className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all cursor-pointer">Каталог</button>
+              <button onClick={() => scrollToSection('#features')} className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all cursor-pointer">О нас</button>
+              <Link to="/forums" className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all">Форумы</Link>
+              <button onClick={() => scrollToSection('#reviews')} className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all cursor-pointer">Отзывы</button>
             </nav>
 
             {/* Right Actions */}
-            <div className="flex items-center gap-2.5 shrink-0 max-sm:gap-1.5">
+            <div className="flex items-center gap-2 shrink-0 max-sm:gap-1">
               <MusicPlayer />
 
               {user && (
@@ -125,10 +140,10 @@ export default function Header() {
 
               {/* Mobile menu btn */}
               <button
-                className="md:hidden flex flex-col justify-center gap-[5px] w-9 h-9 bg-transparent border-none cursor-pointer p-1"
+                className="md:hidden flex items-center justify-center w-9 h-9 min-w-[36px] bg-transparent border-none cursor-pointer p-0 shrink-0"
                 onClick={() => setMenuOpen(!menuOpen)}
               >
-                {menuOpen ? <X size={20} /> : <Menu size={20} />}
+                {menuOpen ? <X size={22} /> : <Menu size={22} />}
               </button>
             </div>
           </div>
@@ -138,10 +153,10 @@ export default function Header() {
       {/* Mobile Menu */}
       {menuOpen && (
         <div className="fixed top-[68px] max-sm:top-14 left-0 right-0 bg-white border-b border-border shadow-lg z-[1010] flex flex-col gap-2 p-4 md:hidden">
-          <a href="#products" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all">Каталог</a>
-          <a href="#features" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all">О нас</a>
-          <a href="#forums" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all">Форумы</a>
-          <a href="#reviews" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all">Отзывы</a>
+          <button onClick={() => { setMenuOpen(false); scrollToSection('#products'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">Каталог</button>
+          <button onClick={() => { setMenuOpen(false); scrollToSection('#features'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">О нас</button>
+          <Link to="/forums" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all">Форумы</Link>
+          <button onClick={() => { setMenuOpen(false); scrollToSection('#reviews'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">Отзывы</button>
           {user && (
             <button
               onClick={() => { setMenuOpen(false); handleInvite(); }}
@@ -168,19 +183,6 @@ export default function Header() {
           </div>
         </div>
       )}
-
-      {/* Cart FAB */}
-      <button
-        onClick={openSidebar}
-        className={`fixed right-6 z-[900] w-[58px] h-[58px] bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-full text-xl flex items-center justify-center shadow-[0_4px_24px_rgba(46,125,50,0.45)] hover:scale-110 active:scale-95 transition-all cursor-pointer ${!user ? 'bottom-36' : 'bottom-7'}`}
-      >
-        <ShoppingCart size={22} />
-        {count > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[20px] h-[20px] bg-danger text-white rounded-full text-[11px] font-bold flex items-center justify-center border-2 border-white px-[5px] leading-none box-border">
-            {count}
-          </span>
-        )}
-      </button>
 
       {/* Orders History Modal */}
       <OrdersHistoryModal open={ordersModalOpen} onClose={() => setOrdersModalOpen(false)} />

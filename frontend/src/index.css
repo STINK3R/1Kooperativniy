@@ -100,6 +100,39 @@ button, a, [role="button"] {
   backface-visibility: hidden;
 }
 
+/* Subtle floating gradient blobs for visual depth */
+@keyframes float-blob {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(30px, -20px) scale(1.05); }
+  66% { transform: translate(-20px, 15px) scale(0.95); }
+}
+
+.bg-blob {
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.04;
+  pointer-events: none;
+  z-index: -1;
+  animation: float-blob 20s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Cross-platform touch improvements */
+@supports (-webkit-touch-callout: none) {
+  body { -webkit-text-size-adjust: 100%; }
+}
+input, textarea, select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+}
+
+/* Smooth section scroll anchoring */
+[id] {
+  scroll-margin-top: 80px;
+}
+
 /* DaData address suggestions — green highlight instead of yellow */
 .dadata-highlight,
 .react-dadata--highlighted {

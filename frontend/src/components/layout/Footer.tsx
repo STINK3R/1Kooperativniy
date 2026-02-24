@@ -1,4 +1,5 @@
 import { Phone } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import TelegramIcon from '../ui/TelegramIcon';
 
 export default function Footer() {
@@ -20,13 +21,13 @@ export default function Footer() {
               </a>
             </div>
           </div>
-          <div className="max-sm:hidden">
+          <div>
             <h4 className="text-[13px] font-bold uppercase tracking-wider mb-3.5">Навигация</h4>
             <div className="flex flex-col gap-2.5">
-              <a href="#products" className="text-white/50 text-sm hover:text-white transition-colors">Каталог</a>
-              <a href="#features" className="text-white/50 text-sm hover:text-white transition-colors">О кооперативе</a>
-              <a href="#forums" className="text-white/50 text-sm hover:text-white transition-colors">Форумы</a>
-              <a href="#reviews" className="text-white/50 text-sm hover:text-white transition-colors">Отзывы</a>
+              <a href="/#products" className="text-white/50 text-sm hover:text-white transition-colors">Каталог</a>
+              <a href="/#features" className="text-white/50 text-sm hover:text-white transition-colors">О кооперативе</a>
+              <Link to="/forums" className="text-white/50 text-sm hover:text-white transition-colors">Форумы</Link>
+              <a href="/#reviews" className="text-white/50 text-sm hover:text-white transition-colors">Отзывы</a>
             </div>
           </div>
           <div className="max-sm:hidden">

@@ -131,8 +131,8 @@
         <div class="pass-logo-wrap"><img src="logo.png" class="pass-logo-img" alt=""><span class="pass-logo-text">1Кооперативный</span></div>
         <div class="pass-icon"><i class="fas fa-shield-halved"></i></div>
         <div class="pass-title">Войти в панель</div>
-        <div class="pass-sub">Логин или пароль администратора</div>
-        <input type="text" class="pass-input" id="passUsername" placeholder="Логин (необязательно)" onkeypress="if(event.key==='Enter')checkPass()" autocomplete="username">
+        <div class="pass-sub">Введите логин и пароль администратора</div>
+        <input type="text" class="pass-input" id="passUsername" placeholder="Логин" onkeypress="if(event.key==='Enter')checkPass()" autocomplete="username">
         <input type="password" class="pass-input" id="passInput" placeholder="Пароль" onkeypress="if(event.key==='Enter')checkPass()" autocomplete="current-password">
         <button class="pass-btn" onclick="checkPass()"><i class="fas fa-sign-in-alt" style="margin-right:6px"></i>Войти</button>
         <div class="pass-error" id="passError"><i class="fas fa-exclamation-circle"></i> Неверный логин или пароль</div>
@@ -178,7 +178,7 @@
             <div class="form-group"><label>Подкатегория</label><select id="pSubcategory"><option value="">Без подкатегории</option></select></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>Значок</label><select id="pBadge"><option value="">Без значка</option><option value="new">NEW</option><option value="hit">HIT</option><option value="sale">SALE</option><option value="vip">VIP</option></select></div>
+            <div class="form-group"><label>Значок</label><select id="pBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="vip">VIP</option></select></div>
         </div>
         <div class="form-row">
             <div class="form-group"><label>Поставщик</label><select id="pSupplier"><option value="">Не указан</option></select></div>
@@ -191,7 +191,7 @@
         </div>
         <div class="form-row">
             <div class="form-group"><label>Тип товара</label><select id="pType" onchange="toggleBoxSize('pBoxSizeGroup',this.value)"><option value="piece">Поштучный</option><option value="box">Коробочный</option></select><div class="box-size-group" id="pBoxSizeGroup"><label>Шт. в коробке:</label><input type="number" id="pBoxSize" min="1" value="10" placeholder="10"></div></div>
-            <div class="form-group"><label>Фото товара</label><div class="file-upload" id="pImageFileWrap"><div class="file-upload-icon"><i class="fas fa-camera"></i></div><div class="file-upload-text"><strong>Выберите фото</strong>JPG, PNG до 5 МБ</div><input type="file" id="pImageFile" accept="image/*" onchange="onFileSelect(this,'pImageFileWrap')"></div></div>
+            <div class="form-group"><label>Фото товара (до 7)</label><div id="pImagePreview" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"></div><div class="file-upload" id="pImageFileWrap"><div class="file-upload-icon"><i class="fas fa-images"></i></div><div class="file-upload-text"><strong>Выберите фото</strong>JPG, PNG до 5 МБ (можно несколько)</div><input type="file" id="pImageFile" accept="image/*" multiple onchange="onCreateProductFileSelect(this)"></div></div>
         </div>
         <button class="btn btn-primary" onclick="addProductHandler()"><i class="fas fa-plus"></i> Добавить товар</button>
     </div>
@@ -248,16 +248,19 @@
         </div>
     </div>
     <div class="card">
+        <div class="card-title"><i class="fas fa-plus"></i> Добавить подкатегорию</div>
+        <div class="form-row">
+            <div class="form-group"><label>Родительская категория</label><select id="scParentCat"><option value="">Выберите категорию</option></select></div>
+            <div class="form-group"><label>Название подкатегории</label><input type="text" id="scName" placeholder="Молочные, Крупы..."></div>
+        </div>
+        <button class="btn btn-primary" onclick="addSubcategoryHandler()"><i class="fas fa-plus"></i> Добавить подкатегорию</button>
+    </div>
+    <div class="card">
         <div class="card-title cursor-pointer" onclick="toggleSection('subcatsSection', this)">
-            <span><i class="fas fa-tags"></i> Подкатегории</span>
+            <span><i class="fas fa-tags"></i> Список подкатегорий</span>
             <i class="fas fa-chevron-down transition-transform"></i>
         </div>
         <div id="subcatsSection" style="display:none; margin-top:15px;">
-            <div class="form-row" style="margin-bottom:12px;">
-                <div class="form-group"><label>Родительская категория</label><select id="scParentCat"><option value="">Выберите категорию</option></select></div>
-                <div class="form-group"><label>Название подкатегории</label><input type="text" id="scName" placeholder="Молочные, Крупы..."></div>
-            </div>
-            <button class="btn btn-primary btn-sm" onclick="addSubcategoryHandler()" style="margin-bottom:14px;"><i class="fas fa-plus"></i> Добавить подкатегорию</button>
             <div class="form-row" style="margin-bottom:12px;">
                 <div class="form-group">
                     <input type="text" id="scSearch" placeholder="Поиск подкатегории..." oninput="renderSubcategoriesTable()">
@@ -272,6 +275,7 @@
     <div class="card">
         <div class="card-title"><i class="fas fa-shopping-bag"></i> Заказы
             <div style="margin-left:auto;display:flex;gap:8px;">
+                <button class="btn btn-secondary btn-sm" onclick="refreshOrders()"><i class="fas fa-sync-alt"></i> Обновить</button>
                 <button class="btn btn-secondary btn-sm" onclick="toggleAggregateView()"><i class="fas fa-chart-bar"></i> Сводка закупок</button>
                 <button class="btn btn-secondary btn-sm" onclick="exportOrdersPDF()"><i class="fas fa-file-pdf"></i> PDF</button>
             </div>
@@ -359,7 +363,10 @@
             <div class="form-group"><label>Название поставщика</label><input type="text" id="sName" placeholder="Андрей фрукты"></div>
             <div class="form-group"><label>День доставки</label><input type="text" id="sDay" placeholder="Среда, Суббота..."></div>
         </div>
-        <div class="form-group"><label>Примечание к доставке</label><input type="text" id="sNote" placeholder="Доставка с 10:00 до 18:00"></div>
+        <div class="form-row">
+            <div class="form-group"><label>Примечание к доставке</label><input type="text" id="sNote" placeholder="Доставка с 10:00 до 18:00"></div>
+            <div class="form-group"><label>Дата сборки</label><input type="text" id="sAssembly" placeholder="Понедельник, Четверг"></div>
+        </div>
         <div class="form-row">
             <div class="form-group"><label>Телефон поставщика</label><input type="text" id="sPhone" placeholder="+7 (999) 123-45-67"></div>
             <div class="form-group"><label>Telegram поставщика</label><input type="text" id="sTelegram" placeholder="@username"></div>
@@ -371,7 +378,7 @@
         <div class="form-group" style="margin-bottom:12px">
             <input type="text" id="supplierSearch" placeholder="🔍 Поиск по названию, дню доставки, контактам..." oninput="filterSuppliersTable()" style="max-width:400px">
         </div>
-        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Название</th><th>День доставки</th><th>Примечание</th><th>Контакты</th><th>Товаров</th><th>Действия</th></tr></thead><tbody id="suppliersTableBody"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Название</th><th>День доставки</th><th>Сборка</th><th>Примечание</th><th>Контакты</th><th>Товаров</th><th>Действия</th></tr></thead><tbody id="suppliersTableBody"></tbody></table></div>
     </div>
 </div>
 <!-- MUSIC TAB -->
@@ -433,7 +440,7 @@
             <div class="form-group"><label>Подкатегория</label><select id="editPSubcategory"><option value="">Без подкатегории</option></select></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>Значок</label><select id="editPBadge"><option value="">Без значка</option><option value="new">NEW</option><option value="hit">HIT</option><option value="sale">SALE</option><option value="vip">VIP</option></select></div>
+            <div class="form-group"><label>Значок</label><select id="editPBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="vip">VIP</option></select></div>
         </div>
         <div class="form-row">
             <div class="form-group"><label>Поставщик</label><select id="editPSupplier"></select></div>
@@ -446,7 +453,16 @@
         </div>
         <div class="form-row">
             <div class="form-group"><label>Тип товара</label><select id="editPType" onchange="toggleBoxSize('editPBoxSizeGroup',this.value)"><option value="piece">Поштучный</option><option value="box">Коробочный</option></select><div class="box-size-group" id="editPBoxSizeGroup"><label>Шт. в коробке:</label><input type="number" id="editPBoxSize" min="1" value="10" placeholder="10"></div></div>
-            <div class="form-group"><label>Новое фото</label><div class="file-upload" id="editPImageFileWrap"><div class="file-upload-icon"><i class="fas fa-camera"></i></div><div class="file-upload-text"><strong>Выберите фото</strong>JPG, PNG до 5 МБ</div><input type="file" id="editPImageFile" accept="image/*" onchange="onFileSelect(this,'editPImageFileWrap')"></div></div>
+        </div>
+        <!-- Multi-photo gallery -->
+        <div class="form-group">
+            <label>Галерея (до 7 фото) <small style="color:#9CA3AF">&mdash; загрузите дополнительные фото</small></label>
+            <div id="editPGallery" style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 6px"></div>
+            <div class="file-upload" id="editPGalleryFileWrap" style="max-width:220px">
+                <div class="file-upload-icon"><i class="fas fa-images"></i></div>
+                <div class="file-upload-text"><strong>Добавить фото</strong>в галерею</div>
+                <input type="file" id="editPGalleryFile" accept="image/*" multiple onchange="uploadGalleryPhotos(this)">
+            </div>
         </div>
         <div style="display:flex;gap:10px;margin-top:4px">
             <button class="btn btn-primary" onclick="saveProductEdit()"><i class="fas fa-save"></i> Сохранить</button>
@@ -474,7 +490,10 @@
         <input type="hidden" id="editSId">
         <div class="form-group"><label>Название</label><input type="text" id="editSName"></div>
         <div class="form-group"><label>День доставки</label><input type="text" id="editSDay"></div>
-        <div class="form-group"><label>Примечание</label><input type="text" id="editSNote"></div>
+        <div class="form-row">
+            <div class="form-group"><label>Примечание</label><input type="text" id="editSNote"></div>
+            <div class="form-group"><label>Дата сборки</label><input type="text" id="editSAssembly"></div>
+        </div>
         <div class="form-row">
             <div class="form-group"><label>Телефон поставщика</label><input type="text" id="editSPhone" placeholder="+7 (999) 123-45-67"></div>
             <div class="form-group"><label>Telegram поставщика</label><input type="text" id="editSTelegram" placeholder="@username"></div>
@@ -487,7 +506,61 @@
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="supabase.js"></script>
+<script>
+// ── Admin API Client (inline) ──
+const API_BASE='';
+let _adminToken='';
+function _getAdminToken(){
+    if(_adminToken) return _adminToken;
+    try{const s=JSON.parse(localStorage.getItem('admin_session')||'null');if(s&&s.token) return s.token;}catch(e){}
+    return '';
+}
+async function _api(path,options={}){
+    const token=_getAdminToken();
+    if(token&&path.includes('/api/admin')){
+        if(!options.headers) options.headers={};
+        if(options.headers instanceof Headers){options.headers.set('Authorization','Bearer '+token);}
+        else if(typeof options.headers==='object'){options.headers['Authorization']='Bearer '+token;}
+    }
+    const res=await fetch(API_BASE+path,options);
+    // Auto-refresh token from server
+    const newToken=res.headers.get('X-Admin-Token-Refresh');
+    if(newToken){
+        _adminToken=newToken;
+        try{const sess=JSON.parse(localStorage.getItem('admin_session')||'{}');sess.token=newToken;sess.ts=Date.now();localStorage.setItem('admin_session',JSON.stringify(sess));}catch(e){}
+    }
+    if(!res.ok){const err=await res.json().catch(()=>({error:res.statusText}));throw new Error(err.error||'Ошибка сервера');}
+    return res.json();
+}
+function _post(path,body){return _api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
+function _patch(path,body){return _api(path,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
+function _del(path){return _api(path,{method:'DELETE'});}
+async function loadAllCoopData(){const d=await _api('/api/data');return{categories:d.categories||[],products:d.products||[],suppliers:d.suppliers||[],music:d.music||[]};}
+async function fetchCategories(){const d=await _api('/api/data');return d.categories||[];}
+async function addCategory(c){return await _post('/api/admin/categories',c);}
+async function updateCategory(id,u){return await _patch('/api/admin/categories/'+id,u);}
+async function deleteCategoryById(id){await _del('/api/admin/categories/'+id);return true;}
+async function fetchProducts(){const d=await _api('/api/data');return d.products||[];}
+async function addProduct(p){return await _post('/api/admin/products',p);}
+async function updateProduct(id,u){return await _patch('/api/admin/products/'+id,u);}
+async function deleteProductById(id){await _del('/api/admin/products/'+id);return true;}
+async function fetchOrders(){try{return await _api('/api/admin/orders');}catch(e){return[];}}
+async function updateOrderStatus(id,s){try{return await _patch('/api/admin/orders/'+id,{status:s});}catch(e){return null;}}
+async function deleteOrderById(id){try{await _del('/api/admin/orders/'+id);return true;}catch(e){return false;}}
+async function fetchSuppliers(){const d=await _api('/api/data');return d.suppliers||[];}
+async function addSupplier(s){return await _post('/api/admin/suppliers',s);}
+async function updateSupplier(id,u){return await _patch('/api/admin/suppliers/'+id,u);}
+async function deleteSupplierById(id){await _del('/api/admin/suppliers/'+id);return true;}
+async function fetchMusic(){const d=await _api('/api/data');return d.music||[];}
+async function addMusic(t){return await _post('/api/admin/music',t);}
+async function deleteMusicById(id){await _del('/api/admin/music/'+id);return true;}
+async function fetchAdmins(){try{const d=await _api('/api/admin/data');return d.admins||[];}catch(e){return[];}}
+async function addAdmin(a){return await _post('/api/admin/admins',a);}
+async function deleteAdminById(id){await _del('/api/admin/admins/'+id);return true;}
+async function loginAdmin(u,p){try{const d=await _post('/api/admin/login',{username:u,password:p});if(d.admin){_adminToken=d.token||'';return {admin:d.admin,token:d.token||''};}return null;}catch(e){return null;}}
+async function uploadProductImage(file,oldUrl){const f=new FormData();f.append('file',file);f.append('prefix','product');if(oldUrl)f.append('old_url',oldUrl);try{const d=await _api('/api/admin/upload',{method:'POST',body:f});return d.url||null;}catch(e){return null;}}
+async function uploadMusicFile(file){const f=new FormData();f.append('file',file);f.append('prefix','music');try{const d=await _api('/api/admin/upload',{method:'POST',body:f});return d.url||null;}catch(e){return null;}}
+</script>
 <script>
 let adminCategories=[], adminProducts=[], adminOrders=[], adminUsers=[];
 let adminSuppliers=[], adminMusicTracks=[], adminAdminsList=[], adminReviews=[];
@@ -515,6 +588,74 @@ function onFileSelect(input,wrapId){
         wrap.classList.remove('has-file');
     }
 }
+function onMultiFileSelect(input,wrapId){
+    const wrap=document.getElementById(wrapId);
+    if(!wrap) return;
+    const existing=wrap.querySelector('.file-upload-name');
+    if(existing) existing.remove();
+    if(input.files&&input.files.length){
+        wrap.classList.add('has-file');
+        const nameEl=document.createElement('div');
+        nameEl.className='file-upload-name';
+        nameEl.textContent=input.files.length===1?input.files[0].name:input.files.length+' фото выбрано';
+        wrap.appendChild(nameEl);
+    }else{
+        wrap.classList.remove('has-file');
+    }
+}
+
+// ---- CREATE PRODUCT IMAGE PREVIEW ----
+let _createProductMainIdx=0;
+let _createProductDataUrls=[];
+function onCreateProductFileSelect(input){
+    const wrap=document.getElementById('pImageFileWrap');
+    const preview=document.getElementById('pImagePreview');
+    if(!wrap||!preview) return;
+    const existing=wrap.querySelector('.file-upload-name');
+    if(existing) existing.remove();
+    preview.innerHTML='';
+    _createProductMainIdx=0;
+    _createProductDataUrls=[];
+    if(!input.files||!input.files.length){
+        wrap.classList.remove('has-file');
+        return;
+    }
+    wrap.classList.add('has-file');
+    const nameEl=document.createElement('div');
+    nameEl.className='file-upload-name';
+    nameEl.textContent=input.files.length===1?input.files[0].name:input.files.length+' фото выбрано';
+    wrap.appendChild(nameEl);
+    // Read all files first, then render in order
+    const files=Array.from(input.files).slice(0,7);
+    let loaded=0;
+    _createProductDataUrls=new Array(files.length).fill(null);
+    files.forEach((file,i)=>{
+        const reader=new FileReader();
+        reader.onload=function(e){
+            _createProductDataUrls[i]=e.target.result;
+            loaded++;
+            if(loaded===files.length) renderCreateProductPreviews(input);
+        };
+        reader.readAsDataURL(file);
+    });
+}
+function renderCreateProductPreviews(input){
+    const preview=document.getElementById('pImagePreview');
+    if(!preview) return;
+    preview.innerHTML='';
+    _createProductDataUrls.forEach((dataUrl,i)=>{
+        if(!dataUrl) return;
+        const div=document.createElement('div');
+        div.style.cssText='position:relative;width:80px;height:60px;border-radius:8px;overflow:hidden;border:2px solid '+(i===_createProductMainIdx?'var(--p)':'#E5E7EB')+';flex-shrink:0;cursor:pointer';
+        div.innerHTML=`<img src="${dataUrl}" style="width:100%;height:100%;object-fit:cover">`
+            +(i===_createProductMainIdx?'<div style="position:absolute;top:2px;left:2px;background:var(--p);color:white;font-size:8px;padding:1px 4px;border-radius:4px;font-weight:700">ОБЛОЖКА</div>':'');
+        div.onclick=function(){
+            _createProductMainIdx=i;
+            renderCreateProductPreviews(input);
+        };
+        preview.appendChild(div);
+    });
+}
 
 // ---- PASS ----
 function grantAdminAccess(btn){
@@ -535,13 +676,15 @@ async function checkPass(){
     const val=document.getElementById('passInput').value.trim();
     const err=document.getElementById('passError');
     const btn=document.querySelector('.pass-btn');
-    if(!val)return;
+    // loginAdmin returns {admin, token}
+    if(!username||!val){err.textContent='Введите логин и пароль';err.style.display='block';setTimeout(()=>{err.style.display='none';},2500);return;}
     btn.disabled=true; btn.innerHTML='<i class="fas fa-spinner fa-spin" style="margin-right:6px"></i>Проверяем...';
     try{
-        const admin=await loginAdmin(username,val);
-        if(admin){
-            // Save session for 1 hour
-            localStorage.setItem('admin_session',JSON.stringify({ts:Date.now(),user:admin}));
+        const result=await loginAdmin(username,val);
+        if(result&&result.admin){
+            // Save session with token for 4 hours
+            localStorage.setItem('admin_session',JSON.stringify({ts:Date.now(),user:result.admin,token:result.token||''}));
+            _adminToken=result.token||'';
             grantAdminAccess(btn); return;
         }
         failAdminAccess(btn,err);
@@ -550,18 +693,22 @@ async function checkPass(){
         failAdminAccess(btn,err);
     }
 }
-// Auto-restore admin session (1 hour)
+// Auto-restore admin session (1 hour inactivity window)
 (function(){
     try{
         const sess=JSON.parse(localStorage.getItem('admin_session')||'null');
-        if(sess&&sess.ts&&(Date.now()-sess.ts)<3600000){
+        if(sess&&sess.ts&&(Date.now()-sess.ts)<3600000&&sess.token){
+            _adminToken=sess.token;
             document.getElementById('passGate').style.display='none';
             initAdmin();
+        }else{
+            localStorage.removeItem('admin_session');
         }
     }catch(e){}
 })();
 
 // ---- INIT ----
+let _initRetries=0;
 async function initAdmin(){
     const overlay=document.getElementById('alOverlay');
     const content=document.getElementById('adminContent');
@@ -570,7 +717,25 @@ async function initAdmin(){
         adminCategories=allData.categories||[]; adminProducts=allData.products||[]; adminOrders=allData.orders||[];
         adminSuppliers=allData.suppliers||[]; adminMusicTracks=allData.music||[]; adminAdminsList=allData.admins||[];
         adminUsers=allData.users||[];
-    }catch(e){console.error(e);}
+        _initRetries=0;
+    }catch(e){
+        console.error(e);
+        // If unauthorized, session expired — show login gate
+        if(e.message&&(e.message.includes('Unauthorized')||e.message.includes('401'))){
+            // Retry once after a short delay (transient network issue)
+            if(_initRetries<1){
+                _initRetries++;
+                await new Promise(r=>setTimeout(r,800));
+                return initAdmin();
+            }
+            localStorage.removeItem('admin_session');_adminToken='';
+            document.getElementById('passGate').style.display='flex';
+            if(overlay) overlay.classList.add('hidden');
+            showAdminToast('Сессия истекла. Войдите снова.','error');
+            _initRetries=0;
+            return;
+        }
+    }
     // Load reviews
     try{const r=await _api('/api/reviews');adminReviews=r||[];}catch(e){}
     // Load subcategories
@@ -688,20 +853,31 @@ async function addProductHandler(){
         const desc=document.getElementById('pDesc').value.trim();
         const category_id=document.getElementById('pCategory').value;
         const badge=document.getElementById('pBadge').value;
-        const imageFile=document.getElementById('pImageFile').files[0];
+        const imageFiles=document.getElementById('pImageFile').files;
         let image_url='';
+        const mainIdx=_createProductMainIdx||0;
+        // Upload cover photo as main image_url
+        if(imageFiles&&imageFiles.length>0){
+            const coverFile=imageFiles[Math.min(mainIdx,imageFiles.length-1)];
+            const uploaded=await uploadProductImage(coverFile);
+            if(uploaded) image_url=uploaded;
+        }
         const supplier_id=document.getElementById('pSupplier').value||null;
         const is_available=document.getElementById('pAvailable').checked;
         const subcategory_id=document.getElementById('pSubcategory').value||null;
         const product_type=document.getElementById('pType')?.value||'piece';
         const box_size=(product_type==='box')?parseInt(document.getElementById('pBoxSize')?.value)||10:null;
-        if(imageFile){
-            const uploaded=await uploadProductImage(imageFile);
-            if(uploaded) image_url=uploaded;
-        }
         const product={name,price:price?Number(price):null,description:desc,category_id:category_id||null,subcategory_id:subcategory_id?Number(subcategory_id):null,badge:badge||null,image_url:image_url||null,supplier_id,is_available,product_type,box_size};
         const result=await addProduct(product);
         if(result){
+            // Upload all photos to gallery
+            const actualMainIdx=Math.min(mainIdx,imageFiles.length-1);
+            for(let i=0;i<Math.min(imageFiles.length,7);i++){
+                const url=(i===actualMainIdx&&image_url)?image_url:await uploadProductImage(imageFiles[i]);
+                if(url){
+                    try{await _post('/api/admin/products/'+result.id+'/images',{url,is_main:i===actualMainIdx});}catch(e){console.error(e);}
+                }
+            }
             adminProducts.push(result);
             updateAdminStats();
             renderProductsTable();
@@ -709,7 +885,9 @@ async function addProductHandler(){
             ['pName','pPrice','pDesc'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
             document.getElementById('pCategory').value='';
             document.getElementById('pBadge').value='';
-            document.getElementById('pImageFile').value='';
+            resetFileInput('pImageFile','pImageFileWrap');
+            const pPreview=document.getElementById('pImagePreview');if(pPreview)pPreview.innerHTML='';
+            _createProductMainIdx=0;
             showAlert('Товар добавлен!');
         }else{showAlert('Ошибка при добавлении','error');}
     }catch(e){showAlert('Ошибка при добавлении','error');}
@@ -728,7 +906,7 @@ function renderProductsTable(filtered){
             <td style="color:#9CA3AF;font-size:12px">#${p.id}</td>
             <td>${p.image_url?`<img src="${p.image_url}" style="width:52px;height:40px;object-fit:cover;border-radius:6px;">`:'<span style="color:#9CA3AF;font-size:12px">Нет фото</span>'}</td>
             <td><strong>${p.name}</strong>${p.description?`<br><span style="font-size:12px;color:#9CA3AF;">${p.description.length>40?p.description.slice(0,40)+'…':p.description}</span>`:''}</td>
-            <td><strong>${formatPrice(p.price)}</strong></td>
+            <td style="white-space:nowrap"><strong>${formatPrice(p.price)}</strong></td>
             <td>${getCatName(p.category_id)}</td>
             <td style="font-size:12px;color:#6B7280;">${getSupplierName(p.supplier_id)}</td>
             <td>${p.badge?`<span class="badge badge-${p.badge}">${p.badge.toUpperCase()}</span>`:'—'}</td>
@@ -777,9 +955,10 @@ function openEditProduct(id){
     document.getElementById('editPName').value=p.name||'';
     document.getElementById('editPPrice').value=p.price||'';
     document.getElementById('editPDesc').value=p.description||'';
-    // editPImageUrl removed — file-only upload now
     document.getElementById('editPBadge').value=p.badge||'';
     document.getElementById('editPAvailable').checked=p.is_available!==false;
+    // Reset file inputs
+    resetFileInput('editPGalleryFile','editPGalleryFileWrap');
     const catSel=document.getElementById('editPCategory');
     catSel.innerHTML='<option value="">Категория</option>';
     adminCategories.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.name;catSel.appendChild(o);});
@@ -793,7 +972,78 @@ function openEditProduct(id){
     const typeSel=document.getElementById('editPType');if(typeSel)typeSel.value=p.product_type||'piece';
     toggleBoxSize('editPBoxSizeGroup',p.product_type||'piece');
     const bsEl=document.getElementById('editPBoxSize');if(bsEl)bsEl.value=p.box_size||10;
+    // Load gallery images
+    loadProductGallery(p.id);
     document.getElementById('editProductModal').style.display='flex';
+}
+
+function resetFileInput(inputId,wrapId){
+    const inp=document.getElementById(inputId);if(inp)inp.value='';
+    const wrap=document.getElementById(wrapId);
+    if(wrap){wrap.classList.remove('has-file');const n=wrap.querySelector('.file-upload-name');if(n)n.remove();}
+}
+
+async function loadProductGallery(productId){
+    const container=document.getElementById('editPGallery');
+    if(!container)return;
+    container.innerHTML='<span style="color:#9CA3AF;font-size:12px">Загрузка...</span>';
+    try{
+        const imgs=await _api('/api/admin/products/'+productId+'/images');
+        renderGalleryThumbs(container,imgs,productId);
+    }catch(e){container.innerHTML='<span style="color:#9CA3AF;font-size:12px">Нет фото</span>';}
+}
+
+function renderGalleryThumbs(container,imgs,productId){
+    if(!imgs||!imgs.length){container.innerHTML='<span style="color:#9CA3AF;font-size:12px">Нет фото в галерее</span>';return;}
+    container.innerHTML=imgs.map(img=>`<div style="position:relative;width:80px;height:60px;border-radius:8px;overflow:hidden;border:2px solid ${img.is_main?'var(--p)':'#E5E7EB'};flex-shrink:0">
+        <img src="${img.url}" style="width:100%;height:100%;object-fit:cover">
+        ${img.is_main?'<div style="position:absolute;top:2px;left:2px;background:var(--p);color:white;font-size:8px;padding:1px 4px;border-radius:4px;font-weight:700">ГЛАВНОЕ</div>':''}
+        <div style="position:absolute;bottom:0;left:0;right:0;display:flex;gap:0">
+            ${!img.is_main?`<button onclick="setMainGalleryImage(${img.id},${productId})" style="flex:1;background:rgba(46,125,50,0.85);color:white;border:none;font-size:9px;padding:2px;cursor:pointer" title="Сделать главным">★</button>`:''}
+            <button onclick="deleteGalleryImage(${img.id},${productId})" style="flex:1;background:rgba(220,38,38,0.85);color:white;border:none;font-size:9px;padding:2px;cursor:pointer" title="Удалить">✕</button>
+        </div>
+    </div>`).join('');
+}
+
+async function uploadGalleryPhotos(input){
+    const productId=document.getElementById('editPId').value;
+    if(!productId){showAlert('Сначала сохраните товар','error');return;}
+    const files=input.files;
+    if(!files||!files.length)return;
+    for(let i=0;i<Math.min(files.length,7);i++){
+        const url=await uploadProductImage(files[i]);
+        if(url){
+            try{await _post('/api/admin/products/'+productId+'/images',{url,is_main:false});}catch(e){console.error(e);}
+        }
+    }
+    input.value='';
+    loadProductGallery(productId);
+    showAlert('Фото добавлены в галерею');
+}
+
+async function setMainGalleryImage(imgId,productId){
+    try{
+        await _post('/api/admin/product-images/'+imgId+'/set-main',{});
+        loadProductGallery(productId);
+        // Update local product data
+        const imgs=await _api('/api/admin/products/'+productId+'/images');
+        const main=imgs.find(i=>i.is_main);
+        if(main){
+            const idx=adminProducts.findIndex(p=>String(p.id)===String(productId));
+            if(idx>=0)adminProducts[idx].image_url=main.url;
+            renderProductsTable();
+        }
+        showAlert('Главное фото обновлено');
+    }catch(e){showAlert('Ошибка','error');}
+}
+
+async function deleteGalleryImage(imgId,productId){
+    if(!confirm('Удалить это фото?'))return;
+    try{
+        await _del('/api/admin/product-images/'+imgId);
+        loadProductGallery(productId);
+        showAlert('Фото удалено');
+    }catch(e){showAlert('Ошибка удаления','error');}
 }
 
 async function saveProductEdit(){
@@ -801,14 +1051,6 @@ async function saveProductEdit(){
     btnLoading(btn,true);
     try{
         const id=document.getElementById('editPId').value;
-        const imageFile=document.getElementById('editPImageFile')?.files?.[0];
-        let newImageUrl=null;
-        if(imageFile){
-            const oldProduct=adminProducts.find(p=>String(p.id)===String(id));
-            const oldImageUrl=oldProduct?.image_url||'';
-            const uploaded=await uploadProductImage(imageFile, oldImageUrl);
-            if(uploaded) newImageUrl=uploaded;
-        }
         const scVal=document.getElementById('editPSubcategory')?.value||null;
         const updates={
             name:document.getElementById('editPName').value.trim(),
@@ -822,12 +1064,12 @@ async function saveProductEdit(){
             product_type:document.getElementById('editPType')?.value||'piece',
             box_size:(document.getElementById('editPType')?.value==='box')?parseInt(document.getElementById('editPBoxSize')?.value)||10:null
         };
-        if(newImageUrl) updates.image_url=newImageUrl;
         const result=await updateProduct(id,updates);
         if(result){
             const idx=adminProducts.findIndex(p=>String(p.id)===String(id));
             if(idx>=0) adminProducts[idx]={...adminProducts[idx],...updates};
             renderProductsTable();
+            resetFileInput('editPGalleryFile','editPGalleryFileWrap');
             closeModal('editProductModal');
             showAlert('Товар обновлён!');
         }else{showAlert('Ошибка обновления','error');}
@@ -860,6 +1102,7 @@ async function addCategoryHandler(){
             updateAdminStats();
             renderCategoriesTable();
             populateCategorySelects();
+            populateSubcategoryParentSelect();
             document.getElementById('cName').value='';
             document.getElementById('cDesc').value='';
             showAlert('Категория добавлена!');
@@ -954,11 +1197,15 @@ async function addSubcategoryHandler(){
     const name=document.getElementById('scName').value.trim();
     if(!category_id||!name){showAlert('Выберите категорию и введите название','error');return;}
     try{
-        const res=await fetch('/api/admin/subcategories',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({category_id:Number(category_id),name})});
-        const result=await res.json();
+        const result=await _post('/api/admin/subcategories',{category_id:Number(category_id),name});
         if(result&&result.id){
             adminSubcategories.push(result);
             renderSubcategoriesTable();
+            // Refresh subcategory dropdowns in product forms
+            const pCatVal=document.getElementById('pCategory')?.value||'';
+            if(pCatVal) populateSubcategorySelect('pSubcategory',pCatVal);
+            const eCatVal=document.getElementById('editPCategory')?.value||'';
+            if(eCatVal) populateSubcategorySelect('editPSubcategory',eCatVal);
             document.getElementById('scParentCat').value='';
             document.getElementById('scName').value='';
             showAlert('Подкатегория добавлена!');
@@ -995,7 +1242,7 @@ function toggleSection(id, element) {
 async function deleteSubcategoryHandler(id){
     if(!confirm('Удалить подкатегорию?')) return;
     try{
-        await fetch('/api/admin/subcategories/'+id,{method:'DELETE'});
+        await _del('/api/admin/subcategories/'+id);
         adminSubcategories=adminSubcategories.filter(s=>s.id!==id);
         renderSubcategoriesTable();
         showAlert('Подкатегория удалена!');
@@ -1018,7 +1265,7 @@ function renderOrdersTable(filtered){
             <td style="color:#9CA3AF;font-size:12px">#${o.id}</td>
             <td><strong>${o.full_name||'—'}</strong></td>
             <td>${o.phone||'—'}</td>
-            <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.address||'—'}</td>
+            <td style="max-width:200px;font-size:12px;line-height:1.4;word-break:break-word;white-space:normal">${o.address||'—'}</td>
             <td><strong>${formatPrice(o.total)}</strong></td>
             <td><span class="badge badge-status-${o.status||'new'}">${STATUS_MAP[o.status]||o.status||'Новый'}</span></td>
             <td>${date}</td>
@@ -1083,8 +1330,21 @@ async function changeOrderStatus(id,status){
     if(result){
         const idx=adminOrders.findIndex(o=>o.id===id);
         if(idx>=0) adminOrders[idx].status=status;
-        showAlert('Статус заказа обновлён!');
-    }else{showAlert('Ошибка обновления','error');}
+        // Seamless badge update in current table
+        const tbody=document.getElementById('ordersTableBody');
+        if(tbody){
+            const rows=tbody.querySelectorAll('tr');
+            rows.forEach(row=>{
+                const idCell=row.querySelector('td');
+                if(idCell&&idCell.textContent.trim()==='#'+id){
+                    const badgeTd=row.querySelectorAll('td')[5];
+                    if(badgeTd) badgeTd.innerHTML=`<span class="badge badge-status-${status}">${STATUS_MAP[status]||status}</span>`;
+                }
+            });
+        }
+        showAlert('Статус заказа обновлён! Email-уведомление отправлено.');
+    }else{showAlert('Ошибка обновления','error');
+    }
 }
 
 async function deleteOrderHandler(id){
@@ -1131,6 +1391,17 @@ function renderUsersTable(filtered){
             <td>${actions}</td>
         </tr>`;
     }).join('');
+}
+
+// ---- REFRESH ORDERS ----
+async function refreshOrders(){
+    const btn=event?.target?.closest?.('.btn');
+    if(btn){btnLoading(btn,true);}
+    try{
+        const orders=await fetchOrders();
+        if(Array.isArray(orders)){adminOrders=orders;renderOrdersTable();updateAdminStats();showAlert('Заказы обновлены!');}
+    }catch(e){showAlert('Ошибка обновления','error');}
+    if(btn){btnLoading(btn,false);}
 }
 
 // ---- REQUESTS (pending users) ----
@@ -1290,13 +1561,12 @@ async function saveHeroVideo(){
         const fd=new FormData();fd.append('file',file);fd.append('prefix','hero');
         const oldUrl=window._currentHeroVideoUrl||'';
         if(oldUrl) fd.append('old_url',oldUrl);
-        const res=await fetch('/api/admin/upload',{method:'POST',body:fd});
-        const data=await res.json();
+        const data=await _api('/api/admin/upload',{method:'POST',body:fd});
         if(!data.url){showAlert('Ошибка загрузки','error');btnLoading(btn,false);return;}
         await _patch('/api/admin/settings',{hero_video_url:data.url});
         loadHeroVideoPreview();
         showAlert('Hero-видео обновлено!');
-    }catch(e){showAlert('Ошибка загрузки','error');}
+    }catch(e){showAlert('Ошибка загрузки: '+(e.message||''),'error');}
     btnLoading(btn,false);
 }
 
@@ -1309,14 +1579,15 @@ async function addSupplierHandler(){
     try{
         const delivery_day=document.getElementById('sDay').value.trim();
         const delivery_note=document.getElementById('sNote').value.trim();
+        const assembly_date=document.getElementById('sAssembly')?.value.trim()||'';
         const contact_phone=document.getElementById('sPhone')?.value.trim()||'';
         const contact_telegram=document.getElementById('sTelegram')?.value.trim()||'';
-        const result=await addSupplier({name,delivery_day,delivery_note,contact_phone,contact_telegram});
+        const result=await addSupplier({name,delivery_day,delivery_note,assembly_date,contact_phone,contact_telegram});
         if(result){
             adminSuppliers.push(result);
             renderSuppliersTable();
             populateSupplierSelects();
-            ['sName','sDay','sNote','sPhone','sTelegram'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+            ['sName','sDay','sNote','sAssembly','sPhone','sTelegram'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
             showAlert('Поставщик добавлен!');
         }else{showAlert('Ошибка','error');}
     }catch(e){showAlert('Ошибка','error');}
@@ -1330,7 +1601,7 @@ function filterSuppliersTable(){
         const haystack=[s.name,s.delivery_day,s.delivery_note,s.contact_phone,s.contact_telegram].filter(Boolean).join(' ').toLowerCase();
         return haystack.includes(q);
     }):adminSuppliers;
-    if(!list.length){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:#9CA3AF;padding:30px">'+(q?'Ничего не найдено':'Нет поставщиков')+'</td></tr>';return;}
+    if(!list.length){tbody.innerHTML='<tr><td colspan="8" style="text-align:center;color:#9CA3AF;padding:30px">'+(q?'Ничего не найдено':'Нет поставщиков')+'</td></tr>';return;}
     tbody.innerHTML=list.map(s=>{
         const cnt=adminProducts.filter(p=>String(p.supplier_id)===String(s.id)).length;
         const contacts=[];
@@ -1340,6 +1611,7 @@ function filterSuppliersTable(){
             <td style="color:#9CA3AF;font-size:12px">#${s.id}</td>
             <td><strong>${s.name}</strong></td>
             <td>${s.delivery_day||'—'}</td>
+            <td style="font-size:12px;color:#1565C0;font-weight:600;">${s.assembly_date||'—'}</td>
             <td style="font-size:12px;color:#6B7280;">${s.delivery_note||'—'}</td>
             <td style="font-size:12px;">${contacts.length?contacts.join(''):'—'}</td>
             <td><strong style="color:var(--p)">${cnt}</strong></td>
@@ -1353,7 +1625,7 @@ function filterSuppliersTable(){
 function renderSuppliersTable(){
     const tbody=document.getElementById('suppliersTableBody');
     if(!tbody) return;
-    if(!adminSuppliers.length){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:#9CA3AF;padding:30px">Нет поставщиков</td></tr>';return;}
+    if(!adminSuppliers.length){tbody.innerHTML='<tr><td colspan="8" style="text-align:center;color:#9CA3AF;padding:30px">Нет поставщиков</td></tr>';return;}
     tbody.innerHTML=adminSuppliers.map(s=>{
         const cnt=adminProducts.filter(p=>String(p.supplier_id)===String(s.id)).length;
         const contacts=[];
@@ -1363,6 +1635,7 @@ function renderSuppliersTable(){
             <td style="color:#9CA3AF;font-size:12px">#${s.id}</td>
             <td><strong>${s.name}</strong></td>
             <td>${s.delivery_day||'—'}</td>
+            <td style="font-size:12px;color:#1565C0;font-weight:600;">${s.assembly_date||'—'}</td>
             <td style="font-size:12px;color:#6B7280;">${s.delivery_note||'—'}</td>
             <td style="font-size:12px;">${contacts.length?contacts.join(''):'—'}</td>
             <td><strong style="color:var(--p)">${cnt}</strong></td>
@@ -1379,6 +1652,7 @@ function openEditSupplier(id){
     document.getElementById('editSName').value=s.name||'';
     document.getElementById('editSDay').value=s.delivery_day||'';
     document.getElementById('editSNote').value=s.delivery_note||'';
+    const ea=document.getElementById('editSAssembly');if(ea)ea.value=s.assembly_date||'';
     const ep=document.getElementById('editSPhone');if(ep)ep.value=s.contact_phone||'';
     const et=document.getElementById('editSTelegram');if(et)et.value=s.contact_telegram||'';
     document.getElementById('editSupplierModal').style.display='flex';
@@ -1388,7 +1662,7 @@ async function saveSupplierEdit(){
     btnLoading(btn,true);
     try{
         const id=document.getElementById('editSId').value;
-        const updates={name:document.getElementById('editSName').value.trim(),delivery_day:document.getElementById('editSDay').value.trim(),delivery_note:document.getElementById('editSNote').value.trim(),contact_phone:(document.getElementById('editSPhone')?.value||'').trim(),contact_telegram:(document.getElementById('editSTelegram')?.value||'').trim()};
+        const updates={name:document.getElementById('editSName').value.trim(),delivery_day:document.getElementById('editSDay').value.trim(),delivery_note:document.getElementById('editSNote').value.trim(),assembly_date:(document.getElementById('editSAssembly')?.value||'').trim(),contact_phone:(document.getElementById('editSPhone')?.value||'').trim(),contact_telegram:(document.getElementById('editSTelegram')?.value||'').trim()};
         const result=await updateSupplier(id,updates);
         if(result){
             const idx=adminSuppliers.findIndex(s=>String(s.id)===String(id));
@@ -1694,17 +1968,17 @@ async function exportOrdersPDF(){
         const {doc,startY,fontName,boldName}=await getPDF('Заказы — 1Кооперативный',sub,cards);
         const rows=list.map(o=>{
             let itemsStr='';
-            try{const arr=JSON.parse(o.items||'[]');itemsStr=arr.map(i=>i.name+' x'+(i.qty||1)).join(', ');}catch(e){}
-            return [`#${o.id}`,o.full_name||'',o.phone||'',formatPrice(o.total),STATUS_MAP[o.status]||o.status||'',o.created_at?new Date(o.created_at).toLocaleDateString('ru-RU'):'',itemsStr];
+            try{const arr=JSON.parse(o.items||'[]');itemsStr=arr.map(i=>{const sum=Math.round((Number(i.price)||0)*(i.qty||1));return i.name+' x'+(i.qty||1)+' — '+formatPrice(sum);}).join('\n');}catch(e){}
+            return [`#${o.id}`,o.full_name||'',o.phone||'',o.address||'',formatPrice(o.total),STATUS_MAP[o.status]||o.status||'',o.created_at?new Date(o.created_at).toLocaleDateString('ru-RU'):'',itemsStr];
         });
-        const opts=getAutoTableOpts(startY,['ID','ФИО','Телефон','Сумма','Статус','Дата','Состав'],rows,fontName,boldName);
+        const opts=getAutoTableOpts(startY,['ID','ФИО','Телефон','Адрес','Сумма','Статус','Дата','Состав'],rows,fontName,boldName);
         opts.didParseCell=function(data){
-            if(data.section==='body'&&data.column.index===4){
+            if(data.section==='body'&&data.column.index===5){
                 const raw=list[data.row.index];
                 if(raw){const c=PDF_STATUS_COLORS[raw.status];if(c) data.cell.styles.textColor=c;}
             }
         };
-        opts.columnStyles={0:{font:boldName,cellWidth:12},6:{cellWidth:50,fontSize:7.5}};
+        opts.columnStyles={0:{font:boldName,cellWidth:10},3:{cellWidth:30,fontSize:7},7:{cellWidth:48,fontSize:7}};
         doc.autoTable(opts);
         const finalY=doc.lastAutoTable.finalY+6;
         pdfAddSummaryBox(doc,finalY,'Итого: '+formatPrice(total)+' за '+list.length+' заказ(ов)',fontName,boldName);

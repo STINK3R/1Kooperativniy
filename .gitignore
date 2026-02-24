@@ -15,8 +15,13 @@ venv/
 node_modules/
 frontend/dist/
 
-# Uploads (not used — storage is on Supabase)
+# Uploads (local file storage)
 uploads/
+
+# Backup files
+*.bak
+*.sql.bak
+backup.sql
 
 # OS
 .DS_Store
@@ -25,3 +30,10 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
+.windsurf/
+
+# Docker volumes
+pgdata/
+
+# Logs
+*.log

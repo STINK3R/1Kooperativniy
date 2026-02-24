@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """
 1Кооперативный — Telegram Bot (Python, polling)
-Запуск: python bot.py
-Требования: pip install -r requirements.txt
 """
 
 import os
@@ -16,7 +14,8 @@ from datetime import datetime
 from collections import defaultdict
 from typing import Optional
 
-import httpx
+import psycopg2
+import psycopg2.extras
 from dotenv import load_dotenv
 from telegram import (
     Update, InlineKeyboardButton, InlineKeyboardMarkup, BotCommand
@@ -33,16 +32,13 @@ from telegram.constants import ParseMode
 load_dotenv()
 
 BOT_TOKEN: str = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-SUPABASE_URL: str = os.environ.get("SUPABASE_URL", "")
-SUPABASE_KEY: str = os.environ.get("SUPABASE_KEY", "")
-# Support multiple admins: comma-separated chat IDs in TELEGRAM_ADMIN_CHAT_IDS
-# Also supports legacy TELEGRAM_ADMIN_CHAT_ID (single value)
+DATABASE_URL: str = os.environ.get("DATABASE_URL", "postgresql://coop:coop@localhost:5432/coop")
 _raw_admins = os.environ.get("TELEGRAM_ADMIN_CHAT_IDS") or os.environ.get("TELEGRAM_ADMIN_CHAT_ID", "")
 ADMIN_CHAT_IDS: set[str] = {cid.strip() for cid in _raw_admins.split(",") if cid.strip()}
 WEBSITE_URL: str = os.environ.get("WEBSITE_URL", "")
 
-if not BOT_TOKEN or not SUPABASE_URL or not SUPABASE_KEY:
-    raise SystemExit("❌ Заполните .env файл: TELEGRAM_BOT_TOKEN, SUPABASE_URL, SUPABASE_KEY")
+if not BOT_TOKEN:
+    raise SystemExit("❌ Заполните .env файл: TELEGRAM_BOT_TOKEN")
 
 # Rate limiting
 RATE_LIMIT = 15
@@ -97,45 +93,48 @@ logging.basicConfig(
 logger = logging.getLogger("coop_bot")
 
 # ──────────────────────────────────────────────
-# Supabase REST helper (async, httpx)
+# PostgreSQL helper
 # ──────────────────────────────────────────────
-_http: Optional[httpx.AsyncClient] = None
+def _get_conn():
+    conn = psycopg2.connect(DATABASE_URL)
+    conn.autocommit = True
+    return conn
 
 
-def _get_http() -> httpx.AsyncClient:
-    global _http
-    if _http is None or _http.is_closed:
-        _http = httpx.AsyncClient(
-            base_url=f"{SUPABASE_URL}/rest/v1/",
-            headers={
-                "apikey": SUPABASE_KEY,
-                "Authorization": f"Bearer {SUPABASE_KEY}",
-                "Content-Type": "application/json",
-                "Prefer": "return=representation",
-            },
-            timeout=15.0,
-        )
-    return _http
-
-
-async def supa_get(path: str) -> list | dict | None:
+def db_query(sql: str, params=None) -> list[dict]:
     try:
-        r = await _get_http().get(path)
-        r.raise_for_status()
-        return r.json()
+        conn = _get_conn()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(sql, params or ())
+        if cur.description:
+            rows = cur.fetchall()
+            result = [dict(r) for r in rows]
+        else:
+            result = []
+        cur.close()
+        conn.close()
+        return result
     except Exception as e:
-        logger.error("Supabase GET %s → %s", path, e)
-        return None
+        logger.error("DB query error: %s — %s", sql[:80], e)
+        return []
 
 
-async def supa_patch(path: str, body: dict) -> list | dict | None:
+def db_execute(sql: str, params=None) -> list[dict]:
     try:
-        r = await _get_http().patch(path, json=body)
-        r.raise_for_status()
-        return r.json()
+        conn = _get_conn()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(sql, params or ())
+        if cur.description:
+            rows = cur.fetchall()
+            result = [dict(r) for r in rows]
+        else:
+            result = []
+        cur.close()
+        conn.close()
+        return result
     except Exception as e:
-        logger.error("Supabase PATCH %s → %s", path, e)
-        return None
+        logger.error("DB execute error: %s — %s", sql[:80], e)
+        return []
 
 
 # ──────────────────────────────────────────────
@@ -223,16 +222,23 @@ def fmt_price(val) -> str:
     return f"{int(val):,}".replace(",", " ") + " ₽"
 
 
-def fmt_date(iso: str) -> str:
+def fmt_date(iso) -> str:
     try:
-        return datetime.fromisoformat(iso.replace("Z", "+00:00")).strftime("%d.%m.%Y")
+        if hasattr(iso, 'strftime'):
+            return iso.strftime("%d.%m.%Y")
+        return datetime.fromisoformat(str(iso).replace("Z", "+00:00")).strftime("%d.%m.%Y")
     except Exception:
         return "—"
 
 
-def fmt_order_items(raw_items: str) -> str:
+def fmt_order_items(raw_items) -> str:
     try:
-        arr = json.loads(raw_items or "[]")
+        if isinstance(raw_items, str):
+            arr = json.loads(raw_items or "[]")
+        elif isinstance(raw_items, list):
+            arr = raw_items
+        else:
+            arr = []
         lines = []
         for i in arr:
             qty = i.get("qty", 1)
@@ -247,16 +253,14 @@ def fmt_order_items(raw_items: str) -> str:
 # ──────────────────────────────────────────────
 # User lookup
 # ──────────────────────────────────────────────
-async def find_user_by_tg(username: str) -> dict | None:
+def find_user_by_tg(username: str) -> dict | None:
     safe = sanitize(username, 64)
-    data = await supa_get(f"coop_users?telegram_username=eq.{safe}&limit=1")
-    if isinstance(data, list) and data:
-        return data[0]
-    return None
+    rows = db_query("SELECT * FROM coop_users WHERE telegram_username = %s LIMIT 1", (safe,))
+    return rows[0] if rows else None
 
 
 # ──────────────────────────────────────────────
-# /start — with already-linked detection
+# /start
 # ──────────────────────────────────────────────
 async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     msg = update.effective_message
@@ -276,7 +280,7 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
 
-    user = await find_user_by_tg(username)
+    user = find_user_by_tg(username)
     if not user:
         await msg.reply_text(
             f"👋 Привет, @{username}!\n\n"
@@ -291,7 +295,6 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     display = get_display_name(user)
     existing_chat_id = user.get("telegram_chat_id")
 
-    # Already linked?
     if existing_chat_id and str(existing_chat_id) == str(chat_id):
         await msg.reply_text(
             f"👋 <b>{display}, ваш аккаунт уже привязан!</b>\n\n"
@@ -305,8 +308,7 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
 
-    # Link chat_id
-    await supa_patch(f"coop_users?id=eq.{user['id']}", {"telegram_chat_id": str(chat_id)})
+    db_execute("UPDATE coop_users SET telegram_chat_id = %s WHERE id = %s", (str(chat_id), user['id']))
 
     await msg.reply_text(
         f"✅ <b>Аккаунт привязан!</b>\n\n"
@@ -321,7 +323,7 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
 # /orders
 # ──────────────────────────────────────────────
 async def send_orders(chat_id: int, username: str, msg_obj, *, edit: bool = False) -> None:
-    user = await find_user_by_tg(username)
+    user = find_user_by_tg(username)
     if not user:
         text = "❌ Аккаунт не найден. Зарегистрируйтесь на сайте."
         kb = main_menu_kb(is_linked=False)
@@ -331,8 +333,8 @@ async def send_orders(chat_id: int, username: str, msg_obj, *, edit: bool = Fals
             await msg_obj.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
         return
 
-    data = await supa_get(f"coop_orders?user_id=eq.{user['id']}&order=created_at.desc&limit=5")
-    if not isinstance(data, list) or not data:
+    data = db_query("SELECT * FROM coop_orders WHERE user_id = %s ORDER BY created_at DESC LIMIT 5", (user['id'],))
+    if not data:
         text = "📦 У вас пока нет заказов.\n\nОформите заказ на сайте — уведомление придёт сюда!"
         kb = back_kb()
         if edit:
@@ -381,12 +383,12 @@ async def send_status(order_id: str, chat_id: int, username: str, msg_obj, *, ed
 
     user_id = None
     if username:
-        user = await find_user_by_tg(username)
+        user = find_user_by_tg(username)
         if user:
             user_id = user["id"]
 
-    data = await supa_get(f"coop_orders?id=eq.{order_id}&limit=1")
-    if not isinstance(data, list) or not data:
+    data = db_query("SELECT * FROM coop_orders WHERE id = %s LIMIT 1", (int(order_id),))
+    if not data:
         text = f"❌ Заказ #{order_id} не найден."
         if edit:
             await msg_obj.edit_text(text, reply_markup=back_to_orders_kb())
@@ -455,7 +457,7 @@ async def cmd_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         await update.effective_message.reply_text("⏳ Подождите минуту.")
         return
     username = update.effective_user.username or ""
-    user = await find_user_by_tg(username) if username else None
+    user = find_user_by_tg(username) if username else None
     linked = user is not None
     await update.effective_message.reply_text(
         WELCOME_TEXT,
@@ -482,7 +484,7 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     msg = query.message
 
     if data == "start":
-        user = await find_user_by_tg(username) if username else None
+        user = find_user_by_tg(username) if username else None
         if not user:
             await msg.edit_text(
                 f"❌ Аккаунт с username @{username} не найден.\n"
@@ -502,7 +504,7 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
                 reply_markup=main_menu_kb(),
             )
             return
-        await supa_patch(f"coop_users?id=eq.{user['id']}", {"telegram_chat_id": str(chat_id)})
+        db_execute("UPDATE coop_users SET telegram_chat_id = %s WHERE id = %s", (str(chat_id), user['id']))
         display = get_display_name(user)
         await msg.edit_text(
             f"✅ <b>Аккаунт привязан!</b>\n\n"
@@ -526,7 +528,7 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         await msg.edit_text(HELP_TEXT, parse_mode=ParseMode.HTML, reply_markup=back_kb())
 
     elif data == "profile":
-        user = await find_user_by_tg(username) if username else None
+        user = find_user_by_tg(username) if username else None
         if not user:
             await msg.edit_text("❌ Аккаунт не найден.", reply_markup=back_kb())
             return
@@ -545,7 +547,7 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         )
 
     elif data == "menu":
-        user = await find_user_by_tg(username) if username else None
+        user = find_user_by_tg(username) if username else None
         linked = user is not None
         await msg.edit_text(
             WELCOME_TEXT,
@@ -558,27 +560,25 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
 # Order notification polling (background job)
 # ──────────────────────────────────────────────
 async def poll_new_orders(app) -> None:
-    """Background task: poll Supabase for new orders and send TG notifications."""
     global _last_notified_order_id
     bot = app.bot
 
-    # On first run, get the latest order ID so we don't re-notify old orders
-    initial = await supa_get("coop_orders?order=id.desc&limit=1&select=id")
-    if isinstance(initial, list) and initial:
+    initial = db_query("SELECT id FROM coop_orders ORDER BY id DESC LIMIT 1")
+    if initial:
         _last_notified_order_id = initial[0].get("id", 0)
     logger.info("📡 Order polling started (last_id=%d)", _last_notified_order_id)
 
-    # Fetch suppliers once for delivery info
-    suppliers = await supa_get("coop_suppliers?select=*") or []
-    products = await supa_get("coop_products?select=id,name,supplier_id") or []
+    suppliers = db_query("SELECT * FROM coop_suppliers")
+    products = db_query("SELECT id, name, supplier_id FROM coop_products")
 
     while True:
         await asyncio.sleep(ORDER_POLL_INTERVAL)
         try:
-            new_orders = await supa_get(
-                f"coop_orders?id=gt.{_last_notified_order_id}&order=id.asc&limit=10"
+            new_orders = db_query(
+                "SELECT * FROM coop_orders WHERE id > %s ORDER BY id ASC LIMIT 10",
+                (_last_notified_order_id,)
             )
-            if not isinstance(new_orders, list) or not new_orders:
+            if not new_orders:
                 continue
 
             for order in new_orders:
@@ -594,7 +594,6 @@ async def poll_new_orders(app) -> None:
                 total = order.get("total", 0)
                 user_id = order.get("user_id")
 
-                # Parse items
                 items_raw = order.get("items", "[]")
                 try:
                     items = json.loads(items_raw) if isinstance(items_raw, str) else items_raw
@@ -606,7 +605,6 @@ async def poll_new_orders(app) -> None:
                     for i in items
                 )
 
-                # Build supplier breakdown for admin
                 by_supp: dict[str, list] = {}
                 for item in items:
                     prod = next((p for p in products if p.get("name") == item.get("name")), None)
@@ -637,19 +635,17 @@ async def poll_new_orders(app) -> None:
                 if supp_sections:
                     supp_block = "\n\n━━━━━━━━━━━━━━━\n\n" + "\n\n━━━━━━━━━━━━━━━\n\n".join(supp_sections)
 
-                # Look up user's TG info
                 tg_info = ""
                 user_chat_id = None
                 if user_id:
-                    udata = await supa_get(f"coop_users?id=eq.{user_id}&limit=1")
-                    if isinstance(udata, list) and udata:
+                    udata = db_query("SELECT * FROM coop_users WHERE id = %s LIMIT 1", (user_id,))
+                    if udata:
                         u = udata[0]
                         tg_un = u.get("telegram_username")
                         if tg_un:
                             tg_info = f"\n💬 Telegram: @{tg_un.replace('@','')}"
                         user_chat_id = u.get("telegram_chat_id")
 
-                # ── Admin notification ──
                 if ADMIN_CHAT_IDS:
                     admin_msg = (
                         f"┏━━━━━━━━━━━━━━━━━━━━━━┓\n"
@@ -672,9 +668,7 @@ async def poll_new_orders(app) -> None:
                         except Exception as e:
                             logger.error("Admin notify #%d (chat %s): %s", oid, admin_id, e)
 
-                # ── User notification ──
                 if user_chat_id:
-                    # Build delivery schedule for user
                     delivery_lines = []
                     for sid, sitems in by_supp.items():
                         if sid == "__none__":
@@ -732,45 +726,42 @@ async def post_init(app) -> None:
     ])
     me = await app.bot.get_me()
     logger.info("✅ Бот @%s запущен (polling)", me.username)
-    logger.info("   Supabase: %s", SUPABASE_URL)
+    logger.info("   Database: %s", DATABASE_URL.split("@")[-1] if "@" in DATABASE_URL else DATABASE_URL)
     logger.info("   Website: %s", WEBSITE_URL or "(не задан)")
     logger.info("   Admins (%d): %s", len(ADMIN_CHAT_IDS), ", ".join(ADMIN_CHAT_IDS) if ADMIN_CHAT_IDS else "(не задан)")
 
-    # Start order notification polling as background task
     _poll_task = asyncio.create_task(poll_new_orders(app))
 
 
 async def shutdown(app) -> None:
-    global _http, _poll_task
+    global _poll_task
     if _poll_task and not _poll_task.done():
         _poll_task.cancel()
         try:
             await _poll_task
         except asyncio.CancelledError:
             pass
-    if _http and not _http.is_closed:
-        await _http.aclose()
+    logger.info("Bot stopped")
 
 
-def main() -> None:
-    app = (
-        ApplicationBuilder()
-        .token(BOT_TOKEN)
-        .post_init(post_init)
-        .post_shutdown(shutdown)
-        .build()
-    )
+# ──────────────────────────────────────────────
+# Main
+# ──────────────────────────────────────────────
+def main():
+    builder = ApplicationBuilder().token(BOT_TOKEN)
+    builder.post_init(post_init)
+    builder.post_shutdown(shutdown)
+    application = builder.build()
 
-    app.add_handler(CommandHandler("start", cmd_start))
-    app.add_handler(CommandHandler("menu", cmd_menu))
-    app.add_handler(CommandHandler("orders", cmd_orders))
-    app.add_handler(CommandHandler("myorders", cmd_orders))
-    app.add_handler(CommandHandler("status", cmd_status))
-    app.add_handler(CommandHandler("help", cmd_help))
-    app.add_handler(CallbackQueryHandler(on_callback))
+    application.add_handler(CommandHandler("start", cmd_start))
+    application.add_handler(CommandHandler("menu", cmd_menu))
+    application.add_handler(CommandHandler("orders", cmd_orders))
+    application.add_handler(CommandHandler("status", cmd_status))
+    application.add_handler(CommandHandler("help", cmd_help))
+    application.add_handler(CallbackQueryHandler(on_callback))
 
-    logger.info("🚀 Запуск бота...")
-    app.run_polling(drop_pending_updates=True)
+    logger.info("Starting bot polling…")
+    application.run_polling(drop_pending_updates=True)
 
 
 if __name__ == "__main__":

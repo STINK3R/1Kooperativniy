@@ -5,15 +5,25 @@ export interface Category {
   created_at?: string;
 }
 
+export interface ProductImage {
+  id: number;
+  product_id: number;
+  url: string;
+  is_main: boolean;
+  sort_order: number;
+}
+
 export interface Product {
   id: number;
   name: string;
   price: number | null;
   description?: string;
   category_id: number | null;
+  subcategory_id?: number | null;
   supplier_id: number | null;
   badge?: string | null;
   image_url?: string | null;
+  images?: ProductImage[];
   is_available: boolean;
   product_type?: 'piece' | 'box';
   box_size?: number | null;
@@ -33,6 +43,7 @@ export interface Supplier {
   name: string;
   delivery_day?: string;
   delivery_note?: string;
+  assembly_date?: string;
   contact_phone?: string;
   contact_telegram?: string;
 }

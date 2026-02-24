@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Clock, Package, CheckCircle, X, ShoppingBag, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useOrderStore, useAuthStore } from '../../store';
@@ -18,14 +18,12 @@ interface Props {
 }
 
 export default function OrdersHistoryModal({ open, onClose }: Props) {
-  const { orders, loadOrders } = useOrderStore();
+  const { orders, ordersLoading, loadOrders } = useOrderStore();
   const { user } = useAuthStore();
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (open && user) {
-      setLoading(true);
-      loadOrders().finally(() => setLoading(false));
+      void loadOrders();
     }
   }, [open, user, loadOrders]);
 
@@ -70,7 +68,7 @@ export default function OrdersHistoryModal({ open, onClose }: Props) {
 
             {/* Orders list */}
             <div className="flex-1 overflow-y-auto px-6 py-4" style={{ overscrollBehavior: 'contain' }}>
-              {loading ? (
+              {ordersLoading ? (
                 <div className="flex flex-col items-center justify-center py-16 gap-3">
                   <Loader2 size={28} className="animate-spin text-primary" />
                   <p className="text-sm text-muted">Загрузка заказов...</p>

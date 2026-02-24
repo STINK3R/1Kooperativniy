@@ -6,7 +6,7 @@ export default function Notification() {
   const notifications = useNotificationStore((s) => s.notifications);
 
   return (
-    <div className="fixed bottom-20 right-4 z-[9999] flex flex-col gap-2 max-w-[300px]">
+    <div className="fixed bottom-6 max-sm:bottom-4 right-4 z-[9999] flex flex-col gap-2 max-w-[300px] max-sm:max-w-[260px]">
       <AnimatePresence>
         {notifications.map((n) => (
           <motion.div
