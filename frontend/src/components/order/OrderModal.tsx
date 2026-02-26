@@ -92,7 +92,12 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
       phone: phone.trim(),
       address: address.trim(),
       comment: comment.trim(),
-      items: JSON.stringify(items.map(i => ({ id: i.id, name: i.name, qty: i.qty, price: i.price }))),
+      items: JSON.stringify(items.map(i => {
+        const item: Record<string, unknown> = { id: i.id, name: i.name, qty: i.qty, price: i.price };
+        if (i.subscription_id) item.subscription_id = i.subscription_id;
+        if (i.product_type) item.product_type = i.product_type;
+        return item;
+      })),
       total: cartTotal,
       status: 'new' as const,
       user_id: user?.id || null,

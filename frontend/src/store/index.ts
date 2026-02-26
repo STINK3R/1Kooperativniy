@@ -144,6 +144,7 @@ export const useCartStore = create<CartState>((set, get) => ({
         qty: 1,
         product_type: product.product_type,
         box_size: product.box_size,
+        subscription_id: (product as any).subscription_id || null,
       }];
     }
     localStorage.setItem('coop_cart', JSON.stringify(newItems));

@@ -357,38 +357,50 @@ export default function Products() {
                 )}
                 <div className="flex items-center justify-between mt-auto pt-3 border-t border-purple-100">
                   <div className="text-lg font-extrabold text-purple-600">{formatPrice(plan.price)}</div>
-                  {user ? (
-                    <button
-                      onClick={() => {
-                        addItem({
-                          id: -plan.id,
-                          name: `Подписка: ${plan.name}`,
-                          price: plan.price,
-                          description: plan.description || `${plan.duration_days} дней`,
-                          image_url: null,
-                          is_available: true,
-                          category_id: null,
-                          subcategory_id: null,
-                          supplier_id: null,
-                          badge: null,
-                          product_type: 'subscription',
-                          subscription_id: plan.id,
-                        } as any);
-                        show(`"${plan.name}" добавлена в корзину`, 'success');
-                        window.dispatchEvent(new CustomEvent('cart-item-added', { detail: {} }));
-                      }}
-                      className="px-4 py-2 bg-gradient-to-br from-purple-500 to-purple-600 text-white rounded-lg text-[13px] font-bold border-none cursor-pointer hover:opacity-90 hover:-translate-y-0.5 transition-all flex items-center gap-1.5"
-                    >
-                      <ShoppingCart size={14} /> В корзину
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => openAuth('register')}
-                      className="px-4 py-2 bg-purple-100 text-purple-600 rounded-lg text-[13px] font-bold border-none cursor-pointer hover:bg-purple-200 transition-all"
-                    >
-                      Вступить
-                    </button>
-                  )}
+                  {(() => {
+                    const alreadyHas = userPlanSubs.some(s => s.subscription_id === plan.id) || userProductSubs.some(s => s.product_id === plan.id);
+                    if (alreadyHas) {
+                      const sub = userPlanSubs.find(s => s.subscription_id === plan.id) || userProductSubs.find(s => s.product_id === plan.id);
+                      const daysLeft = sub ? Math.max(0, Math.ceil((new Date(sub.expires_at).getTime() - Date.now()) / 86400000)) : 0;
+                      return (
+                        <span className="px-4 py-2 bg-green-50 text-green-600 rounded-lg text-[13px] font-bold flex items-center gap-1.5">
+                          ✅ Активна · {daysLeft} {daysLeft === 1 ? 'день' : daysLeft < 5 ? 'дня' : 'дней'}
+                        </span>
+                      );
+                    }
+                    return user ? (
+                      <button
+                        onClick={() => {
+                          addItem({
+                            id: -plan.id,
+                            name: `Подписка: ${plan.name}`,
+                            price: plan.price,
+                            description: plan.description || `${plan.duration_days} дней`,
+                            image_url: null,
+                            is_available: true,
+                            category_id: null,
+                            subcategory_id: null,
+                            supplier_id: null,
+                            badge: null,
+                            product_type: 'subscription',
+                            subscription_id: plan.id,
+                          } as any);
+                          show(`"${plan.name}" добавлена в корзину`, 'success');
+                          window.dispatchEvent(new CustomEvent('cart-item-added', { detail: {} }));
+                        }}
+                        className="px-4 py-2 bg-gradient-to-br from-purple-500 to-purple-600 text-white rounded-lg text-[13px] font-bold border-none cursor-pointer hover:opacity-90 hover:-translate-y-0.5 transition-all flex items-center gap-1.5"
+                      >
+                        <ShoppingCart size={14} /> В корзину
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => openAuth('register')}
+                        className="px-4 py-2 bg-purple-100 text-purple-600 rounded-lg text-[13px] font-bold border-none cursor-pointer hover:bg-purple-200 transition-all"
+                      >
+                        Вступить
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
             ))}

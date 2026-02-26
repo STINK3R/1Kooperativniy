@@ -1,8 +1,9 @@
-import { useState, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown } from 'lucide-react';
+import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown, CreditCard } from 'lucide-react';
 import { useAuthStore, useNotificationStore } from '../../store';
 import { getInitials, getFirstName } from '../../utils/format';
+import { fetchUserSubscriptions } from '../../api/client';
 import MusicPlayer from '../music/MusicPlayer';
 import OrdersHistoryModal from '../order/OrdersHistoryModal';
 
@@ -12,6 +13,7 @@ export default function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [userDropdown, setUserDropdown] = useState(false);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
+  const [activeSubs, setActiveSubs] = useState<{name: string; daysLeft: number}[]>([]);
   const location = useLocation();
   const navigate = useNavigate();
   const isHome = location.pathname === '/';
@@ -29,6 +31,22 @@ export default function Header() {
       }, 100);
     }
   }, [isHome, navigate]);
+
+  useEffect(() => {
+    if (!user?.id) { setActiveSubs([]); return; }
+    fetchUserSubscriptions(user.id).then(data => {
+      const subs: {name: string; daysLeft: number}[] = [];
+      for (const s of (data.plan_subscriptions || [])) {
+        const days = Math.max(0, Math.ceil((new Date(s.expires_at).getTime() - Date.now()) / 86400000));
+        subs.push({ name: s.name || `Подписка #${s.subscription_id}`, daysLeft: days });
+      }
+      for (const s of (data.product_subscriptions || [])) {
+        const days = Math.max(0, Math.ceil((new Date(s.expires_at).getTime() - Date.now()) / 86400000));
+        subs.push({ name: s.name || `Подписка #${s.product_id}`, daysLeft: days });
+      }
+      setActiveSubs(subs);
+    }).catch(() => {});
+  }, [user]);
 
   const handleInvite = () => {
     const url = window.location.origin;
@@ -50,7 +68,7 @@ export default function Header() {
                 <Link to="/" className="flex items-center gap-1.5 text-amber-700 hover:text-amber-900 transition shrink-0 mr-1">
                   <ArrowLeft size={18} />
                 </Link>
-                <img src="/logo-vip.png" alt="VIP" className="w-11 h-11 max-sm:w-9 max-sm:h-9 shrink-0" />
+                <img src="/logo-vip.png" alt="VIP" className="w-9 h-9 shrink-0" />
                 <div className="min-w-0">
                   <h1 className="text-[17px] font-extrabold leading-none max-sm:text-[13px] truncate" style={{ background: 'linear-gradient(135deg, #B8860B, #D4A017, #F5C842, #D4A017)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>1Кооперативный</h1>
                   <p className="text-[10px] text-amber-700/70 font-medium tracking-wide uppercase max-sm:text-[9px] max-sm:hidden">Премиальный закрытый кооператив</p>
@@ -120,6 +138,20 @@ export default function Header() {
                             </div>
                           )}
                         </div>
+
+                        {activeSubs.length > 0 && (
+                          <div className="px-4 py-2.5 border-b border-border">
+                            {activeSubs.map((sub, idx) => (
+                              <div key={idx} className="flex items-center gap-2 text-[12px] py-1">
+                                <CreditCard size={12} className="text-purple-500 shrink-0" />
+                                <span className="font-semibold text-text truncate">{sub.name}</span>
+                                <span className="ml-auto text-[11px] text-primary font-bold whitespace-nowrap">
+                                  Активна {sub.daysLeft} {sub.daysLeft === 1 ? 'день' : sub.daysLeft < 5 ? 'дня' : 'дней'}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
 
                         <div className="p-2">
                           <button

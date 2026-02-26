@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Crown, ShoppingCart, Lock, ArrowLeft, Check, X, Minus, Plus, Trash2, Sparkles, Heart, TrendingDown, Gem, Search, Star, CreditCard } from 'lucide-react';
+import { Crown, ShoppingCart, Lock, ArrowLeft, Check, X, Minus, Plus, Trash2, Sparkles, Heart, TrendingDown, Gem, Search, Star, Globe, MapPin, ArrowRight } from 'lucide-react';
 import { useAuthStore, useNotificationStore } from '../../store';
 import { API_BASE } from '../../api/client';
 import { formatPrice } from '../../utils/format';
@@ -48,21 +48,16 @@ export default function VipCatalog() {
   const [activeSubcategory, setActiveSubcategory] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
-  interface SubscriptionPlan { id: number; name: string; price: number; duration_days: number; description?: string; }
-  const [subscriptionPlans, setSubscriptionPlans] = useState<SubscriptionPlan[]>([]);
-
   useEffect(() => {
     Promise.all([
       fetch(`${API_BASE}/api/vip/products`).then(r => r.json()),
       fetch(`${API_BASE}/api/data`).then(r => r.json()),
-      fetch(`${API_BASE}/api/subscriptions`).then(r => r.json()).catch(() => []),
-    ]).then(([prods, data, subs]) => {
+    ]).then(([prods, data]) => {
       setProducts(Array.isArray(prods) ? prods : []);
       if (data) {
         setCategories(data.categories || []);
         setSubcategories(data.subcategories || []);
       }
-      if (Array.isArray(subs)) setSubscriptionPlans(subs);
     }).catch(() => {}).finally(() => setLoading(false));
   }, []);
 
@@ -185,7 +180,59 @@ export default function VipCatalog() {
     <div className="min-h-screen pt-[68px] max-sm:pt-14">
       <section className="max-w-[1280px] mx-auto px-5 py-8 max-sm:px-3 max-sm:py-5">
 
-        {/* Forums moved to /vip_forums route — no teaser on main page */}
+        {/* VIP Forums teaser — like regular ForumsTeaser with VIP gold styling */}
+        <div className="mb-6">
+          <div className="text-center mb-5">
+            <span className="inline-block px-3.5 py-1 bg-yellow-100 text-yellow-700 rounded-full text-xs font-semibold tracking-wider uppercase mb-2">
+              Сообщество
+            </span>
+            <h3 className="text-xl font-extrabold text-text max-sm:text-lg">Форум VIP кооператива</h3>
+            <p className="text-xs text-muted mt-1">Общайтесь с VIP участниками, обсуждайте закупки и делитесь опытом</p>
+          </div>
+
+          <div className="flex flex-col items-center gap-4">
+            <div className="flex flex-col gap-3 max-w-md w-full max-sm:max-w-full">
+              {/* Local forum — big top card */}
+              <div className="flex flex-col items-center text-center gap-2 p-5 bg-white border-[1.5px] border-yellow-200 rounded-xl max-sm:p-3">
+                <div className="w-11 h-11 bg-gradient-to-br from-amber-500 to-yellow-600 rounded-[10px] flex items-center justify-center text-white shrink-0">
+                  <MapPin className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-text">Локальный VIP форум</div>
+                  <div className="text-[11px] text-muted mt-0.5">Общайтесь с VIP соседями по адресу</div>
+                </div>
+              </div>
+              {/* Bottom row: general + social */}
+              <div className="grid grid-cols-2 gap-3 max-sm:gap-2">
+                <div className="flex items-center gap-3 p-4 bg-white border-[1.5px] border-yellow-200 rounded-xl max-sm:p-2.5 max-sm:gap-2">
+                  <div className="w-10 h-10 max-sm:w-8 max-sm:h-8 bg-gradient-to-br from-yellow-400 to-yellow-600 rounded-[10px] max-sm:rounded-lg flex items-center justify-center text-white shrink-0">
+                    <Globe className="w-5 h-5 max-sm:w-4 max-sm:h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-text max-sm:text-[13px] max-sm:leading-tight">Общий</div>
+                    <div className="text-[11px] text-muted max-sm:text-[10px] max-sm:leading-tight mt-0.5">Все VIP участники</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 p-4 bg-white border-[1.5px] border-yellow-200 rounded-xl max-sm:p-2.5 max-sm:gap-2">
+                  <div className="w-10 h-10 max-sm:w-8 max-sm:h-8 bg-gradient-to-br from-amber-400 to-rose-400 rounded-[10px] max-sm:rounded-lg flex items-center justify-center text-white shrink-0">
+                    <Heart className="w-5 h-5 max-sm:w-4 max-sm:h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-text max-sm:text-[13px] max-sm:leading-tight">Социальный</div>
+                    <div className="text-[11px] text-muted max-sm:text-[10px] max-sm:leading-tight mt-0.5">Свободные темы</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <Link
+              to="/vip_forums"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-br from-yellow-400 to-yellow-600 text-gray-800 rounded-xl text-sm font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(180,130,0,0.25)] transition-all"
+            >
+              Перейти к форумам
+              <ArrowRight size={16} />
+            </Link>
+          </div>
+        </div>
 
         {/* Search bar */}
         <div className="relative mb-5">
@@ -268,33 +315,6 @@ export default function VipCatalog() {
                 {sc.name}
               </button>
             ))}
-          </div>
-        )}
-
-        {/* Subscription plans in Актуальное */}
-        {activeCategory === '__aktual__' && subscriptionPlans.length > 0 && !searchQuery && (
-          <div className="mb-6">
-            <div className="flex items-center gap-2 mb-3">
-              <CreditCard size={16} className="text-yellow-600" />
-              <h3 className="text-sm font-bold text-text">Подписки</h3>
-            </div>
-            <div className="grid grid-cols-3 gap-4 max-md:grid-cols-2 max-sm:grid-cols-1">
-              {subscriptionPlans.map(plan => (
-                <div key={plan.id} className="bg-white border-[1.5px] border-yellow-200 rounded-2xl p-5 flex flex-col gap-3 hover:border-yellow-400 hover:shadow-[0_4px_20px_rgba(180,130,0,0.12)] transition-all">
-                  <div className="flex items-center gap-2">
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-yellow-400 to-yellow-600 flex items-center justify-center text-white shrink-0">
-                      <CreditCard size={16} />
-                    </div>
-                    <div className="font-bold text-sm text-text">{plan.name}</div>
-                  </div>
-                  {plan.description && <div className="text-xs text-muted leading-relaxed">{plan.description}</div>}
-                  <div className="mt-auto pt-2 border-t border-yellow-100 flex items-center justify-between">
-                    <div className="text-lg font-extrabold text-primary">{formatPrice(plan.price)}</div>
-                    <div className="text-xs text-muted">{plan.duration_days} дней</div>
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
         )}
 
@@ -608,7 +628,6 @@ export default function VipCatalog() {
           )}
         </AnimatePresence>
 
-        {/* Forums moved to /vip_forums route */}
       </section>
     </div>
   );

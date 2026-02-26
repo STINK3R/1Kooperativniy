@@ -80,8 +80,9 @@ export interface CartItem {
   price: number | null;
   image_url?: string | null;
   qty: number;
-  product_type?: 'piece' | 'box';
+  product_type?: 'piece' | 'box' | 'subscription';
   box_size?: number | null;
+  subscription_id?: number | null;
 }
 
 export interface Order {
