@@ -38,8 +38,23 @@ export default function Hero() {
       .catch(() => {});
   }, []);
 
+  const retryCount = useRef(0);
   const handleVideoReady = useCallback(() => setVideoLoaded(true), []);
-  const handleVideoError = useCallback(() => { setVideoError(true); setVideoLoaded(true); }, []);
+  const handleVideoError = useCallback(() => {
+    if (retryCount.current < 3) {
+      retryCount.current++;
+      const delay = retryCount.current * 1500;
+      setTimeout(() => {
+        const video = isMobile ? mobileVideoRef.current : desktopVideoRef.current;
+        if (video) {
+          video.load();
+        }
+      }, delay);
+    } else {
+      setVideoError(true);
+      setVideoLoaded(true);
+    }
+  }, [isMobile]);
 
   const getActiveVideo = useCallback(() => {
     return isMobile ? mobileVideoRef.current : desktopVideoRef.current;

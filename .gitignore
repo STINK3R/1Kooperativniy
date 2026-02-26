@@ -37,3 +37,6 @@ pgdata/
 
 # Logs
 *.log
+
+# Duplicate files
+logo VIP.png

@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag } from 'lucide-react';
+import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown } from 'lucide-react';
 import { useAuthStore, useNotificationStore } from '../../store';
 import { getInitials, getFirstName } from '../../utils/format';
 import MusicPlayer from '../music/MusicPlayer';
@@ -15,6 +15,7 @@ export default function Header() {
   const location = useLocation();
   const navigate = useNavigate();
   const isHome = location.pathname === '/';
+  const isVip = location.pathname === '/vip';
 
   const scrollToSection = useCallback((hash: string) => {
     if (isHome) {
@@ -40,23 +41,39 @@ export default function Header() {
 
   return (
     <>
-      <header className="fixed top-0 left-0 right-0 z-[1000] bg-white/97 backdrop-blur-xl shadow-sm">
+      <header className={`fixed top-0 left-0 right-0 z-[1000] backdrop-blur-xl shadow-sm ${isVip ? 'bg-gradient-to-r from-yellow-50/97 via-amber-50/97 to-yellow-50/97' : 'bg-white/97'}`}>
         <div className="max-w-[1200px] mx-auto px-5">
-          <div className="flex items-center justify-between h-[68px] gap-4 max-sm:h-14 max-sm:gap-2">
-            {/* Logo */}
-            <Link to="/" className="flex items-center gap-2.5 shrink-0">
-              <img src="/logo.png" alt="logo" className="w-9 h-9 max-sm:w-9 max-sm:h-9" />
-              <div className="min-w-0">
-                <h1 className="text-[17px] font-extrabold text-primary leading-none max-sm:text-[15px] truncate">1Кооперативный</h1>
-                <p className="text-[10px] text-muted tracking-wide uppercase max-sm:hidden">Закрытый потребительский кооператив</p>
+          <div className="flex items-center justify-between h-[68px] gap-4 max-sm:h-14 max-sm:gap-1.5">
+            {/* Logo — transforms on VIP page */}
+            {isVip ? (
+              <div className="flex items-center gap-2.5 shrink min-w-0">
+                <Link to="/" className="flex items-center gap-1.5 text-amber-700 hover:text-amber-900 transition shrink-0 mr-1">
+                  <ArrowLeft size={18} />
+                </Link>
+                <img src="/logo-vip.png" alt="VIP" className="w-11 h-11 max-sm:w-9 max-sm:h-9 shrink-0" />
+                <div className="min-w-0">
+                  <h1 className="text-[17px] font-extrabold leading-none max-sm:text-[13px] truncate" style={{ background: 'linear-gradient(135deg, #B8860B, #D4A017, #F5C842, #D4A017)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>1Кооперативный</h1>
+                  <p className="text-[10px] text-amber-700/70 font-medium tracking-wide uppercase max-sm:text-[9px] max-sm:hidden">Премиальный закрытый кооператив</p>
+                </div>
               </div>
-            </Link>
+            ) : (
+              <Link to="/" className="flex items-center gap-2 shrink min-w-0">
+                <img src="/logo.png" alt="logo" className="w-9 h-9 shrink-0" />
+                <div className="min-w-0">
+                  <h1 className="text-[17px] font-extrabold text-primary leading-none max-sm:text-[14px] truncate">1Кооперативный</h1>
+                  <p className="text-[10px] text-muted tracking-wide uppercase max-sm:hidden">Закрытый потребительский кооператив</p>
+                </div>
+              </Link>
+            )}
 
             {/* Desktop Nav */}
             <nav className="hidden md:flex items-center gap-0.5">
               <button onClick={() => scrollToSection('#products')} className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all cursor-pointer">Каталог</button>
               <button onClick={() => scrollToSection('#features')} className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all cursor-pointer">О нас</button>
               <Link to="/forums" className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all">Форумы</Link>
+              {user?.is_vip && (
+                <Link to="/vip" className="px-3.5 py-2 text-sm font-bold rounded-lg bg-gradient-to-r from-yellow-400/10 to-yellow-600/10 text-yellow-700 hover:from-yellow-400/20 hover:to-yellow-600/20 transition-all flex items-center gap-1"><Crown size={14} /> VIP</Link>
+              )}
               <button onClick={() => scrollToSection('#reviews')} className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all cursor-pointer">Отзывы</button>
             </nav>
 
@@ -83,7 +100,7 @@ export default function Header() {
                     <div className="w-7 h-7 bg-gradient-to-br from-primary to-primary-light rounded-full flex items-center justify-center text-white text-xs font-bold">
                       {getInitials(user.full_name)}
                     </div>
-                    <span className="max-w-[100px] truncate text-sm font-semibold max-md:hidden">
+                    <span className="max-w-[80px] truncate text-sm font-semibold max-md:hidden">
                       {getFirstName(user.full_name)}
                     </span>
                     <ChevronDown size={10} className="opacity-60" />
@@ -156,6 +173,9 @@ export default function Header() {
           <button onClick={() => { setMenuOpen(false); scrollToSection('#products'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">Каталог</button>
           <button onClick={() => { setMenuOpen(false); scrollToSection('#features'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">О нас</button>
           <Link to="/forums" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all">Форумы</Link>
+          {user?.is_vip && (
+            <Link to="/vip" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-4 py-3 text-[15px] font-bold rounded-lg bg-gradient-to-r from-yellow-400/10 to-yellow-600/10 text-yellow-700 hover:from-yellow-400/20 hover:to-yellow-600/20 transition-all"><Crown size={16} /> VIP Каталог</Link>
+          )}
           <button onClick={() => { setMenuOpen(false); scrollToSection('#reviews'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">Отзывы</button>
           {user && (
             <button

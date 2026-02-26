@@ -37,6 +37,20 @@ _raw_admins = os.environ.get("TELEGRAM_ADMIN_CHAT_IDS") or os.environ.get("TELEG
 ADMIN_CHAT_IDS: set[str] = {cid.strip() for cid in _raw_admins.split(",") if cid.strip()}
 WEBSITE_URL: str = os.environ.get("WEBSITE_URL", "")
 
+# Reload admin IDs from database (coop_settings) to pick up changes made via admin panel
+def reload_admin_ids() -> None:
+    global ADMIN_CHAT_IDS
+    try:
+        rows = db_query("SELECT value FROM coop_settings WHERE key = 'telegram_admin_chat_ids' LIMIT 1")
+        if rows and rows[0].get("value"):
+            db_ids = {cid.strip() for cid in rows[0]["value"].split(",") if cid.strip()}
+            if db_ids:
+                ADMIN_CHAT_IDS = db_ids
+                return
+    except Exception:
+        pass
+    # Fallback: keep env-based IDs
+
 if not BOT_TOKEN:
     raise SystemExit("❌ Заполните .env файл: TELEGRAM_BOT_TOKEN")
 
@@ -269,6 +283,27 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
 
     if rate_limited(update.effective_user.id):
         await msg.reply_text("⏳ Слишком много запросов. Подождите минуту.")
+        return
+
+    # Admin gets a special welcome — no site registration needed
+    if is_admin(chat_id):
+        admin_kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton("📊 Статистика", callback_data="admin_stats")],
+            [InlineKeyboardButton("📦 Последние заказы", callback_data="admin_orders")],
+            [InlineKeyboardButton("👥 Новые заявки", callback_data="admin_requests")],
+            *([[InlineKeyboardButton("🌐 Сайт кооператива", url=WEBSITE_URL)]] if WEBSITE_URL else []),
+        ])
+        await msg.reply_text(
+            "🛡 <b>Добро пожаловать, администратор!</b>\n\n"
+            "Вы получаете уведомления о всех новых заказах.\n\n"
+            "🔔 <b>Возможности:</b>\n"
+            "  • Уведомления о новых заказах\n"
+            "  • Просмотр статистики\n"
+            "  • Управление заявками\n\n"
+            "Выберите действие ниже 👇",
+            parse_mode=ParseMode.HTML,
+            reply_markup=admin_kb,
+        )
         return
 
     if not username:
@@ -547,6 +582,20 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         )
 
     elif data == "menu":
+        # If admin, show admin menu
+        if is_admin(chat_id):
+            admin_kb = InlineKeyboardMarkup([
+                [InlineKeyboardButton("📊 Статистика", callback_data="admin_stats")],
+                [InlineKeyboardButton("📦 Последние заказы", callback_data="admin_orders")],
+                [InlineKeyboardButton("👥 Новые заявки", callback_data="admin_requests")],
+                *([[InlineKeyboardButton("🌐 Сайт кооператива", url=WEBSITE_URL)]] if WEBSITE_URL else []),
+            ])
+            await msg.edit_text(
+                "🛡 <b>Админ-панель</b>\n\nВыберите действие:",
+                parse_mode=ParseMode.HTML,
+                reply_markup=admin_kb,
+            )
+            return
         user = find_user_by_tg(username) if username else None
         linked = user is not None
         await msg.edit_text(
@@ -554,6 +603,64 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
             parse_mode=ParseMode.HTML,
             reply_markup=main_menu_kb(is_linked=linked),
         )
+
+    # ── Admin callbacks ──
+    elif data == "admin_stats" and is_admin(chat_id):
+        try:
+            users = db_query("SELECT COUNT(*) as cnt FROM coop_users")
+            orders = db_query("SELECT COUNT(*) as cnt FROM coop_orders")
+            pending = db_query("SELECT COUNT(*) as cnt FROM coop_users WHERE is_approved = FALSE AND is_blocked = FALSE")
+            products = db_query("SELECT COUNT(*) as cnt FROM coop_products")
+            total_rev = db_query("SELECT COALESCE(SUM(total),0) as s FROM coop_orders WHERE status IN ('done','processing','new')")
+            await msg.edit_text(
+                "📊 <b>Статистика кооператива</b>\n\n"
+                f"👥 Участников: <b>{users[0]['cnt'] if users else 0}</b>\n"
+                f"📦 Заказов: <b>{orders[0]['cnt'] if orders else 0}</b>\n"
+                f"🕐 Заявок на вступление: <b>{pending[0]['cnt'] if pending else 0}</b>\n"
+                f"🛒 Товаров: <b>{products[0]['cnt'] if products else 0}</b>\n"
+                f"💰 Общий оборот: <b>{fmt_price(total_rev[0]['s'] if total_rev else 0)}</b>",
+                parse_mode=ParseMode.HTML,
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="menu")]]),
+            )
+        except Exception as e:
+            await msg.edit_text(f"❌ Ошибка: {e}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="menu")]]))
+
+    elif data == "admin_orders" and is_admin(chat_id):
+        try:
+            recent = db_query("SELECT * FROM coop_orders ORDER BY created_at DESC LIMIT 10")
+            if not recent:
+                await msg.edit_text("📦 Нет заказов.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="menu")]]))
+                return
+            lines = ["📦 <b>Последние 10 заказов:</b>\n"]
+            for o in recent:
+                status = STATUS_MAP.get(o.get("status",""), o.get("status",""))
+                lines.append(f"#{o['id']} — {o.get('full_name','—')} — {status} — <b>{fmt_price(o.get('total',0))}</b>")
+            await msg.edit_text(
+                "\n".join(lines),
+                parse_mode=ParseMode.HTML,
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="menu")]]),
+            )
+        except Exception as e:
+            await msg.edit_text(f"❌ Ошибка: {e}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="menu")]]))
+
+    elif data == "admin_requests" and is_admin(chat_id):
+        try:
+            pending = db_query("SELECT * FROM coop_users WHERE is_approved = FALSE AND is_blocked = FALSE ORDER BY created_at DESC LIMIT 20")
+            if not pending:
+                await msg.edit_text("✅ Нет новых заявок на вступление.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="menu")]]))
+                return
+            lines = [f"👥 <b>Заявки на вступление ({len(pending)}):</b>\n"]
+            for u in pending:
+                tg = f" @{u['telegram_username']}" if u.get('telegram_username') else ""
+                lines.append(f"• {u.get('full_name','—')} — {u.get('phone','—')}{tg}")
+            lines.append("\n<i>Одобрите заявки через админ-панель на сайте.</i>")
+            await msg.edit_text(
+                "\n".join(lines),
+                parse_mode=ParseMode.HTML,
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="menu")]]),
+            )
+        except Exception as e:
+            await msg.edit_text(f"❌ Ошибка: {e}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="menu")]]))
 
 
 # ──────────────────────────────────────────────
@@ -571,8 +678,13 @@ async def poll_new_orders(app) -> None:
     suppliers = db_query("SELECT * FROM coop_suppliers")
     products = db_query("SELECT id, name, supplier_id FROM coop_products")
 
+    _reload_counter = 0
     while True:
         await asyncio.sleep(ORDER_POLL_INTERVAL)
+        # Reload admin IDs from DB every ~2 minutes
+        _reload_counter += 1
+        if _reload_counter % 8 == 0:
+            reload_admin_ids()
         try:
             new_orders = db_query(
                 "SELECT * FROM coop_orders WHERE id > %s ORDER BY id ASC LIMIT 10",
@@ -717,6 +829,8 @@ async def poll_new_orders(app) -> None:
 # ──────────────────────────────────────────────
 async def post_init(app) -> None:
     global _poll_task
+    # Load admin IDs from database (overrides env vars if DB has values)
+    reload_admin_ids()
     await app.bot.set_my_commands([
         BotCommand("start", "Привязать аккаунт"),
         BotCommand("menu", "Главное меню"),

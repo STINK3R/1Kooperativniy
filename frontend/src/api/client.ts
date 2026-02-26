@@ -246,6 +246,62 @@ export async function uploadFile(file: File, prefix: string): Promise<string | n
   }
 }
 
+// ==================== SUBSCRIPTIONS ====================
+export async function fetchSubscriptions(): Promise<import('../types').Subscription[]> {
+  try { return await _api('/api/subscriptions'); } catch { return []; }
+}
+
+export interface ProductSubscription {
+  id: number;
+  user_id: number;
+  product_id: number;
+  category_id: number | null;
+  purchased_at: string;
+  expires_at: string;
+  name?: string;
+  description?: string;
+  image_url?: string | null;
+}
+
+export interface UserSubscriptionsResponse {
+  plan_subscriptions: import('../types').UserSubscription[];
+  product_subscriptions: ProductSubscription[];
+}
+
+export async function fetchUserSubscriptions(userId: number): Promise<UserSubscriptionsResponse> {
+  try {
+    const data = await _api(`/api/user/${userId}/subscriptions`);
+    // Handle both old (array) and new (object) response formats
+    if (Array.isArray(data)) return { plan_subscriptions: data, product_subscriptions: [] };
+    return data as UserSubscriptionsResponse;
+  } catch { return { plan_subscriptions: [], product_subscriptions: [] }; }
+}
+
+export async function purchaseSubscription(userId: number, subscriptionId: number): Promise<unknown> {
+  return _post('/api/subscriptions/purchase', { user_id: userId, subscription_id: subscriptionId });
+}
+
+// ==================== SUPPORT ====================
+export async function createSupportTicket(data: { user_id: number; user_name: string; subject: string; text: string }): Promise<unknown> {
+  return _post('/api/support/tickets', data);
+}
+
+export async function fetchUserTickets(userId: number): Promise<import('../types').SupportTicket[]> {
+  try { return await _api(`/api/support/tickets/${userId}`); } catch { return []; }
+}
+
+export async function fetchTicketMessages(ticketId: number): Promise<import('../types').SupportMessage[]> {
+  try { return await _api(`/api/support/tickets/${ticketId}/messages`); } catch { return []; }
+}
+
+export async function sendTicketMessage(ticketId: number, data: { sender_type: string; sender_name: string; text: string }): Promise<unknown> {
+  return _post(`/api/support/tickets/${ticketId}/messages`, data);
+}
+
+export async function fetchSupportUnreadCount(userId: number): Promise<number> {
+  try { const d = await _api<{ count: number }>(`/api/support/unread-count/${userId}`); return d.count || 0; } catch { return 0; }
+}
+
 export async function fetchTurnover(): Promise<number> {
   try {
     const d = await _api<{ turnover: number }>('/api/turnover');

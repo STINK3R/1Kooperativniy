@@ -1,4 +1,4 @@
-import { Phone } from 'lucide-react';
+import { Phone, Mail } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import TelegramIcon from '../ui/TelegramIcon';
 
@@ -16,7 +16,7 @@ export default function Footer() {
               <a href="https://t.me/coop1" target="_blank" rel="noreferrer" className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center text-white hover:bg-[#2CA5E0] transition-all">
                 <TelegramIcon size={17} />
               </a>
-              <a href="tel:+7XXX" className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center text-white hover:bg-primary transition-all">
+              <a href="tel:+79200002929" className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center text-white hover:bg-primary transition-all">
                 <Phone size={16} />
               </a>
             </div>
@@ -33,12 +33,13 @@ export default function Footer() {
           <div className="max-sm:hidden">
             <h4 className="text-[13px] font-bold uppercase tracking-wider mb-3.5">Контакты</h4>
             <div className="flex flex-col gap-2.5">
-              <a href="tel:+7XXX" className="text-white/50 text-sm hover:text-white transition-colors flex items-center gap-2">
-                <Phone size={13} /> Телефон администратора
+              <a href="tel:+79200002929" className="text-white/50 text-sm hover:text-white transition-colors flex items-center gap-2">
+                <Phone size={13} /> +7 920 000-29-29
               </a>
-              <a href="https://t.me/coop1" target="_blank" rel="noreferrer" className="text-white/50 text-sm hover:text-white transition-colors flex items-center gap-2">
-                <TelegramIcon size={13} /> Telegram: @coop1
+              <a href="mailto:kooperativnomer1@gmail.com" className="text-white/50 text-sm hover:text-white transition-colors flex items-center gap-2">
+                <Mail size={13} /> kooperativnomer1@gmail.com
               </a>
+              <span className="text-white/35 text-[11px] ml-5">Вопросы и коммерческие предложения</span>
             </div>
           </div>
         </div>

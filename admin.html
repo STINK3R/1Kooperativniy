@@ -27,7 +27,7 @@
         tr{transition:background .15s}
         tr:hover td{background:#f0fdf4!important}
         .ac-hidden{opacity:0}.ac-revealed{animation:acr .5s ease forwards}
-        @keyframes acr{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+        @keyframes acr{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
         .admin-header{background:white;border-bottom:1px solid var(--bd);padding:0 24px;display:flex;align-items:center;justify-content:space-between;height:60px;position:sticky;top:0;z-index:100;box-shadow:0 1px 4px rgba(0,0,0,.06)}
         .admin-logo{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;color:var(--p)}
         .admin-nav a{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;color:#6B7280;font-size:14px;text-decoration:none;border-radius:8px;transition:all .2s}
@@ -108,10 +108,11 @@
         .file-upload-text strong{display:block;color:#374151;font-size:13px}
         .file-upload-name{font-size:12px;color:var(--p);font-weight:600;margin-top:2px;word-break:break-all}
         /* Beautiful dropdowns */
-        .form-group select,.select-styled{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px !important;cursor:pointer}
-        .form-group select:hover,.select-styled:hover{border-color:var(--p);background-color:#fafffe}
-        .form-group select:focus,.select-styled:focus{border-color:var(--p);box-shadow:0 0 0 3px rgba(46,125,50,.1);background-color:white}
+        .form-group select,.select-styled{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px !important;cursor:pointer;transition:all .2s ease;background-color:white;border-radius:8px}
+        .form-group select:hover,.select-styled:hover{border-color:var(--p);background-color:#f0fdf4}
+        .form-group select:focus,.select-styled:focus{border-color:var(--p);box-shadow:0 0 0 3px rgba(46,125,50,.12);background-color:white;outline:none}
         .form-group select option{padding:8px 12px}
+        select{font-family:inherit}
         /* Inline filter selects */
         .filter-select{appearance:none;-webkit-appearance:none;padding:8px 30px 8px 10px !important;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;transition:all .2s}
         .filter-select:hover{border-color:var(--p)}
@@ -140,20 +141,63 @@
 </div>
 <div class="al-overlay hidden" id="alOverlay"><div class="al-logo"><img src="logo.png" class="al-logo-img" alt=""> 1Кооперативный</div><div class="al-bar"></div></div>
 <div id="adminToast" class="admin-toast"></div>
-<div class="ac-hidden" id="adminContent">
+<!-- Section Chooser (shown after login) -->
+<div id="sectionChooser" style="display:none;min-height:100vh;background:#F4F6F8;padding:40px 20px">
+    <div style="max-width:700px;margin:0 auto;text-align:center">
+        <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px"><img src="logo.png" style="width:44px;height:44px;border-radius:10px;object-fit:cover"> <span style="font-size:20px;font-weight:700;color:var(--p)">1Кооперативный</span></div>
+        <div style="font-size:14px;color:#6B7280;margin-bottom:40px">Выберите раздел для управления</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:520px;margin:0 auto">
+            <button onclick="enterSection('basic')" class="section-card">
+                <div class="section-icon" style="background:rgba(46,125,50,.1);color:#2E7D32"><i class="fas fa-store"></i></div>
+                <div class="section-title">Базовый сайт</div>
+                <div class="section-desc">Товары, заказы, участники, категории</div>
+            </button>
+            <button onclick="enterSection('vip')" class="section-card">
+                <div class="section-icon" style="background:rgba(180,130,0,.1);color:#B48200"><i class="fas fa-crown"></i></div>
+                <div class="section-title">VIP сайт</div>
+                <div class="section-desc">VIP товары, заказы, подписки</div>
+            </button>
+            <button onclick="enterSection('support')" class="section-card" style="position:relative">
+                <span class="section-badge" id="supportSectionBadge" style="display:none;position:absolute;top:10px;right:10px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#e74c3c;color:white;font-size:11px;font-weight:700;line-height:20px;text-align:center">0</span>
+                <div class="section-icon" style="background:rgba(21,101,192,.1);color:#1565C0"><i class="fas fa-headset"></i></div>
+                <div class="section-title">Поддержка</div>
+                <div class="section-desc">Обращения, тикеты, ответы</div>
+            </button>
+            <button onclick="enterSection('forums')" class="section-card">
+                <div class="section-icon" style="background:rgba(142,68,173,.1);color:#8E44AD"><i class="fas fa-comments"></i></div>
+                <div class="section-title">Форумы</div>
+                <div class="section-desc">Модерация сообщений</div>
+            </button>
+        </div>
+        <button onclick="adminLogout()" style="margin-top:32px;padding:10px 20px;background:none;border:1.5px solid #e5e7eb;border-radius:10px;color:#6B7280;font-size:13px;font-weight:600;cursor:pointer"><i class="fas fa-sign-out-alt"></i> Выйти</button>
+    </div>
+</div>
+<style>
+.section-card{background:white;border:1.5px solid #E5E7EB;border-radius:16px;padding:28px 20px;cursor:pointer;transition:all .2s;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.section-card:hover{border-color:var(--p);box-shadow:0 8px 28px rgba(46,125,50,.12);transform:translateY(-2px)}
+.section-icon{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px}
+.section-title{font-size:16px;font-weight:700;color:#1A1A2E}
+.section-desc{font-size:12px;color:#9CA3AF;line-height:1.4}
+@media(max-width:480px){#sectionChooser div[style*="grid"]{grid-template-columns:1fr !important}}
+</style>
+<div class="ac-hidden" id="adminContent" style="display:none">
 <header class="admin-header">
-    <div class="admin-logo"><img src="logo.png" class="pass-logo-img"> Админ-панель</div>
-    <nav class="admin-nav"><a href="/"><i class="fas fa-arrow-left"></i> На сайт</a></nav>
+    <div class="admin-logo"><img src="logo.png" class="pass-logo-img"> <span id="adminSectionLabel">Админ-панель</span></div>
+    <nav class="admin-nav">
+        <a href="#" onclick="backToChooser();return false"><i class="fas fa-th-large"></i> Разделы</a>
+        <a href="#" onclick="window.location.href=window.location.protocol+'//'+window.location.hostname;return false"><i class="fas fa-arrow-left"></i> На сайт</a>
+    </nav>
 </header>
 <div class="admin-wrap">
-<div class="stats-grid">
+<div class="stats-grid" id="statsGrid">
     <div class="stat-card"><div class="stat-icon"><i class="fas fa-box"></i></div><div><div class="stat-val" id="stProducts">0</div><div class="stat-lbl">Товаров</div></div></div>
     <div class="stat-card"><div class="stat-icon"><i class="fas fa-layer-group"></i></div><div><div class="stat-val" id="stCategories">0</div><div class="stat-lbl">Категорий</div></div></div>
     <div class="stat-card"><div class="stat-icon"><i class="fas fa-shopping-bag"></i></div><div><div class="stat-val" id="stOrders">0</div><div class="stat-lbl">Заказов</div></div></div>
     <div class="stat-card"><div class="stat-icon"><i class="fas fa-users"></i></div><div><div class="stat-val" id="stUsers">0</div><div class="stat-lbl">Пользователей</div></div></div>
 </div>
 <div class="alert" id="adminAlert"></div>
-<div class="tabs">
+<!-- BASIC section tabs -->
+<div class="tabs section-tabs" data-section="basic">
     <button class="tab-btn active" data-tab="products"><i class="fas fa-box"></i> Товары</button>
     <button class="tab-btn" data-tab="categories"><i class="fas fa-layer-group"></i> Категории</button>
     <button class="tab-btn" data-tab="orders"><i class="fas fa-shopping-bag"></i> Заказы</button>
@@ -162,7 +206,24 @@
     <button class="tab-btn" data-tab="reviews"><i class="fas fa-star"></i> Отзывы</button>
     <button class="tab-btn" data-tab="suppliers"><i class="fas fa-truck"></i> Поставщики</button>
     <button class="tab-btn" data-tab="music"><i class="fas fa-music"></i> Музыка</button>
+    <button class="tab-btn" data-tab="subscriptions"><i class="fas fa-credit-card"></i> Подписки</button>
     <button class="tab-btn" data-tab="admins"><i class="fas fa-shield-halved"></i> Администраторы</button>
+</div>
+<!-- VIP section tabs -->
+<div class="tabs section-tabs" data-section="vip" style="display:none">
+    <button class="tab-btn active" data-tab="vip"><i class="fas fa-crown"></i> VIP Товары</button>
+    <button class="tab-btn" data-tab="vip-categories"><i class="fas fa-layer-group"></i> VIP Категории</button>
+    <button class="tab-btn" data-tab="vip-orders"><i class="fas fa-shopping-bag"></i> VIP Заказы</button>
+    <button class="tab-btn" data-tab="vip-suppliers"><i class="fas fa-truck"></i> VIP Поставщики</button>
+    <button class="tab-btn" data-tab="vip-users"><i class="fas fa-users"></i> VIP Участники</button>
+</div>
+<!-- Support section tabs -->
+<div class="tabs section-tabs" data-section="support" style="display:none">
+    <button class="tab-btn active" data-tab="support"><i class="fas fa-headset"></i> Обращения <span class="badge-count" id="supportBadge" style="display:none">0</span></button>
+</div>
+<!-- Forums section tabs -->
+<div class="tabs section-tabs" data-section="forums" style="display:none">
+    <button class="tab-btn active" data-tab="forum-mod"><i class="fas fa-comments"></i> Модерация форумов</button>
 </div>
 <!-- PRODUCTS TAB -->
 <div id="tab-products" class="tab-content active">
@@ -178,20 +239,26 @@
             <div class="form-group"><label>Подкатегория</label><select id="pSubcategory"><option value="">Без подкатегории</option></select></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>Значок</label><select id="pBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="vip">VIP</option></select></div>
-        </div>
-        <div class="form-row">
+            <div class="form-group"><label>Значок</label><select id="pBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="vip">VIP</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option></select></div>
             <div class="form-group"><label>Поставщик</label><select id="pSupplier"><option value="">Не указан</option></select></div>
-            <div class="form-group" style="display:flex;align-items:center;gap:12px;padding-top:26px;">
-                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;font-weight:600;">
-                    <input type="checkbox" id="pAvailable" checked style="width:18px;height:18px;accent-color:var(--p);">
-                    Доступно для заказа
-                </label>
-            </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:16px;padding:12px 16px;background:#FAFAFA;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:14px">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
+                <input type="checkbox" id="pAvailable" checked style="width:18px;height:18px;accent-color:var(--p);">
+                Доступно для заказа
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
+                <input type="checkbox" id="pRequiresSub" style="width:18px;height:18px;accent-color:#8B5CF6;">
+                Требует подписку
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
+                <input type="checkbox" id="pIsAdult" style="width:18px;height:18px;accent-color:#e74c3c;">
+                🔞 18+
+            </label>
         </div>
         <div class="form-row">
             <div class="form-group"><label>Тип товара</label><select id="pType" onchange="toggleBoxSize('pBoxSizeGroup',this.value)"><option value="piece">Поштучный</option><option value="box">Коробочный</option></select><div class="box-size-group" id="pBoxSizeGroup"><label>Шт. в коробке:</label><input type="number" id="pBoxSize" min="1" value="10" placeholder="10"></div></div>
-            <div class="form-group"><label>Фото товара (до 7)</label><div id="pImagePreview" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"></div><div class="file-upload" id="pImageFileWrap"><div class="file-upload-icon"><i class="fas fa-images"></i></div><div class="file-upload-text"><strong>Выберите фото</strong>JPG, PNG до 5 МБ (можно несколько)</div><input type="file" id="pImageFile" accept="image/*" multiple onchange="onCreateProductFileSelect(this)"></div></div>
+            <div class="form-group"><label>Фото товара (до 7)</label><div id="pImagePreview" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"></div><div class="file-upload" id="pImageFileWrap" style="max-width:220px"><div class="file-upload-icon"><i class="fas fa-image"></i></div><div class="file-upload-text"><strong>Добавить фото</strong></div><input type="file" id="pImageFile" accept="image/*" onchange="onCreateProductAddPhoto(this)"></div></div>
         </div>
         <button class="btn btn-primary" onclick="addProductHandler()"><i class="fas fa-plus"></i> Добавить товар</button>
     </div>
@@ -212,15 +279,19 @@
             </select>
             <select id="filterProdBadge" onchange="filterProducts()" class="filter-select">
                 <option value="">Все значки</option>
-                <option value="new">NEW</option>
-                <option value="hit">HIT</option>
-                <option value="sale">SALE</option>
+                <option value="new">Новинка</option>
+                <option value="hit">Хит</option>
+                <option value="sale">Скидка</option>
                 <option value="vip">VIP</option>
+                <option value="tasty">Вкусно</option>
+                <option value="profitable">Выгодно</option>
+                <option value="healthy">Полезно</option>
+                <option value="rare">Редкое</option>
                 <option value="__none__">Без значка</option>
             </select>
             <button class="btn btn-secondary btn-sm" onclick="clearProductFilters()" style="white-space:nowrap;"><i class="fas fa-times"></i> Сбросить</button>
         </div>
-        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Фото</th><th>Название</th><th>Цена</th><th>Категория</th><th>Поставщик</th><th>Значок</th><th>Доступен</th><th>Действия</th></tr></thead><tbody id="productsTableBody"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Фото</th><th>Название</th><th>Цена</th><th>Тип</th><th>Категория</th><th>Поставщик</th><th>Значок</th><th>Доступен</th><th>Действия</th></tr></thead><tbody id="productsTableBody"></tbody></table></div>
     </div>
 </div>
 <!-- CATEGORIES TAB -->
@@ -329,6 +400,42 @@
         </div>
         <div class="table-wrap"><table><thead><tr><th>ID</th><th>ФИО</th><th>Телефон</th><th>Адрес</th><th>Сумма</th><th>Статус</th><th>Дата</th><th>Действия</th></tr></thead><tbody id="ordersTableBody"></tbody></table></div>
     </div>
+    <!-- Payment Templates -->
+    <div class="card">
+        <div class="card-title"><i class="fas fa-credit-card"></i> Шаблоны оплаты
+            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="loadPaymentTemplates()"><i class="fas fa-sync-alt"></i></button>
+            <button class="btn btn-primary btn-sm" onclick="showPaymentTemplateForm()"><i class="fas fa-plus"></i> Добавить</button>
+        </div>
+        <div id="paymentTemplateForm" style="display:none;margin-bottom:16px;background:#f8fafc;border:1.5px solid #E5E7EB;border-radius:10px;padding:16px">
+            <input type="hidden" id="ptEditId" value="">
+            <div class="form-row">
+                <div class="form-group"><label>Название шаблона *</label><input type="text" id="ptName" placeholder="Сбербанк основной"></div>
+                <div class="form-group"><label>Банк</label><input type="text" id="ptBank" placeholder="Сбербанк"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Получатель</label><input type="text" id="ptRecipient" placeholder="Иванов И.И."></div>
+                <div class="form-group"><label>Номер карты</label><input type="text" id="ptCard" placeholder="0000 0000 0000 0000"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Телефон</label><input type="text" id="ptPhone" placeholder="+7 900 000-00-00"></div>
+                <div class="form-group"><label>Расчётный счёт</label><input type="text" id="ptAccount" placeholder=""></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>БИК</label><input type="text" id="ptBik" placeholder=""></div>
+                <div class="form-group"><label>ИНН</label><input type="text" id="ptInn" placeholder=""></div>
+            </div>
+            <div class="form-group"><label>Доп. информация</label><textarea id="ptExtra" rows="2" placeholder="Любой текст, который отобразится в письме..."></textarea></div>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;margin-bottom:12px">
+                <input type="checkbox" id="ptDefault" style="width:18px;height:18px;accent-color:var(--p)">
+                По умолчанию (используется при выполнении заказа)
+            </label>
+            <div style="display:flex;gap:8px">
+                <button class="btn btn-primary btn-sm" onclick="savePaymentTemplate()"><i class="fas fa-save"></i> Сохранить</button>
+                <button class="btn btn-secondary btn-sm" onclick="hidePaymentTemplateForm()"><i class="fas fa-times"></i> Отмена</button>
+            </div>
+        </div>
+        <div id="paymentTemplatesList"></div>
+    </div>
 </div>
 <!-- REQUESTS TAB (pending users) -->
 <div id="tab-requests" class="tab-content">
@@ -407,6 +514,312 @@
         <div class="table-wrap"><table><thead><tr><th>#</th><th>Название</th><th>Исполнитель</th><th>Порядок</th><th>Действия</th></tr></thead><tbody id="musicTableBody"></tbody></table></div>
     </div>
 </div>
+<!-- SUBSCRIPTIONS TAB -->
+<div id="tab-subscriptions" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-plus"></i> Добавить подписку</div>
+        <div class="form-row">
+            <div class="form-group"><label>Название</label><input type="text" id="subName" placeholder="Подписка Базовая"></div>
+            <div class="form-group"><label>Цена (₽)</label><input type="number" id="subPrice" placeholder="500"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Длительность (дней)</label><input type="number" id="subDuration" placeholder="30" value="30"></div>
+        </div>
+        <div class="form-group"><label>Описание</label><input type="text" id="subDesc" placeholder="Без наценки на категорию молочных продуктов"></div>
+        <button class="btn btn-primary" onclick="addSubscriptionHandler()"><i class="fas fa-plus"></i> Добавить подписку</button>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-credit-card"></i> Список подписок</div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Название</th><th>Цена</th><th>Дни</th><th>Активна</th><th>Действия</th></tr></thead><tbody id="subscriptionsTableBody"></tbody></table></div>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-check-circle"></i> Одобрение подписок
+            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="loadSubscriptionApprovals()"><i class="fas fa-sync-alt"></i> Обновить</button>
+        </div>
+        <p style="font-size:13px;color:#6B7280;margin-bottom:12px">Пользователи, чьи заказы с подпиской перешли в статус «Выполнен». Одобрите подписку для активации.</p>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+            <div class="search-bar" style="flex:1;min-width:160px;margin-bottom:0;"><i class="fas fa-search"></i><input type="text" id="searchSubApproval" placeholder="Поиск по имени, телефону..." oninput="filterSubApprovals()"></div>
+            <select id="filterSubApprovalStatus" onchange="filterSubApprovals()" class="filter-select">
+                <option value="">Все</option>
+                <option value="pending" selected>Ожидают одобрения</option>
+                <option value="active">Одобренные</option>
+            </select>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Пользователь</th><th>Телефон</th><th>Подписка</th><th>Заказ</th><th>Статус</th><th>Действия</th></tr></thead><tbody id="subApprovalsTableBody"></tbody></table></div>
+    </div>
+</div>
+<!-- VIP TAB (Products) -->
+<div id="tab-vip" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-plus"></i> Добавить VIP товар
+            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="refreshVipData()"><i class="fas fa-sync-alt"></i> Обновить</button>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Название</label><input type="text" id="vipPName" placeholder="VIP Мясо Ангус"></div>
+            <div class="form-group"><label>Цена (₽)</label><input type="number" id="vipPPrice" placeholder="2500"></div>
+        </div>
+        <div class="form-group"><label>Описание</label><textarea id="vipPDesc" placeholder="Описание VIP товара"></textarea></div>
+        <div class="form-row">
+            <div class="form-group"><label>VIP Категория</label><select id="vipPCategory" onchange="populateVipSubcategorySelect('vipPSubcategory',this.value)"><option value="">Без категории</option></select></div>
+            <div class="form-group"><label>VIP Подкатегория</label><select id="vipPSubcategory"><option value="">Без подкатегории</option></select></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Значок</label><select id="vipPBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option></select></div>
+            <div class="form-group"><label>VIP Поставщик</label><select id="vipPSupplier"><option value="">Без поставщика</option></select></div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:16px;padding:12px 16px;background:#FEF9E7;border:1px solid #F9E79F;border-radius:10px;margin-bottom:14px">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
+                <input type="checkbox" id="vipPAvailable" checked style="width:18px;height:18px;accent-color:#B8860B;">
+                Доступно для заказа
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
+                <input type="checkbox" id="vipPIsAdult" style="width:18px;height:18px;accent-color:#e74c3c;">
+                🔞 18+
+            </label>
+        </div>
+        <div class="form-group"><label>Фото (до 7)</label><div id="vipPImagePreview" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"></div><div class="file-upload" id="vipPImageWrap" style="max-width:220px"><div class="file-upload-icon"><i class="fas fa-image"></i></div><div class="file-upload-text"><strong>Добавить фото</strong></div><input type="file" id="vipPImage" accept="image/*" onchange="onVipAddPhoto(this,'create')"></div></div>
+        <button class="btn btn-primary" onclick="addVipProductHandler()"><i class="fas fa-plus"></i> Добавить VIP товар</button>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-gem"></i> VIP Каталог</div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+            <div class="search-bar" style="flex:1;min-width:160px;margin-bottom:0;"><i class="fas fa-search"></i><input type="text" id="searchVipProduct" placeholder="Поиск VIP товаров..." oninput="filterVipProducts()"></div>
+            <select id="filterVipCategory" onchange="filterVipProducts()" class="filter-select"><option value="">Все категории</option></select>
+            <select id="filterVipSupplier" onchange="filterVipProducts()" class="filter-select"><option value="">Все поставщики</option></select>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Фото</th><th>Название</th><th>Цена</th><th>Категория</th><th>Поставщик</th><th>18+</th><th>Доступен</th><th>Действия</th></tr></thead><tbody id="vipProductsTableBody"></tbody></table></div>
+    </div>
+</div>
+<!-- VIP PRODUCT EDIT MODAL -->
+<div class="modal" id="editVipProductModal" style="display:none">
+    <div class="modal-box" style="max-width:640px">
+        <div class="modal-title"><i class="fas fa-pen"></i> Редактировать VIP товар</div>
+        <input type="hidden" id="editVipPId">
+        <div class="form-row">
+            <div class="form-group"><label>Название</label><input type="text" id="editVipPName"></div>
+            <div class="form-group"><label>Цена (₽)</label><input type="number" id="editVipPPrice"></div>
+        </div>
+        <div class="form-group"><label>Описание</label><textarea id="editVipPDesc"></textarea></div>
+        <div class="form-row">
+            <div class="form-group"><label>VIP Категория</label><select id="editVipPCategory" onchange="populateVipSubcategorySelect('editVipPSubcategory',this.value)"></select></div>
+            <div class="form-group"><label>VIP Подкатегория</label><select id="editVipPSubcategory"><option value="">Без подкатегории</option></select></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Значок</label><select id="editVipPBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option></select></div>
+            <div class="form-group"><label>VIP Поставщик</label><select id="editVipPSupplier"></select></div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:16px;padding:12px 16px;background:#FEF9E7;border:1px solid #F9E79F;border-radius:10px;margin-bottom:14px">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
+                <input type="checkbox" id="editVipPAvailable" style="width:18px;height:18px;accent-color:#B8860B;">
+                Доступно для заказа
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
+                <input type="checkbox" id="editVipPIsAdult" style="width:18px;height:18px;accent-color:#e74c3c;">
+                🔞 18+
+            </label>
+        </div>
+        <div class="form-group">
+            <label>Галерея (до 7 фото)</label>
+            <div id="editVipPGallery" style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 6px"></div>
+            <div class="file-upload" id="editVipPImageWrap" style="max-width:220px"><div class="file-upload-icon"><i class="fas fa-images"></i></div><div class="file-upload-text"><strong>Добавить фото</strong></div><input type="file" id="editVipPImageFile" accept="image/*" onchange="onVipAddPhoto(this,'edit')"></div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:14px;">
+            <button class="btn btn-primary" onclick="saveVipProductEdit()"><i class="fas fa-save"></i> Сохранить</button>
+            <button class="btn btn-secondary" onclick="closeModal('editVipProductModal')"><i class="fas fa-times"></i> Отмена</button>
+        </div>
+    </div>
+</div>
+<!-- VIP CATEGORIES TAB -->
+<div id="tab-vip-categories" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-plus"></i> Добавить VIP категорию</div>
+        <div class="form-row">
+            <div class="form-group"><label>Название</label><input type="text" id="vipCName" placeholder="Название VIP категории"></div>
+            <div class="form-group"><label>Описание</label><input type="text" id="vipCDesc" placeholder="Описание (необязательно)"></div>
+        </div>
+        <button class="btn btn-primary" onclick="addVipCategoryHandler()"><i class="fas fa-plus"></i> Добавить категорию</button>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-layer-group"></i> VIP Категории</div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Название</th><th>Описание</th><th>Товаров</th><th>Действия</th></tr></thead><tbody id="vipCategoriesTableBody"></tbody></table></div>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-plus"></i> Добавить VIP подкатегорию</div>
+        <div class="form-row">
+            <div class="form-group"><label>Родительская категория</label><select id="vipScParentCat"><option value="">Выберите VIP категорию</option></select></div>
+            <div class="form-group"><label>Название подкатегории</label><input type="text" id="vipScName" placeholder="Подкатегория..."></div>
+        </div>
+        <button class="btn btn-primary" onclick="addVipSubcategoryHandler()"><i class="fas fa-plus"></i> Добавить подкатегорию</button>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-tags"></i> VIP Подкатегории</div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Категория</th><th>Подкатегория</th><th>Действия</th></tr></thead><tbody id="vipSubcategoriesTableBody"></tbody></table></div>
+    </div>
+</div>
+<!-- VIP SUPPLIERS TAB -->
+<div id="tab-vip-suppliers" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-plus"></i> Добавить VIP поставщика</div>
+        <div class="form-row">
+            <div class="form-group"><label>Название поставщика</label><input type="text" id="vipSName" placeholder="VIP Поставщик"></div>
+            <div class="form-group"><label>День доставки</label><input type="text" id="vipSDay" placeholder="Среда, Суббота..."></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Примечание к доставке</label><input type="text" id="vipSNote" placeholder="Доставка с 10:00 до 18:00"></div>
+            <div class="form-group"><label>Дата сборки</label><input type="text" id="vipSAssembly" placeholder="Понедельник, Четверг"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Телефон поставщика</label><input type="text" id="vipSPhone" placeholder="+7 (999) 123-45-67"></div>
+            <div class="form-group"><label>Telegram поставщика</label><input type="text" id="vipSTelegram" placeholder="@username"></div>
+        </div>
+        <button class="btn btn-primary" onclick="addVipSupplierHandler()"><i class="fas fa-plus"></i> Добавить VIP поставщика</button>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-truck"></i> VIP Поставщики</div>
+        <div class="form-group" style="margin-bottom:12px"><input type="text" id="vipSupplierSearch" placeholder="🔍 Поиск..." oninput="renderVipSuppliersTable()" style="max-width:400px"></div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Название</th><th>День доставки</th><th>Сборка</th><th>Примечание</th><th>Контакты</th><th>Действия</th></tr></thead><tbody id="vipSuppliersTableBody"></tbody></table></div>
+    </div>
+</div>
+<!-- VIP SUPPLIER EDIT MODAL -->
+<div class="modal" id="editVipSupplierModal" style="display:none">
+    <div class="modal-box">
+        <div class="modal-title"><i class="fas fa-pen"></i> Редактировать VIP поставщика</div>
+        <input type="hidden" id="editVipSId">
+        <div class="form-row">
+            <div class="form-group"><label>Название</label><input type="text" id="editVipSName"></div>
+            <div class="form-group"><label>День доставки</label><input type="text" id="editVipSDay"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Примечание</label><input type="text" id="editVipSNote"></div>
+            <div class="form-group"><label>Дата сборки</label><input type="text" id="editVipSAssembly"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Телефон</label><input type="text" id="editVipSPhone"></div>
+            <div class="form-group"><label>Telegram</label><input type="text" id="editVipSTelegram"></div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:4px">
+            <button class="btn btn-primary" onclick="saveVipSupplierEdit()"><i class="fas fa-save"></i> Сохранить</button>
+            <button class="btn btn-secondary" onclick="closeModal('editVipSupplierModal')"><i class="fas fa-times"></i> Отмена</button>
+        </div>
+    </div>
+</div>
+<!-- SUPPORT TAB -->
+<div id="tab-support" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-headset"></i> Обращения в поддержку
+            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="refreshSupportTickets()"><i class="fas fa-sync-alt"></i> Обновить</button>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;">
+            <select id="filterTicketStatus" onchange="filterSupportTickets()" style="padding:8px 10px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;">
+                <option value="">Все статусы</option>
+                <option value="open">Открытые</option>
+                <option value="in_progress">В работе</option>
+                <option value="closed">Закрытые</option>
+            </select>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Пользователь</th><th>Тема</th><th>Статус</th><th>Обновлено</th><th>Действия</th></tr></thead><tbody id="supportTicketsTableBody"></tbody></table></div>
+    </div>
+</div>
+<!-- SUPPORT TICKET MODAL (placed at top level for proper overlay) -->
+<div id="supportTicketModal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,.6);z-index:9999;align-items:center;justify-content:center;padding:20px">
+    <div class="modal-box" style="max-width:600px">
+        <div class="modal-title"><i class="fas fa-comments"></i> Обращение #<span id="supportTicketId"></span></div>
+        <div style="margin-bottom:12px;">
+            <strong>Тема:</strong> <span id="supportTicketSubject"></span><br>
+            <strong>Пользователь:</strong> <span id="supportTicketUser"></span>
+            <span id="supportTicketStatusBadge" style="margin-left:8px"></span>
+        </div>
+        <div id="supportMessages" style="max-height:350px;overflow-y:auto;border:1px solid #E5E7EB;border-radius:10px;padding:12px;margin-bottom:12px;background:#FAFAFA;"></div>
+        <div id="supportReplyArea" style="display:flex;gap:8px;">
+            <input type="text" id="supportReplyText" placeholder="Ответ администратора..." style="flex:1;padding:10px 14px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;" onkeypress="if(event.key==='Enter')sendAdminReply()">
+            <button class="btn btn-primary btn-sm" onclick="sendAdminReply()"><i class="fas fa-paper-plane"></i> Отправить</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:10px;">
+            <button class="btn btn-secondary btn-sm" onclick="changeTicketStatus('closed')" style="color:#e74c3c"><i class="fas fa-check-circle"></i> Закрыть</button>
+            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="closeModal('supportTicketModal')"><i class="fas fa-times"></i> Закрыть окно</button>
+        </div>
+    </div>
+</div>
+<!-- FORUM MODERATION TAB -->
+<div id="tab-forum-mod" class="tab-content">
+    <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+        <button class="btn btn-secondary btn-sm" id="forumTabGeneral" onclick="switchModForum('general')" style="font-weight:700"><i class="fas fa-globe"></i> Общий форум</button>
+        <button class="btn btn-secondary btn-sm" id="forumTabSocial" onclick="switchModForum('social')" style="font-weight:700"><i class="fas fa-users"></i> Социальный форум</button>
+        <button class="btn btn-secondary btn-sm" id="forumTabVipGeneral" onclick="switchModForum('vip_general')" style="font-weight:700;color:#B48200"><i class="fas fa-crown"></i> VIP Общий</button>
+        <button class="btn btn-secondary btn-sm" id="forumTabVipSocial" onclick="switchModForum('vip_social')" style="font-weight:700;color:#B48200"><i class="fas fa-crown"></i> VIP Социальный</button>
+        <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="loadModForumMessages()"><i class="fas fa-sync-alt"></i></button>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden">
+        <div id="modForumChat" style="height:500px;overflow-y:auto;padding:16px;background:#FAFAFA;display:flex;flex-direction:column;gap:8px">
+            <div style="text-align:center;color:#9CA3AF;padding:40px;font-size:14px">Выберите форум</div>
+        </div>
+    </div>
+</div>
+<!-- VIP ORDERS TAB (separate from basic orders) -->
+<div id="tab-vip-orders" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-crown"></i> VIP Заказы
+            <div style="margin-left:auto;display:flex;gap:8px;">
+                <button class="btn btn-secondary btn-sm" onclick="loadVipOrders()"><i class="fas fa-sync-alt"></i> Обновить</button>
+            </div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+            <div class="search-bar" style="flex:1;min-width:180px;margin-bottom:0;"><i class="fas fa-search"></i><input type="text" id="searchVipOrder" placeholder="Поиск..." oninput="filterVipOrders()"></div>
+            <select id="filterVipOrderStatus" onchange="filterVipOrders()" style="padding:8px 10px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;">
+                <option value="">Все статусы</option>
+                <option value="new">📦 Новый</option>
+                <option value="processing">⏳ В обработке</option>
+                <option value="done">✅ Выполнен</option>
+                <option value="cancelled">❌ Отменён</option>
+            </select>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>ФИО</th><th>Телефон</th><th>Адрес</th><th>Сумма</th><th>Статус</th><th>Дата</th><th>Действия</th></tr></thead><tbody id="vipOrdersTableBody"></tbody></table></div>
+    </div>
+    <!-- VIP Payment Templates -->
+    <div class="card">
+        <div class="card-title"><i class="fas fa-credit-card"></i> VIP Шаблоны оплаты
+            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="loadVipPaymentTemplates()"><i class="fas fa-sync-alt"></i></button>
+            <button class="btn btn-primary btn-sm" onclick="showVipPaymentTemplateForm()"><i class="fas fa-plus"></i> Добавить</button>
+        </div>
+        <div id="vipPaymentTemplateForm" style="display:none;margin-bottom:16px;background:#fefcf5;border:1.5px solid #F9E79F;border-radius:10px;padding:16px">
+            <input type="hidden" id="vipPtEditId" value="">
+            <div class="form-row">
+                <div class="form-group"><label>Название шаблона *</label><input type="text" id="vipPtName" placeholder="Сбербанк VIP"></div>
+                <div class="form-group"><label>Банк</label><input type="text" id="vipPtBank" placeholder="Сбербанк"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Получатель</label><input type="text" id="vipPtRecipient" placeholder="Иванов И.И."></div>
+                <div class="form-group"><label>Номер карты</label><input type="text" id="vipPtCard" placeholder="0000 0000 0000 0000"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Телефон</label><input type="text" id="vipPtPhone" placeholder="+7 900 000-00-00"></div>
+                <div class="form-group"><label>Расчётный счёт</label><input type="text" id="vipPtAccount" placeholder=""></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>БИК</label><input type="text" id="vipPtBik" placeholder=""></div>
+                <div class="form-group"><label>ИНН</label><input type="text" id="vipPtInn" placeholder=""></div>
+            </div>
+            <div class="form-group"><label>Доп. информация</label><textarea id="vipPtExtra" rows="2" placeholder="Любой текст..."></textarea></div>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;margin-bottom:12px">
+                <input type="checkbox" id="vipPtDefault" style="width:18px;height:18px;accent-color:#B8860B">
+                По умолчанию (используется при выполнении VIP заказа)
+            </label>
+            <div style="display:flex;gap:8px">
+                <button class="btn btn-primary btn-sm" onclick="saveVipPaymentTemplate()"><i class="fas fa-save"></i> Сохранить</button>
+                <button class="btn btn-secondary btn-sm" onclick="hideVipPaymentTemplateForm()"><i class="fas fa-times"></i> Отмена</button>
+            </div>
+        </div>
+        <div id="vipPaymentTemplatesList"></div>
+    </div>
+</div>
+<!-- VIP USERS TAB -->
+<div id="tab-vip-users" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-crown"></i> VIP Участники</div>
+        <div class="search-bar" style="margin-bottom:12px"><i class="fas fa-search"></i><input type="text" id="searchVipUser" placeholder="Поиск по имени / телефону..." oninput="filterVipUsers()"></div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Имя</th><th>Телефон</th><th>VIP</th><th>Действия</th></tr></thead><tbody id="vipUsersTableBody"></tbody></table></div>
+    </div>
+</div>
 <!-- ADMINS TAB -->
 <div id="tab-admins" class="tab-content">
     <div class="card">
@@ -421,6 +834,17 @@
     <div class="card">
         <div class="card-title"><i class="fas fa-shield-halved"></i> Список администраторов</div>
         <div class="table-wrap"><table><thead><tr><th>ID</th><th>Логин</th><th>Имя</th><th>Дата добавления</th><th>Действия</th></tr></thead><tbody id="adminsTableBody"></tbody></table></div>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fab fa-telegram"></i> Telegram-администраторы</div>
+        <p style="font-size:13px;color:#6B7280;margin-bottom:12px">Chat ID администраторов Telegram, которые получают уведомления о заказах. Бот автоматически подхватывает изменения.</p>
+        <div id="tgAdminList" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"></div>
+        <div style="display:flex;gap:8px;align-items:flex-end">
+            <div class="form-group" style="flex:1;margin-bottom:0"><label>Добавить Chat ID</label><input type="text" id="tgAdminNewId" placeholder="123456789" onkeypress="if(event.key==='Enter')addTgAdmin()"></div>
+            <button class="btn btn-primary" onclick="addTgAdmin()" style="height:42px"><i class="fas fa-plus"></i> Добавить</button>
+        </div>
+        <input type="hidden" id="tgAdminChatIds">
+        <div style="margin-top:10px;font-size:12px;color:#9CA3AF"><i class="fas fa-info-circle"></i> Чтобы узнать Chat ID, отправьте /start боту @userinfobot в Telegram</div>
     </div>
 </div>
 </div>
@@ -440,16 +864,22 @@
             <div class="form-group"><label>Подкатегория</label><select id="editPSubcategory"><option value="">Без подкатегории</option></select></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>Значок</label><select id="editPBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="vip">VIP</option></select></div>
-        </div>
-        <div class="form-row">
+            <div class="form-group"><label>Значок</label><select id="editPBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="vip">VIP</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option></select></div>
             <div class="form-group"><label>Поставщик</label><select id="editPSupplier"></select></div>
-            <div class="form-group" style="display:flex;align-items:center;gap:10px;padding-top:26px;">
-                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:14px;">
-                    <input type="checkbox" id="editPAvailable" style="width:18px;height:18px;accent-color:var(--p);">
-                    Доступно для заказа
-                </label>
-            </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:16px;padding:12px 16px;background:#FAFAFA;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:14px">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
+                <input type="checkbox" id="editPAvailable" style="width:18px;height:18px;accent-color:var(--p);">
+                Доступно для заказа
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
+                <input type="checkbox" id="editPRequiresSub" style="width:18px;height:18px;accent-color:#8B5CF6;">
+                Требует подписку
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
+                <input type="checkbox" id="editPIsAdult" style="width:18px;height:18px;accent-color:#e74c3c;">
+                🔞 18+
+            </label>
         </div>
         <div class="form-row">
             <div class="form-group"><label>Тип товара</label><select id="editPType" onchange="toggleBoxSize('editPBoxSizeGroup',this.value)"><option value="piece">Поштучный</option><option value="box">Коробочный</option></select><div class="box-size-group" id="editPBoxSizeGroup"><label>Шт. в коробке:</label><input type="number" id="editPBoxSize" min="1" value="10" placeholder="10"></div></div>
@@ -558,8 +988,71 @@ async function fetchAdmins(){try{const d=await _api('/api/admin/data');return d.
 async function addAdmin(a){return await _post('/api/admin/admins',a);}
 async function deleteAdminById(id){await _del('/api/admin/admins/'+id);return true;}
 async function loginAdmin(u,p){try{const d=await _post('/api/admin/login',{username:u,password:p});if(d.admin){_adminToken=d.token||'';return {admin:d.admin,token:d.token||''};}return null;}catch(e){return null;}}
-async function uploadProductImage(file,oldUrl){const f=new FormData();f.append('file',file);f.append('prefix','product');if(oldUrl)f.append('old_url',oldUrl);try{const d=await _api('/api/admin/upload',{method:'POST',body:f});return d.url||null;}catch(e){return null;}}
-async function uploadMusicFile(file){const f=new FormData();f.append('file',file);f.append('prefix','music');try{const d=await _api('/api/admin/upload',{method:'POST',body:f});return d.url||null;}catch(e){return null;}}
+// Upload with progress indicator
+function _showUploadProgress(msg,pct){
+    let overlay=document.getElementById('uploadProgressOverlay');
+    if(!overlay){
+        overlay=document.createElement('div');
+        overlay.id='uploadProgressOverlay';
+        overlay.style.cssText='position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.45);z-index:9999;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(2px)';
+        overlay.innerHTML=`<div style="background:white;border-radius:16px;padding:32px 40px;text-align:center;min-width:280px;box-shadow:0 20px 60px rgba(0,0,0,0.3)">
+            <div style="width:48px;height:48px;margin:0 auto 16px;border-radius:12px;background:rgba(46,125,50,0.1);display:flex;align-items:center;justify-content:center"><i class="fas fa-cloud-upload-alt" style="font-size:22px;color:var(--p)"></i></div>
+            <div id="uploadProgressMsg" style="font-size:14px;font-weight:600;color:#374151;margin-bottom:12px">Загрузка...</div>
+            <div style="width:100%;height:8px;background:#E5E7EB;border-radius:8px;overflow:hidden;margin-bottom:8px">
+                <div id="uploadProgressBar" style="height:100%;background:var(--g);border-radius:8px;transition:width 0.2s;width:0%"></div>
+            </div>
+            <div id="uploadProgressPct" style="font-size:12px;color:#9CA3AF;font-weight:600">0%</div>
+        </div>`;
+        document.body.appendChild(overlay);
+    }
+    overlay.style.display='flex';
+    const msgEl=document.getElementById('uploadProgressMsg');
+    const bar=document.getElementById('uploadProgressBar');
+    const pctEl=document.getElementById('uploadProgressPct');
+    if(msgEl)msgEl.textContent=msg||'Загрузка...';
+    if(bar)bar.style.width=Math.round(pct)+'%';
+    if(pctEl)pctEl.textContent=Math.round(pct)+'%';
+}
+function _hideUploadProgress(){
+    const overlay=document.getElementById('uploadProgressOverlay');
+    if(overlay)overlay.style.display='none';
+}
+function _uploadFileWithProgress(file,prefix,oldUrl){
+    return new Promise((resolve)=>{
+        const f=new FormData();
+        f.append('file',file);
+        f.append('prefix',prefix);
+        if(oldUrl)f.append('old_url',oldUrl);
+        const xhr=new XMLHttpRequest();
+        xhr.upload.addEventListener('progress',(e)=>{
+            if(e.lengthComputable){
+                _showUploadProgress('Загрузка файла: '+file.name,Math.round(e.loaded/e.total*100));
+            }
+        });
+        xhr.addEventListener('load',()=>{
+            try{const d=JSON.parse(xhr.responseText);resolve(d.url||null);}catch(e){resolve(null);}
+        });
+        xhr.addEventListener('error',()=>resolve(null));
+        xhr.addEventListener('timeout',()=>resolve(null));
+        xhr.open('POST',API_BASE+'/api/admin/upload');
+        const token=_getAdminToken();
+        if(token)xhr.setRequestHeader('Authorization','Bearer '+token);
+        xhr.timeout=120000;
+        xhr.send(f);
+    });
+}
+async function uploadProductImage(file,oldUrl){
+    _showUploadProgress('Загрузка: '+file.name,0);
+    const url=await _uploadFileWithProgress(file,'product',oldUrl);
+    _hideUploadProgress();
+    return url;
+}
+async function uploadMusicFile(file){
+    _showUploadProgress('Загрузка: '+file.name,0);
+    const url=await _uploadFileWithProgress(file,'music');
+    _hideUploadProgress();
+    return url;
+}
 </script>
 <script>
 let adminCategories=[], adminProducts=[], adminOrders=[], adminUsers=[];
@@ -570,6 +1063,10 @@ let adminSubcategories=[];
 function toggleBoxSize(groupId,val){
     const g=document.getElementById(groupId);
     if(g){if(val==='box')g.classList.add('visible');else g.classList.remove('visible');}
+}
+function toggleSubFields(groupId,show){
+    const g=document.getElementById(groupId);
+    if(g)g.style.display=show?'grid':'none';
 }
 
 // File input beautifier
@@ -604,42 +1101,31 @@ function onMultiFileSelect(input,wrapId){
     }
 }
 
-// ---- CREATE PRODUCT IMAGE PREVIEW ----
+// ---- CREATE PRODUCT IMAGE PREVIEW (single-add mode) ----
 let _createProductMainIdx=0;
+let _createProductFiles=[];
 let _createProductDataUrls=[];
-function onCreateProductFileSelect(input){
-    const wrap=document.getElementById('pImageFileWrap');
-    const preview=document.getElementById('pImagePreview');
-    if(!wrap||!preview) return;
-    const existing=wrap.querySelector('.file-upload-name');
-    if(existing) existing.remove();
-    preview.innerHTML='';
-    _createProductMainIdx=0;
-    _createProductDataUrls=[];
-    if(!input.files||!input.files.length){
-        wrap.classList.remove('has-file');
-        return;
-    }
-    wrap.classList.add('has-file');
-    const nameEl=document.createElement('div');
-    nameEl.className='file-upload-name';
-    nameEl.textContent=input.files.length===1?input.files[0].name:input.files.length+' фото выбрано';
-    wrap.appendChild(nameEl);
-    // Read all files first, then render in order
-    const files=Array.from(input.files).slice(0,7);
-    let loaded=0;
-    _createProductDataUrls=new Array(files.length).fill(null);
-    files.forEach((file,i)=>{
-        const reader=new FileReader();
-        reader.onload=function(e){
-            _createProductDataUrls[i]=e.target.result;
-            loaded++;
-            if(loaded===files.length) renderCreateProductPreviews(input);
-        };
-        reader.readAsDataURL(file);
-    });
+function onCreateProductAddPhoto(input){
+    if(!input.files||!input.files.length) return;
+    if(_createProductFiles.length>=7){showAlert('Максимум 7 фото','error');input.value='';return;}
+    const file=input.files[0];
+    const reader=new FileReader();
+    reader.onload=function(e){
+        _createProductFiles.push(file);
+        _createProductDataUrls.push(e.target.result);
+        renderCreateProductPreviews();
+    };
+    reader.readAsDataURL(file);
+    input.value='';
 }
-function renderCreateProductPreviews(input){
+function removeCreateProductPhoto(idx){
+    _createProductFiles.splice(idx,1);
+    _createProductDataUrls.splice(idx,1);
+    if(_createProductMainIdx>=_createProductDataUrls.length) _createProductMainIdx=0;
+    if(_createProductMainIdx===idx) _createProductMainIdx=0;
+    renderCreateProductPreviews();
+}
+function renderCreateProductPreviews(){
     const preview=document.getElementById('pImagePreview');
     if(!preview) return;
     preview.innerHTML='';
@@ -648,10 +1134,11 @@ function renderCreateProductPreviews(input){
         const div=document.createElement('div');
         div.style.cssText='position:relative;width:80px;height:60px;border-radius:8px;overflow:hidden;border:2px solid '+(i===_createProductMainIdx?'var(--p)':'#E5E7EB')+';flex-shrink:0;cursor:pointer';
         div.innerHTML=`<img src="${dataUrl}" style="width:100%;height:100%;object-fit:cover">`
-            +(i===_createProductMainIdx?'<div style="position:absolute;top:2px;left:2px;background:var(--p);color:white;font-size:8px;padding:1px 4px;border-radius:4px;font-weight:700">ОБЛОЖКА</div>':'');
+            +(i===_createProductMainIdx?'<div style="position:absolute;top:2px;left:2px;background:var(--p);color:white;font-size:8px;padding:1px 4px;border-radius:4px;font-weight:700">ОБЛОЖКА</div>':'')
+            +`<button onclick="event.stopPropagation();removeCreateProductPhoto(${i})" style="position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:rgba(0,0,0,.6);color:white;border:none;cursor:pointer;font-size:10px;display:flex;align-items:center;justify-content:center;line-height:1"><i class="fas fa-times"></i></button>`;
         div.onclick=function(){
             _createProductMainIdx=i;
-            renderCreateProductPreviews(input);
+            renderCreateProductPreviews();
         };
         preview.appendChild(div);
     });
@@ -661,9 +1148,54 @@ function renderCreateProductPreviews(input){
 function grantAdminAccess(btn){
     btn.innerHTML='<i class="fas fa-check" style="margin-right:6px"></i>Входим!';
     document.getElementById('passGate').style.display='none';
+    // Show section chooser instead of directly loading admin
+    document.getElementById('sectionChooser').style.display='block';
+}
+function adminLogout(){
+    localStorage.removeItem('admin_session');_adminToken='';
+    document.getElementById('sectionChooser').style.display='none';
+    document.getElementById('adminContent').style.display='none';
+    document.getElementById('passGate').style.display='flex';
+}
+let _currentAdminSection='';
+function enterSection(section){
+    _currentAdminSection=section;
+    document.getElementById('sectionChooser').style.display='none';
+    const content=document.getElementById('adminContent');
+    content.style.display='block';
+    content.classList.remove('ac-hidden');
+    content.classList.add('ac-revealed');
+    // Show loading overlay
     const ov=document.getElementById('alOverlay');
     if(ov)ov.classList.remove('hidden');
+    // Update header label
+    const labels={basic:'Базовый сайт',vip:'VIP сайт',support:'Поддержка',forums:'Форумы'};
+    document.getElementById('adminSectionLabel').textContent=labels[section]||'Админ-панель';
+    // Show/hide stats grid (only for basic)
+    document.getElementById('statsGrid').style.display=section==='basic'?'grid':'none';
+    // Show correct tab set
+    document.querySelectorAll('.section-tabs').forEach(el=>{
+        el.style.display=el.dataset.section===section?'flex':'none';
+    });
+    // Hide all tab contents
+    document.querySelectorAll('.tab-content').forEach(el=>el.classList.remove('active'));
+    // Activate first tab of this section
+    const sectionTabs=document.querySelector('.section-tabs[data-section="'+section+'"]');
+    if(sectionTabs){
+        const firstBtn=sectionTabs.querySelector('.tab-btn');
+        if(firstBtn){
+            sectionTabs.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+            firstBtn.classList.add('active');
+            const tabId=firstBtn.dataset.tab;
+            const tabEl=document.getElementById('tab-'+tabId);
+            if(tabEl) tabEl.classList.add('active');
+        }
+    }
     initAdmin();
+}
+function backToChooser(){
+    document.getElementById('adminContent').style.display='none';
+    document.getElementById('sectionChooser').style.display='block';
 }
 function failAdminAccess(btn,err){
     btn.disabled=false; btn.innerHTML='<i class="fas fa-sign-in-alt" style="margin-right:6px"></i>Войти';
@@ -700,7 +1232,8 @@ async function checkPass(){
         if(sess&&sess.ts&&(Date.now()-sess.ts)<3600000&&sess.token){
             _adminToken=sess.token;
             document.getElementById('passGate').style.display='none';
-            initAdmin();
+            // Show section chooser instead of auto-loading admin
+            document.getElementById('sectionChooser').style.display='block';
         }else{
             localStorage.removeItem('admin_session');
         }
@@ -756,6 +1289,17 @@ async function initAdmin(){
     renderAdminsTable();
     updatePendingBadge();
     loadHeroVideoPreview();
+    // Load new tabs data (subscriptions, VIP, support)
+    try{await loadSubscriptions();await loadSubscriptionApprovals();}catch(e){}
+    try{await loadVipData();}catch(e){}
+    try{await loadSupportTickets();}catch(e){}
+    try{await loadTgAdminChatIds();}catch(e){}
+    // Periodic polling for support badge updates (every 20s)
+    setInterval(()=>{
+        _api('/api/admin/support/tickets').then(tickets=>{
+            if(Array.isArray(tickets)){adminSupportTickets=tickets;updateSupportBadge();}
+        }).catch(()=>{});
+    },20000);
     initTabs();
     if(overlay) overlay.classList.add('hidden');
     if(content){content.classList.remove('ac-hidden');content.classList.add('ac-revealed');}
@@ -853,12 +1397,11 @@ async function addProductHandler(){
         const desc=document.getElementById('pDesc').value.trim();
         const category_id=document.getElementById('pCategory').value;
         const badge=document.getElementById('pBadge').value;
-        const imageFiles=document.getElementById('pImageFile').files;
         let image_url='';
         const mainIdx=_createProductMainIdx||0;
         // Upload cover photo as main image_url
-        if(imageFiles&&imageFiles.length>0){
-            const coverFile=imageFiles[Math.min(mainIdx,imageFiles.length-1)];
+        if(_createProductFiles.length>0){
+            const coverFile=_createProductFiles[Math.min(mainIdx,_createProductFiles.length-1)];
             const uploaded=await uploadProductImage(coverFile);
             if(uploaded) image_url=uploaded;
         }
@@ -867,13 +1410,15 @@ async function addProductHandler(){
         const subcategory_id=document.getElementById('pSubcategory').value||null;
         const product_type=document.getElementById('pType')?.value||'piece';
         const box_size=(product_type==='box')?parseInt(document.getElementById('pBoxSize')?.value)||10:null;
-        const product={name,price:price?Number(price):null,description:desc,category_id:category_id||null,subcategory_id:subcategory_id?Number(subcategory_id):null,badge:badge||null,image_url:image_url||null,supplier_id,is_available,product_type,box_size};
+        const requires_subscription=document.getElementById('pRequiresSub')?.checked||false;
+        const is_adult=document.getElementById('pIsAdult')?.checked||false;
+        const product={name,price:price?Number(price):null,description:desc,category_id:category_id||null,subcategory_id:subcategory_id?Number(subcategory_id):null,badge:badge||null,image_url:image_url||null,supplier_id,is_available,product_type,box_size,requires_subscription,is_adult};
         const result=await addProduct(product);
         if(result){
             // Upload all photos to gallery
-            const actualMainIdx=Math.min(mainIdx,imageFiles.length-1);
-            for(let i=0;i<Math.min(imageFiles.length,7);i++){
-                const url=(i===actualMainIdx&&image_url)?image_url:await uploadProductImage(imageFiles[i]);
+            const actualMainIdx=Math.min(mainIdx,_createProductFiles.length-1);
+            for(let i=0;i<Math.min(_createProductFiles.length,7);i++){
+                const url=(i===actualMainIdx&&image_url)?image_url:await uploadProductImage(_createProductFiles[i]);
                 if(url){
                     try{await _post('/api/admin/products/'+result.id+'/images',{url,is_main:i===actualMainIdx});}catch(e){console.error(e);}
                 }
@@ -885,9 +1430,8 @@ async function addProductHandler(){
             ['pName','pPrice','pDesc'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
             document.getElementById('pCategory').value='';
             document.getElementById('pBadge').value='';
-            resetFileInput('pImageFile','pImageFileWrap');
+            _createProductFiles=[];_createProductDataUrls=[];_createProductMainIdx=0;
             const pPreview=document.getElementById('pImagePreview');if(pPreview)pPreview.innerHTML='';
-            _createProductMainIdx=0;
             showAlert('Товар добавлен!');
         }else{showAlert('Ошибка при добавлении','error');}
     }catch(e){showAlert('Ошибка при добавлении','error');}
@@ -899,14 +1443,16 @@ function renderProductsTable(filtered){
     const tbody=document.getElementById('productsTableBody');
     if(!tbody) return;
     const list=filtered||adminProducts;
-    if(!list.length){tbody.innerHTML='<tr><td colspan="9" style="text-align:center;color:#9CA3AF;padding:30px">Нет товаров</td></tr>';return;}
+    if(!list.length){tbody.innerHTML='<tr><td colspan="10" style="text-align:center;color:#9CA3AF;padding:30px">Нет товаров</td></tr>';return;}
     tbody.innerHTML=list.map(p=>{
         const avail=p.is_available!==false;
+        const typeLabel=p.product_type==='box'?`<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;background:#EBF5FB;color:#2980b9;border-radius:6px;font-size:11px;font-weight:700">📦 Коробка${p.box_size?' ('+p.box_size+' шт.)':''}</span>`:'<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;background:#EAFAF1;color:#27ae60;border-radius:6px;font-size:11px;font-weight:700">🔢 Поштучный</span>';
         return `<tr>
             <td style="color:#9CA3AF;font-size:12px">#${p.id}</td>
             <td>${p.image_url?`<img src="${p.image_url}" style="width:52px;height:40px;object-fit:cover;border-radius:6px;">`:'<span style="color:#9CA3AF;font-size:12px">Нет фото</span>'}</td>
             <td><strong>${p.name}</strong>${p.description?`<br><span style="font-size:12px;color:#9CA3AF;">${p.description.length>40?p.description.slice(0,40)+'…':p.description}</span>`:''}</td>
             <td style="white-space:nowrap"><strong>${formatPrice(p.price)}</strong></td>
+            <td>${typeLabel}</td>
             <td>${getCatName(p.category_id)}</td>
             <td style="font-size:12px;color:#6B7280;">${getSupplierName(p.supplier_id)}</td>
             <td>${p.badge?`<span class="badge badge-${p.badge}">${p.badge.toUpperCase()}</span>`:'—'}</td>
@@ -957,6 +1503,8 @@ function openEditProduct(id){
     document.getElementById('editPDesc').value=p.description||'';
     document.getElementById('editPBadge').value=p.badge||'';
     document.getElementById('editPAvailable').checked=p.is_available!==false;
+    const reqSubEl=document.getElementById('editPRequiresSub');if(reqSubEl)reqSubEl.checked=!!p.requires_subscription;
+    const adultEl=document.getElementById('editPIsAdult');if(adultEl)adultEl.checked=!!p.is_adult;
     // Reset file inputs
     resetFileInput('editPGalleryFile','editPGalleryFileWrap');
     const catSel=document.getElementById('editPCategory');
@@ -1061,6 +1609,8 @@ async function saveProductEdit(){
             badge:document.getElementById('editPBadge').value||null,
             supplier_id:document.getElementById('editPSupplier').value||null,
             is_available:document.getElementById('editPAvailable').checked,
+            requires_subscription:document.getElementById('editPRequiresSub')?.checked||false,
+            is_adult:document.getElementById('editPIsAdult')?.checked||false,
             product_type:document.getElementById('editPType')?.value||'piece',
             box_size:(document.getElementById('editPType')?.value==='box')?parseInt(document.getElementById('editPBoxSize')?.value)||10:null
         };
@@ -2052,6 +2602,1124 @@ function closeModal(id){document.getElementById(id).style.display='none';}
 document.querySelectorAll('.modal').forEach(m=>{
     m.addEventListener('click',e=>{if(e.target===m) m.style.display='none';});
 });
+// Support modal backdrop click
+document.getElementById('supportTicketModal')?.addEventListener('click',e=>{if(e.target.id==='supportTicketModal') closeModal('supportTicketModal');});
+
+// ══════════════════════════════════════════════════
+// SUBSCRIPTIONS ADMIN
+// ══════════════════════════════════════════════════
+let adminSubscriptions=[];
+async function loadSubscriptions(){
+    try{adminSubscriptions=await _api('/api/admin/subscriptions');}catch(e){adminSubscriptions=[];}
+    renderSubscriptionsTable();
+    populateSubCategorySelect();
+}
+function populateSubCategorySelect(){
+    const sel=document.getElementById('subCategory');
+    if(!sel) return;
+    sel.innerHTML='<option value="">Выберите категорию</option>';
+    adminCategories.forEach(c=>{sel.innerHTML+=`<option value="${c.id}">${c.name}</option>`;});
+}
+function renderSubscriptionsTable(){
+    const tbody=document.getElementById('subscriptionsTableBody');
+    if(!tbody) return;
+    if(!adminSubscriptions.length){tbody.innerHTML='<tr><td colspan="6" style="text-align:center;color:#9CA3AF;padding:30px">Нет подписок</td></tr>';return;}
+    tbody.innerHTML=adminSubscriptions.map(s=>{
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${s.id}</td>
+            <td><strong>${s.name}</strong>${s.description?'<br><span style="font-size:11px;color:#9CA3AF">'+s.description+'</span>':''}</td>
+            <td style="white-space:nowrap"><strong>${formatPrice(s.price)}</strong></td>
+            <td>${s.duration_days} дн.</td>
+            <td><label style="cursor:pointer"><input type="checkbox" ${s.is_active?'checked':''} onchange="toggleSubscriptionActive(${s.id},this.checked)" style="width:18px;height:18px;accent-color:var(--p)"></label></td>
+            <td><div class="actions"><button class="btn btn-danger btn-sm" onclick="deleteSubscriptionHandler(${s.id})"><i class="fas fa-trash"></i></button></div></td>
+        </tr>`;
+    }).join('');
+}
+async function addSubscriptionHandler(){
+    const name=document.getElementById('subName').value.trim();
+    if(!name){showAlert('Введите название подписки','error');return;}
+    const price=Number(document.getElementById('subPrice').value)||0;
+    const duration_days=Number(document.getElementById('subDuration').value)||30;
+    const description=document.getElementById('subDesc').value.trim();
+    try{
+        const result=await _post('/api/admin/subscriptions',{name,price,duration_days,description});
+        if(result){
+            adminSubscriptions.push(result);
+            renderSubscriptionsTable();
+            ['subName','subPrice','subDesc'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+            document.getElementById('subDuration').value='30';
+            showAlert('Подписка добавлена!');
+        }
+    }catch(e){showAlert('Ошибка добавления','error');}
+}
+async function toggleSubscriptionActive(id,val){
+    try{await _patch('/api/admin/subscriptions/'+id,{is_active:val});
+        const idx=adminSubscriptions.findIndex(s=>s.id===id);
+        if(idx>=0) adminSubscriptions[idx].is_active=val;
+        showAlert(val?'Подписка активирована':'Подписка деактивирована');
+    }catch(e){showAlert('Ошибка','error');}
+}
+async function deleteSubscriptionHandler(id){
+    if(!confirm('Удалить подписку?')) return;
+    try{await _del('/api/admin/subscriptions/'+id);
+        adminSubscriptions=adminSubscriptions.filter(s=>s.id!==id);
+        renderSubscriptionsTable();
+        showAlert('Подписка удалена');
+    }catch(e){showAlert('Ошибка удаления','error');}
+}
+
+// ── Subscription Approvals ──────────────────────
+let subApprovals=[];
+async function loadSubscriptionApprovals(){
+    try{
+        subApprovals=await _api('/api/admin/subscription-approvals')||[];
+    }catch(e){subApprovals=[];}
+    renderSubApprovals();
+}
+function filterSubApprovals(){renderSubApprovals();}
+function renderSubApprovals(){
+    const search=(document.getElementById('searchSubApproval')?.value||'').toLowerCase();
+    const statusFilter=document.getElementById('filterSubApprovalStatus')?.value||'';
+    let list=subApprovals;
+    if(search){
+        list=list.filter(s=>(s.user_name||'').toLowerCase().includes(search)||(s.user_phone||'').includes(search)||(s.user_email||'').toLowerCase().includes(search));
+    }
+    if(statusFilter==='pending') list=list.filter(s=>!s.is_active);
+    else if(statusFilter==='active') list=list.filter(s=>s.is_active);
+    const tbody=document.getElementById('subApprovalsTableBody');
+    if(!tbody) return;
+    if(list.length===0){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:#9CA3AF;padding:24px">Нет записей</td></tr>';return;}
+    tbody.innerHTML=list.map(s=>{
+        const status=s.is_active?'<span style="color:#27ae60;font-weight:600">✅ Одобрена</span>':'<span style="color:#d4ac0d;font-weight:600">⏳ Ожидает</span>';
+        const actions=s.is_active?'<span style="color:#9CA3AF;font-size:12px">Одобрена</span>':`<button class="btn btn-primary btn-sm" onclick="approveSubscription(${s.id})"><i class="fas fa-check"></i> Одобрить</button> <button class="btn btn-danger btn-sm" onclick="rejectSubscription(${s.id})"><i class="fas fa-times"></i></button>`;
+        const expires=s.expires_at?new Date(s.expires_at).toLocaleDateString('ru-RU'):'—';
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${s.id}</td>
+            <td><strong>${s.user_name||'—'}</strong></td>
+            <td style="font-size:12px">${s.user_phone||'—'}</td>
+            <td>${s.subscription_name||'Подписка #'+s.product_id}<br><span style="font-size:11px;color:#6B7280">до ${expires}</span></td>
+            <td style="font-size:12px">${s.order_id?'Заказ #'+s.order_id:'—'}</td>
+            <td>${status}</td>
+            <td><div class="actions">${actions}</div></td>
+        </tr>`;
+    }).join('');
+}
+async function approveSubscription(id){
+    try{
+        await _patch('/api/admin/subscription-approvals/'+id+'/approve',{});
+        const idx=subApprovals.findIndex(s=>s.id===id);
+        if(idx>=0) subApprovals[idx].is_active=true;
+        renderSubApprovals();
+        showAlert('Подписка одобрена!');
+    }catch(e){showAlert('Ошибка одобрения','error');}
+}
+async function rejectSubscription(id){
+    if(!confirm('Отклонить подписку?')) return;
+    try{
+        await _del('/api/admin/subscription-approvals/'+id+'/reject');
+        subApprovals=subApprovals.filter(s=>s.id!==id);
+        renderSubApprovals();
+        showAlert('Подписка отклонена');
+    }catch(e){showAlert('Ошибка','error');}
+}
+
+// ══════════════════════════════════════════════════
+// VIP ADMIN
+// ══════════════════════════════════════════════════
+let vipProducts=[],vipOrders=[],vipCategories=[],vipSubcategories=[],vipSuppliers=[];
+const VIP_STATUS_MAP={new:'📦 Новый',processing:'⏳ В обработке',done:'✅ Выполнен',cancelled:'❌ Отменён'};
+const VIP_STATUS_COLORS={new:'#2980b9',processing:'#d4ac0d',done:'#27ae60',cancelled:'#e74c3c'};
+async function loadVipData(){
+    try{
+        const d=await _api('/api/admin/vip/data');
+        vipProducts=d.products||[];
+        vipOrders=d.orders||[];
+        vipCategories=d.categories||[];
+        vipSubcategories=d.subcategories||[];
+        vipSuppliers=d.suppliers||[];
+    }catch(e){vipProducts=[];vipOrders=[];vipCategories=[];vipSubcategories=[];vipSuppliers=[];}
+    renderVipProductsTable();
+    renderVipOrdersTable();
+    renderVipUsersTable();
+    populateVipSelects();
+    renderVipCategoriesTable();
+    renderVipSubcategoriesTable();
+    renderVipSuppliersTable();
+}
+function refreshVipData(){loadVipData();showAlert('VIP данные обновлены');}
+function populateVipSelects(){
+    ['vipPCategory','editVipPCategory','filterVipCategory','vipScParentCat'].forEach(id=>{
+        const sel=document.getElementById(id);if(!sel) return;
+        const prev=sel.value;
+        sel.innerHTML='<option value="">Без категории</option>';
+        vipCategories.forEach(c=>{sel.innerHTML+=`<option value="${c.id}">${c.name}</option>`;});
+        if(prev) sel.value=prev;
+    });
+    ['vipPSupplier','editVipPSupplier','filterVipSupplier'].forEach(id=>{
+        const sel=document.getElementById(id);if(!sel) return;
+        const prev=sel.value;
+        sel.innerHTML='<option value="">Без поставщика</option>';
+        vipSuppliers.forEach(s=>{sel.innerHTML+=`<option value="${s.id}">${s.name}</option>`;});
+        if(prev) sel.value=prev;
+    });
+}
+function populateVipSubcategorySelect(selectId,catId){
+    const sel=document.getElementById(selectId);if(!sel) return;
+    sel.innerHTML='<option value="">Без подкатегории</option>';
+    if(!catId) return;
+    vipSubcategories.filter(sc=>String(sc.category_id)===String(catId)).forEach(sc=>{
+        sel.innerHTML+=`<option value="${sc.id}">${sc.name}</option>`;
+    });
+}
+function getVipCategoryName(id){const c=vipCategories.find(x=>String(x.id)===String(id));return c?c.name:'—';}
+function getVipSupplierName(id){const s=vipSuppliers.find(x=>String(x.id)===String(id));return s?s.name:'—';}
+function renderVipUsersTable(filtered){
+    const tbody=document.getElementById('vipUsersTableBody');
+    if(!tbody) return;
+    const list=filtered||adminUsers;
+    if(!list.length){tbody.innerHTML='<tr><td colspan="6" style="text-align:center;color:#9CA3AF;padding:20px">Нет участников</td></tr>';return;}
+    tbody.innerHTML=list.map(u=>{
+        const isVip=u.is_vip===true;
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${u.id}</td>
+            <td><strong>${u.full_name||''}</strong></td>
+            <td>${u.phone||''}</td>
+            <td style="font-size:12px">${u.email||''}</td>
+            <td>${isVip?'<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 10px;background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#78350f;border-radius:10px;font-size:11px;font-weight:700"><i class="fas fa-crown"></i> VIP</span>':'<span style="color:#9CA3AF;font-size:12px">—</span>'}</td>
+            <td><button class="btn ${isVip?'btn-danger':'btn-primary'} btn-sm" onclick="toggleVipStatus(${u.id},${!isVip})"><i class="fas fa-${isVip?'times':'crown'}"></i> ${isVip?'Убрать VIP':'Дать VIP'}</button></td>
+        </tr>`;
+    }).join('');
+}
+function filterVipUsers(){
+    const q=(document.getElementById('vipUserSearch')?.value||'').toLowerCase();
+    if(!q){renderVipUsersTable();return;}
+    renderVipUsersTable(adminUsers.filter(u=>(u.full_name||'').toLowerCase().includes(q)||(u.phone||'').includes(q)||(u.email||'').toLowerCase().includes(q)));
+}
+async function toggleVipStatus(uid,val){
+    try{
+        await _patch('/api/admin/users/'+uid+'/vip',{is_vip:val});
+        const idx=adminUsers.findIndex(u=>u.id===uid);
+        if(idx>=0) adminUsers[idx].is_vip=val;
+        renderVipUsersTable();
+        showAlert(val?'VIP-статус выдан':'VIP-статус снят');
+    }catch(e){showAlert('Ошибка','error');}
+}
+let _vipCreatePhotos=[];
+let _vipEditPhotos=[];
+function onVipAddPhoto(input,mode){
+    const file=input.files?.[0];
+    if(!file) return;
+    const arr=mode==='create'?_vipCreatePhotos:_vipEditPhotos;
+    if(arr.length>=7){showAlert('Максимум 7 фото','error');return;}
+    const reader=new FileReader();
+    reader.onload=e=>{arr.push({file,preview:e.target.result});renderVipPhotoPreview(mode);};
+    reader.readAsDataURL(file);
+    input.value='';
+}
+function renderVipPhotoPreview(mode){
+    const arr=mode==='create'?_vipCreatePhotos:_vipEditPhotos;
+    const containerId=mode==='create'?'vipPImagePreview':'editVipPGallery';
+    const el=document.getElementById(containerId);
+    if(!el) return;
+    el.innerHTML=arr.map((p,i)=>{
+        const src=p.preview||p.url||'';
+        return `<div style="position:relative;width:64px;height:64px;border-radius:8px;overflow:hidden;border:1.5px solid #E5E7EB;flex-shrink:0${i===0?';border-color:var(--p);box-shadow:0 0 0 2px rgba(46,125,50,.15)':''}">
+            <img src="${src}" style="width:100%;height:100%;object-fit:cover">
+            <button onclick="_vipRemovePhoto(${i},'${mode}')" style="position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:rgba(0,0,0,.6);color:white;border:none;cursor:pointer;font-size:10px;line-height:18px;text-align:center">&times;</button>
+            ${i===0?'<div style="position:absolute;bottom:0;left:0;right:0;background:var(--p);color:white;text-align:center;font-size:8px;font-weight:700;padding:1px 0">ОБЛОЖКА</div>':''}
+        </div>`;
+    }).join('');
+}
+function _vipRemovePhoto(idx,mode){
+    const arr=mode==='create'?_vipCreatePhotos:_vipEditPhotos;
+    arr.splice(idx,1);
+    renderVipPhotoPreview(mode);
+}
+function filterVipProducts(){
+    const q=(document.getElementById('searchVipProduct')?.value||'').toLowerCase().trim();
+    const catFilter=document.getElementById('filterVipCategory')?.value||'';
+    const supFilter=document.getElementById('filterVipSupplier')?.value||'';
+    let list=vipProducts;
+    if(q) list=list.filter(p=>(p.name||'').toLowerCase().includes(q)||(p.description||'').toLowerCase().includes(q));
+    if(catFilter) list=list.filter(p=>String(p.vip_category_id)===catFilter);
+    if(supFilter) list=list.filter(p=>String(p.vip_supplier_id)===supFilter);
+    renderVipProductsTable(list);
+}
+function renderVipProductsTable(filtered){
+    const tbody=document.getElementById('vipProductsTableBody');
+    if(!tbody) return;
+    const list=filtered||vipProducts;
+    if(!list.length){tbody.innerHTML='<tr><td colspan="10" style="text-align:center;color:#9CA3AF;padding:20px">Нет VIP товаров</td></tr>';return;}
+    tbody.innerHTML=list.map(p=>{
+        const avail=p.is_available!==false;
+        const catName=getVipCategoryName(p.vip_category_id);
+        const supName=getVipSupplierName(p.vip_supplier_id);
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${p.id}</td>
+            <td>${p.image_url?`<img src="${p.image_url}" style="width:44px;height:34px;object-fit:cover;border-radius:6px">`:'—'}</td>
+            <td><strong>${p.name}</strong></td>
+            <td style="white-space:nowrap"><strong>${formatPrice(p.price)}</strong></td>
+            <td style="font-size:12px">${catName}</td>
+            <td style="font-size:12px">${supName}</td>
+            <td>${p.is_adult?'🔞':'—'}</td>
+            <td><label style="cursor:pointer"><input type="checkbox" ${avail?'checked':''} onchange="toggleVipProductAvail(${p.id},this.checked)" style="width:18px;height:18px;accent-color:#B8860B"></label></td>
+            <td><div class="actions"><button class="btn btn-secondary btn-sm" onclick="openEditVipProduct(${p.id})"><i class="fas fa-pen"></i></button> <button class="btn btn-danger btn-sm" onclick="deleteVipProductHandler(${p.id})"><i class="fas fa-trash"></i></button></div></td>
+        </tr>`;
+    }).join('');
+}
+async function addVipProductHandler(){
+    const name=document.getElementById('vipPName').value.trim();
+    if(!name){showAlert('Введите название VIP товара','error');return;}
+    const price=Number(document.getElementById('vipPPrice').value)||null;
+    const description=document.getElementById('vipPDesc').value.trim();
+    const vip_category_id=document.getElementById('vipPCategory').value||null;
+    const vip_subcategory_id=document.getElementById('vipPSubcategory')?.value||null;
+    const vip_supplier_id=document.getElementById('vipPSupplier').value||null;
+    const badge=document.getElementById('vipPBadge')?.value||null;
+    const is_available=document.getElementById('vipPAvailable')?.checked!==false;
+    const is_adult=document.getElementById('vipPIsAdult')?.checked||false;
+    // Upload photos
+    let image_url=null;
+    let gallery_urls=[];
+    for(const p of _vipCreatePhotos){
+        if(p.file){
+            const url=await uploadProductImage(p.file);
+            if(url) gallery_urls.push(url);
+        }
+    }
+    if(gallery_urls.length>0) image_url=gallery_urls[0];
+    try{
+        const result=await _post('/api/admin/vip/products',{name,price,description,vip_category_id:vip_category_id?Number(vip_category_id):null,vip_subcategory_id:vip_subcategory_id?Number(vip_subcategory_id):null,vip_supplier_id:vip_supplier_id?Number(vip_supplier_id):null,image_url,badge,is_available,is_adult,gallery_urls:JSON.stringify(gallery_urls)});
+        if(result){
+            vipProducts.push(result);
+            renderVipProductsTable();
+            ['vipPName','vipPPrice','vipPDesc'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+            ['vipPCategory','vipPSubcategory','vipPSupplier','vipPBadge'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+            document.getElementById('vipPAvailable').checked=true;
+            document.getElementById('vipPIsAdult').checked=false;
+            _vipCreatePhotos=[];renderVipPhotoPreview('create');
+            showAlert('VIP товар добавлен!');
+        }
+    }catch(e){showAlert('Ошибка добавления','error');}
+}
+function openEditVipProduct(id){
+    const p=vipProducts.find(x=>x.id===id);
+    if(!p) return;
+    document.getElementById('editVipPId').value=p.id;
+    document.getElementById('editVipPName').value=p.name||'';
+    document.getElementById('editVipPPrice').value=p.price||'';
+    document.getElementById('editVipPDesc').value=p.description||'';
+    // Populate VIP selects
+    const catSel=document.getElementById('editVipPCategory');
+    catSel.innerHTML='<option value="">Без категории</option>';
+    vipCategories.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.name;catSel.appendChild(o);});
+    catSel.value=p.vip_category_id||'';
+    populateVipSubcategorySelect('editVipPSubcategory',p.vip_category_id||'');
+    const scSel=document.getElementById('editVipPSubcategory');if(scSel)scSel.value=p.vip_subcategory_id||'';
+    const suppSel=document.getElementById('editVipPSupplier');
+    suppSel.innerHTML='<option value="">Без поставщика</option>';
+    vipSuppliers.forEach(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.name;suppSel.appendChild(o);});
+    suppSel.value=p.vip_supplier_id||'';
+    const badgeSel=document.getElementById('editVipPBadge');if(badgeSel)badgeSel.value=p.badge||'';
+    // Checkboxes
+    document.getElementById('editVipPAvailable').checked=p.is_available!==false;
+    document.getElementById('editVipPIsAdult').checked=!!p.is_adult;
+    // Load gallery
+    _vipEditPhotos=[];
+    const gallery=p.gallery_urls||[];
+    const urls=typeof gallery==='string'?JSON.parse(gallery):gallery;
+    if(urls.length){urls.forEach(u=>_vipEditPhotos.push({url:u,preview:u}));}
+    else if(p.image_url){_vipEditPhotos.push({url:p.image_url,preview:p.image_url});}
+    renderVipPhotoPreview('edit');
+    document.getElementById('editVipProductModal').style.display='flex';
+}
+async function saveVipProductEdit(){
+    const id=document.getElementById('editVipPId').value;
+    if(!id) return;
+    // Upload any new photos
+    let gallery_urls=[];
+    for(const p of _vipEditPhotos){
+        if(p.file){
+            const url=await uploadProductImage(p.file);
+            if(url) gallery_urls.push(url);
+        }else if(p.url){
+            gallery_urls.push(p.url);
+        }
+    }
+    const image_url=gallery_urls.length>0?gallery_urls[0]:null;
+    const updates={
+        name:document.getElementById('editVipPName').value.trim(),
+        price:Number(document.getElementById('editVipPPrice').value)||null,
+        description:document.getElementById('editVipPDesc').value.trim(),
+        vip_category_id:document.getElementById('editVipPCategory').value?Number(document.getElementById('editVipPCategory').value):null,
+        vip_subcategory_id:document.getElementById('editVipPSubcategory')?.value?Number(document.getElementById('editVipPSubcategory').value):null,
+        vip_supplier_id:document.getElementById('editVipPSupplier').value?Number(document.getElementById('editVipPSupplier').value):null,
+        badge:document.getElementById('editVipPBadge')?.value||null,
+        is_available:document.getElementById('editVipPAvailable').checked,
+        is_adult:document.getElementById('editVipPIsAdult').checked,
+        image_url,
+        gallery_urls:JSON.stringify(gallery_urls)
+    };
+    try{
+        const result=await _patch('/api/admin/vip/products/'+id,updates);
+        if(result){
+            const idx=vipProducts.findIndex(p=>p.id===Number(id));
+            if(idx>=0) vipProducts[idx]=result;
+            renderVipProductsTable();
+            closeModal('editVipProductModal');
+            showAlert('VIP товар обновлён');
+        }
+    }catch(e){showAlert('Ошибка сохранения','error');}
+}
+async function toggleVipProductAvail(id,val){
+    try{await _patch('/api/admin/vip/products/'+id,{is_available:val});
+        const idx=vipProducts.findIndex(p=>p.id===id);
+        if(idx>=0) vipProducts[idx].is_available=val;
+        showAlert(val?'VIP товар доступен':'VIP товар скрыт');
+    }catch(e){showAlert('Ошибка','error');}
+}
+async function deleteVipProductHandler(id){
+    if(!confirm('Удалить VIP товар?')) return;
+    try{await _del('/api/admin/vip/products/'+id);
+        vipProducts=vipProducts.filter(p=>p.id!==id);
+        renderVipProductsTable();
+        showAlert('VIP товар удалён');
+    }catch(e){showAlert('Ошибка удаления','error');}
+}
+function filterVipOrders(){
+    const q=(document.getElementById('searchVipOrder')?.value||'').toLowerCase().trim();
+    const statusFilter=document.getElementById('filterVipOrderStatus')?.value||'';
+    let list=vipOrders;
+    if(q) list=list.filter(o=>(o.full_name||'').toLowerCase().includes(q)||(o.phone||'').includes(q)||String(o.id).includes(q));
+    if(statusFilter) list=list.filter(o=>o.status===statusFilter);
+    renderVipOrdersTable(list);
+}
+function renderVipOrdersTable(filtered){
+    const tbody=document.getElementById('vipOrdersTableBody');
+    if(!tbody) return;
+    const list=filtered||vipOrders;
+    if(!list.length){tbody.innerHTML='<tr><td colspan="8" style="text-align:center;color:#9CA3AF;padding:20px">Нет VIP заказов</td></tr>';return;}
+    tbody.innerHTML=list.map(o=>{
+        const st=VIP_STATUS_MAP[o.status]||o.status||'';
+        const sc=VIP_STATUS_COLORS[o.status]||'#9CA3AF';
+        const date=o.created_at?new Date(o.created_at).toLocaleDateString('ru-RU'):'';
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${o.id}</td>
+            <td><strong>${o.full_name||''}</strong></td>
+            <td>${o.phone||'—'}</td>
+            <td style="max-width:200px;font-size:12px;line-height:1.4;word-break:break-word;white-space:normal">${o.address||'—'}</td>
+            <td><strong>${formatPrice(o.total)}</strong></td>
+            <td><span class="badge badge-status-${o.status||'new'}">${st}</span></td>
+            <td>${date}</td>
+            <td><div class="actions">
+                <select class="btn btn-secondary btn-sm" onchange="updateVipOrderStatus(${o.id},this.value)" style="cursor:pointer">
+                    ${Object.entries(VIP_STATUS_MAP).map(([k,v])=>`<option value="${k}"${o.status===k?' selected':''}>${v}</option>`).join('')}
+                </select>
+                <button class="btn btn-secondary btn-sm" onclick="showVipOrderDetails(${o.id})"><i class="fas fa-eye"></i></button>
+                <button class="btn btn-danger btn-sm" onclick="deleteVipOrderHandler(${o.id})"><i class="fas fa-trash"></i></button>
+            </div></td>
+        </tr>`;
+    }).join('');
+}
+async function updateVipOrderStatus(id,status){
+    try{await _patch('/api/admin/vip/orders/'+id,{status});
+        const idx=vipOrders.findIndex(o=>o.id===id);
+        if(idx>=0) vipOrders[idx].status=status;
+        renderVipOrdersTable();
+        showAlert('Статус VIP заказа обновлён');
+    }catch(e){showAlert('Ошибка','error');}
+}
+async function deleteVipOrderHandler(id){
+    if(!confirm('Удалить VIP заказ #'+id+'?')) return;
+    try{await _del('/api/admin/vip/orders/'+id);
+        vipOrders=vipOrders.filter(o=>o.id!==id);
+        renderVipOrdersTable();
+        showAlert('VIP заказ удалён');
+    }catch(e){showAlert('Ошибка','error');}
+}
+function showVipOrderDetails(id){
+    const o=vipOrders.find(x=>x.id===id);
+    if(!o) return;
+    let items='';
+    try{const arr=typeof o.items==='string'?JSON.parse(o.items):o.items;items=arr.map(i=>i.name+' x'+(i.qty||1)+' — '+formatPrice((i.price||0)*(i.qty||1))).join('\n');}catch(e){}
+    alert('VIP Заказ #'+o.id+'\n'+o.full_name+'\n'+o.phone+'\n'+o.address+'\nКомментарий: '+(o.comment||'')+'\n\nТовары:\n'+items+'\n\nИтого: '+formatPrice(o.total));
+}
+async function loadVipOrders(){
+    try{vipOrders=await _api('/api/admin/vip/orders');}catch(e){vipOrders=[];}
+    renderVipOrdersTable();
+    showAlert('VIP заказы обновлены');
+}
+
+// ── VIP Categories CRUD ──
+function renderVipCategoriesTable(){
+    const tbody=document.getElementById('vipCategoriesTableBody');
+    if(!tbody) return;
+    if(!vipCategories.length){tbody.innerHTML='<tr><td colspan="5" style="text-align:center;color:#9CA3AF;padding:20px">Нет VIP категорий</td></tr>';return;}
+    tbody.innerHTML=vipCategories.map(c=>{
+        const count=vipProducts.filter(p=>String(p.vip_category_id)===String(c.id)).length;
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${c.id}</td>
+            <td><strong>${c.name}</strong></td>
+            <td style="font-size:12px;color:#6B7280">${c.description||'—'}</td>
+            <td>${count}</td>
+            <td><button class="btn btn-danger btn-sm" onclick="deleteVipCategoryHandler(${c.id})"><i class="fas fa-trash"></i></button></td>
+        </tr>`;
+    }).join('');
+}
+async function addVipCategoryHandler(){
+    const name=document.getElementById('vipCName').value.trim();
+    if(!name){showAlert('Введите название VIP категории','error');return;}
+    const description=document.getElementById('vipCDesc').value.trim();
+    try{
+        const result=await _post('/api/admin/vip/categories',{name,description});
+        if(result){vipCategories.push(result);renderVipCategoriesTable();populateVipSelects();
+            document.getElementById('vipCName').value='';document.getElementById('vipCDesc').value='';
+            showAlert('VIP категория добавлена!');}
+    }catch(e){showAlert('Ошибка','error');}
+}
+async function deleteVipCategoryHandler(id){
+    if(!confirm('Удалить VIP категорию?')) return;
+    try{await _del('/api/admin/vip/categories/'+id);
+        vipCategories=vipCategories.filter(c=>c.id!==id);
+        renderVipCategoriesTable();populateVipSelects();
+        showAlert('VIP категория удалена');
+    }catch(e){showAlert('Ошибка','error');}
+}
+function renderVipSubcategoriesTable(){
+    const tbody=document.getElementById('vipSubcategoriesTableBody');
+    if(!tbody) return;
+    if(!vipSubcategories.length){tbody.innerHTML='<tr><td colspan="4" style="text-align:center;color:#9CA3AF;padding:20px">Нет VIP подкатегорий</td></tr>';return;}
+    tbody.innerHTML=vipSubcategories.map(sc=>{
+        const catName=getVipCategoryName(sc.category_id);
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${sc.id}</td>
+            <td>${catName}</td>
+            <td><strong>${sc.name}</strong></td>
+            <td><button class="btn btn-danger btn-sm" onclick="deleteVipSubcategoryHandler(${sc.id})"><i class="fas fa-trash"></i></button></td>
+        </tr>`;
+    }).join('');
+}
+async function addVipSubcategoryHandler(){
+    const category_id=document.getElementById('vipScParentCat').value;
+    const name=document.getElementById('vipScName').value.trim();
+    if(!category_id||!name){showAlert('Выберите категорию и введите название','error');return;}
+    try{
+        const result=await _post('/api/admin/vip/subcategories',{category_id:Number(category_id),name});
+        if(result){vipSubcategories.push(result);renderVipSubcategoriesTable();
+            document.getElementById('vipScName').value='';
+            showAlert('VIP подкатегория добавлена!');}
+    }catch(e){showAlert('Ошибка','error');}
+}
+async function deleteVipSubcategoryHandler(id){
+    if(!confirm('Удалить VIP подкатегорию?')) return;
+    try{await _del('/api/admin/vip/subcategories/'+id);
+        vipSubcategories=vipSubcategories.filter(sc=>sc.id!==id);
+        renderVipSubcategoriesTable();
+        showAlert('VIP подкатегория удалена');
+    }catch(e){showAlert('Ошибка','error');}
+}
+
+// ── VIP Suppliers CRUD ──
+function renderVipSuppliersTable(){
+    const tbody=document.getElementById('vipSuppliersTableBody');
+    if(!tbody) return;
+    const q=(document.getElementById('vipSupplierSearch')?.value||'').toLowerCase().trim();
+    let list=vipSuppliers;
+    if(q) list=list.filter(s=>(s.name||'').toLowerCase().includes(q)||(s.delivery_day||'').toLowerCase().includes(q)||(s.contact_phone||'').includes(q)||(s.contact_telegram||'').toLowerCase().includes(q));
+    if(!list.length){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:#9CA3AF;padding:20px">Нет VIP поставщиков</td></tr>';return;}
+    tbody.innerHTML=list.map(s=>{
+        const contacts=[];
+        if(s.contact_phone) contacts.push('📞 '+s.contact_phone);
+        if(s.contact_telegram) contacts.push('✈️ '+s.contact_telegram);
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${s.id}</td>
+            <td><strong>${s.name}</strong></td>
+            <td style="font-size:12px">${s.delivery_day||'—'}</td>
+            <td style="font-size:12px">${s.assembly_day||'—'}</td>
+            <td style="font-size:12px">${s.delivery_note||'—'}</td>
+            <td style="font-size:11px">${contacts.join('<br>')||'—'}</td>
+            <td><div class="actions"><button class="btn btn-secondary btn-sm" onclick="openEditVipSupplier(${s.id})"><i class="fas fa-pen"></i></button> <button class="btn btn-danger btn-sm" onclick="deleteVipSupplierHandler(${s.id})"><i class="fas fa-trash"></i></button></div></td>
+        </tr>`;
+    }).join('');
+}
+async function addVipSupplierHandler(){
+    const name=document.getElementById('vipSName').value.trim();
+    if(!name){showAlert('Введите название VIP поставщика','error');return;}
+    const data={name,delivery_day:document.getElementById('vipSDay').value.trim(),delivery_note:document.getElementById('vipSNote').value.trim(),assembly_day:document.getElementById('vipSAssembly').value.trim(),contact_phone:document.getElementById('vipSPhone').value.trim(),contact_telegram:document.getElementById('vipSTelegram').value.trim()};
+    try{
+        const result=await _post('/api/admin/vip/suppliers',data);
+        if(result){vipSuppliers.push(result);renderVipSuppliersTable();populateVipSelects();
+            ['vipSName','vipSDay','vipSNote','vipSAssembly','vipSPhone','vipSTelegram'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+            showAlert('VIP поставщик добавлен!');}
+    }catch(e){showAlert('Ошибка','error');}
+}
+function openEditVipSupplier(id){
+    const s=vipSuppliers.find(x=>x.id===id);if(!s) return;
+    document.getElementById('editVipSId').value=s.id;
+    document.getElementById('editVipSName').value=s.name||'';
+    document.getElementById('editVipSDay').value=s.delivery_day||'';
+    document.getElementById('editVipSNote').value=s.delivery_note||'';
+    document.getElementById('editVipSAssembly').value=s.assembly_day||'';
+    document.getElementById('editVipSPhone').value=s.contact_phone||'';
+    document.getElementById('editVipSTelegram').value=s.contact_telegram||'';
+    document.getElementById('editVipSupplierModal').style.display='flex';
+}
+async function saveVipSupplierEdit(){
+    const id=document.getElementById('editVipSId').value;if(!id) return;
+    const data={name:document.getElementById('editVipSName').value.trim(),delivery_day:document.getElementById('editVipSDay').value.trim(),delivery_note:document.getElementById('editVipSNote').value.trim(),assembly_day:document.getElementById('editVipSAssembly').value.trim(),contact_phone:document.getElementById('editVipSPhone').value.trim(),contact_telegram:document.getElementById('editVipSTelegram').value.trim()};
+    try{
+        const result=await _patch('/api/admin/vip/suppliers/'+id,data);
+        if(result){const idx=vipSuppliers.findIndex(s=>s.id===Number(id));if(idx>=0)vipSuppliers[idx]=result;
+            renderVipSuppliersTable();populateVipSelects();closeModal('editVipSupplierModal');showAlert('VIP поставщик обновлён');}
+    }catch(e){showAlert('Ошибка','error');}
+}
+async function deleteVipSupplierHandler(id){
+    if(!confirm('Удалить VIP поставщика?')) return;
+    try{await _del('/api/admin/vip/suppliers/'+id);
+        vipSuppliers=vipSuppliers.filter(s=>s.id!==id);
+        renderVipSuppliersTable();populateVipSelects();
+        showAlert('VIP поставщик удалён');
+    }catch(e){showAlert('Ошибка','error');}
+}
+
+// ── VIP Payment Templates ──
+let vipPaymentTemplates=[];
+async function loadVipPaymentTemplates(){
+    try{vipPaymentTemplates=await _api('/api/admin/vip/payment-templates');renderVipPaymentTemplates();}catch(e){console.error(e);}
+}
+function renderVipPaymentTemplates(){
+    const el=document.getElementById('vipPaymentTemplatesList');
+    if(!el) return;
+    if(!vipPaymentTemplates.length){el.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:20px;font-size:13px">Нет VIP шаблонов оплаты.</div>';return;}
+    el.innerHTML=vipPaymentTemplates.map(t=>{
+        const def=t.is_default?'<span style="background:#FEF9E7;color:#B8860B;font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;margin-left:6px">По умолчанию</span>':'';
+        const fields=[];
+        if(t.bank_name) fields.push('<b>Банк:</b> '+t.bank_name);
+        if(t.recipient_name) fields.push('<b>Получатель:</b> '+t.recipient_name);
+        if(t.card_number) fields.push('<b>Карта:</b> '+t.card_number);
+        if(t.phone_number) fields.push('<b>Тел:</b> '+t.phone_number);
+        if(t.account_number) fields.push('<b>Р/с:</b> '+t.account_number);
+        if(t.bik) fields.push('<b>БИК:</b> '+t.bik);
+        if(t.inn) fields.push('<b>ИНН:</b> '+t.inn);
+        return `<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border:1.5px solid #F9E79F;border-radius:10px;margin-bottom:8px;background:#fefcf5">
+            <div style="flex:1;min-width:0">
+                <div style="font-weight:700;font-size:14px;color:#1A1A2E">${t.name||'Без названия'}${def}</div>
+                <div style="font-size:12px;color:#6B7280;margin-top:4px;line-height:1.5">${fields.join(' &bull; ')}</div>
+                ${t.extra_info?'<div style="font-size:11px;color:#9CA3AF;margin-top:2px">'+t.extra_info+'</div>':''}
+            </div>
+            <div style="display:flex;gap:6px;flex-shrink:0">
+                <button class="btn btn-secondary btn-sm" onclick="editVipPaymentTemplate(${t.id})" title="Редактировать"><i class="fas fa-pen"></i></button>
+                ${!t.is_default?'<button class="btn btn-secondary btn-sm" onclick="setVipDefaultTemplate('+t.id+')" title="По умолчанию"><i class="fas fa-star"></i></button>':''}
+                <button class="btn btn-secondary btn-sm" onclick="deleteVipPaymentTemplate(${t.id})" title="Удалить" style="color:#e74c3c"><i class="fas fa-trash"></i></button>
+            </div>
+        </div>`;
+    }).join('');
+}
+function showVipPaymentTemplateForm(){
+    document.getElementById('vipPtEditId').value='';
+    ['vipPtName','vipPtBank','vipPtRecipient','vipPtCard','vipPtPhone','vipPtAccount','vipPtBik','vipPtInn','vipPtExtra'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+    document.getElementById('vipPtDefault').checked=false;
+    document.getElementById('vipPaymentTemplateForm').style.display='block';
+}
+function hideVipPaymentTemplateForm(){document.getElementById('vipPaymentTemplateForm').style.display='none';}
+function editVipPaymentTemplate(id){
+    const t=vipPaymentTemplates.find(x=>x.id===id);if(!t) return;
+    document.getElementById('vipPtEditId').value=t.id;
+    document.getElementById('vipPtName').value=t.name||'';
+    document.getElementById('vipPtBank').value=t.bank_name||'';
+    document.getElementById('vipPtRecipient').value=t.recipient_name||'';
+    document.getElementById('vipPtCard').value=t.card_number||'';
+    document.getElementById('vipPtPhone').value=t.phone_number||'';
+    document.getElementById('vipPtAccount').value=t.account_number||'';
+    document.getElementById('vipPtBik').value=t.bik||'';
+    document.getElementById('vipPtInn').value=t.inn||'';
+    document.getElementById('vipPtExtra').value=t.extra_info||'';
+    document.getElementById('vipPtDefault').checked=!!t.is_default;
+    document.getElementById('vipPaymentTemplateForm').style.display='block';
+}
+async function saveVipPaymentTemplate(){
+    const editId=document.getElementById('vipPtEditId').value;
+    const data={name:document.getElementById('vipPtName').value.trim(),bank_name:document.getElementById('vipPtBank').value.trim(),recipient_name:document.getElementById('vipPtRecipient').value.trim(),card_number:document.getElementById('vipPtCard').value.trim(),phone_number:document.getElementById('vipPtPhone').value.trim(),account_number:document.getElementById('vipPtAccount').value.trim(),bik:document.getElementById('vipPtBik').value.trim(),inn:document.getElementById('vipPtInn').value.trim(),extra_info:document.getElementById('vipPtExtra').value.trim(),is_default:document.getElementById('vipPtDefault').checked};
+    if(!data.name){showAlert('Введите название шаблона','error');return;}
+    try{
+        if(editId){await _patch('/api/admin/vip/payment-templates/'+editId,data);showAlert('Шаблон обновлён');}
+        else{await _post('/api/admin/vip/payment-templates',data);showAlert('Шаблон создан');}
+        hideVipPaymentTemplateForm();loadVipPaymentTemplates();
+    }catch(e){showAlert('Ошибка сохранения','error');}
+}
+async function deleteVipPaymentTemplate(id){
+    if(!confirm('Удалить VIP шаблон оплаты?')) return;
+    try{await _del('/api/admin/vip/payment-templates/'+id);showAlert('Шаблон удалён');loadVipPaymentTemplates();}catch(e){showAlert('Ошибка','error');}
+}
+async function setVipDefaultTemplate(id){
+    try{await _patch('/api/admin/vip/payment-templates/'+id,{is_default:true});showAlert('Шаблон назначен по умолчанию');loadVipPaymentTemplates();}catch(e){showAlert('Ошибка','error');}
+}
+
+// ══════════════════════════════════════════════════
+// SUPPORT ADMIN
+// ══════════════════════════════════════════════════
+let adminSupportTickets=[];
+let _currentSupportTicketId=null;
+async function loadSupportTickets(){
+    try{adminSupportTickets=await _api('/api/admin/support/tickets');}catch(e){adminSupportTickets=[];}
+    renderSupportTicketsTable();
+    updateSupportBadge();
+}
+function refreshSupportTickets(){loadSupportTickets();showAlert('Обращения обновлены');}
+function updateSupportBadge(){
+    const openCount=adminSupportTickets.filter(t=>t.status==='open').length;
+    const badge=document.getElementById('supportBadge');
+    if(badge){
+        if(openCount>0){badge.textContent=openCount;badge.style.display='inline-grid';}
+        else{badge.style.display='none';}
+    }
+    // Also update section chooser badge
+    const sectionBadge=document.getElementById('supportSectionBadge');
+    if(sectionBadge){
+        if(openCount>0){sectionBadge.textContent=openCount;sectionBadge.style.display='block';}
+        else{sectionBadge.style.display='none';}
+    }
+}
+const TICKET_STATUS_MAP={open:'Открыт',in_progress:'В работе',closed:'Закрыт'};
+const TICKET_STATUS_COLORS={open:'#3B82F6',in_progress:'#EAB308',closed:'#9CA3AF'};
+function renderSupportTicketsTable(filtered){
+    const tbody=document.getElementById('supportTicketsTableBody');
+    if(!tbody) return;
+    const list=filtered||adminSupportTickets;
+    if(!list.length){tbody.innerHTML='<tr><td colspan="6" style="text-align:center;color:#9CA3AF;padding:20px">Нет обращений</td></tr>';return;}
+    tbody.innerHTML=list.map(t=>{
+        const st=TICKET_STATUS_MAP[t.status]||t.status;
+        const sc=TICKET_STATUS_COLORS[t.status]||'#9CA3AF';
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${t.id}</td>
+            <td><strong>${t.user_name||'Аноним'}</strong></td>
+            <td>${t.subject||''}</td>
+            <td><span style="color:${sc};font-weight:700;font-size:12px">${st}</span></td>
+            <td style="font-size:12px">${t.updated_at?new Date(t.updated_at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''}</td>
+            <td><button class="btn btn-secondary btn-sm" onclick="openSupportTicket(${t.id})"><i class="fas fa-comments"></i> Открыть</button></td>
+        </tr>`;
+    }).join('');
+}
+function filterSupportTickets(){
+    const status=document.getElementById('filterTicketStatus')?.value||'';
+    if(!status){renderSupportTicketsTable();return;}
+    renderSupportTicketsTable(adminSupportTickets.filter(t=>t.status===status));
+}
+async function openSupportTicket(id){
+    _currentSupportTicketId=id;
+    const t=adminSupportTickets.find(x=>x.id===id);
+    if(!t) return;
+    document.getElementById('supportTicketId').textContent=t.id;
+    document.getElementById('supportTicketSubject').textContent=t.subject;
+    document.getElementById('supportTicketUser').textContent=t.user_name||'Аноним';
+    const st=TICKET_STATUS_MAP[t.status]||t.status;
+    const sc=TICKET_STATUS_COLORS[t.status]||'#9CA3AF';
+    document.getElementById('supportTicketStatusBadge').innerHTML=`<span style="padding:2px 10px;border-radius:10px;font-size:11px;font-weight:700;background:${sc}15;color:${sc}">${st}</span>`;
+    // Load messages
+    const msgDiv=document.getElementById('supportMessages');
+    msgDiv.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:20px">Загрузка...</div>';
+    document.getElementById('supportTicketModal').style.display='flex';
+    try{
+        const msgs=await _api('/api/support/tickets/'+id+'/messages');
+        if(!msgs.length){msgDiv.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:20px">Нет сообщений</div>';return;}
+        msgDiv.innerHTML=msgs.map(m=>{
+            const isAdmin=m.sender_type==='admin';
+            return `<div style="display:flex;${isAdmin?'justify-content:flex-end':'justify-content:flex-start'};margin-bottom:8px">
+                <div style="max-width:80%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.5;${isAdmin?'background:var(--p);color:white;border-bottom-right-radius:4px':'background:#E5E7EB;color:#374151;border-bottom-left-radius:4px'}">
+                    ${!isAdmin?'<div style="font-size:10px;font-weight:700;opacity:0.7;margin-bottom:2px">'+m.sender_name+'</div>':''}
+                    ${m.text}
+                    <div style="font-size:9px;opacity:0.6;margin-top:4px;text-align:right">${new Date(m.created_at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div>
+                </div>
+            </div>`;
+        }).join('');
+        msgDiv.scrollTop=msgDiv.scrollHeight;
+    }catch(e){msgDiv.innerHTML='<div style="text-align:center;color:#e74c3c;padding:20px">Ошибка загрузки</div>';}
+    // Hide reply if closed
+    const replyArea=document.getElementById('supportReplyArea');
+    if(replyArea) replyArea.style.display=t.status==='closed'?'none':'flex';
+}
+async function sendAdminReply(){
+    const text=document.getElementById('supportReplyText')?.value?.trim();
+    if(!text||!_currentSupportTicketId) return;
+    try{
+        const sess=JSON.parse(localStorage.getItem('admin_session')||'{}');
+        const adminName=sess.user?.display_name||sess.user?.username||'Администратор';
+        const msg=await _post('/api/support/tickets/'+_currentSupportTicketId+'/messages',{sender_type:'admin',sender_name:adminName,text});
+        if(msg){
+            document.getElementById('supportReplyText').value='';
+            // Auto-set ticket to "in_progress" on first reply
+            const ticket=adminSupportTickets.find(t=>t.id===_currentSupportTicketId);
+            if(ticket&&ticket.status==='open'){
+                try{await _patch('/api/admin/support/tickets/'+_currentSupportTicketId+'/status',{status:'in_progress'});}catch(e){}
+                const idx=adminSupportTickets.findIndex(t=>t.id===_currentSupportTicketId);
+                if(idx>=0) adminSupportTickets[idx].status='in_progress';
+                renderSupportTicketsTable();
+                updateSupportBadge();
+            }
+            openSupportTicket(_currentSupportTicketId);
+            showAlert('Ответ отправлен');
+        }
+    }catch(e){showAlert('Ошибка отправки','error');}
+}
+async function changeTicketStatus(status){
+    if(!_currentSupportTicketId) return;
+    try{
+        await _patch('/api/admin/support/tickets/'+_currentSupportTicketId+'/status',{status});
+        const idx=adminSupportTickets.findIndex(t=>t.id===_currentSupportTicketId);
+        if(idx>=0) adminSupportTickets[idx].status=status;
+        renderSupportTicketsTable();
+        updateSupportBadge();
+        closeModal('supportTicketModal');
+        showAlert(status==='closed'?'Обращение закрыто':'Статус обновлён');
+    }catch(e){showAlert('Ошибка','error');}
+}
+
+// ══════════════════════════════════════════════════
+// PAYMENT TEMPLATES
+// ══════════════════════════════════════════════════
+let paymentTemplates=[];
+async function loadPaymentTemplates(){
+    try{
+        paymentTemplates=await _api('/api/admin/payment-templates');
+        renderPaymentTemplates();
+    }catch(e){console.error(e);}
+}
+function renderPaymentTemplates(){
+    const el=document.getElementById('paymentTemplatesList');
+    if(!el) return;
+    if(!paymentTemplates.length){el.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:20px;font-size:13px">Нет шаблонов оплаты. Добавьте первый шаблон.</div>';return;}
+    el.innerHTML=paymentTemplates.map(t=>{
+        const def=t.is_default?'<span style="background:#d4edda;color:#155724;font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;margin-left:6px">По умолчанию</span>':'';
+        const fields=[];
+        if(t.bank_name) fields.push('<b>Банк:</b> '+t.bank_name);
+        if(t.recipient_name) fields.push('<b>Получатель:</b> '+t.recipient_name);
+        if(t.card_number) fields.push('<b>Карта:</b> '+t.card_number);
+        if(t.phone_number) fields.push('<b>Тел:</b> '+t.phone_number);
+        if(t.account_number) fields.push('<b>Счёт:</b> '+t.account_number);
+        if(t.bik) fields.push('<b>БИК:</b> '+t.bik);
+        if(t.inn) fields.push('<b>ИНН:</b> '+t.inn);
+        return `<div style="display:flex;align-items:flex-start;gap:12px;padding:12px;border:1px solid #E5E7EB;border-radius:8px;margin-bottom:8px;background:white">
+            <div style="flex:1;min-width:0">
+                <div style="font-weight:700;font-size:14px;color:#1A1A2E">${t.name}${def}</div>
+                <div style="font-size:12px;color:#6B7280;margin-top:4px;line-height:1.6">${fields.join(' &middot; ')}</div>
+                ${t.extra_info?'<div style="font-size:11px;color:#9CA3AF;margin-top:2px">'+t.extra_info+'</div>':''}
+            </div>
+            <div style="display:flex;gap:6px;flex-shrink:0">
+                <button class="btn btn-secondary btn-sm" onclick="editPaymentTemplate(${t.id})" title="Редактировать"><i class="fas fa-pen"></i></button>
+                ${!t.is_default?'<button class="btn btn-secondary btn-sm" onclick="setDefaultTemplate('+t.id+')" title="Сделать по умолчанию"><i class="fas fa-star"></i></button>':''}
+                <button class="btn btn-secondary btn-sm" onclick="deletePaymentTemplate(${t.id})" title="Удалить" style="color:#e74c3c"><i class="fas fa-trash"></i></button>
+            </div>
+        </div>`;
+    }).join('');
+}
+function showPaymentTemplateForm(){
+    document.getElementById('ptEditId').value='';
+    ['ptName','ptBank','ptRecipient','ptCard','ptPhone','ptAccount','ptBik','ptInn','ptExtra'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+    document.getElementById('ptDefault').checked=false;
+    document.getElementById('paymentTemplateForm').style.display='block';
+}
+function hidePaymentTemplateForm(){document.getElementById('paymentTemplateForm').style.display='none';}
+function editPaymentTemplate(id){
+    const t=paymentTemplates.find(x=>x.id===id);
+    if(!t) return;
+    document.getElementById('ptEditId').value=t.id;
+    document.getElementById('ptName').value=t.name||'';
+    document.getElementById('ptBank').value=t.bank_name||'';
+    document.getElementById('ptRecipient').value=t.recipient_name||'';
+    document.getElementById('ptCard').value=t.card_number||'';
+    document.getElementById('ptPhone').value=t.phone_number||'';
+    document.getElementById('ptAccount').value=t.account_number||'';
+    document.getElementById('ptBik').value=t.bik||'';
+    document.getElementById('ptInn').value=t.inn||'';
+    document.getElementById('ptExtra').value=t.extra_info||'';
+    document.getElementById('ptDefault').checked=!!t.is_default;
+    document.getElementById('paymentTemplateForm').style.display='block';
+}
+async function savePaymentTemplate(){
+    const editId=document.getElementById('ptEditId').value;
+    const data={
+        name:document.getElementById('ptName').value.trim(),
+        bank_name:document.getElementById('ptBank').value.trim(),
+        recipient_name:document.getElementById('ptRecipient').value.trim(),
+        card_number:document.getElementById('ptCard').value.trim(),
+        phone_number:document.getElementById('ptPhone').value.trim(),
+        account_number:document.getElementById('ptAccount').value.trim(),
+        bik:document.getElementById('ptBik').value.trim(),
+        inn:document.getElementById('ptInn').value.trim(),
+        extra_info:document.getElementById('ptExtra').value.trim(),
+        is_default:document.getElementById('ptDefault').checked
+    };
+    if(!data.name){showAlert('Укажите название шаблона','error');return;}
+    try{
+        if(editId){
+            await _api('/api/admin/payment-templates/'+editId,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+            showAlert('Шаблон обновлён');
+        }else{
+            await _api('/api/admin/payment-templates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+            showAlert('Шаблон создан');
+        }
+        hidePaymentTemplateForm();
+        loadPaymentTemplates();
+    }catch(e){showAlert('Ошибка сохранения','error');}
+}
+async function deletePaymentTemplate(id){
+    if(!confirm('Удалить этот шаблон оплаты?')) return;
+    try{
+        await _del('/api/admin/payment-templates/'+id);
+        showAlert('Шаблон удалён');
+        loadPaymentTemplates();
+    }catch(e){showAlert('Ошибка','error');}
+}
+async function setDefaultTemplate(id){
+    try{
+        await _api('/api/admin/payment-templates/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({is_default:true})});
+        showAlert('Шаблон назначен по умолчанию');
+        loadPaymentTemplates();
+    }catch(e){showAlert('Ошибка','error');}
+}
+
+// ══════════════════════════════════════════════════
+// FORUM MODERATION (chat-like view, Общий + Социальный only)
+// ══════════════════════════════════════════════════
+let adminForums=[];
+let _modForumId=null;
+let _modForumPollTimer=null;
+const MOD_FORUM_KEYS=['general','social'];
+
+async function loadAdminForums(){
+    try{
+        adminForums=await _api('/api/admin/forums');
+        // Auto-select first moderable forum
+        if(!_modForumId){
+            const gen=adminForums.find(f=>(f.address_key||'').toLowerCase()==='general');
+            if(gen) switchModForum('general');
+        }
+    }catch(e){console.error(e);}
+}
+
+async function switchModForum(key){
+    // Update button styles
+    ['forumTabGeneral','forumTabSocial','forumTabVipGeneral','forumTabVipSocial'].forEach(id=>{
+        const el=document.getElementById(id);if(!el)return;
+        const k=id.replace('forumTab','').replace(/([A-Z])/g,'_$1').toLowerCase().replace(/^_/,'');
+        el.style.background=k===key?'var(--g)':'';
+        el.style.color=k===key?'white':'';
+    });
+    // Ensure forums are loaded before switching
+    if(!adminForums||!adminForums.length){
+        try{adminForums=await _api('/api/admin/forums');}catch(e){}
+    }
+    let forum=adminForums.find(f=>(f.address_key||'').toLowerCase()===key);
+    if(!forum){
+        // Reload forums in case they were just auto-created
+        try{adminForums=await _api('/api/admin/forums');}catch(e){}
+        forum=adminForums.find(f=>(f.address_key||'').toLowerCase()===key);
+    }
+    if(!forum){
+        document.getElementById('modForumChat').innerHTML='<div style="text-align:center;color:#9CA3AF;padding:40px;font-size:14px">Форум не найден. Попробуйте обновить страницу.</div>';
+        _modForumId=null;
+        return;
+    }
+    _modForumId=forum.id;
+    loadModForumMessages();
+    // Start real-time polling
+    if(_modForumPollTimer) clearInterval(_modForumPollTimer);
+    _modForumPollTimer=setInterval(loadModForumMessages,5000);
+}
+
+async function loadModForumMessages(){
+    if(!_modForumId) return;
+    const chat=document.getElementById('modForumChat');
+    if(!chat) return;
+    const wasAtBottom=chat.scrollTop+chat.clientHeight>=chat.scrollHeight-30;
+    try{
+        const posts=await _api('/api/admin/forums/'+_modForumId+'/posts');
+        if(!posts.length){chat.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:40px;font-size:14px">Нет сообщений в этом форуме</div>';return;}
+        chat.innerHTML=posts.map(p=>{
+            const time=new Date(p.created_at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+            const initials=(p.user_name||'?').split(' ').map(w=>w[0]||'').join('').substring(0,2).toUpperCase();
+            return `<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-radius:12px;background:white;border:1px solid #E5E7EB;transition:background .15s" onmouseenter="this.style.background='#f0fdf4'" onmouseleave="this.style.background='white'">
+                <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#2E7D32,#43A047);display:flex;align-items:center;justify-content:center;color:white;font-size:12px;font-weight:700;flex-shrink:0">${initials}</div>
+                <div style="flex:1;min-width:0">
+                    <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
+                        <span style="font-weight:700;font-size:13px;color:#1A1A2E">${p.user_name||'Аноним'}</span>
+                        <span style="font-size:11px;color:#9CA3AF">${time}</span>
+                    </div>
+                    <div style="font-size:13px;color:#374151;line-height:1.5;word-break:break-word">${(p.text||'').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+                </div>
+                <button onclick="deleteModForumPost(${p.id})" style="background:none;border:none;color:#e74c3c;cursor:pointer;opacity:.4;padding:4px;border-radius:6px;transition:all .15s;flex-shrink:0" onmouseenter="this.style.opacity='1';this.style.background='#fee2e2'" onmouseleave="this.style.opacity='.4';this.style.background='none'" title="Удалить сообщение"><i class="fas fa-trash" style="font-size:12px"></i></button>
+            </div>`;
+        }).join('');
+        if(wasAtBottom) chat.scrollTop=chat.scrollHeight;
+    }catch(e){chat.innerHTML='<div style="text-align:center;color:#e74c3c;padding:40px">Ошибка загрузки</div>';}
+}
+
+async function deleteModForumPost(pid){
+    if(!confirm('Удалить это сообщение?')) return;
+    try{
+        await _del('/api/admin/forums/posts/'+pid);
+        showAlert('Сообщение удалено');
+        loadModForumMessages();
+    }catch(e){showAlert('Ошибка','error');}
+}
+
+// ══════════════════════════════════════════════════
+// VIP ORDERS (separate tab)
+// ══════════════════════════════════════════════════
+let adminVipOrders=[];
+async function loadVipOrders(){
+    try{
+        adminVipOrders=await _api('/api/admin/vip/orders');
+        renderVipOrdersTable();
+    }catch(e){console.error(e);}
+}
+function renderVipOrdersTable(){
+    const tbody=document.getElementById('vipOrdersTableBody');
+    if(!tbody)return;
+    if(!adminVipOrders.length){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;padding:20px;color:#9CA3AF">Нет VIP заказов</td></tr>';return;}
+    const statusMap={new:'🆕 Новый',processing:'⏳ В обработке',done:'✅ Выполнен',cancelled:'❌ Отменён'};
+    tbody.innerHTML=adminVipOrders.map(o=>`<tr>
+        <td>${o.id}</td>
+        <td>${o.full_name||'—'}</td>
+        <td>${o.phone||'—'}</td>
+        <td><b>${Number(o.total||0).toLocaleString('ru-RU')} ₽</b></td>
+        <td>
+            <select onchange="updateVipOrderStatus(${o.id},this.value)" style="padding:4px 8px;border:1px solid #E5E7EB;border-radius:6px;font-size:12px">
+                <option value="new" ${o.status==='new'?'selected':''}>🆕 Новый</option>
+                <option value="processing" ${o.status==='processing'?'selected':''}>⏳ В обработке</option>
+                <option value="done" ${o.status==='done'?'selected':''}>✅ Выполнен</option>
+                <option value="cancelled" ${o.status==='cancelled'?'selected':''}>❌ Отменён</option>
+            </select>
+        </td>
+        <td>${new Date(o.created_at).toLocaleDateString('ru-RU')}</td>
+        <td><button class="btn btn-danger btn-sm" onclick="if(confirm('Удалить VIP заказ?'))deleteVipOrder(${o.id})"><i class="fas fa-trash"></i></button></td>
+    </tr>`).join('');
+}
+async function updateVipOrderStatus(id,status){
+    try{
+        await _patch('/api/admin/vip/orders/'+id,{status});
+        const idx=adminVipOrders.findIndex(o=>o.id===id);
+        if(idx>=0) adminVipOrders[idx].status=status;
+        showAlert('Статус обновлён');
+    }catch(e){showAlert('Ошибка','error');}
+}
+async function deleteVipOrder(id){
+    try{
+        await _del('/api/admin/vip/orders/'+id);
+        adminVipOrders=adminVipOrders.filter(o=>o.id!==id);
+        renderVipOrdersTable();
+        showAlert('VIP заказ удалён');
+    }catch(e){showAlert('Ошибка','error');}
+}
+
+// ══════════════════════════════════════════════════
+// VIP USERS (separate tab)
+// ══════════════════════════════════════════════════
+function renderVipUsersTable(){
+    const tbody=document.getElementById('vipUsersTableBody');
+    if(!tbody)return;
+    const search=(document.getElementById('searchVipUser')?.value||'').toLowerCase();
+    const filtered=adminUsers.filter(u=>{
+        if(search&&!((u.full_name||'').toLowerCase().includes(search)||(u.phone||'').includes(search)))return false;
+        return true;
+    });
+    if(!filtered.length){tbody.innerHTML='<tr><td colspan="5" style="text-align:center;padding:20px;color:#9CA3AF">Нет пользователей</td></tr>';return;}
+    tbody.innerHTML=filtered.map(u=>`<tr>
+        <td>${u.id}</td>
+        <td>${u.full_name||'—'}</td>
+        <td>${u.phone||'—'}</td>
+        <td>${u.is_vip?'<span style="color:#B48200;font-weight:700">👑 VIP</span>':'<span style="color:#9CA3AF">—</span>'}</td>
+        <td><button class="btn ${u.is_vip?'btn-danger':'btn-primary'} btn-sm" onclick="toggleVipUserStatus(${u.id},${!u.is_vip})">${u.is_vip?'Снять VIP':'Дать VIP'}</button></td>
+    </tr>`).join('');
+}
+function filterVipUsers(){renderVipUsersTable();}
+async function toggleVipUserStatus(uid,makeVip){
+    try{
+        await _patch('/api/admin/users/'+uid+'/vip',{is_vip:makeVip});
+        const idx=adminUsers.findIndex(u=>u.id===uid);
+        if(idx>=0) adminUsers[idx].is_vip=makeVip;
+        renderVipUsersTable();
+        showAlert(makeVip?'VIP статус присвоен':'VIP статус снят');
+    }catch(e){showAlert('Ошибка','error');}
+}
+
+// ══════════════════════════════════════════════════
+// SECTION-AWARE TAB INIT
+// ══════════════════════════════════════════════════
+// Override initTabs to handle section-based tab switching
+function initSectionTabs(){
+    document.querySelectorAll('.section-tabs .tab-btn').forEach(btn=>{
+        btn.addEventListener('click',function(){
+            const tabsContainer=this.closest('.section-tabs');
+            tabsContainer.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+            this.classList.add('active');
+            document.querySelectorAll('.tab-content').forEach(el=>el.classList.remove('active'));
+            const tabEl=document.getElementById('tab-'+this.dataset.tab);
+            if(tabEl) tabEl.classList.add('active');
+            // Load data for specific tabs on activation
+            if(this.dataset.tab==='forum-mod') loadAdminForums();
+            if(this.dataset.tab==='orders') loadPaymentTemplates();
+            if(this.dataset.tab==='vip-orders'){loadVipOrders();loadVipPaymentTemplates();}
+            if(this.dataset.tab==='vip-categories'){renderVipCategoriesTable();renderVipSubcategoriesTable();}
+            if(this.dataset.tab==='vip-suppliers') renderVipSuppliersTable();
+            if(this.dataset.tab==='vip-users') renderVipUsersTable();
+        });
+    });
+}
+// ══════════════════════════════════════════════════
+// TG ADMIN CHAT IDS
+// ══════════════════════════════════════════════════
+let _tgAdminIds=[];
+async function loadTgAdminChatIds(){
+    try{
+        const settings=await _api('/api/settings');
+        const raw=settings.telegram_admin_chat_ids||'';
+        _tgAdminIds=raw.split(',').map(s=>s.trim()).filter(Boolean);
+        document.getElementById('tgAdminChatIds').value=raw;
+        renderTgAdminList();
+    }catch(e){}
+}
+function renderTgAdminList(){
+    const container=document.getElementById('tgAdminList');
+    if(!container) return;
+    if(!_tgAdminIds.length){container.innerHTML='<span style="color:#9CA3AF;font-size:13px">Нет добавленных администраторов</span>';return;}
+    container.innerHTML=_tgAdminIds.map(id=>`<span style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;background:#f0fdf4;border:1px solid #a7f3d0;border-radius:8px;font-size:13px;font-weight:600;color:#065f46"><i class="fab fa-telegram" style="color:#2CA5E0"></i>${id}<button onclick="removeTgAdmin('${id}')" style="background:none;border:none;color:#e74c3c;cursor:pointer;font-size:14px;padding:0 2px;line-height:1" title="Удалить"><i class="fas fa-times"></i></button></span>`).join('');
+}
+async function _saveTgAdminIds(){
+    const val=_tgAdminIds.join(', ');
+    document.getElementById('tgAdminChatIds').value=val;
+    try{await _patch('/api/admin/settings',{telegram_admin_chat_ids:val});}catch(e){showAlert('Ошибка сохранения','error');}
+}
+async function addTgAdmin(){
+    const input=document.getElementById('tgAdminNewId');
+    const id=(input?.value||'').trim();
+    if(!id||!/^\d+$/.test(id)){showAlert('Введите числовой Chat ID','error');return;}
+    if(_tgAdminIds.includes(id)){showAlert('Этот ID уже добавлен','error');return;}
+    _tgAdminIds.push(id);
+    renderTgAdminList();
+    await _saveTgAdminIds();
+    input.value='';
+    showAlert('Администратор добавлен. Бот подхватит изменения автоматически.');
+}
+async function removeTgAdmin(id){
+    _tgAdminIds=_tgAdminIds.filter(x=>x!==id);
+    renderTgAdminList();
+    await _saveTgAdminIds();
+    showAlert('Администратор удалён');
+}
+
+// Call initSectionTabs after DOM is ready
+document.addEventListener('DOMContentLoaded',initSectionTabs);
+// Also call when entering a section
+const _origInitTabs=typeof initTabs==='function'?initTabs:null;
+if(_origInitTabs){
+    const __wrappedInitTabs=initTabs;
+    initTabs=function(){
+        __wrappedInitTabs();
+        initSectionTabs();
+    };
+}
+
 </script>
 </body>
 </html>

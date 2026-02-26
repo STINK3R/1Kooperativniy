@@ -27,6 +27,11 @@ export interface Product {
   is_available: boolean;
   product_type?: 'piece' | 'box';
   box_size?: number | null;
+  requires_subscription?: boolean;
+  is_adult?: boolean;
+  is_subscription?: boolean;
+  subscription_days?: number | null;
+  subscription_category_id?: number | null;
   created_at?: string;
 }
 
@@ -65,6 +70,7 @@ export interface User {
   telegram_username?: string;
   telegram_chat_id?: string;
   is_approved?: boolean;
+  is_vip?: boolean;
   created_at?: string;
 }
 
@@ -107,4 +113,45 @@ export interface Admin {
   display_name?: string;
   password?: string;
   created_at?: string;
+}
+
+export interface Subscription {
+  id: number;
+  category_id: number;
+  name: string;
+  price: number;
+  duration_days: number;
+  description?: string;
+  is_active: boolean;
+}
+
+export interface UserSubscription {
+  id: number;
+  user_id: number;
+  subscription_id: number;
+  purchased_at: string;
+  expires_at: string;
+  is_active: boolean;
+  name?: string;
+  category_id?: number;
+  description?: string;
+}
+
+export interface SupportTicket {
+  id: number;
+  user_id: number | null;
+  user_name: string;
+  subject: string;
+  status: 'open' | 'in_progress' | 'closed';
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SupportMessage {
+  id: number;
+  ticket_id: number;
+  sender_type: 'user' | 'admin';
+  sender_name: string;
+  text: string;
+  created_at: string;
 }

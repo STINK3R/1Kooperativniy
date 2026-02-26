@@ -1,10 +1,11 @@
 import { useState, useMemo, useRef, useEffect, useCallback, memo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Star, ChevronDown, Lock, UserPlus, ShoppingCart, Check, Clock, Truck, Package, X, AlertTriangle } from 'lucide-react';
+import { Search, Star, ChevronDown, Lock, UserPlus, ShoppingCart, Check, Clock, Truck, Package, X, AlertTriangle, CreditCard } from 'lucide-react';
 import { useAppStore, useAuthStore, useCartStore, useNotificationStore } from '../../store';
 import { formatPrice, getBadgePriority } from '../../utils/format';
-import { API_BASE } from '../../api/client';
-import type { Product, Supplier } from '../../types';
+import { API_BASE, fetchUserSubscriptions } from '../../api/client';
+import type { ProductSubscription } from '../../api/client';
+import type { Product, Supplier, UserSubscription } from '../../types';
 
 const PRODUCTS_PER_LOAD = 8;
 
@@ -28,6 +29,41 @@ export default function Products() {
   const [shownCount, setShownCount] = useState<Record<string, number>>({});
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [orderCounts, setOrderCounts] = useState<Record<number, number>>({});
+  const [userPlanSubs, setUserPlanSubs] = useState<UserSubscription[]>([]);
+  const [userProductSubs, setUserProductSubs] = useState<ProductSubscription[]>([]);
+  const [adultConfirmed, setAdultConfirmed] = useState(false);
+  const [adultPromptProduct, setAdultPromptProduct] = useState<Product | null>(null);
+
+  // Subscription plans from coop_subscriptions
+  interface SubscriptionPlan { id: number; name: string; price: number; duration_days: number; description?: string; }
+  const [subscriptionPlans, setSubscriptionPlans] = useState<SubscriptionPlan[]>([]);
+  useEffect(() => {
+    fetch(`${API_BASE}/api/subscriptions`)
+      .then(r => r.json())
+      .then(data => { if (Array.isArray(data)) setSubscriptionPlans(data); })
+      .catch(() => {});
+  }, []);
+
+  // Load user subscriptions
+  useEffect(() => {
+    if (user?.id) {
+      fetchUserSubscriptions(user.id).then(data => {
+        setUserPlanSubs(data.plan_subscriptions || []);
+        setUserProductSubs(data.product_subscriptions || []);
+      }).catch(() => {});
+    } else {
+      setUserPlanSubs([]);
+      setUserProductSubs([]);
+    }
+  }, [user]);
+
+  const hasSubscriptionAccess = useCallback((product: Product) => {
+    if (!product.requires_subscription) return true;
+    // Any active subscription grants access to ALL subscription products
+    if (userPlanSubs.length > 0) return true;
+    if (userProductSubs.length > 0) return true;
+    return false;
+  }, [userPlanSubs, userProductSubs]);
 
   // Fetch order counts for box aggregation display
   const refreshOrderCounts = useCallback(() => {
@@ -47,20 +83,48 @@ export default function Products() {
 
   // Subcategories for active category
   const activeSubs = useMemo(() => {
-    if (activeCategory === '__aktual__' || !activeCategory) return [];
+    if (activeCategory === '__aktual__') {
+      // Auto-generate subcategory pills from categories that have available products
+      const availProducts = products.filter(p => p.is_available === true);
+      const subPills: { id: number; category_id: number; name: string }[] = [];
+      // Подписки first (actual subscription plans)
+      if (subscriptionPlans.length > 0) {
+        subPills.push({ id: -999, category_id: -999, name: `Подписки` });
+      }
+      // Then real categories
+      for (const cat of categories) {
+        const catCount = availProducts.filter(p => String(p.category_id) === String(cat.id)).length;
+        if (catCount > 0) {
+          subPills.push({ id: -cat.id, category_id: cat.id, name: cat.name });
+        }
+      }
+      return subPills;
+    }
+    if (!activeCategory || activeCategory === '__subscriptions__') return [];
     return subcategories.filter(sc => String(sc.category_id) === activeCategory);
-  }, [subcategories, activeCategory]);
+  }, [subcategories, activeCategory, products, categories, subscriptionPlans]);
 
   const filtered = useMemo(() => {
     let list: Product[];
     if (activeCategory === '__aktual__') {
-      list = products.filter(p => p.is_available === true);
+      if (activeSubcategory === -999) {
+        // Подписки subcategory in Актуальное
+        list = products.filter(p => p.requires_subscription && p.is_available === true);
+      } else if (activeSubcategory && activeSubcategory < 0) {
+        // Category subcategory in Актуальное — show ALL products from that category
+        const catId = String(-activeSubcategory);
+        list = products.filter(p => String(p.category_id) === catId);
+      } else {
+        list = products.filter(p => p.is_available === true);
+      }
+    } else if (activeCategory === '__subscriptions__') {
+      list = products.filter(p => p.requires_subscription);
     } else if (activeCategory) {
       list = products.filter(p => String(p.category_id) === activeCategory);
     } else {
       list = products;
     }
-    if (activeSubcategory) {
+    if (activeSubcategory && activeSubcategory > 0) {
       list = list.filter(p => p.subcategory_id === activeSubcategory);
     }
     if (searchQuery.trim()) {
@@ -195,6 +259,22 @@ export default function Products() {
                 {availCount}
               </span>
             </button>
+            {/* Подписки virtual category */}
+            {subscriptionPlans.length > 0 && (
+              <button
+                onClick={() => onPillClick(() => { setActiveCategory('__subscriptions__'); setActiveSubcategory(null); setShownCount({}); })}
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold whitespace-nowrap border-[1.5px] transition-all cursor-pointer shrink-0 ${
+                  activeCategory === '__subscriptions__'
+                    ? 'bg-gradient-to-br from-purple-500 to-purple-600 text-white border-transparent shadow-[0_4px_20px_rgba(139,92,246,0.25)]'
+                    : 'bg-purple-50 text-purple-600 border-purple-200 hover:border-purple-400'
+                }`}
+              >
+                🔑 Подписки
+                <span className={`text-[11px] px-1.5 rounded-[10px] ${activeCategory === '__subscriptions__' ? 'bg-white/25' : 'bg-purple-100 text-purple-600'}`}>
+                  {subscriptionPlans.length}
+                </span>
+              </button>
+            )}
             {categories.map(cat => {
               const count = products.filter(p => String(p.category_id) === String(cat.id)).length;
               return (
@@ -230,24 +310,93 @@ export default function Products() {
             >
               Все
             </button>
-            {activeSubs.map(sc => (
-              <button
-                key={sc.id}
-                onClick={() => { setActiveSubcategory(sc.id); setShownCount({}); }}
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border-[1.5px] transition-all cursor-pointer shrink-0 ${
-                  activeSubcategory === sc.id
-                    ? 'bg-secondary/15 text-secondary border-secondary/40'
-                    : 'bg-white text-muted border-border hover:border-secondary hover:text-secondary'
-                }`}
-              >
-                {sc.name}
-              </button>
-            ))}
+            {activeSubs.map(sc => {
+              // For Актуальное subcategories, show count
+              let pillCount = 0;
+              if (activeCategory === '__aktual__' && sc.id === -999) {
+                pillCount = subscriptionPlans.length;
+              } else if (activeCategory === '__aktual__' && sc.id < 0) {
+                pillCount = products.filter(p => p.is_available && String(p.category_id) === String(-sc.id)).length;
+              }
+              return (
+                <button
+                  key={sc.id}
+                  onClick={() => { setActiveSubcategory(sc.id); setShownCount({}); }}
+                  className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border-[1.5px] transition-all cursor-pointer shrink-0 ${
+                    activeSubcategory === sc.id
+                      ? 'bg-secondary/15 text-secondary border-secondary/40'
+                      : 'bg-white text-muted border-border hover:border-secondary hover:text-secondary'
+                  }`}
+                >
+                  {sc.name}
+                  {pillCount > 0 && (
+                    <span className={`text-[10px] px-1.5 rounded-[10px] ${activeSubcategory === sc.id ? 'bg-secondary/20' : 'bg-gray-100'}`}>{pillCount}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
 
-        {/* Products Grid */}
-        {appLoading ? (
+        {/* Subscription Plans Grid — shown when Подписки category or subcategory is active */}
+        {(activeCategory === '__subscriptions__' || (activeCategory === '__aktual__' && activeSubcategory === -999)) && subscriptionPlans.length > 0 ? (
+          <div className="grid grid-cols-3 gap-5 max-md:grid-cols-2 max-sm:grid-cols-1 max-sm:gap-3 mb-8">
+            {subscriptionPlans.map(plan => (
+              <div key={plan.id} className="bg-white border-[1.5px] border-purple-200 rounded-2xl p-5 flex flex-col gap-3 hover:border-purple-400 hover:shadow-[0_4px_20px_rgba(139,92,246,0.12)] transition-all">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center text-white shrink-0">
+                    <CreditCard size={20} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[15px] font-bold text-text truncate">{plan.name}</div>
+                    <div className="text-xs text-muted">{plan.duration_days} дней</div>
+                  </div>
+                </div>
+                {plan.description && (
+                  <p className="text-[13px] text-muted leading-relaxed">{plan.description}</p>
+                )}
+                <div className="flex items-center justify-between mt-auto pt-3 border-t border-purple-100">
+                  <div className="text-lg font-extrabold text-purple-600">{formatPrice(plan.price)}</div>
+                  {user ? (
+                    <button
+                      onClick={() => {
+                        addItem({
+                          id: -plan.id,
+                          name: `Подписка: ${plan.name}`,
+                          price: plan.price,
+                          description: plan.description || `${plan.duration_days} дней`,
+                          image_url: null,
+                          is_available: true,
+                          category_id: null,
+                          subcategory_id: null,
+                          supplier_id: null,
+                          badge: null,
+                          product_type: 'subscription',
+                          subscription_id: plan.id,
+                        } as any);
+                        show(`"${plan.name}" добавлена в корзину`, 'success');
+                        window.dispatchEvent(new CustomEvent('cart-item-added', { detail: {} }));
+                      }}
+                      className="px-4 py-2 bg-gradient-to-br from-purple-500 to-purple-600 text-white rounded-lg text-[13px] font-bold border-none cursor-pointer hover:opacity-90 hover:-translate-y-0.5 transition-all flex items-center gap-1.5"
+                    >
+                      <ShoppingCart size={14} /> В корзину
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => openAuth('register')}
+                      className="px-4 py-2 bg-purple-100 text-purple-600 rounded-lg text-[13px] font-bold border-none cursor-pointer hover:bg-purple-200 transition-all"
+                    >
+                      Вступить
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {/* Products Grid — hide when showing subscription plans */}
+        {!(activeCategory === '__subscriptions__' || (activeCategory === '__aktual__' && activeSubcategory === -999)) && (appLoading ? (
           <div className="grid grid-cols-4 gap-5 max-lg:grid-cols-3 max-md:grid-cols-2 max-md:gap-3 max-sm:gap-2.5">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="bg-white rounded-xl border-[1.5px] border-border overflow-hidden animate-pulse">
@@ -287,6 +436,10 @@ export default function Products() {
                   supplier={suppliers.find(s => s.id === product.supplier_id)}
                   orderCount={orderCounts[product.id] || 0}
                   onAdd={(e?: React.MouseEvent) => {
+                    if (product.requires_subscription && !hasSubscriptionAccess(product)) {
+                      show('Купите подписку для этих товаров — они хранятся на нашем складе', 'error');
+                      return;
+                    }
                     addItem(product);
                     show(`"${product.name}" в корзине`, 'success');
                     if (e) {
@@ -304,7 +457,13 @@ export default function Products() {
                   }}
                   onRemove={() => removeItem(product.id)}
                   onJoin={() => openAuth('register')}
-                  onDetail={() => setSelectedProduct(product)}
+                  onDetail={() => {
+                    if (product.is_adult && !adultConfirmed) {
+                      setAdultPromptProduct(product);
+                      return;
+                    }
+                    setSelectedProduct(product);
+                  }}
                 />
               ))}
             </div>
@@ -318,7 +477,50 @@ export default function Products() {
               </button>
             )}
           </>
-        )}
+        ))}
+        {/* 18+ Age Confirmation Modal */}
+        <AnimatePresence>
+          {adultPromptProduct && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/60 p-4"
+              onClick={() => setAdultPromptProduct(null)}
+            >
+              <motion.div
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.9, opacity: 0 }}
+                className="bg-white rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl"
+                onClick={e => e.stopPropagation()}
+              >
+                <div className="text-4xl mb-3">🔞</div>
+                <h3 className="text-lg font-bold text-text mb-2">Подтверждение возраста</h3>
+                <p className="text-sm text-muted mb-5">Этот товар предназначен для лиц старше 18 лет. Подтвердите, что вам есть 18 лет.</p>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setAdultPromptProduct(null)}
+                    className="flex-1 py-2.5 bg-gray-100 text-muted rounded-lg text-sm font-semibold cursor-pointer hover:bg-gray-200 transition"
+                  >
+                    Нет, мне нет 18
+                  </button>
+                  <button
+                    onClick={() => {
+                      setAdultConfirmed(true);
+                      setSelectedProduct(adultPromptProduct);
+                      setAdultPromptProduct(null);
+                    }}
+                    className="flex-1 py-2.5 bg-red-600 text-white rounded-lg text-sm font-bold cursor-pointer hover:bg-red-700 transition"
+                  >
+                    Да, мне есть 18
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Product Detail Modal */}
         <AnimatePresence>
           {selectedProduct && (
@@ -328,7 +530,14 @@ export default function Products() {
               user={user}
               inCart={cartItems.some(ci => ci.id === selectedProduct.id)}
               orderCount={orderCounts[selectedProduct.id] || 0}
-              onAdd={() => { addItem(selectedProduct); show(`"${selectedProduct.name}" в корзине`, 'success'); }}
+              onAdd={() => {
+                if (selectedProduct.requires_subscription && !hasSubscriptionAccess(selectedProduct)) {
+                  show('Купите подписку для этих товаров — они хранятся на нашем складе', 'error');
+                  return;
+                }
+                addItem(selectedProduct);
+                show(`"${selectedProduct.name}" в корзине`, 'success');
+              }}
               onRemove={() => removeItem(selectedProduct.id)}
               onJoin={() => openAuth('register')}
               onClose={() => setSelectedProduct(null)}
@@ -341,7 +550,8 @@ export default function Products() {
 }
 
 /* ── Box aggregation helpers ── */
-function BoxAggBadge({ product, orderCount }: { product: Product; orderCount: number }) {
+function BoxAggBadge({ product, orderCount, user }: { product: Product; orderCount: number; user: unknown }) {
+  if (!user) return null;
   if (product.product_type === 'box' && product.box_size) {
     const boxSize = product.box_size;
     const currentBoxItems = orderCount % boxSize;
@@ -373,13 +583,24 @@ function BoxAggBadge({ product, orderCount }: { product: Product; orderCount: nu
   return null;
 }
 
-function BoxWarningBanner({ product, orderCount }: { product: Product; orderCount: number }) {
+function BoxWarningBanner({ product, orderCount, user, compact = false }: { product: Product; orderCount: number; user: unknown; compact?: boolean }) {
+  if (!user) return null;
   if (product.product_type !== 'box' || !product.box_size) return null;
   const boxSize = product.box_size;
   const currentBoxItems = orderCount % boxSize;
   if (currentBoxItems >= boxSize / 2) return null;
+
+  if (compact) {
+    return (
+      <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-amber-600" title={currentBoxItems === 0 ? 'Ещё никто не заказал' : `Набрано ${currentBoxItems} из ${boxSize}`}>
+        <AlertTriangle size={13} className="text-amber-500 shrink-0" />
+        <span>Мало заказано</span>
+      </div>
+    );
+  }
+
   const msg = currentBoxItems === 0
-    ? `Ещё никто не заказал — нужно минимум ${Math.ceil(boxSize / 2)} шт. для коробки`
+    ? `Ещё никто не заказал — нужно собрать полную коробку (заказы складываются с другими пользователями)`
     : `Набрано ${currentBoxItems} из ${boxSize} шт. — менее половины коробки`;
   return (
     <div className="flex flex-col gap-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-amber-50 text-amber-700 border border-amber-200">
@@ -438,6 +659,12 @@ function ProductDetailModal({ product, supplier, user, inCart, orderCount, onAdd
   onAdd: () => void; onRemove: () => void; onJoin: () => void; onClose: () => void;
 }) {
   const unavailable = product.is_available === false;
+
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = ''; };
+  }, []);
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -463,9 +690,9 @@ function ProductDetailModal({ product, supplier, user, inCart, orderCount, onAdd
           <div className="flex items-start justify-between gap-3 mb-3">
             <h3 className="text-xl font-extrabold text-text">{product.name}</h3>
             {product.badge && (
-              <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase text-white shrink-0 ${
-                product.badge === 'hit' ? 'bg-danger' : product.badge === 'new' ? 'bg-blue-500' : product.badge === 'sale' ? 'bg-success' : 'bg-gradient-to-br from-yellow-400 to-yellow-600 text-gray-800'
-              }`}>{product.badge.toUpperCase()}</span>
+              <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold text-white shrink-0 ${
+                ({ new: 'bg-blue-500', hit: 'bg-danger', sale: 'bg-success', vip: 'bg-gradient-to-br from-yellow-400 to-yellow-600 text-gray-800', tasty: 'bg-orange-500', profitable: 'bg-emerald-500', healthy: 'bg-teal-500', rare: 'bg-indigo-500' } as Record<string,string>)[product.badge] || 'bg-muted'
+              }`}>{{ new: 'Новинка', hit: 'Хит', sale: 'Скидка', vip: 'VIP', tasty: 'Вкусно', profitable: 'Выгодно', healthy: 'Полезно', rare: 'Редкое' }[product.badge] || product.badge}</span>
             )}
           </div>
           {product.description && (
@@ -498,9 +725,9 @@ function ProductDetailModal({ product, supplier, user, inCart, orderCount, onAdd
           )}
           {/* Order counts */}
           <div className="mb-4 text-base">
-            <BoxAggBadge product={product} orderCount={orderCount} />
+            <BoxAggBadge product={product} orderCount={orderCount} user={user} />
           </div>
-          <BoxWarningBanner product={product} orderCount={orderCount} />
+          <BoxWarningBanner product={product} orderCount={orderCount} user={user} />
           <div className="flex items-center justify-between gap-3 pt-4 border-t border-border">
             {user ? (
               <div className="text-2xl font-extrabold text-primary">{formatPrice(product.price)}</div>
@@ -552,6 +779,21 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
     hit: 'bg-danger',
     sale: 'bg-success',
     vip: 'bg-gradient-to-br from-yellow-400 to-yellow-600 text-gray-800',
+    tasty: 'bg-orange-500',
+    profitable: 'bg-emerald-500',
+    healthy: 'bg-teal-500',
+    rare: 'bg-indigo-500',
+  };
+
+  const badgeLabels: Record<string, string> = {
+    new: 'Новинка',
+    hit: 'Хит',
+    sale: 'Скидка',
+    vip: 'VIP',
+    tasty: 'Вкусно',
+    profitable: 'Выгодно',
+    healthy: 'Полезно',
+    rare: 'Редкое',
   };
 
   const handleCardClick = (e: React.MouseEvent) => {
@@ -568,23 +810,23 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
       onClick={handleCardClick}
       className={`bg-white rounded-xl border-[1.5px] border-border overflow-hidden flex flex-col relative shadow-sm transition-all duration-300 ease-out cursor-pointer ${unavailable ? 'opacity-75' : 'hover:-translate-y-1.5 hover:shadow-xl hover:border-primary/25'}`}
     >
-      {/* Badge */}
-      {unavailable ? (
-        <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase z-[2] bg-light text-white">
-          НЕДОСТУПНО
-        </span>
-      ) : product.badge ? (
-        <span className={`absolute top-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase z-[2] text-white ${badgeColors[product.badge] || 'bg-muted'}`}>
-          {product.badge.toUpperCase()}
-        </span>
-      ) : null}
-
-      {/* Product type indicator */}
-      {product.product_type === 'box' && (
-        <span className="absolute top-3 right-3 px-2 py-0.5 rounded text-[9px] font-bold uppercase z-[2] bg-blue-100 text-blue-700 pointer-events-none">
-          📦 Коробка
-        </span>
-      )}
+      {/* Badges row — top-left */}
+      <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5 z-[2] max-w-[calc(100%-20px)]">
+        {unavailable && (
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-light text-white leading-tight">Недоступно</span>
+        )}
+        {!unavailable && product.badge && (
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold text-white leading-tight ${badgeColors[product.badge] || 'bg-muted'}`}>
+            {badgeLabels[product.badge] || product.badge}
+          </span>
+        )}
+        {product.requires_subscription && (
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500 text-white leading-tight">🔑 Подписка</span>
+        )}
+        {product.product_type === 'box' && (
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 leading-tight">📦 Коробка</span>
+        )}
+      </div>
 
       {/* Image */}
       <div className="w-full pt-[70%] relative bg-bg overflow-hidden">
@@ -593,10 +835,15 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
             src={product.image_url}
             alt={product.name}
             loading="lazy"
-            className="absolute inset-0 w-full h-full object-cover"
+            className={`absolute inset-0 w-full h-full object-cover ${product.is_adult ? 'blur-lg' : ''}`}
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center text-5xl text-border">📷</div>
+        )}
+        {product.is_adult && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+            <span className="text-white text-sm font-bold bg-red-600/80 px-3 py-1 rounded-full">18+</span>
+          </div>
         )}
         {!user && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/18">
@@ -629,8 +876,8 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
           </div>
         )}
         {/* Box order aggregation on card */}
-        <BoxAggBadge product={product} orderCount={orderCount} />
-        <BoxWarningBanner product={product} orderCount={orderCount} />
+        <BoxAggBadge product={product} orderCount={orderCount} user={user} />
+        <BoxWarningBanner product={product} orderCount={orderCount} user={user} compact />
         <div className="flex items-center justify-between gap-2.5 mt-auto pt-3 border-t border-border max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
           {user ? (
             <div className="text-lg font-extrabold text-primary">{formatPrice(product.price)}</div>

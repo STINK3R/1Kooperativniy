@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Heart, ShieldCheck, Tag, Headphones, X, Phone } from 'lucide-react';
+import { Heart, ShieldCheck, Tag, Headphones, X, Phone, Mail, MessageCircle } from 'lucide-react';
 import { useAppStore, useAuthStore } from '../../store';
 import { formatPrice } from '../../utils/format';
 import { fetchMembers } from '../../api/client';
@@ -184,24 +184,45 @@ export default function Features() {
                   <h3 className="text-xl font-extrabold mb-2">Поддержка</h3>
                   <p className="text-sm text-muted mb-4">Свяжитесь с администрацией кооператива</p>
                   <div className="space-y-3">
-                    <a href="tel:+7XXX" className="flex items-center gap-4 p-4 bg-bg border border-border rounded-xl hover:border-primary transition-all">
+                    <a href="tel:+79200002929" className="flex items-center gap-4 p-4 bg-bg border border-border rounded-xl hover:border-primary transition-all">
                       <div className="w-12 h-12 bg-primary/10 rounded-xl flex items-center justify-center text-primary">
                         <Phone size={22} />
                       </div>
                       <div>
                         <div className="font-bold text-sm text-text">Телефон</div>
-                        <div className="text-xs text-muted">+7 (XXX) XXX-XX-XX</div>
+                        <div className="text-xs text-muted">+7 920 000-29-29</div>
                       </div>
                     </a>
-                    <a href="https://t.me/coop1" target="_blank" rel="noreferrer" className="flex items-center gap-4 p-4 bg-bg border border-border rounded-xl hover:border-[#2CA5E0] transition-all">
+                    <a href="mailto:kooperativnomer1@gmail.com" className="flex items-center gap-4 p-4 bg-bg border border-border rounded-xl hover:border-primary transition-all">
+                      <div className="w-12 h-12 bg-primary/10 rounded-xl flex items-center justify-center text-primary">
+                        <Mail size={22} />
+                      </div>
+                      <div>
+                        <div className="font-bold text-sm text-text">Email</div>
+                        <div className="text-xs text-muted">kooperativnomer1@gmail.com</div>
+                      </div>
+                    </a>
+                    <a href="https://t.me/kooperativ1" target="_blank" rel="noreferrer" className="flex items-center gap-4 p-4 bg-bg border border-border rounded-xl hover:border-[#2CA5E0] transition-all">
                       <div className="w-12 h-12 bg-[#2CA5E0]/10 rounded-xl flex items-center justify-center text-[#2CA5E0]">
                         <TelegramIcon size={24} />
                       </div>
                       <div>
                         <div className="font-bold text-sm text-text">Telegram</div>
-                        <div className="text-xs text-muted">@coop1</div>
+                        <div className="text-xs text-muted">@kooperativ1</div>
                       </div>
                     </a>
+                    <button
+                      onClick={() => { setActivePanel(null); const btn = document.querySelector('[class*="fixed bottom-20 right-5"]') as HTMLButtonElement; if (btn) btn.click(); }}
+                      className="w-full flex items-center gap-4 p-4 bg-gradient-to-r from-primary/5 to-primary/10 border border-primary/20 rounded-xl hover:border-primary/40 transition-all cursor-pointer"
+                    >
+                      <div className="w-12 h-12 bg-primary/15 rounded-xl flex items-center justify-center text-primary">
+                        <MessageCircle size={22} />
+                      </div>
+                      <div className="text-left">
+                        <div className="font-bold text-sm text-primary">Обратиться в чате</div>
+                        <div className="text-xs text-muted">Напишите нам прямо на сайте</div>
+                      </div>
+                    </button>
                   </div>
                 </>
               )}

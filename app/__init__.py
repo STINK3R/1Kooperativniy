@@ -1,0 +1,116 @@
+"""
+1Кооперативный — Flask Application Factory
+"""
+
+import os
+import gzip as _gzip
+from io import BytesIO
+
+from flask import Flask, request, send_from_directory, g
+from flask_cors import CORS
+
+from .config import UPLOAD_DIR, FRONTEND_DIST, BASE_DIR
+from .auth import admin_token_refresh, ADMIN_TOKEN_REFRESH, _create_admin_token, _verify_admin_token
+
+
+def create_app():
+    app = Flask(__name__, static_folder=None)
+    app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB
+    CORS(app, resources={r"/api/*": {"origins": "*"}})
+
+    # ── Gzip compression middleware ────────────────
+    @app.after_request
+    def compress_response(response):
+        if (
+            response.status_code < 200 or response.status_code >= 300
+            or response.direct_passthrough
+            or 'Content-Encoding' in response.headers
+            or len(response.get_data()) < 500
+        ):
+            return response
+        accept_enc = request.headers.get('Accept-Encoding', '')
+        if 'gzip' not in accept_enc.lower():
+            return response
+        ct = response.content_type or ''
+        if not any(t in ct for t in ('text/', 'json', 'javascript', 'css', 'svg', 'xml')):
+            return response
+        buf = BytesIO()
+        with _gzip.GzipFile(fileobj=buf, mode='wb', compresslevel=6) as gz:
+            gz.write(response.get_data())
+        response.set_data(buf.getvalue())
+        response.headers['Content-Encoding'] = 'gzip'
+        response.headers['Content-Length'] = len(response.get_data())
+        response.headers['Vary'] = 'Accept-Encoding'
+        return response
+
+    # ── Admin token auto-refresh middleware ────────
+    @app.after_request
+    def _admin_token_refresh(response):
+        return admin_token_refresh(response)
+
+    # ── Admin auth guard (app-level, protects all blueprints) ──
+    @app.before_request
+    def admin_auth_guard():
+        from flask import jsonify
+        path = request.path
+        if path.startswith("/api/admin") and path != "/api/admin/login":
+            if not _verify_admin_token():
+                return jsonify({"error": "Unauthorized"}), 401
+
+    # ── Static file routes ─────────────────────────
+    @app.route("/")
+    def serve_index():
+        return send_from_directory(FRONTEND_DIST, "index.html")
+
+    @app.route("/forums")
+    def serve_forums_page():
+        return send_from_directory(FRONTEND_DIST, "index.html")
+
+    @app.route("/vip")
+    def serve_vip_page():
+        return send_from_directory(FRONTEND_DIST, "index.html")
+
+    @app.route("/assets/<path:filename>")
+    def serve_assets(filename):
+        resp = send_from_directory(os.path.join(FRONTEND_DIST, "assets"), filename)
+        resp.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        return resp
+
+    @app.route("/admin")
+    @app.route("/admin.html")
+    def serve_admin():
+        return send_from_directory(BASE_DIR, "admin.html")
+
+    @app.route("/logo.png")
+    def serve_logo():
+        return send_from_directory(BASE_DIR, "logo.png")
+
+    @app.route("/logo-vip.png")
+    def serve_logo_vip():
+        return send_from_directory(BASE_DIR, "logo-vip.png")
+
+    @app.route("/uploads/<path:filename>")
+    def serve_upload(filename):
+        resp = send_from_directory(UPLOAD_DIR, filename)
+        ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
+        if ext in ('mp4', 'webm', 'ogg', 'mov'):
+            resp.headers['Accept-Ranges'] = 'bytes'
+            resp.headers['Cache-Control'] = 'public, max-age=86400'
+        elif ext in ('jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'):
+            resp.headers['Cache-Control'] = 'public, max-age=604800, immutable'
+        elif ext in ('mp3', 'wav', 'flac'):
+            resp.headers['Cache-Control'] = 'public, max-age=86400'
+        return resp
+
+    # ── Register blueprints ────────────────────────
+    from .routes.public import bp as public_bp
+    from .routes.admin import bp as admin_bp
+    from .routes.vip import bp as vip_bp
+    from .routes.support import bp as support_bp
+
+    app.register_blueprint(public_bp)
+    app.register_blueprint(admin_bp)
+    app.register_blueprint(vip_bp)
+    app.register_blueprint(support_bp)
+
+    return app

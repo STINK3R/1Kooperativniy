@@ -221,6 +221,12 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
             {submitting ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
             {submitting ? 'Обработка...' : 'Подтвердить заказ'}
           </button>
+          <button
+            onClick={closeOrderModal}
+            className="w-full py-2.5 mt-2 bg-gray-100 text-muted rounded-lg text-sm font-semibold cursor-pointer hover:bg-gray-200 transition"
+          >
+            Вернуться к корзине
+          </button>
         </>
       )}
     </Modal>
