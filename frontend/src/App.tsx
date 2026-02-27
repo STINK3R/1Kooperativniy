@@ -24,6 +24,7 @@ const ForumsPage = lazy(() => import('./components/sections/ForumsPage'));
 const VipCatalog = lazy(() => import('./components/sections/VipCatalog'));
 const VipForumsPage = lazy(() => import('./components/sections/VipForumsPage'));
 const NotFound = lazy(() => import('./components/sections/NotFound'));
+const SubscriptionDetail = lazy(() => import('./components/sections/SubscriptionDetail'));
 
 function App() {
   const { loading, loadData, loadTurnover, musicTracks } = useAppStore();
@@ -83,6 +84,11 @@ function App() {
             <main className="w-full pt-[68px] max-sm:pt-14">
               <VipForumsPage />
             </main>
+          </Suspense>
+        } />
+        <Route path="/subscription/:id" element={
+          <Suspense fallback={<div className="pt-[68px] max-sm:pt-14 min-h-screen flex items-center justify-center"><div className="w-8 h-8 border-3 border-primary/30 border-t-primary rounded-full animate-spin" /></div>}>
+            <SubscriptionDetail />
           </Suspense>
         } />
         <Route path="*" element={

@@ -123,8 +123,10 @@ def email_order_status_change(name: str, email: str, order_id: int, total: float
     status_map = {
         "processing": ("В обработке", "#d4ac0d", "&#9881;", "#FEF9E7",
                         "Ваш заказ принят в обработку. Мы готовим вашу посылку."),
+        "ready": ("Готов к выдаче", "#0d9488", "&#128236;", "#f0fdfa",
+                  "Ваш заказ собран и готов к выдаче! Ниже вы найдёте реквизиты для оплаты."),
         "done": ("Выполнен", "#27ae60", "&#9989;", "#EAFAF1",
-                 "Ваш заказ собран и готов! Ожидайте доставку."),
+                 "Ваш заказ выполнен. Спасибо за покупку!"),
         "cancelled": ("Отменён", "#e74c3c", "&#10060;", "#FDEDEC",
                        "К сожалению, ваш заказ был отменён. Свяжитесь с администрацией, если это ошибка."),
     }
@@ -150,8 +152,8 @@ def email_order_status_change(name: str, email: str, order_id: int, total: float
       <span style="color:rgba(255,255,255,0.8);font-size:12px">Сумма заказа</span>
       <div style="color:#fff;font-size:22px;font-weight:800;margin-top:2px">{int(total):,} ₽</div>
     </div>"""
-    # Add payment details block for "done" status
-    if new_status == "done" and payment_info:
+    # Add payment details block for "ready" status (requisites sent at ready, not done)
+    if new_status == "ready" and payment_info:
         rows = ""
         if payment_info.get("bank_name"):
             rows += f'<tr><td style="padding:4px 0;color:#888;font-size:13px;width:140px">Банк:</td><td style="padding:4px 0;font-size:13px;font-weight:600;color:#333">{payment_info["bank_name"]}</td></tr>'
@@ -312,13 +314,64 @@ def email_vip_order_confirmation(name: str, email: str, order_id: int, total: fl
     send_email(email, f"VIP Заказ #{order_id} принят — 1Кооперативный", _vip_email_wrapper(content))
 
 
-def email_vip_order_status_change(name: str, email: str, order_id: int, total: float, new_status: str):
+def email_admin_new_vip_order(order_id: int, full_name: str, phone: str, total: float, items_str: str):
+    """Send VIP-branded email notification to admin about a new VIP order."""
+    if not ADMIN_NOTIFY_EMAIL:
+        return
+    try:
+        items = json.loads(items_str) if isinstance(items_str, str) else items_str
+        rows = "".join(
+            f"<tr><td style='padding:8px 12px;border-bottom:1px solid #f0ead8;font-size:13px;color:#333'>{it.get('name','')}</td>"
+            f"<td style='padding:8px 12px;border-bottom:1px solid #f0ead8;text-align:center;font-size:13px;color:#666'>{it.get('qty',1)}</td>"
+            f"<td style='padding:8px 12px;border-bottom:1px solid #f0ead8;text-align:right;font-size:13px;font-weight:600;color:#333'>{int(float(it.get('price',0)) * it.get('qty',1)):,} ₽</td></tr>"
+            for it in items
+        )
+    except:
+        rows = ""
+    website_url = os.environ.get('WEBSITE_URL', 'http://localhost')
+    content = f"""
+    <div style="text-align:center;margin-bottom:24px">
+      <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#FEF9E7;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+          &#128081;
+        </td></tr>
+      </table>
+      <h2 style="margin:0;color:#B8860B;font-size:22px;font-weight:700">VIP Заказ #{order_id}</h2>
+      <p style="margin:6px 0 0;color:#888;font-size:13px">Новый VIP заказ требует внимания!</p>
+    </div>
+    <div style="background:#fefcf5;border-radius:12px;padding:16px 20px;margin:0 0 16px">
+      <table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;color:#444">
+        <tr><td style="padding:4px 0;font-weight:600;width:100px">Клиент:</td><td>{full_name}</td></tr>
+        <tr><td style="padding:4px 0;font-weight:600">Телефон:</td><td>{phone}</td></tr>
+      </table>
+    </div>
+    <div style="background:#fefcf5;border-radius:12px;overflow:hidden;border:1px solid #e8e0c8">
+      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
+        <thead><tr style="background:linear-gradient(135deg,#FEF9E7,#fefcf5)">
+          <th style="padding:10px;text-align:left;font-size:11px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Товар</th>
+          <th style="padding:10px;text-align:center;font-size:11px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Кол-во</th>
+          <th style="padding:10px;text-align:right;font-size:11px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Сумма</th>
+        </tr></thead>
+        <tbody>{rows}</tbody>
+      </table>
+    </div>
+    <div style="background:linear-gradient(135deg,#B8860B,#D4A017);border-radius:12px;padding:16px 20px;margin:16px 0;text-align:center">
+      <span style="color:rgba(255,255,255,0.8);font-size:13px">Сумма VIP заказа</span>
+      <div style="color:#fff;font-size:26px;font-weight:800;margin-top:4px">{int(total):,} ₽</div>
+    </div>
+    <p style="color:#888;font-size:12px;line-height:1.5;margin:0;text-align:center">Откройте <a href="{website_url}:5000/admin.html" style="color:#B8860B;font-weight:600">админ-панель</a> для обработки VIP заказа</p>"""
+    send_email(ADMIN_NOTIFY_EMAIL, f"👑 VIP Заказ #{order_id} — {int(total):,} ₽ | 1Кооперативный", _vip_email_wrapper(content))
+
+
+def email_vip_order_status_change(name: str, email: str, order_id: int, total: float, new_status: str, payment_info: dict = None):
     """Send VIP-branded email when VIP order status changes."""
     status_map = {
         "processing": ("В обработке", "#d4ac0d", "&#9881;", "#FEF9E7",
                         "Ваш VIP заказ принят в обработку. Мы готовим вашу посылку в приоритетном порядке."),
+        "ready": ("Готов к выдаче", "#0d9488", "&#128236;", "#f0fdfa",
+                  "Ваш VIP заказ собран и готов к выдаче! Ниже вы найдёте реквизиты для оплаты."),
         "done": ("Выполнен", "#B8860B", "&#9989;", "#FEF9E7",
-                 "Ваш VIP заказ собран и готов! Ожидайте доставку."),
+                 "Ваш VIP заказ выполнен. Спасибо за покупку!"),
         "cancelled": ("Отменён", "#e74c3c", "&#10060;", "#FDEDEC",
                        "К сожалению, ваш VIP заказ был отменён. Свяжитесь с администрацией."),
     }
@@ -343,6 +396,31 @@ def email_vip_order_status_change(name: str, email: str, order_id: int, total: f
     <div style="background:linear-gradient(135deg,#B8860B,#D4A017);border-radius:12px;padding:14px 20px;margin:16px 0;text-align:center">
       <span style="color:rgba(255,255,255,0.8);font-size:12px">Сумма заказа</span>
       <div style="color:#fff;font-size:22px;font-weight:800;margin-top:2px">{int(total):,} ₽</div>
+    </div>"""
+    # Add payment details block for "ready" VIP status
+    if new_status == "ready" and payment_info:
+        rows = ""
+        if payment_info.get("bank_name"):
+            rows += f'<tr><td style="padding:4px 0;color:#888;font-size:13px;width:140px">Банк:</td><td style="padding:4px 0;font-size:13px;font-weight:600;color:#333">{payment_info["bank_name"]}</td></tr>'
+        if payment_info.get("recipient_name"):
+            rows += f'<tr><td style="padding:4px 0;color:#888;font-size:13px">Получатель:</td><td style="padding:4px 0;font-size:13px;font-weight:600;color:#333">{payment_info["recipient_name"]}</td></tr>'
+        if payment_info.get("card_number"):
+            rows += f'<tr><td style="padding:4px 0;color:#888;font-size:13px">Номер карты:</td><td style="padding:4px 0;font-size:15px;font-weight:700;color:#B8860B;font-family:monospace;letter-spacing:1px">{payment_info["card_number"]}</td></tr>'
+        if payment_info.get("phone_number"):
+            rows += f'<tr><td style="padding:4px 0;color:#888;font-size:13px">Телефон:</td><td style="padding:4px 0;font-size:13px;font-weight:600;color:#333">{payment_info["phone_number"]}</td></tr>'
+        if payment_info.get("account_number"):
+            rows += f'<tr><td style="padding:4px 0;color:#888;font-size:13px">Счёт:</td><td style="padding:4px 0;font-size:13px;font-weight:600;color:#333">{payment_info["account_number"]}</td></tr>'
+        if payment_info.get("bik"):
+            rows += f'<tr><td style="padding:4px 0;color:#888;font-size:13px">БИК:</td><td style="padding:4px 0;font-size:13px;font-weight:600;color:#333">{payment_info["bik"]}</td></tr>'
+        if payment_info.get("inn"):
+            rows += f'<tr><td style="padding:4px 0;color:#888;font-size:13px">ИНН:</td><td style="padding:4px 0;font-size:13px;font-weight:600;color:#333">{payment_info["inn"]}</td></tr>'
+        if payment_info.get("extra_info"):
+            rows += f'<tr><td colspan="2" style="padding:8px 0 0;font-size:12px;color:#666;line-height:1.5">{payment_info["extra_info"]}</td></tr>'
+        if rows:
+            content += f"""
+    <div style="background:#fefcf5;border:1.5px solid #e8d5a0;border-radius:12px;padding:18px 20px;margin:16px 0">
+      <p style="margin:0 0 10px;font-size:15px;font-weight:700;color:#B8860B">💳 Реквизиты для оплаты</p>
+      <table cellpadding="0" cellspacing="0" border="0" style="width:100%">{rows}</table>
     </div>"""
     send_email(email, f"VIP Заказ #{order_id} — {label} | 1Кооперативный", _vip_email_wrapper(content))
 

@@ -8,6 +8,7 @@ const STATUS_MAP: Record<string, { label: string; color: string; bg: string; ico
   new: { label: 'Новый', color: 'text-blue-600', bg: 'bg-blue-50', icon: Clock },
   processing: { label: 'В обработке', color: 'text-amber-600', bg: 'bg-amber-50', icon: Package },
   collecting: { label: 'Сборка', color: 'text-purple-600', bg: 'bg-purple-50', icon: Package },
+  ready: { label: 'Готов к выдаче', color: 'text-teal-600', bg: 'bg-teal-50', icon: CheckCircle },
   done: { label: 'Выполнен', color: 'text-primary', bg: 'bg-primary/10', icon: CheckCircle },
   cancelled: { label: 'Отменён', color: 'text-danger', bg: 'bg-red-50', icon: X },
 };

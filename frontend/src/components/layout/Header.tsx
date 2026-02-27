@@ -13,7 +13,7 @@ export default function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [userDropdown, setUserDropdown] = useState(false);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
-  const [activeSubs, setActiveSubs] = useState<{name: string; daysLeft: number}[]>([]);
+  const [activeSubs, setActiveSubs] = useState<{name: string; daysLeft: number; subscriptionId: number}[]>([]);
   const location = useLocation();
   const navigate = useNavigate();
   const isHome = location.pathname === '/';
@@ -35,14 +35,14 @@ export default function Header() {
   useEffect(() => {
     if (!user?.id) { setActiveSubs([]); return; }
     fetchUserSubscriptions(user.id).then(data => {
-      const subs: {name: string; daysLeft: number}[] = [];
+      const subs: {name: string; daysLeft: number; subscriptionId: number}[] = [];
       for (const s of (data.plan_subscriptions || [])) {
         const days = Math.max(0, Math.ceil((new Date(s.expires_at).getTime() - Date.now()) / 86400000));
-        subs.push({ name: s.name || `Подписка #${s.subscription_id}`, daysLeft: days });
+        subs.push({ name: s.name || `Подписка #${s.subscription_id}`, daysLeft: days, subscriptionId: s.subscription_id });
       }
       for (const s of (data.product_subscriptions || [])) {
         const days = Math.max(0, Math.ceil((new Date(s.expires_at).getTime() - Date.now()) / 86400000));
-        subs.push({ name: s.name || `Подписка #${s.product_id}`, daysLeft: days });
+        subs.push({ name: s.name || `Подписка #${s.product_id}`, daysLeft: days, subscriptionId: s.product_id });
       }
       setActiveSubs(subs);
     }).catch(() => {});
@@ -142,12 +142,23 @@ export default function Header() {
                         {activeSubs.length > 0 && (
                           <div className="px-4 py-2.5 border-b border-border">
                             {activeSubs.map((sub, idx) => (
-                              <div key={idx} className="flex items-center gap-2 text-[12px] py-1">
-                                <CreditCard size={12} className="text-purple-500 shrink-0" />
-                                <span className="font-semibold text-text truncate">{sub.name}</span>
-                                <span className="ml-auto text-[11px] text-primary font-bold whitespace-nowrap">
-                                  Активна {sub.daysLeft} {sub.daysLeft === 1 ? 'день' : sub.daysLeft < 5 ? 'дня' : 'дней'}
-                                </span>
+                              <div key={idx} className="flex items-center gap-2 text-[12px] py-1.5">
+                                <div className="w-6 h-6 rounded-full bg-gradient-to-br from-purple-400 to-indigo-500 flex items-center justify-center shrink-0">
+                                  <CreditCard size={11} className="text-white" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <span className="font-semibold text-text truncate block text-[12px]">{sub.name}</span>
+                                  <span className="text-[10px] text-primary font-bold">
+                                    Активна {sub.daysLeft} {sub.daysLeft === 1 ? 'день' : sub.daysLeft < 5 ? 'дня' : 'дней'}
+                                  </span>
+                                </div>
+                                <Link
+                                  to={`/subscription/${sub.subscriptionId}`}
+                                  onClick={() => setUserDropdown(false)}
+                                  className="text-[10px] text-purple-600 font-semibold hover:text-purple-800 whitespace-nowrap px-2 py-1 rounded-md hover:bg-purple-50 transition-colors"
+                                >
+                                  Подробнее
+                                </Link>
                               </div>
                             ))}
                           </div>
@@ -216,6 +227,30 @@ export default function Header() {
             >
               <Share2 size={16} /> Позвать друга в кооператив
             </button>
+          )}
+          {user && activeSubs.length > 0 && (
+            <div className="border-t border-border pt-2 mt-1 space-y-1.5">
+              <div className="px-4 text-[11px] font-bold text-muted uppercase tracking-wider">Мои подписки</div>
+              {activeSubs.map((sub, idx) => (
+                <Link
+                  key={idx}
+                  to={`/subscription/${sub.subscriptionId}`}
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center gap-2.5 px-4 py-2.5 rounded-lg hover:bg-purple-50 transition-all"
+                >
+                  <div className="w-7 h-7 rounded-full bg-gradient-to-br from-purple-400 to-indigo-500 flex items-center justify-center shrink-0">
+                    <CreditCard size={13} className="text-white" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold text-text truncate">{sub.name}</div>
+                    <div className="text-[11px] text-primary font-bold">
+                      Активна {sub.daysLeft} {sub.daysLeft === 1 ? 'день' : sub.daysLeft < 5 ? 'дня' : 'дней'}
+                    </div>
+                  </div>
+                  <span className="text-[11px] text-purple-600 font-semibold">Подробнее</span>
+                </Link>
+              ))}
+            </div>
           )}
           <div className="border-t border-border pt-2 mt-1">
             {user ? (

@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════
--- Unified migration script: v3 → v4 → v5 → v6
+-- Unified migration script: v3 → v4 → v5 → v6 → v7
 -- Run this on existing production databases that have v2 or earlier schema.
 -- All statements are idempotent (safe to re-run).
 -- ═══════════════════════════════════════════════════════════════
@@ -223,6 +223,13 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_column THEN NULL;
 END $$;
 
+-- ── Migration v7: "ready" status (документация) ────────────
+-- Новый статус заказа: ready = "Готов к выдаче"
+-- Поток: new -> processing -> collecting -> ready -> done
+-- Статус VARCHAR(30) — изменений схемы не требуется.
+-- Реквизиты оплаты теперь отправляются на стадии "ready", а не "done".
+-- Подписки активируются по-прежнему на стадии "done".
+
 -- ═══════════════════════════════════════════════════════════════
--- Done. All migrations applied.
+-- Done. All migrations applied (v3–v7).
 -- ═══════════════════════════════════════════════════════════════

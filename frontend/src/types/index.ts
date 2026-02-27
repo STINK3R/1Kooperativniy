@@ -93,7 +93,7 @@ export interface Order {
   comment?: string;
   items: string;
   total: number;
-  status: 'new' | 'processing' | 'collecting' | 'done' | 'cancelled';
+  status: 'new' | 'processing' | 'collecting' | 'ready' | 'done' | 'cancelled';
   user_id: number | null;
   created_at?: string;
   can_modify?: boolean;

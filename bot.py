@@ -61,11 +61,13 @@ _rate_store: dict[int, list[float]] = defaultdict(list)
 # Order notification polling
 ORDER_POLL_INTERVAL = 15  # seconds
 _last_notified_order_id: int = 0
+_last_notified_vip_order_id: int = 0
 _poll_task: asyncio.Task | None = None
 
 STATUS_MAP = {
     "new": "🆕 Новый",
     "processing": "⏳ В обработке",
+    "ready": "📬 Готов к выдаче",
     "done": "✅ Выполнен",
     "cancelled": "❌ Отменён",
 }
@@ -825,6 +827,114 @@ async def poll_new_orders(app) -> None:
 
 
 # ──────────────────────────────────────────────
+# VIP Order notification polling (background job)
+# ──────────────────────────────────────────────
+async def poll_new_vip_orders(app) -> None:
+    global _last_notified_vip_order_id
+    bot = app.bot
+
+    initial = db_query("SELECT id FROM coop_vip_orders ORDER BY id DESC LIMIT 1")
+    if initial:
+        _last_notified_vip_order_id = initial[0].get("id", 0)
+    logger.info("📡 VIP order polling started (last_id=%d)", _last_notified_vip_order_id)
+
+    while True:
+        await asyncio.sleep(ORDER_POLL_INTERVAL)
+        try:
+            new_orders = db_query(
+                "SELECT * FROM coop_vip_orders WHERE id > %s ORDER BY id ASC LIMIT 10",
+                (_last_notified_vip_order_id,)
+            )
+            if not new_orders:
+                continue
+
+            for order in new_orders:
+                oid = order.get("id", 0)
+                if oid <= _last_notified_vip_order_id:
+                    continue
+                _last_notified_vip_order_id = oid
+
+                full_name = order.get("full_name", "—")
+                phone = order.get("phone", "—")
+                address = order.get("address", "—")
+                comment = order.get("comment", "")
+                total = order.get("total", 0)
+                user_id = order.get("user_id")
+
+                items_raw = order.get("items", "[]")
+                try:
+                    items = json.loads(items_raw) if isinstance(items_raw, str) else items_raw
+                except Exception:
+                    items = []
+
+                items_list = "\n".join(
+                    f"  • {i.get('name','?')} × {i.get('qty',1)} = {fmt_price(float(i.get('price',0)) * i.get('qty',1))}"
+                    for i in items
+                )
+
+                tg_info = ""
+                user_chat_id = None
+                if user_id:
+                    udata = db_query("SELECT * FROM coop_users WHERE id = %s LIMIT 1", (user_id,))
+                    if udata:
+                        u = udata[0]
+                        tg_un = u.get("telegram_username")
+                        if tg_un:
+                            tg_info = f"\n💬 Telegram: @{tg_un.replace('@','')}"
+                        user_chat_id = u.get("telegram_chat_id")
+
+                # Notify admins — VIP styled message
+                if ADMIN_CHAT_IDS:
+                    admin_msg = (
+                        f"┏━━━━━━━━━━━━━━━━━━━━━━┓\n"
+                        f"   👑 <b>VIP ЗАКАЗ #{oid}</b>\n"
+                        f"┗━━━━━━━━━━━━━━━━━━━━━━┛\n\n"
+                        f"👤 <b>Клиент:</b> {full_name}\n"
+                        f"📱 <b>Тел:</b> {phone}{tg_info}\n"
+                        f"📍 <b>Адрес:</b> {address}"
+                        f"{chr(10) + '💬 <b>Комментарий:</b> <i>' + comment + '</i>' if comment else ''}"
+                        f"\n\n📦 <b>Состав заказа:</b>\n{items_list}\n\n"
+                        f"┌──────────────────────┐\n"
+                        f"  💰 <b>ИТОГО: {fmt_price(total)}</b>\n"
+                        f"└──────────────────────┘"
+                    )
+                    for admin_id in ADMIN_CHAT_IDS:
+                        try:
+                            await bot.send_message(
+                                chat_id=admin_id, text=admin_msg, parse_mode=ParseMode.HTML,
+                            )
+                        except Exception as e:
+                            logger.error("Admin VIP notify #%d (chat %s): %s", oid, admin_id, e)
+
+                # Notify user — VIP styled message
+                if user_chat_id:
+                    user_msg = (
+                        f"┏━━━━━━━━━━━━━━━━━━━━━━┓\n"
+                        f"   👑 <b>VIP ЗАКАЗ #{oid} ПРИНЯТ!</b>\n"
+                        f"┗━━━━━━━━━━━━━━━━━━━━━━┛\n\n"
+                        f"📦 <b>Состав заказа:</b>\n{items_list}\n\n"
+                        f"┌──────────────────────┐\n"
+                        f"  💰 <b>ИТОГО: {fmt_price(total)}</b>\n"
+                        f"└──────────────────────┘\n\n"
+                        f"⭐ Ваш VIP заказ будет обработан в приоритетном порядке!"
+                    )
+                    try:
+                        await bot.send_message(
+                            chat_id=user_chat_id, text=user_msg, parse_mode=ParseMode.HTML,
+                            reply_markup=InlineKeyboardMarkup([
+                                [InlineKeyboardButton("📦 Все заказы", callback_data="orders")],
+                            ]),
+                        )
+                    except Exception as e:
+                        logger.error("User VIP notify #%d (chat %s): %s", oid, user_chat_id, e)
+
+                logger.info("✅ Notified VIP order #%d", oid)
+
+        except Exception as e:
+            logger.error("VIP order poll error: %s", e)
+
+
+# ──────────────────────────────────────────────
 # Startup & Shutdown
 # ──────────────────────────────────────────────
 async def post_init(app) -> None:
@@ -845,6 +955,7 @@ async def post_init(app) -> None:
     logger.info("   Admins (%d): %s", len(ADMIN_CHAT_IDS), ", ".join(ADMIN_CHAT_IDS) if ADMIN_CHAT_IDS else "(не задан)")
 
     _poll_task = asyncio.create_task(poll_new_orders(app))
+    asyncio.create_task(poll_new_vip_orders(app))
 
 
 async def shutdown(app) -> None:

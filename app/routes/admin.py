@@ -22,7 +22,7 @@ bp = Blueprint('admin', __name__)
 
 def _activate_order_subscriptions(cur, order_id, user_id):
     """When an order is marked 'done', check if it contains subscription items and activate them.
-    Subscriptions are managed in coop_subscriptions table (not products)."""
+    Subscriptions are activated automatically in coop_user_subscriptions table."""
     try:
         cur.execute("SELECT items FROM coop_orders WHERE id = %s", (order_id,))
         row = cur.fetchone()
@@ -41,11 +41,11 @@ def _activate_order_subscriptions(cur, order_id, user_id):
             sub = cur.fetchone()
             if sub:
                 days = sub.get("duration_days") or 30
+                # Activate subscription immediately in coop_user_subscriptions
                 cur.execute(
-                    """INSERT INTO coop_product_subscriptions (user_id, product_id, order_id, category_id, expires_at, is_active)
-                       VALUES (%s, %s, %s, NULL, NOW() + INTERVAL '%s days', FALSE)
-                       ON CONFLICT DO NOTHING""",
-                    (user_id, sub_id, order_id, days)
+                    """INSERT INTO coop_user_subscriptions (user_id, subscription_id, expires_at, is_active)
+                       VALUES (%s, %s, NOW() + INTERVAL '%s days', TRUE)""",
+                    (user_id, sub_id, days)
                 )
     except Exception:
         pass  # Don't crash order completion if subscription activation fails
@@ -459,14 +459,14 @@ def api_update_order(oid):
             result = _row_to_dict(cur.fetchone())
             if new_status and old_status and new_status != old_status and result:
                 uid = result.get("user_id")
-                # Load payment template for done orders
+                # Load payment template for "ready" orders (requisites sent at ready stage)
                 payment_info = None
-                if new_status == "done" and payment_template_id:
+                if new_status == "ready" and payment_template_id:
                     cur.execute("SELECT * FROM coop_payment_templates WHERE id = %s LIMIT 1", (payment_template_id,))
                     tpl_row = cur.fetchone()
                     if tpl_row:
                         payment_info = _row_to_dict(tpl_row)
-                elif new_status == "done":
+                elif new_status == "ready":
                     # Use default template if none specified
                     cur.execute("SELECT * FROM coop_payment_templates WHERE is_default = TRUE LIMIT 1")
                     tpl_row = cur.fetchone()

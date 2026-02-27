@@ -1,6 +1,6 @@
 import { API_BASE } from '../../api/client';
 import { useState, useEffect } from 'react';
-import { Check, Loader2, AlertTriangle } from 'lucide-react';
+import { Check, Loader2, AlertTriangle, Sparkles } from 'lucide-react';
 import Modal from '../ui/Modal';
 import AddressFields from '../ui/AddressFields';
 import { useOrderStore, useCartStore, useAuthStore, useNotificationStore } from '../../store';
@@ -175,13 +175,15 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
             {items.map(i => {
               const oc = orderCounts[i.id] || 0;
               const isRisky = i.product_type === 'box' && i.box_size && (oc % i.box_size) < i.box_size / 2;
+              const isSub = i.product_type === 'subscription' || !!i.subscription_id;
               return (
-                <div key={i.id} className="flex items-center justify-between text-[13px] py-1 text-text gap-1.5">
+                <div key={i.id} className={`flex items-center justify-between text-[13px] py-1 text-text gap-1.5 ${isSub ? 'bg-purple-50 -mx-1 px-1 rounded' : ''}`}>
                   <span className="flex items-center gap-1.5 min-w-0">
+                    {isSub && <Sparkles size={13} className="shrink-0 text-purple-500" />}
                     {isRisky && <AlertTriangle size={13} className="shrink-0 text-amber-500" />}
-                    <span className="truncate">{i.name} × {i.qty}</span>
+                    <span className={`truncate ${isSub ? 'font-semibold text-purple-700' : ''}`}>{i.name} × {i.qty}</span>
                   </span>
-                  <span className="whitespace-nowrap">{formatPrice((Number(i.price) || 0) * i.qty)}</span>
+                  <span className={`whitespace-nowrap ${isSub ? 'font-semibold text-purple-600' : ''}`}>{formatPrice((Number(i.price) || 0) * i.qty)}</span>
                 </div>
               );
             })}

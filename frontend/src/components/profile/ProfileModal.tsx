@@ -94,6 +94,7 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
     new: '🆕 Новый',
     processing: '⏳ В обработке',
     collecting: '📦 Сбор',
+    ready: '📬 Готов к выдаче',
     done: '✅ Выполнен',
     cancelled: '❌ Отменён',
   };

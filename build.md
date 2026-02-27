@@ -68,8 +68,9 @@ nano .env
 
 ## 4. Миграции базы данных (обновление с прода)
 
-> **ВАЖНО**: У вас в проде стоит старая версия. Нужно применить миграции v3–v6.
+> **ВАЖНО**: У вас в проде стоит старая версия. Нужно применить миграции v3–v7.
 > Данные в БД **НЕ** потеряются — миграции только **добавляют** таблицы/колонки.
+> v7 не меняет схему — только документирует новый статус "ready".
 
 ### Вариант А: Применить одним скриптом (рекомендуется)
 
@@ -91,6 +92,7 @@ docker compose exec -T db psql -U coop -d coop < db/migrate_v3.sql
 docker compose exec -T db psql -U coop -d coop < db/migrate_v4.sql
 docker compose exec -T db psql -U coop -d coop < db/migrate_v5.sql
 docker compose exec -T db psql -U coop -d coop < db/migrate_v6.sql
+docker compose exec -T db psql -U coop -d coop < db/migrate_v7.sql
 ```
 
 ---

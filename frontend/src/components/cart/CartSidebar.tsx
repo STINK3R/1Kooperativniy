@@ -1,6 +1,6 @@
 import { API_BASE } from '../../api/client';
 import { useState, useEffect } from 'react';
-import { X, ShoppingCart, Minus, Plus, Trash2, AlertTriangle } from 'lucide-react';
+import { X, ShoppingCart, Minus, Plus, Trash2, AlertTriangle, CreditCard, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCartStore, useOrderStore, useNotificationStore, useAuthStore } from '../../store';
 import { formatPrice } from '../../utils/format';
@@ -75,50 +75,81 @@ export default function CartSidebar() {
               <p className="text-[13px] text-muted">Добавьте товары из каталога</p>
             </div>
           ) : (
-            items.map(item => (
-              <div key={item.id} className="flex gap-3.5 py-3.5 border-b border-border last:border-b-0 items-start">
-                {item.image_url ? (
-                  <img src={item.image_url} alt={item.name} className="w-[72px] h-[72px] rounded-[10px] object-cover bg-bg shrink-0 border border-border" />
-                ) : (
-                  <div className="w-[72px] h-[72px] rounded-[10px] bg-bg shrink-0 border border-border flex items-center justify-center text-2xl text-border">📷</div>
-                )}
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-text leading-snug mb-1">{item.name}</div>
-                  {item.product_type === 'box' && (
-                    <span className="inline-block text-[9px] px-1.5 py-0.5 rounded font-bold uppercase mb-1 bg-blue-100 text-blue-700">
-                      📦 Коробочный
-                    </span>
-                  )}
-                  <div className="text-sm font-bold text-primary mb-2.5">{formatPrice(item.price)}</div>
-                  <div className="flex items-center gap-2.5">
-                    <button onClick={() => changeQty(item.id, -1)} className="w-7 h-7 border-[1.5px] border-border rounded-md bg-white flex items-center justify-center text-text hover:border-primary hover:text-primary transition-all cursor-pointer">
-                      <Minus size={14} />
-                    </button>
-                    <span className="text-[15px] font-bold min-w-6 text-center">{item.qty}</span>
-                    <button onClick={() => changeQty(item.id, 1)} className="w-7 h-7 border-[1.5px] border-border rounded-md bg-white flex items-center justify-center text-text hover:border-primary hover:text-primary transition-all cursor-pointer">
-                      <Plus size={14} />
-                    </button>
-                    <button onClick={() => removeItem(item.id)} className="w-7 h-7 bg-red-50 border-none rounded-md flex items-center justify-center text-danger hover:bg-red-100 transition-all cursor-pointer ml-auto">
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                  {item.product_type === 'box' && item.box_size && (() => {
-                    const oc = orderCounts[item.id] || 0;
-                    const cur = oc % item.box_size;
-                    if (cur >= item.box_size / 2) return null;
-                    return (
-                      <div className="flex flex-col gap-0.5 mt-1.5 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
-                        <div className="flex items-center gap-1.5">
-                          <AlertTriangle size={12} className="shrink-0" />
-                          <span>{cur} из {item.box_size} шт. — менее половины коробки</span>
+            items.map(item => {
+              const isSubscription = item.product_type === 'subscription' || !!item.subscription_id;
+
+              if (isSubscription) {
+                return (
+                  <div key={item.id} className="py-3.5 border-b border-border last:border-b-0">
+                    <div className="relative rounded-xl overflow-hidden border border-purple-200 bg-gradient-to-r from-purple-50 via-violet-50 to-indigo-50 p-3.5">
+                      <div className="absolute top-0 right-0 w-20 h-20 bg-gradient-to-bl from-purple-200/40 to-transparent rounded-bl-full" />
+                      <div className="flex items-start gap-3">
+                        <div className="w-[52px] h-[52px] rounded-xl bg-gradient-to-br from-purple-500 via-violet-500 to-indigo-600 flex items-center justify-center shrink-0 shadow-md">
+                          <Sparkles size={22} className="text-white" />
                         </div>
-                        <div className="text-[10px] text-amber-600/80 pl-[18px]">Посмотрите похожие товары в этой категории</div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 mb-1">
+                            <span className="inline-flex items-center gap-1 text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase bg-purple-100 text-purple-700 border border-purple-200">
+                              <CreditCard size={9} /> Подписка
+                            </span>
+                          </div>
+                          <div className="text-sm font-bold text-text leading-snug mb-1">{item.name}</div>
+                          <div className="text-sm font-extrabold text-purple-600">{formatPrice(item.price)}</div>
+                        </div>
+                        <button onClick={() => removeItem(item.id)} className="w-7 h-7 bg-red-50 border-none rounded-md flex items-center justify-center text-danger hover:bg-red-100 transition-all cursor-pointer shrink-0">
+                          <Trash2 size={14} />
+                        </button>
                       </div>
-                    );
-                  })()}
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div key={item.id} className="flex gap-3.5 py-3.5 border-b border-border last:border-b-0 items-start">
+                  {item.image_url ? (
+                    <img src={item.image_url} alt={item.name} className="w-[72px] h-[72px] rounded-[10px] object-cover bg-bg shrink-0 border border-border" />
+                  ) : (
+                    <div className="w-[72px] h-[72px] rounded-[10px] bg-bg shrink-0 border border-border flex items-center justify-center text-2xl text-border">📷</div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold text-text leading-snug mb-1">{item.name}</div>
+                    {item.product_type === 'box' && (
+                      <span className="inline-block text-[9px] px-1.5 py-0.5 rounded font-bold uppercase mb-1 bg-blue-100 text-blue-700">
+                        📦 Коробочный
+                      </span>
+                    )}
+                    <div className="text-sm font-bold text-primary mb-2.5">{formatPrice(item.price)}</div>
+                    <div className="flex items-center gap-2.5">
+                      <button onClick={() => changeQty(item.id, -1)} className="w-7 h-7 border-[1.5px] border-border rounded-md bg-white flex items-center justify-center text-text hover:border-primary hover:text-primary transition-all cursor-pointer">
+                        <Minus size={14} />
+                      </button>
+                      <span className="text-[15px] font-bold min-w-6 text-center">{item.qty}</span>
+                      <button onClick={() => changeQty(item.id, 1)} className="w-7 h-7 border-[1.5px] border-border rounded-md bg-white flex items-center justify-center text-text hover:border-primary hover:text-primary transition-all cursor-pointer">
+                        <Plus size={14} />
+                      </button>
+                      <button onClick={() => removeItem(item.id)} className="w-7 h-7 bg-red-50 border-none rounded-md flex items-center justify-center text-danger hover:bg-red-100 transition-all cursor-pointer ml-auto">
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                    {item.product_type === 'box' && item.box_size && (() => {
+                      const oc = orderCounts[item.id] || 0;
+                      const cur = oc % item.box_size;
+                      if (cur >= item.box_size / 2) return null;
+                      return (
+                        <div className="flex flex-col gap-0.5 mt-1.5 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
+                          <div className="flex items-center gap-1.5">
+                            <AlertTriangle size={12} className="shrink-0" />
+                            <span>{cur} из {item.box_size} шт. — менее половины коробки</span>
+                          </div>
+                          <div className="text-[10px] text-amber-600/80 pl-[18px]">Посмотрите похожие товары в этой категории</div>
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 

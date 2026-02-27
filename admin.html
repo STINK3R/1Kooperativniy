@@ -71,7 +71,7 @@
         .badge-new{background:#EBF5FB;color:#2980b9}.badge-hit{background:#FDEDEC;color:#e74c3c}
         .badge-sale{background:#EAFAF1;color:#27ae60}.badge-vip{background:#FEF9E7;color:#d4ac0d}
         .badge-status-new{background:#EBF5FB;color:#2980b9}.badge-status-processing{background:#FEF9E7;color:#d4ac0d}
-        .badge-status-done{background:#EAFAF1;color:#27ae60}.badge-status-cancelled{background:#FDEDEC;color:#e74c3c}
+        .badge-status-ready{background:#f0fdfa;color:#0d9488}.badge-status-done{background:#EAFAF1;color:#27ae60}.badge-status-cancelled{background:#FDEDEC;color:#e74c3c}
         .alert{padding:12px 16px;border-radius:8px;margin-bottom:16px;font-size:14px;display:none}
         .alert.visible{display:flex;align-items:center;gap:8px}
         .alert-success{background:#EAFAF1;color:#1e8449;border:1px solid #a9dfbf}
@@ -380,6 +380,7 @@
                 <option value="">Все статусы</option>
                 <option value="new">Новый</option>
                 <option value="processing">В обработке</option>
+                <option value="ready">Готов к выдаче</option>
                 <option value="done">Выполнен</option>
                 <option value="cancelled">Отменён</option>
             </select>
@@ -769,6 +770,7 @@
                 <option value="">Все статусы</option>
                 <option value="new">📦 Новый</option>
                 <option value="processing">⏳ В обработке</option>
+                <option value="ready">📬 Готов к выдаче</option>
                 <option value="done">✅ Выполнен</option>
                 <option value="cancelled">❌ Отменён</option>
             </select>
@@ -1800,7 +1802,7 @@ async function deleteSubcategoryHandler(id){
 }
 
 // ---- ORDERS ----
-const STATUS_MAP={new:'Новый',processing:'В обработке',done:'Выполнен',cancelled:'Отменён'};
+const STATUS_MAP={new:'Новый',processing:'В обработке',ready:'Готов к выдаче',done:'Выполнен',cancelled:'Отменён'};
 
 function renderOrdersTable(filtered){
     const tbody=document.getElementById('ordersTableBody');
@@ -2727,8 +2729,8 @@ async function rejectSubscription(id){
 // VIP ADMIN
 // ══════════════════════════════════════════════════
 let vipProducts=[],vipOrders=[],vipCategories=[],vipSubcategories=[],vipSuppliers=[];
-const VIP_STATUS_MAP={new:'📦 Новый',processing:'⏳ В обработке',done:'✅ Выполнен',cancelled:'❌ Отменён'};
-const VIP_STATUS_COLORS={new:'#2980b9',processing:'#d4ac0d',done:'#27ae60',cancelled:'#e74c3c'};
+const VIP_STATUS_MAP={new:'📦 Новый',processing:'⏳ В обработке',ready:'📬 Готов к выдаче',done:'✅ Выполнен',cancelled:'❌ Отменён'};
+const VIP_STATUS_COLORS={new:'#2980b9',processing:'#d4ac0d',ready:'#0d9488',done:'#27ae60',cancelled:'#e74c3c'};
 async function loadVipData(){
     try{
         const d=await _api('/api/admin/vip/data');

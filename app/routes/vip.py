@@ -8,7 +8,7 @@ from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
 from ..utils import rate_limited
-from ..email_service import email_vip_order_confirmation, email_vip_order_status_change
+from ..email_service import email_vip_order_confirmation, email_vip_order_status_change, email_admin_new_vip_order
 
 bp = Blueprint('vip', __name__)
 
@@ -49,7 +49,7 @@ def api_create_vip_order():
                  items_json, float(d["total"]), d.get("user_id"))
             )
             created = _row_to_dict(cur.fetchone())
-            # Send VIP order confirmation email
+            # Send VIP order confirmation email to user
             user_id = d.get("user_id")
             if user_id:
                 cur.execute("SELECT email FROM coop_users WHERE id = %s", (user_id,))
@@ -59,6 +59,14 @@ def api_create_vip_order():
                         email_vip_order_confirmation(d["full_name"], u["email"], created["id"], float(d["total"]), items_list)
                     except:
                         pass
+            # Send VIP order notification email to admin
+            try:
+                email_admin_new_vip_order(
+                    created["id"], d["full_name"], d["phone"],
+                    float(created.get("total", 0)), created.get("items", "[]")
+                )
+            except:
+                pass
         return jsonify(created)
     except Exception as e:
         return jsonify({"error": "Ошибка создания заказа"}), 500
@@ -133,6 +141,7 @@ def api_admin_vip_orders():
 @bp.route("/api/admin/vip/orders/<int:oid>", methods=["PATCH"])
 def api_admin_update_vip_order(oid):
     d = request.json or {}
+    payment_template_id = d.pop("payment_template_id", None)
     try:
         with get_db() as cur:
             sets = ', '.join(f"{k} = %s" for k in d)
@@ -143,6 +152,19 @@ def api_admin_update_vip_order(oid):
             new_status = d.get("status")
             if new_status and result:
                 uid = result.get("user_id")
+                # Load payment template for "ready" VIP orders
+                payment_info = None
+                if new_status == "ready":
+                    if payment_template_id:
+                        cur.execute("SELECT * FROM coop_vip_payment_templates WHERE id = %s LIMIT 1", (payment_template_id,))
+                        tpl_row = cur.fetchone()
+                        if tpl_row:
+                            payment_info = _row_to_dict(tpl_row)
+                    else:
+                        cur.execute("SELECT * FROM coop_vip_payment_templates WHERE is_default = TRUE LIMIT 1")
+                        tpl_row = cur.fetchone()
+                        if tpl_row:
+                            payment_info = _row_to_dict(tpl_row)
                 if uid:
                     cur.execute("SELECT email FROM coop_users WHERE id = %s", (uid,))
                     u = cur.fetchone()
@@ -152,7 +174,8 @@ def api_admin_update_vip_order(oid):
                                 result.get("full_name", ""),
                                 u["email"], oid,
                                 float(result.get("total", 0)),
-                                new_status
+                                new_status,
+                                payment_info=payment_info
                             )
                         except:
                             pass
