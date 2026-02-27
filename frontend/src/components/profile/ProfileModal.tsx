@@ -41,7 +41,6 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
   const [newPass2, setNewPass2] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [orders, setOrders] = useState<Order[]>([]);
   const [tab, setTab] = useState<'profile' | 'orders'>('profile');
 
@@ -77,8 +76,8 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
     if (result.error) { setError(result.error); return; }
     if (result.user) {
       setUser({ ...user, ...result.user });
-      setSuccess('Профиль успешно обновлён!');
-      setTimeout(() => setSuccess(''), 3000);
+      show('Профиль успешно обновлён!', 'success');
+      onClose();
     }
   };
 
@@ -133,7 +132,6 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
       </div>
 
       {error && <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-4">{error}</div>}
-      {success && <div className="text-[13px] text-primary bg-primary/10 px-3.5 py-2.5 rounded-lg mb-4">{success}</div>}
 
       {tab === 'profile' ? (
         <>

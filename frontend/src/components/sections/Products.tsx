@@ -344,7 +344,7 @@ export default function Products() {
         {(activeCategory === '__subscriptions__' || (activeCategory === '__aktual__' && activeSubcategory === -999)) && subscriptionPlans.length > 0 ? (
           <div className="grid grid-cols-3 gap-5 max-md:grid-cols-2 max-sm:grid-cols-1 max-sm:gap-3 mb-8">
             {subscriptionPlans.map(plan => (
-              <div key={plan.id} className="bg-white border-[1.5px] border-purple-200 rounded-2xl p-5 flex flex-col gap-3 hover:border-purple-400 hover:shadow-[0_4px_20px_rgba(139,92,246,0.12)] transition-all">
+              <div key={plan.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('button')) setSelectedSubPlan(plan); }} className="bg-white border-[1.5px] border-purple-200 rounded-2xl p-5 flex flex-col gap-3 hover:border-purple-400 hover:shadow-[0_4px_20px_rgba(139,92,246,0.12)] transition-all cursor-pointer">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center text-white shrink-0">
                     <CreditCard size={20} />

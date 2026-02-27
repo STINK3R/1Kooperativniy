@@ -82,7 +82,7 @@ export default function CartSidebar() {
                 return (
                   <div key={item.id} className="py-3.5 border-b border-border last:border-b-0">
                     <div className="relative rounded-xl overflow-hidden border border-purple-200 bg-gradient-to-r from-purple-50 via-violet-50 to-indigo-50 p-3.5">
-                      <div className="absolute top-0 right-0 w-20 h-20 bg-gradient-to-bl from-purple-200/40 to-transparent rounded-bl-full" />
+                      <div className="absolute top-0 right-0 w-20 h-20 bg-gradient-to-bl from-purple-200/40 to-transparent rounded-bl-full pointer-events-none" />
                       <div className="flex items-start gap-3">
                         <div className="w-[52px] h-[52px] rounded-xl bg-gradient-to-br from-purple-500 via-violet-500 to-indigo-600 flex items-center justify-center shrink-0 shadow-md">
                           <Sparkles size={22} className="text-white" />

@@ -48,6 +48,8 @@ export default function VipCatalog() {
   const [activeSubcategory, setActiveSubcategory] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+
   useEffect(() => {
     Promise.all([
       fetch(`${API_BASE}/api/vip/products`).then(r => r.json()),

@@ -23,14 +23,24 @@ def _send_email_sync(to: str, subject: str, html_body: str):
         msg["To"] = to
         msg["Subject"] = subject
         msg.attach(MIMEText(html_body, "html", "utf-8"))
-        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as s:
-            s.ehlo()
-            s.starttls()
-            s.login(SMTP_USER, SMTP_PASS)
-            s.send_message(msg)
+        port = SMTP_PORT
+        # Port 465 = implicit SSL, others = STARTTLS
+        if port == 465:
+            with smtplib.SMTP_SSL(SMTP_HOST, port, timeout=15) as s:
+                s.login(SMTP_USER, SMTP_PASS)
+                s.send_message(msg)
+        else:
+            with smtplib.SMTP(SMTP_HOST, port, timeout=15) as s:
+                s.ehlo()
+                s.starttls()
+                s.ehlo()
+                s.login(SMTP_USER, SMTP_PASS)
+                s.send_message(msg)
         print(f"✅ Email sent to {to}")
     except Exception as e:
         print(f"❌ Email send error to {to}: {e} (SMTP: {SMTP_HOST}:{SMTP_PORT}, user: {SMTP_USER})")
+        import traceback
+        traceback.print_exc()
 
 
 def send_email(to: str, subject: str, html_body: str):
