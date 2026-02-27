@@ -4,6 +4,7 @@ Email sending and HTML templates.
 
 import os
 import json
+import socket
 import smtplib
 import threading
 from email.mime.text import MIMEText
@@ -11,6 +12,13 @@ from email.mime.multipart import MIMEMultipart
 
 from .config import SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM, SMTP_ENABLED, ADMIN_NOTIFY_EMAIL
 
+# Ошибка "Network is unreachable" в Docker часто связана с попыткой Python использовать IPv6.
+# Принудительно заставляем socket возвращать только IPv4 адреса:
+_orig_getaddrinfo = socket.getaddrinfo
+def _ipv4_getaddrinfo(*args, **kwargs):
+    res = _orig_getaddrinfo(*args, **kwargs)
+    return [r for r in res if r[0] == socket.AF_INET]
+socket.getaddrinfo = _ipv4_getaddrinfo
 
 def _send_email_sync(to: str, subject: str, html_body: str):
     if not SMTP_ENABLED or not to:
