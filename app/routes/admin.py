@@ -32,7 +32,6 @@ def _activate_order_subscriptions(cur, order_id, user_id):
         if isinstance(items, str):
             import json as _json
             items = _json.loads(items)
-        # Check if any order item references a subscription (by subscription_id field)
         for it in items:
             sub_id = it.get("subscription_id")
             if not sub_id:
@@ -41,14 +40,41 @@ def _activate_order_subscriptions(cur, order_id, user_id):
             sub = cur.fetchone()
             if sub:
                 days = sub.get("duration_days") or 30
-                # Activate subscription immediately in coop_user_subscriptions
                 cur.execute(
                     """INSERT INTO coop_user_subscriptions (user_id, subscription_id, expires_at, is_active)
                        VALUES (%s, %s, NOW() + INTERVAL '%s days', TRUE)""",
                     (user_id, sub_id, days)
                 )
     except Exception:
-        pass  # Don't crash order completion if subscription activation fails
+        pass
+
+
+def _deactivate_order_subscriptions(cur, order_id, user_id):
+    """When an order is moved AWAY from 'done', deactivate its subscriptions."""
+    try:
+        cur.execute("SELECT items FROM coop_orders WHERE id = %s", (order_id,))
+        row = cur.fetchone()
+        if not row:
+            return
+        items = row.get("items") or []
+        if isinstance(items, str):
+            import json as _json
+            items = _json.loads(items)
+        for it in items:
+            sub_id = it.get("subscription_id")
+            if not sub_id:
+                continue
+            # Deactivate the most recent subscription for this user+plan
+            cur.execute(
+                """UPDATE coop_user_subscriptions SET is_active = FALSE
+                   WHERE user_id = %s AND subscription_id = %s AND is_active = TRUE
+                   AND id = (SELECT id FROM coop_user_subscriptions
+                             WHERE user_id = %s AND subscription_id = %s AND is_active = TRUE
+                             ORDER BY purchased_at DESC LIMIT 1)""",
+                (user_id, sub_id, user_id, sub_id)
+            )
+    except Exception:
+        pass
 
 
 # ── Login ──────────────────────────────────────
@@ -481,6 +507,9 @@ def api_update_order(oid):
                             float(result.get("total", 0)), new_status,
                             payment_info=payment_info
                         )
+                # Deactivate subscriptions when order moves AWAY from done
+                if old_status == "done" and new_status != "done" and uid:
+                    _deactivate_order_subscriptions(cur, oid, uid)
                 # Activate subscriptions when order is done
                 if new_status == "done" and uid:
                     _activate_order_subscriptions(cur, oid, uid)
@@ -745,65 +774,22 @@ def api_admin_subscription_orders():
         return jsonify([])
 
 
-@bp.route("/api/admin/subscription-approvals")
-def api_admin_subscription_approvals():
-    """List pending subscription approvals — orders with subscriptions that are done."""
+@bp.route("/api/admin/subscription-history")
+def api_admin_subscription_history():
+    """List all user subscriptions (active and expired) from coop_user_subscriptions."""
     try:
         with get_db() as cur:
             cur.execute(
-                """SELECT ps.id, ps.user_id, ps.product_id, ps.order_id, ps.expires_at,
-                          ps.is_active, ps.purchased_at,
+                """SELECT us.id, us.user_id, us.subscription_id, us.purchased_at, us.expires_at, us.is_active,
                           u.full_name as user_name, u.phone as user_phone, u.email as user_email,
-                          s.name as subscription_name, s.duration_days,
-                          o.total as order_total, o.status as order_status
-                   FROM coop_product_subscriptions ps
-                   LEFT JOIN coop_users u ON u.id = ps.user_id
-                   LEFT JOIN coop_subscriptions s ON s.id = ps.product_id
-                   LEFT JOIN coop_orders o ON o.id = ps.order_id
-                   ORDER BY ps.is_active ASC, ps.purchased_at DESC"""
+                          s.name as subscription_name, s.duration_days, s.price as subscription_price
+                   FROM coop_user_subscriptions us
+                   LEFT JOIN coop_users u ON u.id = us.user_id
+                   LEFT JOIN coop_subscriptions s ON s.id = us.subscription_id
+                   ORDER BY us.purchased_at DESC"""
             )
             rows = _rows_to_list(cur.fetchall())
         return jsonify(rows or [])
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@bp.route("/api/admin/subscription-approvals/<int:sid>/approve", methods=["PATCH"])
-def api_admin_approve_subscription(sid):
-    """Approve a pending subscription — set is_active = TRUE and reset expires_at from now."""
-    try:
-        with get_db() as cur:
-            cur.execute("SELECT * FROM coop_product_subscriptions WHERE id = %s LIMIT 1", (sid,))
-            row = cur.fetchone()
-            if not row:
-                return jsonify({"error": "Подписка не найдена"}), 404
-            # Get duration from the subscription plan
-            sub_id = row.get("product_id")
-            days = 30
-            if sub_id:
-                cur.execute("SELECT duration_days FROM coop_subscriptions WHERE id = %s LIMIT 1", (sub_id,))
-                sub = cur.fetchone()
-                if sub:
-                    days = sub.get("duration_days") or 30
-            cur.execute(
-                """UPDATE coop_product_subscriptions
-                   SET is_active = TRUE, expires_at = NOW() + INTERVAL '%s days'
-                   WHERE id = %s RETURNING *""",
-                (days, sid)
-            )
-            result = _row_to_dict(cur.fetchone())
-        return jsonify(result)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@bp.route("/api/admin/subscription-approvals/<int:sid>/reject", methods=["DELETE"])
-def api_admin_reject_subscription(sid):
-    """Reject/delete a pending subscription."""
-    try:
-        with get_db() as cur:
-            cur.execute("DELETE FROM coop_product_subscriptions WHERE id = %s", (sid,))
-        return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 

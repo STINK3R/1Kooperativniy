@@ -14,9 +14,9 @@ from .config import SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM, SMTP_
 
 def _send_email_sync(to: str, subject: str, html_body: str):
     if not SMTP_ENABLED or not to:
-        print(f"📧 Email skipped: SMTP_ENABLED={SMTP_ENABLED}, to={to or 'empty'}")
+        print(f"📧 Email skipped: SMTP_ENABLED={SMTP_ENABLED}, to={to or 'empty'}, SMTP_HOST={SMTP_HOST}, SMTP_USER={SMTP_USER}")
         return
-    print(f"📧 Sending email to {to}: {subject}")
+    print(f"📧 Sending email to {to}: {subject} (SMTP: {SMTP_HOST}:{SMTP_PORT}, from: {SMTP_FROM})")
     try:
         msg = MIMEMultipart("alternative")
         msg["From"] = SMTP_FROM
@@ -30,7 +30,7 @@ def _send_email_sync(to: str, subject: str, html_body: str):
             s.send_message(msg)
         print(f"✅ Email sent to {to}")
     except Exception as e:
-        print(f"❌ Email send error to {to}: {e}")
+        print(f"❌ Email send error to {to}: {e} (SMTP: {SMTP_HOST}:{SMTP_PORT}, user: {SMTP_USER})")
 
 
 def send_email(to: str, subject: str, html_body: str):

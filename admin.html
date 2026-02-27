@@ -534,19 +534,19 @@
         <div class="table-wrap"><table><thead><tr><th>ID</th><th>Название</th><th>Цена</th><th>Дни</th><th>Активна</th><th>Действия</th></tr></thead><tbody id="subscriptionsTableBody"></tbody></table></div>
     </div>
     <div class="card">
-        <div class="card-title"><i class="fas fa-check-circle"></i> Одобрение подписок
-            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="loadSubscriptionApprovals()"><i class="fas fa-sync-alt"></i> Обновить</button>
+        <div class="card-title"><i class="fas fa-history"></i> История подписок
+            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="loadSubscriptionHistory()"><i class="fas fa-sync-alt"></i> Обновить</button>
         </div>
-        <p style="font-size:13px;color:#6B7280;margin-bottom:12px">Пользователи, чьи заказы с подпиской перешли в статус «Выполнен». Одобрите подписку для активации.</p>
+        <p style="font-size:13px;color:#6B7280;margin-bottom:12px">Все активированные подписки пользователей. Подписки активируются автоматически при выполнении заказа.</p>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
-            <div class="search-bar" style="flex:1;min-width:160px;margin-bottom:0;"><i class="fas fa-search"></i><input type="text" id="searchSubApproval" placeholder="Поиск по имени, телефону..." oninput="filterSubApprovals()"></div>
-            <select id="filterSubApprovalStatus" onchange="filterSubApprovals()" class="filter-select">
+            <div class="search-bar" style="flex:1;min-width:160px;margin-bottom:0;"><i class="fas fa-search"></i><input type="text" id="searchSubHistory" placeholder="Поиск по имени..." oninput="filterSubHistory()"></div>
+            <select id="filterSubHistoryStatus" onchange="filterSubHistory()" class="filter-select">
                 <option value="">Все</option>
-                <option value="pending" selected>Ожидают одобрения</option>
-                <option value="active">Одобренные</option>
+                <option value="active">Активные</option>
+                <option value="expired">Истёкшие</option>
             </select>
         </div>
-        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Пользователь</th><th>Телефон</th><th>Подписка</th><th>Заказ</th><th>Статус</th><th>Действия</th></tr></thead><tbody id="subApprovalsTableBody"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Пользователь</th><th>Подписка</th><th>Активирована</th><th>Истекает</th><th>Статус</th></tr></thead><tbody id="subHistoryTableBody"></tbody></table></div>
     </div>
 </div>
 <!-- VIP TAB (Products) -->
@@ -1292,7 +1292,7 @@ async function initAdmin(){
     updatePendingBadge();
     loadHeroVideoPreview();
     // Load new tabs data (subscriptions, VIP, support)
-    try{await loadSubscriptions();await loadSubscriptionApprovals();}catch(e){}
+    try{await loadSubscriptions();await loadSubscriptionHistory();}catch(e){}
     try{await loadVipData();}catch(e){}
     try{await loadSupportTickets();}catch(e){}
     try{await loadTgAdminChatIds();}catch(e){}
@@ -2633,7 +2633,7 @@ function renderSubscriptionsTable(){
             <td style="white-space:nowrap"><strong>${formatPrice(s.price)}</strong></td>
             <td>${s.duration_days} дн.</td>
             <td><label style="cursor:pointer"><input type="checkbox" ${s.is_active?'checked':''} onchange="toggleSubscriptionActive(${s.id},this.checked)" style="width:18px;height:18px;accent-color:var(--p)"></label></td>
-            <td><div class="actions"><button class="btn btn-danger btn-sm" onclick="deleteSubscriptionHandler(${s.id})"><i class="fas fa-trash"></i></button></div></td>
+            <td><div class="actions"><button class="btn btn-secondary btn-sm" onclick="editSubscriptionHandler(${s.id})"><i class="fas fa-edit"></i></button> <button class="btn btn-danger btn-sm" onclick="deleteSubscriptionHandler(${s.id})"><i class="fas fa-trash"></i></button></div></td>
         </tr>`;
     }).join('');
 }
@@ -2670,59 +2670,65 @@ async function deleteSubscriptionHandler(id){
     }catch(e){showAlert('Ошибка удаления','error');}
 }
 
-// ── Subscription Approvals ──────────────────────
-let subApprovals=[];
-async function loadSubscriptionApprovals(){
+// ── Subscription Editing ──────────────────────
+async function editSubscriptionHandler(id){
+    const s=adminSubscriptions.find(x=>x.id===id);
+    if(!s) return;
+    const name=prompt('Название подписки:',s.name);
+    if(name===null) return;
+    const priceStr=prompt('Цена:',String(s.price));
+    if(priceStr===null) return;
+    const daysStr=prompt('Длительность (дней):',String(s.duration_days));
+    if(daysStr===null) return;
+    const desc=prompt('Описание:',s.description||'');
+    if(desc===null) return;
     try{
-        subApprovals=await _api('/api/admin/subscription-approvals')||[];
-    }catch(e){subApprovals=[];}
-    renderSubApprovals();
+        const result=await _patch('/api/admin/subscriptions/'+id,{name:name.trim(),price:Number(priceStr)||0,duration_days:Number(daysStr)||30,description:desc.trim()});
+        if(result){
+            const idx=adminSubscriptions.findIndex(x=>x.id===id);
+            if(idx>=0) adminSubscriptions[idx]=result;
+            renderSubscriptionsTable();
+            showAlert('Подписка обновлена!');
+        }
+    }catch(e){showAlert('Ошибка обновления','error');}
 }
-function filterSubApprovals(){renderSubApprovals();}
-function renderSubApprovals(){
-    const search=(document.getElementById('searchSubApproval')?.value||'').toLowerCase();
-    const statusFilter=document.getElementById('filterSubApprovalStatus')?.value||'';
-    let list=subApprovals;
+
+// ── Subscription History ──────────────────────
+let subHistory=[];
+async function loadSubscriptionHistory(){
+    try{
+        subHistory=await _api('/api/admin/subscription-history')||[];
+    }catch(e){subHistory=[];}
+    renderSubHistory();
+}
+function filterSubHistory(){renderSubHistory();}
+function renderSubHistory(){
+    const search=(document.getElementById('searchSubHistory')?.value||'').toLowerCase();
+    const statusFilter=document.getElementById('filterSubHistoryStatus')?.value||'';
+    let list=subHistory;
     if(search){
-        list=list.filter(s=>(s.user_name||'').toLowerCase().includes(search)||(s.user_phone||'').includes(search)||(s.user_email||'').toLowerCase().includes(search));
+        list=list.filter(s=>(s.user_name||'').toLowerCase().includes(search)||(s.subscription_name||'').toLowerCase().includes(search));
     }
-    if(statusFilter==='pending') list=list.filter(s=>!s.is_active);
-    else if(statusFilter==='active') list=list.filter(s=>s.is_active);
-    const tbody=document.getElementById('subApprovalsTableBody');
+    const now=new Date();
+    if(statusFilter==='active') list=list.filter(s=>s.is_active&&new Date(s.expires_at)>now);
+    else if(statusFilter==='expired') list=list.filter(s=>!s.is_active||new Date(s.expires_at)<=now);
+    const tbody=document.getElementById('subHistoryTableBody');
     if(!tbody) return;
-    if(list.length===0){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:#9CA3AF;padding:24px">Нет записей</td></tr>';return;}
+    if(list.length===0){tbody.innerHTML='<tr><td colspan="6" style="text-align:center;color:#9CA3AF;padding:24px">Нет записей</td></tr>';return;}
     tbody.innerHTML=list.map(s=>{
-        const status=s.is_active?'<span style="color:#27ae60;font-weight:600">✅ Одобрена</span>':'<span style="color:#d4ac0d;font-weight:600">⏳ Ожидает</span>';
-        const actions=s.is_active?'<span style="color:#9CA3AF;font-size:12px">Одобрена</span>':`<button class="btn btn-primary btn-sm" onclick="approveSubscription(${s.id})"><i class="fas fa-check"></i> Одобрить</button> <button class="btn btn-danger btn-sm" onclick="rejectSubscription(${s.id})"><i class="fas fa-times"></i></button>`;
+        const isActive=s.is_active&&new Date(s.expires_at)>now;
+        const status=isActive?'<span style="color:#27ae60;font-weight:600">✅ Активна</span>':'<span style="color:#9CA3AF;font-weight:600">⏳ Истекла</span>';
+        const purchased=s.purchased_at?new Date(s.purchased_at).toLocaleDateString('ru-RU'):'—';
         const expires=s.expires_at?new Date(s.expires_at).toLocaleDateString('ru-RU'):'—';
         return `<tr>
             <td style="color:#9CA3AF;font-size:12px">#${s.id}</td>
-            <td><strong>${s.user_name||'—'}</strong></td>
-            <td style="font-size:12px">${s.user_phone||'—'}</td>
-            <td>${s.subscription_name||'Подписка #'+s.product_id}<br><span style="font-size:11px;color:#6B7280">до ${expires}</span></td>
-            <td style="font-size:12px">${s.order_id?'Заказ #'+s.order_id:'—'}</td>
+            <td><strong>${s.user_name||'—'}</strong><br><span style="font-size:11px;color:#6B7280">${s.user_email||s.user_phone||''}</span></td>
+            <td>${s.subscription_name||'Подписка #'+s.subscription_id}<br><span style="font-size:11px;color:#6B7280">${s.subscription_price?formatPrice(s.subscription_price):''} · ${s.duration_days||'?'} дн.</span></td>
+            <td style="font-size:12px">${purchased}</td>
+            <td style="font-size:12px">${expires}</td>
             <td>${status}</td>
-            <td><div class="actions">${actions}</div></td>
         </tr>`;
     }).join('');
-}
-async function approveSubscription(id){
-    try{
-        await _patch('/api/admin/subscription-approvals/'+id+'/approve',{});
-        const idx=subApprovals.findIndex(s=>s.id===id);
-        if(idx>=0) subApprovals[idx].is_active=true;
-        renderSubApprovals();
-        showAlert('Подписка одобрена!');
-    }catch(e){showAlert('Ошибка одобрения','error');}
-}
-async function rejectSubscription(id){
-    if(!confirm('Отклонить подписку?')) return;
-    try{
-        await _del('/api/admin/subscription-approvals/'+id+'/reject');
-        subApprovals=subApprovals.filter(s=>s.id!==id);
-        renderSubApprovals();
-        showAlert('Подписка отклонена');
-    }catch(e){showAlert('Ошибка','error');}
 }
 
 // ══════════════════════════════════════════════════

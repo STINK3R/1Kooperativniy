@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Clock, Package, CheckCircle, X, ShoppingBag, Loader2 } from 'lucide-react';
+import { Clock, Package, CheckCircle, X, ShoppingBag, Loader2, Crown } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useOrderStore, useAuthStore } from '../../store';
 import { formatPrice, formatDate } from '../../utils/format';
@@ -85,13 +85,19 @@ export default function OrdersHistoryModal({ open, onClose }: Props) {
                     const st = STATUS_MAP[order.status] || STATUS_MAP.new;
                     const Icon = st.icon;
                     let items: { name: string; qty: number; price: number }[] = [];
-                    try { items = JSON.parse(order.items); } catch { /* empty */ }
+                    try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (order.items || []); } catch { /* empty */ }
 
                     return (
-                      <div key={order.id} className="border border-border rounded-xl p-4 hover:border-primary/20 transition-colors">
+                      <div key={`${order.is_vip ? 'vip' : 'ord'}-${order.id}`} className="border border-border rounded-xl p-4 hover:border-primary/20 transition-colors">
                         <div className="flex items-center justify-between mb-2.5">
                           <div className="flex items-center gap-2">
-                            <span className="text-[15px] font-bold text-text">Заказ #{order.id}</span>
+                            <span className="text-[15px] font-bold text-text">
+                              {order.is_vip && <Crown size={14} className="inline text-amber-500 mr-1" />}
+                              Заказ #{order.id}
+                            </span>
+                            {order.is_vip && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">VIP</span>
+                            )}
                             <span className={`flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${st.color} ${st.bg}`}>
                               <Icon size={11} /> {st.label}
                             </span>

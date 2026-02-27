@@ -3,7 +3,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown, CreditCard } from 'lucide-react';
 import { useAuthStore, useNotificationStore } from '../../store';
 import { getInitials, getFirstName } from '../../utils/format';
-import { fetchUserSubscriptions } from '../../api/client';
+import { fetchUserSubscriptions, fetchSubscriptions } from '../../api/client';
+import SubscriptionDetailModal from '../sections/SubscriptionDetail';
+import type { Subscription } from '../../types';
 import MusicPlayer from '../music/MusicPlayer';
 import OrdersHistoryModal from '../order/OrdersHistoryModal';
 
@@ -14,6 +16,13 @@ export default function Header() {
   const [userDropdown, setUserDropdown] = useState(false);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [activeSubs, setActiveSubs] = useState<{name: string; daysLeft: number; subscriptionId: number}[]>([]);
+  const [subDetailOpen, setSubDetailOpen] = useState(false);
+  const [subDetailData, setSubDetailData] = useState<Subscription | null>(null);
+  const [allSubPlans, setAllSubPlans] = useState<Subscription[]>([]);
+
+  useEffect(() => {
+    fetchSubscriptions().then(setAllSubPlans).catch(() => {});
+  }, []);
   const location = useLocation();
   const navigate = useNavigate();
   const isHome = location.pathname === '/';
@@ -152,13 +161,16 @@ export default function Header() {
                                     Активна {sub.daysLeft} {sub.daysLeft === 1 ? 'день' : sub.daysLeft < 5 ? 'дня' : 'дней'}
                                   </span>
                                 </div>
-                                <Link
-                                  to={`/subscription/${sub.subscriptionId}`}
-                                  onClick={() => setUserDropdown(false)}
-                                  className="text-[10px] text-purple-600 font-semibold hover:text-purple-800 whitespace-nowrap px-2 py-1 rounded-md hover:bg-purple-50 transition-colors"
+                                <button
+                                  onClick={() => {
+                                    const plan = allSubPlans.find(p => p.id === sub.subscriptionId);
+                                    if (plan) { setSubDetailData(plan); setSubDetailOpen(true); }
+                                    setUserDropdown(false);
+                                  }}
+                                  className="text-[10px] text-purple-600 font-semibold hover:text-purple-800 whitespace-nowrap px-2 py-1 rounded-md hover:bg-purple-50 transition-colors cursor-pointer bg-transparent border-none"
                                 >
                                   Подробнее
-                                </Link>
+                                </button>
                               </div>
                             ))}
                           </div>
@@ -232,11 +244,14 @@ export default function Header() {
             <div className="border-t border-border pt-2 mt-1 space-y-1.5">
               <div className="px-4 text-[11px] font-bold text-muted uppercase tracking-wider">Мои подписки</div>
               {activeSubs.map((sub, idx) => (
-                <Link
+                <button
                   key={idx}
-                  to={`/subscription/${sub.subscriptionId}`}
-                  onClick={() => setMenuOpen(false)}
-                  className="flex items-center gap-2.5 px-4 py-2.5 rounded-lg hover:bg-purple-50 transition-all"
+                  onClick={() => {
+                    const plan = allSubPlans.find(p => p.id === sub.subscriptionId);
+                    if (plan) { setSubDetailData(plan); setSubDetailOpen(true); }
+                    setMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-lg hover:bg-purple-50 transition-all cursor-pointer bg-transparent border-none text-left"
                 >
                   <div className="w-7 h-7 rounded-full bg-gradient-to-br from-purple-400 to-indigo-500 flex items-center justify-center shrink-0">
                     <CreditCard size={13} className="text-white" />
@@ -248,7 +263,7 @@ export default function Header() {
                     </div>
                   </div>
                   <span className="text-[11px] text-purple-600 font-semibold">Подробнее</span>
-                </Link>
+                </button>
               ))}
             </div>
           )}
@@ -273,6 +288,9 @@ export default function Header() {
 
       {/* Orders History Modal */}
       <OrdersHistoryModal open={ordersModalOpen} onClose={() => setOrdersModalOpen(false)} />
+
+      {/* Subscription Detail Modal */}
+      <SubscriptionDetailModal sub={subDetailData} open={subDetailOpen} onClose={() => setSubDetailOpen(false)} />
     </>
   );
 }

@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect, useCallback, memo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Star, ChevronDown, Lock, UserPlus, ShoppingCart, Check, Clock, Truck, Package, X, AlertTriangle, CreditCard } from 'lucide-react';
+import { Search, Star, ChevronDown, ChevronRight, Lock, UserPlus, ShoppingCart, Check, Clock, Truck, Package, X, AlertTriangle, CreditCard } from 'lucide-react';
+import SubscriptionDetailModal from './SubscriptionDetail';
 import { useAppStore, useAuthStore, useCartStore, useNotificationStore } from '../../store';
 import { formatPrice, getBadgePriority } from '../../utils/format';
 import { API_BASE, fetchUserSubscriptions } from '../../api/client';
@@ -35,8 +36,9 @@ export default function Products() {
   const [adultPromptProduct, setAdultPromptProduct] = useState<Product | null>(null);
 
   // Subscription plans from coop_subscriptions
-  interface SubscriptionPlan { id: number; name: string; price: number; duration_days: number; description?: string; }
+  interface SubscriptionPlan { id: number; name: string; price: number; duration_days: number; description?: string; is_active?: boolean; }
   const [subscriptionPlans, setSubscriptionPlans] = useState<SubscriptionPlan[]>([]);
+  const [selectedSubPlan, setSelectedSubPlan] = useState<SubscriptionPlan | null>(null);
   useEffect(() => {
     fetch(`${API_BASE}/api/subscriptions`)
       .then(r => r.json())
@@ -352,20 +354,35 @@ export default function Products() {
                     <div className="text-xs text-muted">{plan.duration_days} дней</div>
                   </div>
                 </div>
-                {plan.description && (
-                  <p className="text-[13px] text-muted leading-relaxed">{plan.description}</p>
-                )}
+                {/* "Подробнее" link */}
+                <button
+                  onClick={() => setSelectedSubPlan(plan)}
+                  className="flex items-center gap-1 text-[13px] text-purple-500 font-semibold hover:text-purple-700 transition-colors cursor-pointer bg-transparent border-none p-0 self-start"
+                >
+                  Подробнее <ChevronRight size={14} />
+                </button>
                 <div className="flex items-center justify-between mt-auto pt-3 border-t border-purple-100">
                   <div className="text-lg font-extrabold text-purple-600">{formatPrice(plan.price)}</div>
                   {(() => {
                     const alreadyHas = userPlanSubs.some(s => s.subscription_id === plan.id) || userProductSubs.some(s => s.product_id === plan.id);
+                    const inCart = cartItems.some(ci => ci.id === -plan.id);
                     if (alreadyHas) {
                       const sub = userPlanSubs.find(s => s.subscription_id === plan.id) || userProductSubs.find(s => s.product_id === plan.id);
                       const daysLeft = sub ? Math.max(0, Math.ceil((new Date(sub.expires_at).getTime() - Date.now()) / 86400000)) : 0;
                       return (
                         <span className="px-4 py-2 bg-green-50 text-green-600 rounded-lg text-[13px] font-bold flex items-center gap-1.5">
-                          ✅ Активна · {daysLeft} {daysLeft === 1 ? 'день' : daysLeft < 5 ? 'дня' : 'дней'}
+                          <Check size={14} /> Активна · {daysLeft} {daysLeft === 1 ? 'день' : daysLeft < 5 ? 'дня' : 'дней'}
                         </span>
+                      );
+                    }
+                    if (inCart) {
+                      return (
+                        <button
+                          onClick={() => { removeItem(-plan.id); show(`"${plan.name}" убрана из корзины`, 'success'); }}
+                          className="px-4 py-2 bg-purple-50 text-purple-600 border-[1.5px] border-purple-300 rounded-lg text-[13px] font-bold cursor-pointer hover:bg-purple-100 transition-all flex items-center gap-1.5"
+                        >
+                          <Check size={14} /> В корзине
+                        </button>
                       );
                     }
                     return user ? (
@@ -556,6 +573,13 @@ export default function Products() {
             />
           )}
         </AnimatePresence>
+
+        {/* Subscription Detail Modal */}
+        <SubscriptionDetailModal
+          sub={selectedSubPlan as any}
+          open={!!selectedSubPlan}
+          onClose={() => setSelectedSubPlan(null)}
+        />
       </div>
     </section>
   );

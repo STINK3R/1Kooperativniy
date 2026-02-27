@@ -240,7 +240,16 @@ def api_user_orders(user_id):
         with get_db() as cur:
             cur.execute("SELECT * FROM coop_orders WHERE user_id = %s ORDER BY created_at DESC", (user_id,))
             orders = _rows_to_list(cur.fetchall())
-        return jsonify(orders or [])
+            for o in orders:
+                o["is_vip"] = False
+            # Also include VIP orders
+            cur.execute("SELECT * FROM coop_vip_orders WHERE user_id = %s ORDER BY created_at DESC", (user_id,))
+            vip_orders = _rows_to_list(cur.fetchall())
+            for o in vip_orders:
+                o["is_vip"] = True
+            all_orders = orders + vip_orders
+            all_orders.sort(key=lambda x: x.get("created_at", ""), reverse=True)
+        return jsonify(all_orders or [])
     except:
         return jsonify([]), 500
 

@@ -133,7 +133,10 @@ export const useCartStore = create<CartState>((set, get) => ({
     const { items } = get();
     const existing = items.find((i) => i.id === product.id);
     let newItems: CartItem[];
+    // Subscriptions: only allow qty=1, don't increment
+    const isSub = (product as any).product_type === 'subscription' || !!(product as any).subscription_id;
     if (existing) {
+      if (isSub) return; // already in cart
       newItems = items.map((i) => i.id === product.id ? { ...i, qty: i.qty + 1 } : i);
     } else {
       newItems = [...items, {

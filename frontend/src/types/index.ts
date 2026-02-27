@@ -25,7 +25,7 @@ export interface Product {
   image_url?: string | null;
   images?: ProductImage[];
   is_available: boolean;
-  product_type?: 'piece' | 'box';
+  product_type?: 'piece' | 'box' | 'subscription';
   box_size?: number | null;
   requires_subscription?: boolean;
   is_adult?: boolean;
@@ -80,7 +80,7 @@ export interface CartItem {
   price: number | null;
   image_url?: string | null;
   qty: number;
-  product_type?: 'piece' | 'box' | 'subscription';
+  product_type?: 'piece' | 'box' | 'subscription' | string;
   box_size?: number | null;
   subscription_id?: number | null;
 }
@@ -97,6 +97,7 @@ export interface Order {
   user_id: number | null;
   created_at?: string;
   can_modify?: boolean;
+  is_vip?: boolean;
 }
 
 export interface Review {
