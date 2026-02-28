@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Save, Loader2, Clock, Package } from 'lucide-react';
+import { Save, Loader2, Clock, Package, Phone } from 'lucide-react';
 import Modal from '../ui/Modal';
+import AddressFields from '../ui/AddressFields';
+import { formatPhoneDisplay, handlePhoneChange, getPhoneDigits } from '../../utils/phone';
 import { useAuthStore, useNotificationStore } from '../../store';
 import { updateUser, fetchUserOrders, cancelOrder } from '../../api/client';
 import { getInitials, formatPrice, formatDate } from '../../utils/format';
@@ -36,6 +38,7 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
   const [phone, setPhone] = useState(user.phone || '');
   const [email, setEmail] = useState(user.email || '');
   const [address, setAddress] = useState(user.address || '');
+  const [editingAddress, setEditingAddress] = useState(false);
   const [telegram, setTelegram] = useState(user.telegram_username || '');
   const [newPass, setNewPass] = useState('');
   const [newPass2, setNewPass2] = useState('');
@@ -151,7 +154,11 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
           </div>
           <div className="mb-4">
             <label className="block text-[13px] font-semibold text-text mb-1.5">Телефон *</label>
-            <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit]" />
+            <div className="relative">
+              <Phone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <div className="absolute left-9 top-0 bottom-0 flex items-center text-sm text-text pointer-events-none select-none font-[inherit]">+7</div>
+              <input type="tel" value={formatPhoneDisplay(getPhoneDigits(phone))} onChange={e => handlePhoneChange(e.target.value, setPhone)} placeholder=" (999) 000-00-00" className="w-full pl-14 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit]" />
+            </div>
           </div>
           <div className="mb-4">
             <label className="block text-[13px] font-semibold text-text mb-1.5">Email</label>
@@ -159,7 +166,22 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
           </div>
           <div className="mb-4">
             <label className="block text-[13px] font-semibold text-text mb-1.5">Адрес доставки *</label>
-            <input value={address} onChange={e => setAddress(e.target.value)} className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit]" />
+            {editingAddress ? (
+              <>
+                <AddressFields value={address} onChange={setAddress} />
+                <div className="flex items-center gap-2 mt-2">
+                  <p className="text-[11px] text-amber-600 flex-1">При смене адреса вы будете подключены к локальному форуму по новому адресу</p>
+                  <button type="button" onClick={() => { setEditingAddress(false); setAddress(user.address || ''); }} className="text-[12px] text-muted hover:text-text bg-transparent border-none cursor-pointer underline shrink-0">Отмена</button>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center gap-3">
+                <div className="flex-1 px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-gray-50 truncate">{address || 'Не указан'}</div>
+                <button type="button" onClick={() => { setAddress(''); setEditingAddress(true); }} className="px-3.5 py-2.5 bg-primary/10 text-primary border-[1.5px] border-primary/20 rounded-lg text-[13px] font-semibold cursor-pointer hover:bg-primary/15 transition-all whitespace-nowrap shrink-0">
+                  Сменить адрес
+                </button>
+              </div>
+            )}
           </div>
           <div className="mb-4">
             <label className="block text-[13px] font-semibold text-text mb-1.5">Telegram username</label>

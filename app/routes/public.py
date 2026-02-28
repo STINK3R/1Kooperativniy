@@ -161,6 +161,9 @@ def api_update_user(user_id):
             user = _row_to_dict(cur.fetchone())
             if user:
                 user.pop("password", None)
+            # If address changed, ensure local forum exists for the new address
+            if "address" in updates and updates["address"]:
+                _ensure_local_forum(cur, updates["address"])
         return jsonify({"user": user})
     except Exception as e:
         return jsonify({"error": "Ошибка обновления"}), 500
@@ -180,10 +183,44 @@ def api_forgot_password():
             user = cur.fetchone()
             if not user:
                 return jsonify({"error": "Пользователь с таким email не найден"}), 404
-            temp_pw = secrets.token_urlsafe(8)
-            cur.execute("UPDATE coop_users SET password = %s WHERE id = %s", (hash_password(temp_pw), user['id']))
-        email_forgot_password(user.get("full_name", ""), email, temp_pw)
-        return jsonify({"success": True, "message": "Временный пароль отправлен на email"})
+            token = secrets.token_urlsafe(48)
+            cur.execute(
+                "INSERT INTO coop_password_reset_tokens (user_id, token, expires_at) VALUES (%s, %s, NOW() + INTERVAL '1 hour')",
+                (user['id'], token)
+            )
+        # Build reset link using request host
+        host = request.headers.get('X-Forwarded-Host') or request.headers.get('Host') or 'localhost'
+        scheme = request.headers.get('X-Forwarded-Proto') or request.scheme or 'http'
+        reset_url = f"{scheme}://{host}/?reset_token={token}"
+        email_forgot_password(user.get("full_name", ""), email, reset_url)
+        return jsonify({"success": True, "message": "Ссылка для сброса пароля отправлена на email"})
+    except Exception as e:
+        return jsonify({"error": "Ошибка сервера"}), 500
+
+
+@bp.route("/api/reset-password", methods=["POST"])
+def api_reset_password():
+    if rate_limited():
+        return jsonify({"error": "rate limit"}), 429
+    d = request.json or {}
+    token = (d.get("token") or "").strip()
+    new_password = (d.get("new_password") or "").strip()
+    if not token or not new_password:
+        return jsonify({"error": "Токен и новый пароль обязательны"}), 400
+    if len(new_password) < 6:
+        return jsonify({"error": "Пароль минимум 6 символов"}), 400
+    try:
+        with get_db() as cur:
+            cur.execute(
+                "SELECT * FROM coop_password_reset_tokens WHERE token = %s AND used = FALSE AND expires_at > NOW() LIMIT 1",
+                (token,)
+            )
+            reset = cur.fetchone()
+            if not reset:
+                return jsonify({"error": "Ссылка устарела или уже использована. Запросите новую."}), 400
+            cur.execute("UPDATE coop_users SET password = %s WHERE id = %s", (hash_password(new_password), reset['user_id']))
+            cur.execute("UPDATE coop_password_reset_tokens SET used = TRUE WHERE id = %s", (reset['id'],))
+        return jsonify({"success": True, "message": "Пароль успешно изменён"})
     except Exception as e:
         return jsonify({"error": "Ошибка сервера"}), 500
 
@@ -511,7 +548,7 @@ def api_find_or_create_forum():
 def api_get_subscriptions():
     try:
         with get_db() as cur:
-            cur.execute("SELECT * FROM coop_subscriptions WHERE is_active = TRUE ORDER BY id ASC")
+            cur.execute("SELECT * FROM coop_subscriptions WHERE is_active = TRUE AND (is_vip = FALSE OR is_vip IS NULL) ORDER BY id ASC")
             subs = _rows_to_list(cur.fetchall())
         return jsonify(subs or [])
     except:

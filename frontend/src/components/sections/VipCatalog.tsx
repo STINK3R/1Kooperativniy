@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Crown, ShoppingCart, Lock, ArrowLeft, Check, X, Minus, Plus, Trash2, Sparkles, Heart, TrendingDown, Gem, Search, Star, Globe, MapPin, ArrowRight } from 'lucide-react';
+import { Crown, ShoppingCart, Lock, ArrowLeft, Check, X, Minus, Plus, Trash2, Sparkles, Heart, TrendingDown, Gem, Search, Star, Globe, MapPin, ArrowRight, CreditCard, ChevronRight } from 'lucide-react';
 import { useAuthStore, useNotificationStore } from '../../store';
 import { API_BASE } from '../../api/client';
 import { formatPrice } from '../../utils/format';
@@ -44,6 +44,7 @@ export default function VipCatalog() {
   const [submitting, setSubmitting] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
+  const [vipSubscriptions, setVipSubscriptions] = useState<any[]>([]);
   const [activeCategory, setActiveCategory] = useState<string | null>('__aktual__');
   const [activeSubcategory, setActiveSubcategory] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -54,12 +55,14 @@ export default function VipCatalog() {
     Promise.all([
       fetch(`${API_BASE}/api/vip/products`).then(r => r.json()),
       fetch(`${API_BASE}/api/data`).then(r => r.json()),
-    ]).then(([prods, data]) => {
+      fetch(`${API_BASE}/api/vip/subscriptions`).then(r => r.json()).catch(() => []),
+    ]).then(([prods, data, vipSubs]) => {
       setProducts(Array.isArray(prods) ? prods : []);
       if (data) {
         setCategories(data.categories || []);
         setSubcategories(data.subcategories || []);
       }
+      setVipSubscriptions(Array.isArray(vipSubs) ? vipSubs : []);
     }).catch(() => {}).finally(() => setLoading(false));
   }, []);
 
@@ -89,16 +92,29 @@ export default function VipCatalog() {
     });
   }, []);
 
+  // Map to store subscription metadata for cart items with negative IDs
+  const subMetaMap = useMemo(() => {
+    const map: Record<number, { name: string; price: number; image_url?: string }> = {};
+    vipSubscriptions.forEach((s: any) => {
+      map[-s.id] = { name: `VIP Подписка: ${s.name}`, price: s.price || 0, image_url: s.image_url };
+    });
+    return map;
+  }, [vipSubscriptions]);
+
   const cartTotal = Object.entries(cart).reduce((sum, [id, qty]) => {
-    const p = products.find(x => x.id === Number(id));
-    return sum + (p?.price || 0) * qty;
+    const numId = Number(id);
+    const p = numId > 0 ? products.find(x => x.id === numId) : null;
+    const price = p?.price || subMetaMap[numId]?.price || 0;
+    return sum + price * qty;
   }, 0);
 
   const cartCount = Object.values(cart).reduce((s, q) => s + q, 0);
 
   const cartItems = Object.entries(cart).map(([id, qty]) => {
-    const p = products.find(x => x.id === Number(id));
-    return { id: Number(id), name: p?.name || '', price: p?.price || 0, qty, image_url: p?.image_url };
+    const numId = Number(id);
+    const p = numId > 0 ? products.find(x => x.id === numId) : null;
+    const sub = subMetaMap[numId];
+    return { id: numId, name: p?.name || sub?.name || '', price: p?.price || sub?.price || 0, qty, image_url: p?.image_url || sub?.image_url };
   });
 
   const handleCheckout = async () => {
@@ -140,28 +156,46 @@ export default function VipCatalog() {
     return () => { document.body.style.overflow = ''; };
   }, [cartOpen, selectedProduct]);
 
+  const [selectedSubPlan, setSelectedSubPlan] = useState<any>(null);
   const availCount = products.filter(p => p.is_available !== false).length;
 
   // Filtered products by category/subcategory/search
   const filtered = useMemo(() => {
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      return products.filter(p => p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q));
+    }
+    if (activeCategory === '__subscriptions__') return [];
+    if (activeCategory === '__aktual__' && activeSubcategory === -999) return [];
     let list = products.filter(p => p.is_available !== false);
     if (activeCategory && activeCategory !== '__aktual__') {
       list = list.filter(p => String(p.category_id) === activeCategory);
     }
-    if (activeSubcategory) {
+    if (activeSubcategory && activeSubcategory > 0) {
       list = list.filter(p => p.subcategory_id === activeSubcategory);
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      list = list.filter(p => p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q));
     }
     return list;
   }, [products, activeCategory, activeSubcategory, searchQuery]);
 
+  const showVipSubPlans = activeCategory === '__subscriptions__' || (activeCategory === '__aktual__' && activeSubcategory === -999);
+
   const activeSubs = useMemo(() => {
-    if (!activeCategory || activeCategory === '__aktual__') return [];
+    if (activeCategory === '__aktual__') {
+      const availProducts = products.filter(p => p.is_available !== false);
+      const subPills: { id: number; category_id: number; name: string }[] = [];
+      if (vipSubscriptions.length > 0) {
+        subPills.push({ id: -999, category_id: -999, name: 'Подписки' });
+      }
+      for (const cat of categories) {
+        if (availProducts.some(p => String(p.category_id) === String(cat.id))) {
+          subPills.push({ id: -cat.id, category_id: cat.id, name: cat.name });
+        }
+      }
+      return subPills;
+    }
+    if (!activeCategory || activeCategory === '__subscriptions__') return [];
     return subcategories.filter(sc => String(sc.category_id) === activeCategory);
-  }, [subcategories, activeCategory]);
+  }, [subcategories, activeCategory, products, categories, vipSubscriptions]);
 
   if (!user?.is_vip) {
     return (
@@ -279,6 +313,21 @@ export default function VipCatalog() {
               </span>
             </button>
             )}
+            {vipSubscriptions.length > 0 && (
+              <button
+                onClick={() => { setActiveCategory('__subscriptions__'); setActiveSubcategory(null); }}
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold whitespace-nowrap border-[1.5px] transition-all cursor-pointer shrink-0 ${
+                  activeCategory === '__subscriptions__'
+                    ? 'bg-gradient-to-br from-yellow-400 to-yellow-600 text-gray-800 border-transparent shadow-[0_4px_20px_rgba(180,130,0,0.25)]'
+                    : 'bg-white text-muted border-border hover:border-yellow-400 hover:text-yellow-700'
+                }`}
+              >
+                <CreditCard size={11} /> Подписки
+                <span className={`text-[11px] px-1.5 rounded-[10px] ${activeCategory === '__subscriptions__' ? 'bg-white/25' : 'bg-yellow-50 text-yellow-700'}`}>
+                  {vipSubscriptions.length}
+                </span>
+              </button>
+            )}
             {categories.filter(cat => products.some(p => p.is_available !== false && String(p.category_id) === String(cat.id))).map(cat => (
               <button
                 key={cat.id}
@@ -320,8 +369,60 @@ export default function VipCatalog() {
           </div>
         )}
 
-        {/* Products grid */}
-        {loading ? (
+        {/* VIP Subscription Plans — shown when Подписки category/subcategory is active */}
+        {showVipSubPlans && vipSubscriptions.length > 0 && (
+          <div className="grid grid-cols-3 gap-5 max-md:grid-cols-2 max-sm:grid-cols-1 max-sm:gap-3 mb-8">
+            {vipSubscriptions.map((plan: any) => (
+              <div key={plan.id} onClick={() => setSelectedSubPlan(plan)} className="bg-white border-[1.5px] border-yellow-200 rounded-2xl overflow-hidden flex flex-col hover:border-yellow-400 hover:shadow-[0_4px_20px_rgba(180,130,0,0.12)] transition-all cursor-pointer">
+                {plan.image_url && (
+                  <div className="w-full h-56 bg-yellow-50 overflow-hidden">
+                    <img src={plan.image_url} alt={plan.name} className="w-full h-full object-contain" />
+                  </div>
+                )}
+                <div className="p-5 flex flex-col gap-3">
+                  <div className="flex items-center gap-3">
+                    {!plan.image_url && (
+                      <div className="w-11 h-11 bg-gradient-to-br from-yellow-400 to-yellow-600 rounded-xl flex items-center justify-center text-white shrink-0">
+                        <CreditCard size={20} />
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[15px] font-bold text-text truncate">{plan.name}</div>
+                      <div className="text-xs text-muted">{plan.duration_days} дней</div>
+                    </div>
+                  </div>
+                  <button onClick={() => setSelectedSubPlan(plan)} className="flex items-center gap-1 text-[13px] text-yellow-600 font-semibold hover:text-yellow-800 transition-colors cursor-pointer bg-transparent border-none p-0 self-start">
+                    Подробнее <ChevronRight size={14} />
+                  </button>
+                  <div className="flex items-center justify-between mt-auto pt-3 border-t border-yellow-100">
+                    <div className="text-lg font-extrabold text-yellow-700">{formatPrice(plan.price)}</div>
+                    {(cart[-plan.id] || 0) > 0 ? (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); removeFromCart(-plan.id); }}
+                        className="px-4 py-2 bg-gradient-to-br from-amber-500 to-amber-700 text-white rounded-lg text-[13px] font-bold border-none cursor-pointer transition-all flex items-center gap-1.5"
+                      >
+                        <Check size={14} /> В корзине
+                      </button>
+                    ) : (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          addToCart({ id: -plan.id, name: `VIP Подписка: ${plan.name}`, price: plan.price, description: plan.description || `${plan.duration_days} дней`, image_url: plan.image_url, is_available: true } as any);
+                        }}
+                        className="px-4 py-2 bg-gradient-to-br from-yellow-400 to-yellow-600 text-gray-800 rounded-lg text-[13px] font-bold border-none cursor-pointer hover:shadow-md transition-all flex items-center gap-1.5"
+                      >
+                        <ShoppingCart size={14} /> В корзину
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Products grid — hidden when subscription plans are showing */}
+        {!showVipSubPlans && (loading ? (
           <div className="grid grid-cols-4 gap-5 max-xl:grid-cols-3 max-md:grid-cols-2 max-[480px]:grid-cols-2 max-sm:gap-3">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="bg-white rounded-xl border border-border overflow-hidden animate-pulse">
@@ -368,21 +469,25 @@ export default function VipCatalog() {
                   {/* Image — same ratio as regular cards */}
                   <div className="w-full pt-[70%] relative bg-bg overflow-hidden">
                     {product.image_url ? (
-                      <img src={product.image_url} alt={product.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+                      <img src={product.image_url} alt={product.name} className="absolute inset-0 w-full h-full object-contain" loading="lazy" />
                     ) : (
                       <div className="absolute inset-0 flex items-center justify-center text-5xl text-border">📷</div>
                     )}
                   </div>
 
                   {/* Body — matches regular card structure */}
-                  <div className="p-4 flex-1 flex flex-col gap-2 max-sm:p-3">
+                  <div className="p-4 flex-1 flex flex-col gap-1 max-sm:p-3">
                     <div className="text-[15px] font-bold text-text leading-snug max-sm:text-[13px] hover:text-amber-700 transition-colors line-clamp-2">{product.name}</div>
-                    {product.description && (
-                      <div className="text-[13px] text-muted leading-relaxed line-clamp-2">{product.description}</div>
-                    )}
                     <div className="flex-1" />
                     <div className="flex items-center justify-between gap-2.5 mt-auto pt-3 border-t border-border max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
-                      <div className="text-lg font-extrabold text-primary max-sm:text-base">{formatPrice(product.price)}</div>
+                      <div>
+                        <div className="text-base font-extrabold text-primary leading-tight">
+                          {formatPrice(product.price)}
+                          {(product as any).pack_quantity && (
+                            <span className="text-[10px] max-sm:text-[9px] text-muted font-medium ml-1">/ {(product as any).pack_quantity} уп{(product as any).pack_weight_kg ? ` — ${String((product as any).pack_weight_kg).replace('.', ',')} кг` : ''}</span>
+                          )}
+                        </div>
+                      </div>
                       {inCart ? (
                         <button onClick={e => { e.stopPropagation(); removeFromCart(product.id); }} className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-gradient-to-br from-amber-500 to-amber-700 text-white border-none rounded-lg text-[13px] font-bold cursor-pointer transition-all whitespace-nowrap max-sm:w-full">
                           <Check size={14} /> В корзине
@@ -398,7 +503,7 @@ export default function VipCatalog() {
               );
             })}
           </div>
-        )}
+        ))}
 
         {/* Floating bottom bar when cart has items (no FAB cart button) */}
         {cartCount > 0 && !cartOpen && (
@@ -624,6 +729,79 @@ export default function VipCatalog() {
                       <ShoppingCart size={15} /> В корзину
                     </button>
                   </div>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* VIP Subscription detail modal */}
+        <AnimatePresence>
+          {selectedSubPlan && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/55 p-4"
+              onClick={() => setSelectedSubPlan(null)}
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                className="bg-white rounded-2xl max-w-lg w-full max-h-[85vh] overflow-hidden shadow-2xl relative flex flex-col"
+                onClick={e => e.stopPropagation()}
+              >
+                <button onClick={() => setSelectedSubPlan(null)} className="absolute top-3 right-3 z-10 w-8 h-8 bg-black/20 backdrop-blur-sm rounded-full flex items-center justify-center text-white hover:bg-black/40 transition-colors cursor-pointer">
+                  <X size={16} />
+                </button>
+                {selectedSubPlan.image_url ? (
+                  <div className="relative shrink-0 bg-yellow-50">
+                    <img src={selectedSubPlan.image_url} alt={selectedSubPlan.name} className="w-full h-[220px] object-contain" />
+                    <div className="px-5 py-3 bg-white border-b border-border">
+                      <h2 className="text-xl font-extrabold text-text">{selectedSubPlan.name}</h2>
+                      <div className="mt-1 flex items-center gap-2 text-yellow-600 text-sm font-medium">
+                        <CreditCard size={13} /> VIP Подписка
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative h-[140px] bg-gradient-to-br from-yellow-400 via-yellow-500 to-amber-600 flex flex-col items-center justify-center text-white px-6 shrink-0">
+                    <Crown size={32} className="mb-2 drop-shadow-lg" />
+                    <h2 className="text-xl font-extrabold text-center drop-shadow-sm">{selectedSubPlan.name}</h2>
+                    <div className="mt-1.5 flex items-center gap-2 text-white/80 text-sm font-medium">
+                      <CreditCard size={13} /> VIP Подписка
+                    </div>
+                  </div>
+                )}
+                <div className="flex-1 overflow-y-auto p-6" style={{ overscrollBehavior: 'contain' }}>
+                  <div className="flex items-center justify-between mb-5 pb-4 border-b border-border">
+                    <div>
+                      <div className="text-xs text-muted font-semibold uppercase tracking-wider mb-1">Стоимость</div>
+                      <div className="text-2xl font-extrabold text-yellow-700">{formatPrice(selectedSubPlan.price)}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-xs text-muted font-semibold uppercase tracking-wider mb-1">Длительность</div>
+                      <div className="text-lg font-bold text-text">{selectedSubPlan.duration_days} дней</div>
+                    </div>
+                  </div>
+                  {selectedSubPlan.description && (
+                    <div className="mb-5">
+                      <div className="text-xs font-semibold text-muted uppercase tracking-wider mb-2">Описание</div>
+                      <p className="text-[14px] text-text leading-relaxed">{selectedSubPlan.description}</p>
+                    </div>
+                  )}
+                </div>
+                <div className="p-5 border-t border-border bg-gray-50/50">
+                  <button
+                    onClick={() => {
+                      addToCart({ id: -selectedSubPlan.id, name: `VIP Подписка: ${selectedSubPlan.name}`, price: selectedSubPlan.price, description: selectedSubPlan.description || `${selectedSubPlan.duration_days} дней`, image_url: selectedSubPlan.image_url, is_available: true } as any);
+                      setSelectedSubPlan(null);
+                    }}
+                    className="w-full py-3 bg-gradient-to-br from-yellow-400 to-yellow-600 text-gray-800 rounded-xl text-sm font-bold cursor-pointer hover:shadow-lg transition-all flex items-center justify-center gap-2"
+                  >
+                    <ShoppingCart size={16} /> Добавить в корзину
+                  </button>
                 </div>
               </motion.div>
             </motion.div>

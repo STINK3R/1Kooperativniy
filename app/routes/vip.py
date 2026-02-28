@@ -194,6 +194,17 @@ def api_admin_delete_vip_order(oid):
         return jsonify({"error": str(e)}), 500
 
 
+@bp.route("/api/vip/subscriptions")
+def api_vip_subscriptions():
+    try:
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_subscriptions WHERE is_vip = TRUE AND is_active = TRUE ORDER BY id ASC")
+            subs = _rows_to_list(cur.fetchall())
+        return jsonify(subs or [])
+    except:
+        return jsonify([])
+
+
 @bp.route("/api/admin/vip/data")
 def api_admin_vip_data():
     try:

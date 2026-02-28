@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS coop_products (
     is_available BOOLEAN DEFAULT TRUE,
     product_type VARCHAR(20) DEFAULT 'piece',
     box_size INTEGER DEFAULT NULL,
+    pack_quantity INTEGER DEFAULT NULL,
+    pack_weight_kg NUMERIC(8,3) DEFAULT NULL,
     counter_reset_at TIMESTAMPTZ DEFAULT NULL,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -206,6 +208,8 @@ CREATE TABLE IF NOT EXISTS coop_subscriptions (
     price NUMERIC(12,2) NOT NULL DEFAULT 0,
     duration_days INTEGER NOT NULL DEFAULT 30,
     description TEXT DEFAULT '',
+    image_url TEXT DEFAULT NULL,
+    is_vip BOOLEAN DEFAULT FALSE,
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -235,6 +239,11 @@ CREATE TABLE IF NOT EXISTS coop_vip_products (
     is_available BOOLEAN DEFAULT TRUE,
     product_type VARCHAR(20) DEFAULT 'piece',
     box_size INTEGER DEFAULT NULL,
+    requires_subscription BOOLEAN DEFAULT FALSE,
+    subscription_id INTEGER DEFAULT NULL,
+    is_adult BOOLEAN DEFAULT FALSE,
+    pack_quantity INTEGER DEFAULT NULL,
+    pack_weight_kg NUMERIC(8,3) DEFAULT NULL,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_vip_products_category ON coop_vip_products(category_id);
@@ -291,6 +300,17 @@ DO $$ BEGIN
     ALTER TABLE coop_users ADD COLUMN is_vip BOOLEAN DEFAULT FALSE;
 EXCEPTION WHEN duplicate_column THEN NULL;
 END $$;
+
+-- Password reset tokens
+CREATE TABLE IF NOT EXISTS coop_password_reset_tokens (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES coop_users(id) ON DELETE CASCADE,
+    token VARCHAR(128) NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_reset_token ON coop_password_reset_tokens(token);
 
 -- 5. Test Reviews
 INSERT INTO coop_reviews (user_name, text, rating) VALUES 

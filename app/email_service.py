@@ -198,7 +198,7 @@ def email_order_status_change(name: str, email: str, order_id: int, total: float
     send_email(email, f"Заказ #{order_id} — {label} | 1Кооперативный", _email_wrapper(content))
 
 
-def email_forgot_password(name: str, email: str, temp_password: str):
+def email_forgot_password(name: str, email: str, reset_url: str):
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
       <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
@@ -209,11 +209,12 @@ def email_forgot_password(name: str, email: str, temp_password: str):
       <h2 style="margin:0;color:#1B5E20;font-size:22px;font-weight:700">Восстановление пароля</h2>
       <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {name}!</p>
     </div>
-    <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Был запрошен сброс пароля для вашего аккаунта. Ваш временный пароль:</p>
-    <div style="background:#f8f9fa;border:2px dashed #2E7D32;border-radius:12px;padding:20px;text-align:center;margin:20px 0">
-      <div style="font-size:32px;font-weight:800;letter-spacing:4px;color:#1B5E20;font-family:monospace">{temp_password}</div>
+    <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Был запрошен сброс пароля для вашего аккаунта. Нажмите кнопку ниже, чтобы задать новый пароль:</p>
+    <div style="text-align:center;margin:24px 0">
+      <a href="{reset_url}" style="display:inline-block;padding:14px 32px;background:linear-gradient(135deg,#2E7D32,#43A047);color:#fff;text-decoration:none;border-radius:10px;font-size:16px;font-weight:700;letter-spacing:0.3px">Сбросить пароль</a>
     </div>
-    <p style="color:#444;font-size:14px;line-height:1.6;margin:0 0 16px">Войдите с этим паролем, затем смените его в профиле.</p>
+    <p style="color:#888;font-size:13px;line-height:1.5;margin:0 0 16px">Или скопируйте ссылку:<br><a href="{reset_url}" style="color:#2E7D32;word-break:break-all">{reset_url}</a></p>
+    <p style="color:#888;font-size:13px;line-height:1.5;margin:0 0 16px">Ссылка действительна в течение 1 часа.</p>
     <div style="background:#FFEBEE;border:1px solid #EF9A9A;border-radius:10px;padding:12px 16px;margin:16px 0">
       <p style="margin:0;font-size:13px;color:#C62828">⚠️ Если вы не запрашивали сброс пароля — проигнорируйте это письмо. Ваш аккаунт в безопасности.</p>
     </div>"""

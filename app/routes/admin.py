@@ -292,7 +292,8 @@ def api_update_product(pid):
                     d['counter_reset_at'] = time.strftime('%Y-%m-%dT%H:%M:%S')
             _PRODUCT_COLS = {'name','price','description','category_id','subcategory_id','supplier_id',
                             'badge','image_url','is_available','product_type','box_size',
-                            'counter_reset_at','requires_subscription','is_adult'}
+                            'counter_reset_at','requires_subscription','is_adult',
+                            'pack_quantity','pack_weight_kg'}
             safe = {k: v for k, v in d.items() if k in _PRODUCT_COLS}
             if not safe:
                 cur.execute("SELECT * FROM coop_products WHERE id = %s", (pid,))
@@ -708,8 +709,12 @@ def api_delete_review(rid):
 @bp.route("/api/admin/subscriptions")
 def api_admin_subscriptions():
     try:
+        vip = request.args.get("vip")
         with get_db() as cur:
-            cur.execute("SELECT * FROM coop_subscriptions ORDER BY id ASC")
+            if vip == "1":
+                cur.execute("SELECT * FROM coop_subscriptions WHERE is_vip = TRUE ORDER BY id ASC")
+            else:
+                cur.execute("SELECT * FROM coop_subscriptions WHERE is_vip = FALSE OR is_vip IS NULL ORDER BY id ASC")
             subs = _rows_to_list(cur.fetchall())
         return jsonify(subs or [])
     except:
@@ -722,10 +727,10 @@ def api_admin_add_subscription():
     try:
         with get_db() as cur:
             cur.execute(
-                """INSERT INTO coop_subscriptions (category_id, name, price, duration_days, description)
-                   VALUES (%s, %s, %s, %s, %s) RETURNING *""",
+                """INSERT INTO coop_subscriptions (category_id, name, price, duration_days, description, image_url, is_vip)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING *""",
                 (d.get("category_id"), d.get("name", ""), d.get("price", 0),
-                 d.get("duration_days", 30), d.get("description", ""))
+                 d.get("duration_days", 30), d.get("description", ""), d.get("image_url"), d.get("is_vip", False))
             )
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)

@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Clock, Package, CheckCircle, X, ShoppingBag, Loader2, Crown } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Clock, Package, CheckCircle, X, ShoppingBag, Loader2, Crown, ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useOrderStore, useAuthStore } from '../../store';
 import { formatPrice, formatDate } from '../../utils/format';
@@ -21,6 +21,16 @@ interface Props {
 export default function OrdersHistoryModal({ open, onClose }: Props) {
   const { orders, ordersLoading, loadOrders } = useOrderStore();
   const { user } = useAuthStore();
+  const [expandedOrders, setExpandedOrders] = useState<Set<string>>(new Set());
+
+  const toggleOrder = (key: string) => {
+    setExpandedOrders(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (open && user) {
@@ -86,11 +96,17 @@ export default function OrdersHistoryModal({ open, onClose }: Props) {
                     const Icon = st.icon;
                     let items: { name: string; qty: number; price: number }[] = [];
                     try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (order.items || []); } catch { /* empty */ }
+                    const orderKey = `${order.is_vip ? 'vip' : 'ord'}-${order.id}`;
+                    const isExpanded = expandedOrders.has(orderKey);
 
                     return (
-                      <div key={`${order.is_vip ? 'vip' : 'ord'}-${order.id}`} className="border border-border rounded-xl p-4 hover:border-primary/20 transition-colors">
-                        <div className="flex items-center justify-between mb-2.5">
-                          <div className="flex items-center gap-2">
+                      <div key={orderKey} className="border border-border rounded-xl overflow-hidden hover:border-primary/20 transition-colors">
+                        {/* Clickable header — always visible */}
+                        <button
+                          onClick={() => toggleOrder(orderKey)}
+                          className="w-full flex items-center justify-between p-4 bg-transparent border-none cursor-pointer text-left hover:bg-bg/50 transition-colors"
+                        >
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-[15px] font-bold text-text">
                               {order.is_vip && <Crown size={14} className="inline text-amber-500 mr-1" />}
                               Заказ #{order.id}
@@ -101,28 +117,44 @@ export default function OrdersHistoryModal({ open, onClose }: Props) {
                             <span className={`flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${st.color} ${st.bg}`}>
                               <Icon size={11} /> {st.label}
                             </span>
+                            <span className="text-[15px] font-extrabold text-primary ml-1">{formatPrice(order.total)}</span>
                           </div>
-                          <span className="text-[12px] text-muted">{formatDate(order.created_at)}</span>
-                        </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[12px] text-muted">{formatDate(order.created_at)}</span>
+                            <ChevronDown size={16} className={`text-muted transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                          </div>
+                        </button>
 
-                        {items.length > 0 && (
-                          <div className="space-y-1 mb-2.5">
-                            {items.slice(0, 4).map((it, i) => (
-                              <div key={i} className="flex items-center justify-between text-[13px]">
-                                <span className="text-muted truncate flex-1 mr-2">{it.name} × {it.qty}</span>
-                                <span className="text-text font-medium whitespace-nowrap">{formatPrice(it.price * it.qty)}</span>
+                        {/* Collapsible content */}
+                        <AnimatePresence initial={false}>
+                          {isExpanded && (
+                            <motion.div
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: 'auto', opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: 0.2, ease: 'easeInOut' }}
+                              className="overflow-hidden"
+                            >
+                              <div className="px-4 pb-4 pt-0">
+                                {items.length > 0 && (
+                                  <div className="space-y-1 mb-2.5">
+                                    {items.map((it, i) => (
+                                      <div key={i} className="flex items-center justify-between text-[13px]">
+                                        <span className="text-muted truncate flex-1 mr-2">{it.name} × {it.qty}</span>
+                                        <span className="text-text font-medium whitespace-nowrap">{formatPrice(it.price * it.qty)}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+
+                                <div className="flex items-center justify-between pt-2.5 border-t border-border">
+                                  <span className="text-[12px] text-muted">{order.address}</span>
+                                  <span className="text-[15px] font-extrabold text-primary">{formatPrice(order.total)}</span>
+                                </div>
                               </div>
-                            ))}
-                            {items.length > 4 && (
-                              <div className="text-[12px] text-muted">...ещё {items.length - 4} позиций</div>
-                            )}
-                          </div>
-                        )}
-
-                        <div className="flex items-center justify-between pt-2.5 border-t border-border">
-                          <span className="text-[12px] text-muted">{order.address}</span>
-                          <span className="text-[15px] font-extrabold text-primary">{formatPrice(order.total)}</span>
-                        </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
                       </div>
                     );
                   })}

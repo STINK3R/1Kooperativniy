@@ -107,6 +107,15 @@ export default function Products() {
   }, [subcategories, activeCategory, products, categories, subscriptionPlans]);
 
   const filtered = useMemo(() => {
+    // Global search: when user types a query, search across ALL products
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const list = products.filter(p =>
+        p.name.toLowerCase().includes(q) ||
+        (p.description || '').toLowerCase().includes(q)
+      );
+      return [...list].sort((a, b) => getBadgePriority(a.badge) - getBadgePriority(b.badge));
+    }
     let list: Product[];
     if (activeCategory === '__aktual__') {
       if (activeSubcategory === -999) {
@@ -128,13 +137,6 @@ export default function Products() {
     }
     if (activeSubcategory && activeSubcategory > 0) {
       list = list.filter(p => p.subcategory_id === activeSubcategory);
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      list = list.filter(p =>
-        p.name.toLowerCase().includes(q) ||
-        (p.description || '').toLowerCase().includes(q)
-      );
     }
     return [...list].sort((a, b) => getBadgePriority(a.badge) - getBadgePriority(b.badge));
   }, [products, activeCategory, activeSubcategory, searchQuery]);
@@ -344,11 +346,19 @@ export default function Products() {
         {(activeCategory === '__subscriptions__' || (activeCategory === '__aktual__' && activeSubcategory === -999)) && subscriptionPlans.length > 0 ? (
           <div className="grid grid-cols-3 gap-5 max-md:grid-cols-2 max-sm:grid-cols-1 max-sm:gap-3 mb-8">
             {subscriptionPlans.map(plan => (
-              <div key={plan.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('button')) setSelectedSubPlan(plan); }} className="bg-white border-[1.5px] border-purple-200 rounded-2xl p-5 flex flex-col gap-3 hover:border-purple-400 hover:shadow-[0_4px_20px_rgba(139,92,246,0.12)] transition-all cursor-pointer">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center text-white shrink-0">
-                    <CreditCard size={20} />
+              <div key={plan.id} onClick={(e) => { if (!(e.target as HTMLElement).closest('button')) setSelectedSubPlan(plan); }} className="bg-white border-[1.5px] border-purple-200 rounded-2xl overflow-hidden flex flex-col gap-0 hover:border-purple-400 hover:shadow-[0_4px_20px_rgba(139,92,246,0.12)] transition-all cursor-pointer">
+                {(plan as any).image_url && (
+                  <div className="w-full h-56 bg-purple-50 overflow-hidden">
+                    <img src={(plan as any).image_url} alt={plan.name} className="w-full h-full object-contain" />
                   </div>
+                )}
+                <div className="p-5 flex flex-col gap-3">
+                <div className="flex items-center gap-3">
+                  {!(plan as any).image_url && (
+                    <div className="w-11 h-11 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center text-white shrink-0">
+                      <CreditCard size={20} />
+                    </div>
+                  )}
                   <div className="flex-1 min-w-0">
                     <div className="text-[15px] font-bold text-text truncate">{plan.name}</div>
                     <div className="text-xs text-muted">{plan.duration_days} дней</div>
@@ -393,7 +403,7 @@ export default function Products() {
                             name: `Подписка: ${plan.name}`,
                             price: plan.price,
                             description: plan.description || `${plan.duration_days} дней`,
-                            image_url: null,
+                            image_url: (plan as any).image_url || null,
                             is_available: true,
                             category_id: null,
                             subcategory_id: null,
@@ -418,6 +428,7 @@ export default function Products() {
                       </button>
                     );
                   })()}
+                </div>
                 </div>
               </div>
             ))}
@@ -594,7 +605,7 @@ function BoxAggBadge({ product, orderCount, user }: { product: Product; orderCou
     const completedBoxes = Math.floor(orderCount / boxSize);
     
     return (
-      <div className="flex flex-col gap-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-blue-50 text-blue-800">
+      <div className="flex flex-col gap-1 text-[11px] max-sm:text-[9px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-blue-50 text-blue-800">
         <div className="flex items-center gap-1.5">
           <Package size={11} />
           <span>Заказано: {completedBoxes} {completedBoxes === 1 ? 'коробка' : completedBoxes > 1 && completedBoxes < 5 ? 'коробки' : 'коробок'}</span>
@@ -609,7 +620,7 @@ function BoxAggBadge({ product, orderCount, user }: { product: Product; orderCou
   
   if (product.product_type === 'piece') {
     return (
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-green-50 text-green-800">
+      <div className="flex items-center gap-1.5 text-[11px] max-sm:text-[9px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-green-50 text-green-800">
         <Package size={11} />
         <span>Заказано: {orderCount} шт.</span>
       </div>
@@ -628,7 +639,7 @@ function BoxWarningBanner({ product, orderCount, user, compact = false }: { prod
 
   if (compact) {
     return (
-      <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-amber-600" title={currentBoxItems === 0 ? 'Ещё никто не заказал' : `Набрано ${currentBoxItems} из ${boxSize}`}>
+      <div className="flex items-center gap-1.5 mt-1 text-[11px] max-sm:text-[9px] font-semibold text-amber-600" title={currentBoxItems === 0 ? 'Ещё никто не заказал' : `Набрано ${currentBoxItems} из ${boxSize}`}>
         <AlertTriangle size={13} className="text-amber-500 shrink-0" />
         <span>Мало заказано</span>
       </div>
@@ -639,7 +650,7 @@ function BoxWarningBanner({ product, orderCount, user, compact = false }: { prod
     ? `Ещё никто не заказал — нужно собрать полную коробку (заказы складываются с другими пользователями)`
     : `Набрано ${currentBoxItems} из ${boxSize} шт. — менее половины коробки`;
   return (
-    <div className="flex flex-col gap-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-amber-50 text-amber-700 border border-amber-200">
+    <div className="flex flex-col gap-1 text-[11px] max-sm:text-[9px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-amber-50 text-amber-700 border border-amber-200">
       <div className="flex items-center gap-1.5">
         <AlertTriangle size={12} className="shrink-0" />
         <span>{msg}</span>
@@ -766,7 +777,12 @@ function ProductDetailModal({ product, supplier, user, inCart, orderCount, onAdd
           <BoxWarningBanner product={product} orderCount={orderCount} user={user} />
           <div className="flex items-center justify-between gap-3 pt-4 border-t border-border">
             {user ? (
-              <div className="text-2xl font-extrabold text-primary">{formatPrice(product.price)}</div>
+              <div className="text-2xl font-extrabold text-primary">
+                {formatPrice(product.price)}
+                {product.pack_quantity && (
+                  <span className="text-[11px] text-muted font-medium ml-1.5">/ {product.pack_quantity} уп{product.pack_weight_kg ? ` — ${String(product.pack_weight_kg).replace('.', ',')} кг` : ''}</span>
+                )}
+              </div>
             ) : (
               <div className="text-sm font-semibold text-muted">Цена для участников</div>
             )}
@@ -871,7 +887,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
             src={product.image_url}
             alt={product.name}
             loading="lazy"
-            className={`absolute inset-0 w-full h-full object-cover ${product.is_adult ? 'blur-lg' : ''}`}
+            className={`absolute inset-0 w-full h-full object-contain ${product.is_adult ? 'blur-lg' : ''}`}
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center text-5xl text-border">📷</div>
@@ -889,22 +905,19 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
       </div>
 
       {/* Body */}
-      <div className="p-4 flex-1 flex flex-col gap-2 max-sm:p-3">
+      <div className="p-4 flex-1 flex flex-col gap-1 max-sm:p-3">
         <div className="text-[15px] font-bold text-text leading-snug max-sm:text-[13px] hover:text-primary transition-colors">{product.name}</div>
-        {product.description && (
-          <div className="text-[13px] text-muted leading-relaxed line-clamp-2">{product.description}</div>
-        )}
         <div className="flex-1" />
         {supplier && (
           <div className="flex flex-col gap-0.5 mt-0.5">
             {supplier.delivery_day && (
-              <div className="flex items-center gap-1.5 text-[11px] text-muted">
+              <div className="flex items-center gap-1.5 text-[11px] max-sm:text-[9px] text-muted">
                 <Truck size={10} className="text-primary" />
                 Доставка: {supplier.delivery_day}
               </div>
             )}
             {supplier.assembly_date && (
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-secondary">
+              <div className="flex items-center gap-1.5 text-[11px] max-sm:text-[9px] font-semibold text-secondary">
                 <Clock size={10} />
                 Сборка: {supplier.assembly_date}!
               </div>
@@ -916,7 +929,14 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
         <BoxWarningBanner product={product} orderCount={orderCount} user={user} compact />
         <div className="flex items-center justify-between gap-2.5 mt-auto pt-3 border-t border-border max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
           {user ? (
-            <div className="text-lg font-extrabold text-primary">{formatPrice(product.price)}</div>
+            <div>
+              <div className="text-base font-extrabold text-primary leading-tight">
+                {formatPrice(product.price)}
+                {product.pack_quantity && (
+                  <span className="text-[10px] max-sm:text-[9px] text-muted font-medium ml-1">/ {product.pack_quantity} уп{product.pack_weight_kg ? ` — ${String(product.pack_weight_kg).replace('.', ',')} кг` : ''}</span>
+                )}
+              </div>
+            </div>
           ) : (
             <div className="flex items-center gap-1.5 text-[13px] font-semibold text-muted bg-bg px-2.5 py-1.5 rounded-lg max-sm:text-center max-sm:justify-center">
               <Lock size={11} className="text-primary opacity-70" />

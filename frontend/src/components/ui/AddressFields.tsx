@@ -11,6 +11,7 @@ interface AddressFieldsProps {
 }
 
 const INPUT_CLS = 'w-full pl-9 pr-3 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]';
+const INPUT_DISABLED_CLS = 'w-full pl-9 pr-3 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-muted bg-gray-50 cursor-not-allowed font-[inherit] opacity-60';
 const ICON_CLS = 'absolute left-3 top-3 text-muted pointer-events-none z-10';
 const CONTAINER_CLS = 'relative';
 const SUGGESTIONS_CLS = 'absolute top-full left-0 right-0 mt-1 bg-white border border-border rounded-xl shadow-xl z-[9999] max-h-[200px] overflow-y-auto';
@@ -154,50 +155,58 @@ export default function AddressFields({ value, onChange }: AddressFieldsProps) {
         />
       </div>
 
-      {/* Street */}
+      {/* Street — disabled until city is selected */}
       <div className="relative">
         <Building2 size={15} className={ICON_CLS} />
-        <AddressSuggestions
-          token={DADATA_TOKEN}
-          value={streetSug}
-          defaultQuery={street}
-          onChange={onStreetChange}
-          filterFromBound="street"
-          filterToBound="street"
-          filterLocations={cityFilter}
-          filterRestrictValue
-          inputProps={{ placeholder: 'Улица *', className: INPUT_CLS }}
-          containerClassName={CONTAINER_CLS}
-          suggestionsClassName={SUGGESTIONS_CLS}
-          suggestionClassName={SUGGESTION_CLS}
-          currentSuggestionClassName={CURRENT_CLS}
-          highlightClassName={HIGHLIGHT_CLS}
-          minChars={2}
-          delay={100}
-        />
+        {!city ? (
+          <input type="text" disabled placeholder="Сначала выберите город" className={INPUT_DISABLED_CLS} />
+        ) : (
+          <AddressSuggestions
+            token={DADATA_TOKEN}
+            value={streetSug}
+            defaultQuery={street}
+            onChange={onStreetChange}
+            filterFromBound="street"
+            filterToBound="street"
+            filterLocations={cityFilter}
+            filterRestrictValue
+            inputProps={{ placeholder: 'Улица *', className: INPUT_CLS }}
+            containerClassName={CONTAINER_CLS}
+            suggestionsClassName={SUGGESTIONS_CLS}
+            suggestionClassName={SUGGESTION_CLS}
+            currentSuggestionClassName={CURRENT_CLS}
+            highlightClassName={HIGHLIGHT_CLS}
+            minChars={2}
+            delay={100}
+          />
+        )}
       </div>
 
-      {/* House */}
+      {/* House — disabled until street is selected */}
       <div className="relative">
         <Home size={15} className={ICON_CLS} />
-        <AddressSuggestions
-          token={DADATA_TOKEN}
-          value={houseSug}
-          defaultQuery={house}
-          onChange={onHouseChange}
-          filterFromBound="house"
-          filterToBound="house"
-          filterLocations={streetFilter}
-          filterRestrictValue
-          inputProps={{ placeholder: 'Дом *', className: INPUT_CLS }}
-          containerClassName={CONTAINER_CLS}
-          suggestionsClassName={SUGGESTIONS_CLS}
-          suggestionClassName={SUGGESTION_CLS}
-          currentSuggestionClassName={CURRENT_CLS}
-          highlightClassName={HIGHLIGHT_CLS}
-          minChars={1}
-          delay={80}
-        />
+        {!street ? (
+          <input type="text" disabled placeholder="Сначала выберите улицу" className={INPUT_DISABLED_CLS} />
+        ) : (
+          <AddressSuggestions
+            token={DADATA_TOKEN}
+            value={houseSug}
+            defaultQuery={house}
+            onChange={onHouseChange}
+            filterFromBound="house"
+            filterToBound="house"
+            filterLocations={streetFilter}
+            filterRestrictValue
+            inputProps={{ placeholder: 'Дом *', className: INPUT_CLS }}
+            containerClassName={CONTAINER_CLS}
+            suggestionsClassName={SUGGESTIONS_CLS}
+            suggestionClassName={SUGGESTION_CLS}
+            currentSuggestionClassName={CURRENT_CLS}
+            highlightClassName={HIGHLIGHT_CLS}
+            minChars={1}
+            delay={80}
+          />
+        )}
       </div>
 
       {/* Apartment — plain input, no suggestions needed */}

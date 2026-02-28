@@ -99,6 +99,14 @@ export async function forgotPassword(email: string): Promise<{ success?: boolean
   }
 }
 
+export async function resetPassword(token: string, new_password: string): Promise<{ success?: boolean; error?: string }> {
+  try {
+    return await _post('/api/reset-password', { token, new_password });
+  } catch (e: unknown) {
+    return { error: (e as Error).message };
+  }
+}
+
 // ==================== ORDERS ====================
 export async function createOrder(order: Partial<Order>): Promise<Order | null> {
   try {

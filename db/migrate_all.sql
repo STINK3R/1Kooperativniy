@@ -230,6 +230,68 @@ END $$;
 -- Реквизиты оплаты теперь отправляются на стадии "ready", а не "done".
 -- Подписки активируются по-прежнему на стадии "done".
 
+-- ── Migration v8: Subscriptions, VIP products, password reset ──
+
+DO $$ BEGIN
+    ALTER TABLE coop_subscriptions ADD COLUMN image_url TEXT DEFAULT NULL;
+EXCEPTION WHEN duplicate_column THEN NULL;
+END $$;
+
+DO $$ BEGIN
+    ALTER TABLE coop_subscriptions ADD COLUMN is_vip BOOLEAN DEFAULT FALSE;
+EXCEPTION WHEN duplicate_column THEN NULL;
+END $$;
+
+DO $$ BEGIN
+    ALTER TABLE coop_products ADD COLUMN subscription_id INTEGER DEFAULT NULL;
+EXCEPTION WHEN duplicate_column THEN NULL;
+END $$;
+
+DO $$ BEGIN
+    ALTER TABLE coop_vip_products ADD COLUMN requires_subscription BOOLEAN DEFAULT FALSE;
+EXCEPTION WHEN duplicate_column THEN NULL;
+END $$;
+
+DO $$ BEGIN
+    ALTER TABLE coop_vip_products ADD COLUMN subscription_id INTEGER DEFAULT NULL;
+EXCEPTION WHEN duplicate_column THEN NULL;
+END $$;
+
+DO $$ BEGIN
+    ALTER TABLE coop_vip_products ADD COLUMN is_adult BOOLEAN DEFAULT FALSE;
+EXCEPTION WHEN duplicate_column THEN NULL;
+END $$;
+
+CREATE TABLE IF NOT EXISTS coop_password_reset_tokens (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES coop_users(id) ON DELETE CASCADE,
+    token VARCHAR(128) NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_reset_token ON coop_password_reset_tokens(token);
+
+DO $$ BEGIN
+    ALTER TABLE coop_products ADD COLUMN pack_quantity INTEGER DEFAULT NULL;
+EXCEPTION WHEN duplicate_column THEN NULL;
+END $$;
+
+DO $$ BEGIN
+    ALTER TABLE coop_products ADD COLUMN pack_weight_kg NUMERIC(8,3) DEFAULT NULL;
+EXCEPTION WHEN duplicate_column THEN NULL;
+END $$;
+
+DO $$ BEGIN
+    ALTER TABLE coop_vip_products ADD COLUMN pack_quantity INTEGER DEFAULT NULL;
+EXCEPTION WHEN duplicate_column THEN NULL;
+END $$;
+
+DO $$ BEGIN
+    ALTER TABLE coop_vip_products ADD COLUMN pack_weight_kg NUMERIC(8,3) DEFAULT NULL;
+EXCEPTION WHEN duplicate_column THEN NULL;
+END $$;
+
 -- ═══════════════════════════════════════════════════════════════
--- Done. All migrations applied (v3–v7).
+-- Done. All migrations applied (v3–v8).
 -- ═══════════════════════════════════════════════════════════════

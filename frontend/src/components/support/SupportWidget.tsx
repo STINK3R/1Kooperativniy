@@ -55,6 +55,15 @@ export default function SupportWidget() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  // Lock body scroll when support chat is open
+  useEffect(() => {
+    if (open) {
+      document.body.style.overflow = 'hidden';
+      document.body.style.touchAction = 'none';
+    }
+    return () => { document.body.style.overflow = ''; document.body.style.touchAction = ''; };
+  }, [open]);
+
   const openTicket = async (ticket: SupportTicket) => {
     setActiveTicket(ticket);
     setLoading(true);
@@ -136,11 +145,12 @@ export default function SupportWidget() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 30, scale: 0.95 }}
               transition={{ duration: 0.2 }}
-              className="fixed bottom-[120px] right-5 z-[1700] w-[380px] max-sm:w-[calc(100%-2rem)] max-sm:right-3 max-sm:bottom-[110px] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col"
-              style={{ maxHeight: 'min(520px, 70vh)' }}
+              className="fixed bottom-[120px] right-5 z-[1700] w-[380px] max-sm:w-[calc(100%-2rem)] max-sm:right-4 max-sm:left-4 max-sm:bottom-4 max-sm:top-auto bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+              style={{ maxHeight: 'min(520px, 75vh)' }}
+              onClick={e => e.stopPropagation()}
             >
               {/* Header */}
-              <div className="flex items-center gap-3 px-5 py-4 bg-gradient-to-r from-primary to-primary-light text-white">
+              <div className="flex items-center gap-3 px-5 py-3.5 bg-gradient-to-r from-primary to-primary-light text-white shrink-0">
                 {activeTicket && (
                   <button onClick={() => { setActiveTicket(null); setMessages([]); }} className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/30 transition cursor-pointer">
                     <ChevronLeft size={16} />
@@ -158,10 +168,10 @@ export default function SupportWidget() {
               </div>
 
               {/* Content */}
-              <div className="flex-1 overflow-y-auto">
+              <div className="flex-1 min-h-0 overflow-y-auto" style={{ overscrollBehavior: 'contain' }}>
                 {activeTicket ? (
                   /* Messages view */
-                  <div className="p-4 space-y-3 min-h-[200px]">
+                  <div className="p-4 space-y-3">
                     {loading ? (
                       <div className="text-center text-muted py-8 text-sm">Загрузка...</div>
                     ) : messages.length === 0 ? (

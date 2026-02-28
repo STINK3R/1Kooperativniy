@@ -76,8 +76,8 @@
         .alert.visible{display:flex;align-items:center;gap:8px}
         .alert-success{background:#EAFAF1;color:#1e8449;border:1px solid #a9dfbf}
         .alert-error{background:#FDEDEC;color:#c0392b;border:1px solid #f1948a}
-        .modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.5);z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px}
-        .modal-box{background:white;border-radius:16px;padding:26px;width:100%;max-width:520px;max-height:90vh;overflow-y:auto}
+        .modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.5);z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
+        .modal-box{background:white;border-radius:16px;padding:26px;width:100%;max-width:520px;max-height:90vh;overflow-y:auto;margin:auto}
         .modal-title{font-size:17px;font-weight:700;color:var(--p);margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--bd)}
         .search-bar{position:relative;margin-bottom:14px}
         .search-bar i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#9CA3AF;font-size:14px}
@@ -122,8 +122,37 @@
         .box-size-group.visible{display:flex}
         .box-size-group label{font-size:13px;font-weight:600;color:#2980b9;white-space:nowrap}
         .box-size-group input{width:80px;padding:6px 10px;border:1.5px solid #AED6F1;border-radius:6px;font-size:14px;text-align:center}
-        @media(max-width:768px){.stats-grid{grid-template-columns:1fr 1fr}.form-row{grid-template-columns:1fr}}
-        @media(max-width:480px){.stats-grid{grid-template-columns:1fr}}
+        @media(max-width:768px){
+            .stats-grid{grid-template-columns:1fr 1fr}
+            .form-row{grid-template-columns:1fr}
+            .admin-header{padding:0 12px;height:50px}
+            .admin-logo{font-size:14px;gap:6px}
+            .admin-logo img{width:32px;height:32px}
+            .admin-nav{display:none}
+            .admin-wrap{padding:14px 10px}
+            .card{padding:14px;margin-bottom:14px}
+            .card-title{font-size:14px;margin-bottom:12px;padding-bottom:8px}
+            .tabs{padding:4px;gap:2px;margin-bottom:14px}
+            .tab-btn{padding:8px 10px;font-size:11px;gap:4px}
+            .modal{padding:10px}
+            .modal-box{padding:18px;border-radius:12px;max-height:95vh}
+            .btn{padding:8px 12px;font-size:12px;gap:5px}
+            .btn-sm{padding:5px 8px;font-size:11px}
+            table{font-size:12px}
+            th{padding:8px 6px;font-size:10px}
+            td{padding:8px 6px;font-size:12px}
+            .table-wrap{border-radius:6px}
+            .filter-select{font-size:11px;padding:6px 8px}
+        }
+        @media(max-width:480px){
+            .stats-grid{grid-template-columns:1fr}
+            .admin-header{height:46px;padding:0 8px}
+            .admin-wrap{padding:10px 6px}
+            .card{padding:10px;margin-bottom:10px}
+            .modal-box{padding:14px;max-width:100%}
+            .form-group label{font-size:12px}
+            .form-group input,.form-group select,.form-group textarea{font-size:13px;padding:8px 10px}
+        }
     </style>
 </head>
 <body>
@@ -213,6 +242,7 @@
 <div class="tabs section-tabs" data-section="vip" style="display:none">
     <button class="tab-btn active" data-tab="vip"><i class="fas fa-crown"></i> VIP Товары</button>
     <button class="tab-btn" data-tab="vip-categories"><i class="fas fa-layer-group"></i> VIP Категории</button>
+    <button class="tab-btn" data-tab="vip-subscriptions"><i class="fas fa-credit-card"></i> VIP Подписки</button>
     <button class="tab-btn" data-tab="vip-orders"><i class="fas fa-shopping-bag"></i> VIP Заказы</button>
     <button class="tab-btn" data-tab="vip-suppliers"><i class="fas fa-truck"></i> VIP Поставщики</button>
     <button class="tab-btn" data-tab="vip-users"><i class="fas fa-users"></i> VIP Участники</button>
@@ -239,7 +269,7 @@
             <div class="form-group"><label>Подкатегория</label><select id="pSubcategory"><option value="">Без подкатегории</option></select></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>Значок</label><select id="pBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="vip">VIP</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option></select></div>
+            <div class="form-group"><label>Значок</label><select id="pBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option></select></div>
             <div class="form-group"><label>Поставщик</label><select id="pSupplier"><option value="">Не указан</option></select></div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:16px;padding:12px 16px;background:#FAFAFA;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:14px">
@@ -248,13 +278,20 @@
                 Доступно для заказа
             </label>
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
-                <input type="checkbox" id="pRequiresSub" style="width:18px;height:18px;accent-color:#8B5CF6;">
+                <input type="checkbox" id="pRequiresSub" style="width:18px;height:18px;accent-color:#8B5CF6;" onchange="toggleSubSelect('pSubSelect',this.checked)">
                 Требует подписку
             </label>
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
                 <input type="checkbox" id="pIsAdult" style="width:18px;height:18px;accent-color:#e74c3c;">
                 🔞 18+
             </label>
+        </div>
+        <div id="pSubSelect" style="display:none;margin-bottom:14px">
+            <div class="form-group"><label>Привязать к подписке</label><select id="pSubscriptionId"><option value="">Любая подписка</option></select></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Кол-во упаковок</label><input type="number" id="pPackQty" min="1" placeholder="Напр. 4"></div>
+            <div class="form-group"><label>Вес (кг) — необязательно</label><input type="number" id="pPackWeight" step="0.001" placeholder="Напр. 1.145"></div>
         </div>
         <div class="form-row">
             <div class="form-group"><label>Тип товара</label><select id="pType" onchange="toggleBoxSize('pBoxSizeGroup',this.value)"><option value="piece">Поштучный</option><option value="box">Коробочный</option></select><div class="box-size-group" id="pBoxSizeGroup"><label>Шт. в коробке:</label><input type="number" id="pBoxSize" min="1" value="10" placeholder="10"></div></div>
@@ -525,13 +562,14 @@
         </div>
         <div class="form-row">
             <div class="form-group"><label>Длительность (дней)</label><input type="number" id="subDuration" placeholder="30" value="30"></div>
+            <div class="form-group"><label>Фото подписки</label><div id="subImagePreview" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"></div><div class="file-upload" style="max-width:220px"><div class="file-upload-icon"><i class="fas fa-image"></i></div><div class="file-upload-text"><strong>Загрузить фото</strong></div><input type="file" id="subImageFile" accept="image/*" onchange="onSubImageSelect(this,'create')"></div></div>
         </div>
-        <div class="form-group"><label>Описание</label><input type="text" id="subDesc" placeholder="Без наценки на категорию молочных продуктов"></div>
+        <div class="form-group"><label>Описание</label><textarea id="subDesc" rows="3" placeholder="Описание подписки..."></textarea></div>
         <button class="btn btn-primary" onclick="addSubscriptionHandler()"><i class="fas fa-plus"></i> Добавить подписку</button>
     </div>
     <div class="card">
         <div class="card-title"><i class="fas fa-credit-card"></i> Список подписок</div>
-        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Название</th><th>Цена</th><th>Дни</th><th>Активна</th><th>Действия</th></tr></thead><tbody id="subscriptionsTableBody"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Фото</th><th>Название</th><th>Цена</th><th>Дни</th><th>Активна</th><th>Действия</th></tr></thead><tbody id="subscriptionsTableBody"></tbody></table></div>
     </div>
     <div class="card">
         <div class="card-title"><i class="fas fa-history"></i> История подписок
@@ -574,9 +612,20 @@
                 Доступно для заказа
             </label>
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
+                <input type="checkbox" id="vipPRequiresSub" style="width:18px;height:18px;accent-color:#8B5CF6;" onchange="toggleVipSubSelect('vipPSubSelect',this.checked)">
+                Требует подписку
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
                 <input type="checkbox" id="vipPIsAdult" style="width:18px;height:18px;accent-color:#e74c3c;">
                 🔞 18+
             </label>
+        </div>
+        <div id="vipPSubSelect" style="display:none;margin-bottom:14px">
+            <div class="form-group"><label>Привязать к VIP подписке</label><select id="vipPSubscriptionId"><option value="">Любая подписка</option></select></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Кол-во упаковок</label><input type="number" id="vipPPackQty" min="1" placeholder="Напр. 4"></div>
+            <div class="form-group"><label>Вес (кг) — необязательно</label><input type="number" id="vipPPackWeight" step="0.001" placeholder="Напр. 1.145"></div>
         </div>
         <div class="form-group"><label>Фото (до 7)</label><div id="vipPImagePreview" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"></div><div class="file-upload" id="vipPImageWrap" style="max-width:220px"><div class="file-upload-icon"><i class="fas fa-image"></i></div><div class="file-upload-text"><strong>Добавить фото</strong></div><input type="file" id="vipPImage" accept="image/*" onchange="onVipAddPhoto(this,'create')"></div></div>
         <button class="btn btn-primary" onclick="addVipProductHandler()"><i class="fas fa-plus"></i> Добавить VIP товар</button>
@@ -615,9 +664,20 @@
                 Доступно для заказа
             </label>
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
+                <input type="checkbox" id="editVipPRequiresSub" style="width:18px;height:18px;accent-color:#8B5CF6;" onchange="toggleVipSubSelect('editVipPSubSelect',this.checked)">
+                Требует подписку
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
                 <input type="checkbox" id="editVipPIsAdult" style="width:18px;height:18px;accent-color:#e74c3c;">
                 🔞 18+
             </label>
+        </div>
+        <div id="editVipPSubSelect" style="display:none;margin-bottom:14px">
+            <div class="form-group"><label>Привязать к VIP подписке</label><select id="editVipPSubscriptionId"><option value="">Любая подписка</option></select></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Кол-во упаковок</label><input type="number" id="editVipPPackQty" min="1" placeholder="Напр. 4"></div>
+            <div class="form-group"><label>Вес (кг) — необязательно</label><input type="number" id="editVipPPackWeight" step="0.001" placeholder="Напр. 1.145"></div>
         </div>
         <div class="form-group">
             <label>Галерея (до 7 фото)</label>
@@ -641,8 +701,13 @@
         <button class="btn btn-primary" onclick="addVipCategoryHandler()"><i class="fas fa-plus"></i> Добавить категорию</button>
     </div>
     <div class="card">
-        <div class="card-title"><i class="fas fa-layer-group"></i> VIP Категории</div>
-        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Название</th><th>Описание</th><th>Товаров</th><th>Действия</th></tr></thead><tbody id="vipCategoriesTableBody"></tbody></table></div>
+        <div class="card-title cursor-pointer" onclick="toggleSection('vipCatsSection', this)">
+            <span><i class="fas fa-layer-group"></i> VIP Категории</span>
+            <i class="fas fa-chevron-down transition-transform"></i>
+        </div>
+        <div id="vipCatsSection" style="display:none; margin-top:15px;">
+            <div class="table-wrap"><table><thead><tr><th>ID</th><th>Название</th><th>Описание</th><th>Товаров</th><th>Действия</th></tr></thead><tbody id="vipCategoriesTableBody"></tbody></table></div>
+        </div>
     </div>
     <div class="card">
         <div class="card-title"><i class="fas fa-plus"></i> Добавить VIP подкатегорию</div>
@@ -653,8 +718,13 @@
         <button class="btn btn-primary" onclick="addVipSubcategoryHandler()"><i class="fas fa-plus"></i> Добавить подкатегорию</button>
     </div>
     <div class="card">
-        <div class="card-title"><i class="fas fa-tags"></i> VIP Подкатегории</div>
-        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Категория</th><th>Подкатегория</th><th>Действия</th></tr></thead><tbody id="vipSubcategoriesTableBody"></tbody></table></div>
+        <div class="card-title cursor-pointer" onclick="toggleSection('vipSubcatsSection', this)">
+            <span><i class="fas fa-tags"></i> VIP Подкатегории</span>
+            <i class="fas fa-chevron-down transition-transform"></i>
+        </div>
+        <div id="vipSubcatsSection" style="display:none; margin-top:15px;">
+            <div class="table-wrap"><table><thead><tr><th>ID</th><th>Категория</th><th>Подкатегория</th><th>Действия</th></tr></thead><tbody id="vipSubcategoriesTableBody"></tbody></table></div>
+        </div>
     </div>
 </div>
 <!-- VIP SUPPLIERS TAB -->
@@ -756,6 +826,50 @@
         </div>
     </div>
 </div>
+<!-- VIP SUBSCRIPTIONS TAB -->
+<div id="tab-vip-subscriptions" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-plus"></i> Добавить VIP подписку</div>
+        <div class="form-row">
+            <div class="form-group"><label>Название</label><input type="text" id="vipSubName" placeholder="VIP Подписка Премиум"></div>
+            <div class="form-group"><label>Цена (₽)</label><input type="number" id="vipSubPrice" placeholder="1000"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Длительность (дней)</label><input type="number" id="vipSubDuration" placeholder="30" value="30"></div>
+            <div class="form-group"><label>Фото подписки</label><div id="vipSubImagePreview" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"></div><div class="file-upload" style="max-width:220px"><div class="file-upload-icon"><i class="fas fa-image"></i></div><div class="file-upload-text"><strong>Загрузить фото</strong></div><input type="file" id="vipSubImageFile" accept="image/*" onchange="onVipSubImageSelect(this,'create')"></div></div>
+        </div>
+        <div class="form-group"><label>Описание</label><textarea id="vipSubDesc" rows="3" placeholder="Описание VIP подписки..."></textarea></div>
+        <button class="btn btn-primary" onclick="addVipSubscriptionHandler()"><i class="fas fa-plus"></i> Добавить VIP подписку</button>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-credit-card"></i> VIP Подписки</div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Фото</th><th>Название</th><th>Цена</th><th>Дни</th><th>Активна</th><th>Действия</th></tr></thead><tbody id="vipSubscriptionsTableBody"></tbody></table></div>
+    </div>
+</div>
+<!-- VIP SUBSCRIPTION EDIT MODAL (top-level for proper centering) -->
+<div class="modal" id="editVipSubscriptionModal" style="display:none">
+    <div class="modal-box" style="max-width:560px">
+        <div class="modal-title"><i class="fas fa-pen"></i> Редактировать VIP подписку</div>
+        <input type="hidden" id="editVipSubId">
+        <div class="form-row">
+            <div class="form-group"><label>Название</label><input type="text" id="editVipSubName"></div>
+            <div class="form-group"><label>Цена (₽)</label><input type="number" id="editVipSubPrice"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Длительность (дней)</label><input type="number" id="editVipSubDuration"></div>
+        </div>
+        <div class="form-group"><label>Описание</label><textarea id="editVipSubDesc" rows="3"></textarea></div>
+        <div class="form-group">
+            <label>Фото подписки</label>
+            <div id="editVipSubImagePreview" style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 6px"></div>
+            <div class="file-upload" style="max-width:220px"><div class="file-upload-icon"><i class="fas fa-image"></i></div><div class="file-upload-text"><strong>Загрузить фото</strong></div><input type="file" id="editVipSubImageFile" accept="image/*" onchange="onVipSubImageSelect(this,'edit')"></div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:14px;">
+            <button class="btn btn-primary" onclick="saveVipSubscriptionEdit()"><i class="fas fa-save"></i> Сохранить</button>
+            <button class="btn btn-secondary" onclick="closeModal('editVipSubscriptionModal')"><i class="fas fa-times"></i> Отмена</button>
+        </div>
+    </div>
+</div>
 <!-- VIP ORDERS TAB (separate from basic orders) -->
 <div id="tab-vip-orders" class="tab-content">
     <div class="card">
@@ -851,6 +965,30 @@
 </div>
 </div>
 </div>
+<!-- SUBSCRIPTION EDIT MODAL (top-level for proper centering) -->
+<div class="modal" id="editSubscriptionModal" style="display:none">
+    <div class="modal-box" style="max-width:560px">
+        <div class="modal-title"><i class="fas fa-pen"></i> Редактировать подписку</div>
+        <input type="hidden" id="editSubId">
+        <div class="form-row">
+            <div class="form-group"><label>Название</label><input type="text" id="editSubName"></div>
+            <div class="form-group"><label>Цена (₽)</label><input type="number" id="editSubPrice"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Длительность (дней)</label><input type="number" id="editSubDuration"></div>
+        </div>
+        <div class="form-group"><label>Описание</label><textarea id="editSubDesc" rows="3"></textarea></div>
+        <div class="form-group">
+            <label>Фото подписки</label>
+            <div id="editSubImagePreview" style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 6px"></div>
+            <div class="file-upload" style="max-width:220px"><div class="file-upload-icon"><i class="fas fa-image"></i></div><div class="file-upload-text"><strong>Загрузить фото</strong></div><input type="file" id="editSubImageFile" accept="image/*" onchange="onSubImageSelect(this,'edit')"></div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:14px;">
+            <button class="btn btn-primary" onclick="saveSubscriptionEdit()"><i class="fas fa-save"></i> Сохранить</button>
+            <button class="btn btn-secondary" onclick="closeModal('editSubscriptionModal')"><i class="fas fa-times"></i> Отмена</button>
+        </div>
+    </div>
+</div>
 <!-- EDIT PRODUCT MODAL -->
 <div class="modal" id="editProductModal" style="display:none">
     <div class="modal-box">
@@ -866,7 +1004,7 @@
             <div class="form-group"><label>Подкатегория</label><select id="editPSubcategory"><option value="">Без подкатегории</option></select></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>Значок</label><select id="editPBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="vip">VIP</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option></select></div>
+            <div class="form-group"><label>Значок</label><select id="editPBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option></select></div>
             <div class="form-group"><label>Поставщик</label><select id="editPSupplier"></select></div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:16px;padding:12px 16px;background:#FAFAFA;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:14px">
@@ -875,13 +1013,20 @@
                 Доступно для заказа
             </label>
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
-                <input type="checkbox" id="editPRequiresSub" style="width:18px;height:18px;accent-color:#8B5CF6;">
+                <input type="checkbox" id="editPRequiresSub" style="width:18px;height:18px;accent-color:#8B5CF6;" onchange="toggleSubSelect('editPSubSelect',this.checked)">
                 Требует подписку
             </label>
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
                 <input type="checkbox" id="editPIsAdult" style="width:18px;height:18px;accent-color:#e74c3c;">
                 🔞 18+
             </label>
+        </div>
+        <div id="editPSubSelect" style="display:none;margin-bottom:14px">
+            <div class="form-group"><label>Привязать к подписке</label><select id="editPSubscriptionId"><option value="">Любая подписка</option></select></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Кол-во упаковок</label><input type="number" id="editPPackQty" min="1" placeholder="Напр. 4"></div>
+            <div class="form-group"><label>Вес (кг) — необязательно</label><input type="number" id="editPPackWeight" step="0.001" placeholder="Напр. 1.145"></div>
         </div>
         <div class="form-row">
             <div class="form-group"><label>Тип товара</label><select id="editPType" onchange="toggleBoxSize('editPBoxSizeGroup',this.value)"><option value="piece">Поштучный</option><option value="box">Коробочный</option></select><div class="box-size-group" id="editPBoxSizeGroup"><label>Шт. в коробке:</label><input type="number" id="editPBoxSize" min="1" value="10" placeholder="10"></div></div>
@@ -1065,6 +1210,23 @@ let adminSubcategories=[];
 function toggleBoxSize(groupId,val){
     const g=document.getElementById(groupId);
     if(g){if(val==='box')g.classList.add('visible');else g.classList.remove('visible');}
+}
+function toggleSubSelect(containerId,checked){
+    const el=document.getElementById(containerId);
+    if(el) el.style.display=checked?'block':'none';
+    if(checked) populateSubscriptionSelects();
+}
+function populateSubscriptionSelects(){
+    ['pSubscriptionId','editPSubscriptionId'].forEach(selId=>{
+        const sel=document.getElementById(selId);
+        if(!sel) return;
+        const currentVal=sel.value;
+        sel.innerHTML='<option value="">Любая подписка</option>';
+        (adminSubscriptions||[]).forEach(s=>{
+            sel.innerHTML+=`<option value="${s.id}">${s.name} (${s.duration_days} дн. — ${formatPrice(s.price)})</option>`;
+        });
+        if(currentVal) sel.value=currentVal;
+    });
 }
 function toggleSubFields(groupId,show){
     const g=document.getElementById(groupId);
@@ -1413,8 +1575,11 @@ async function addProductHandler(){
         const product_type=document.getElementById('pType')?.value||'piece';
         const box_size=(product_type==='box')?parseInt(document.getElementById('pBoxSize')?.value)||10:null;
         const requires_subscription=document.getElementById('pRequiresSub')?.checked||false;
+        const subscription_id=(requires_subscription&&document.getElementById('pSubscriptionId')?.value)?Number(document.getElementById('pSubscriptionId').value):null;
         const is_adult=document.getElementById('pIsAdult')?.checked||false;
-        const product={name,price:price?Number(price):null,description:desc,category_id:category_id||null,subcategory_id:subcategory_id?Number(subcategory_id):null,badge:badge||null,image_url:image_url||null,supplier_id,is_available,product_type,box_size,requires_subscription,is_adult};
+        const pack_quantity=document.getElementById('pPackQty')?.value?Number(document.getElementById('pPackQty').value):null;
+        const pack_weight_kg=document.getElementById('pPackWeight')?.value?Number(document.getElementById('pPackWeight').value):null;
+        const product={name,price:price?Number(price):null,description:desc,category_id:category_id||null,subcategory_id:subcategory_id?Number(subcategory_id):null,badge:badge||null,image_url:image_url||null,supplier_id,is_available,product_type,box_size,requires_subscription,subscription_id,is_adult,pack_quantity,pack_weight_kg};
         const result=await addProduct(product);
         if(result){
             // Upload all photos to gallery
@@ -1506,6 +1671,8 @@ function openEditProduct(id){
     document.getElementById('editPBadge').value=p.badge||'';
     document.getElementById('editPAvailable').checked=p.is_available!==false;
     const reqSubEl=document.getElementById('editPRequiresSub');if(reqSubEl)reqSubEl.checked=!!p.requires_subscription;
+    toggleSubSelect('editPSubSelect',!!p.requires_subscription);
+    const subIdSel=document.getElementById('editPSubscriptionId');if(subIdSel&&p.subscription_id)subIdSel.value=p.subscription_id;
     const adultEl=document.getElementById('editPIsAdult');if(adultEl)adultEl.checked=!!p.is_adult;
     // Reset file inputs
     resetFileInput('editPGalleryFile','editPGalleryFileWrap');
@@ -1522,9 +1689,11 @@ function openEditProduct(id){
     const typeSel=document.getElementById('editPType');if(typeSel)typeSel.value=p.product_type||'piece';
     toggleBoxSize('editPBoxSizeGroup',p.product_type||'piece');
     const bsEl=document.getElementById('editPBoxSize');if(bsEl)bsEl.value=p.box_size||10;
+    const pqEl=document.getElementById('editPPackQty');if(pqEl)pqEl.value=p.pack_quantity||'';
+    const pwEl=document.getElementById('editPPackWeight');if(pwEl)pwEl.value=p.pack_weight_kg||'';
     // Load gallery images
     loadProductGallery(p.id);
-    document.getElementById('editProductModal').style.display='flex';
+    openModal('editProductModal');
 }
 
 function resetFileInput(inputId,wrapId){
@@ -1612,9 +1781,12 @@ async function saveProductEdit(){
             supplier_id:document.getElementById('editPSupplier').value||null,
             is_available:document.getElementById('editPAvailable').checked,
             requires_subscription:document.getElementById('editPRequiresSub')?.checked||false,
+            subscription_id:(document.getElementById('editPRequiresSub')?.checked&&document.getElementById('editPSubscriptionId')?.value)?Number(document.getElementById('editPSubscriptionId').value):null,
             is_adult:document.getElementById('editPIsAdult')?.checked||false,
             product_type:document.getElementById('editPType')?.value||'piece',
-            box_size:(document.getElementById('editPType')?.value==='box')?parseInt(document.getElementById('editPBoxSize')?.value)||10:null
+            box_size:(document.getElementById('editPType')?.value==='box')?parseInt(document.getElementById('editPBoxSize')?.value)||10:null,
+            pack_quantity:document.getElementById('editPPackQty')?.value?Number(document.getElementById('editPPackQty').value):null,
+            pack_weight_kg:document.getElementById('editPPackWeight')?.value?Number(document.getElementById('editPPackWeight').value):null
         };
         const result=await updateProduct(id,updates);
         if(result){
@@ -1692,7 +1864,7 @@ function openEditCategory(id){
     document.getElementById('editCId').value=c.id;
     document.getElementById('editCName').value=c.name||'';
     document.getElementById('editCDesc').value=c.description||'';
-    document.getElementById('editCategoryModal').style.display='flex';
+    openModal('editCategoryModal');
 }
 
 async function saveCategoryEdit(){
@@ -2207,7 +2379,7 @@ function openEditSupplier(id){
     const ea=document.getElementById('editSAssembly');if(ea)ea.value=s.assembly_date||'';
     const ep=document.getElementById('editSPhone');if(ep)ep.value=s.contact_phone||'';
     const et=document.getElementById('editSTelegram');if(et)et.value=s.contact_telegram||'';
-    document.getElementById('editSupplierModal').style.display='flex';
+    openModal('editSupplierModal');
 }
 async function saveSupplierEdit(){
     const btn=event?.target?.closest?.('.btn')||document.querySelector('#editSupplierModal .btn-primary');
@@ -2600,9 +2772,10 @@ async function exportAggregatePDF(){
 }
 
 // ---- MODAL ----
-function closeModal(id){document.getElementById(id).style.display='none';}
+function openModal(id){const el=document.getElementById(id);if(el){el.style.display='flex';document.body.style.overflow='hidden';}}
+function closeModal(id){const el=document.getElementById(id);if(el){el.style.display='none';}if(!document.querySelector('.modal[style*="display: flex"],.modal[style*="display:flex"]')){document.body.style.overflow='';}}
 document.querySelectorAll('.modal').forEach(m=>{
-    m.addEventListener('click',e=>{if(e.target===m) m.style.display='none';});
+    m.addEventListener('click',e=>{if(e.target===m){m.style.display='none';if(!document.querySelector('.modal[style*="display: flex"],.modal[style*="display:flex"]')){document.body.style.overflow='';}}});
 });
 // Support modal backdrop click
 document.getElementById('supportTicketModal')?.addEventListener('click',e=>{if(e.target.id==='supportTicketModal') closeModal('supportTicketModal');});
@@ -2622,13 +2795,32 @@ function populateSubCategorySelect(){
     sel.innerHTML='<option value="">Выберите категорию</option>';
     adminCategories.forEach(c=>{sel.innerHTML+=`<option value="${c.id}">${c.name}</option>`;});
 }
+let _subCreateImageFile=null;
+let _subEditImageFile=null;
+let _subEditImageUrl=null;
+function onSubImageSelect(input,mode){
+    const file=input.files[0];
+    if(!file) return;
+    if(mode==='create'){
+        _subCreateImageFile=file;
+        const preview=document.getElementById('subImagePreview');
+        preview.innerHTML=`<div style="position:relative;width:80px;height:80px;border-radius:8px;overflow:hidden;border:1.5px solid #E5E7EB"><img src="${URL.createObjectURL(file)}" style="width:100%;height:100%;object-fit:cover"><button onclick="_subCreateImageFile=null;document.getElementById('subImagePreview').innerHTML='';document.getElementById('subImageFile').value=''" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:#ef4444;color:#fff;border:none;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center">&times;</button></div>`;
+    }else{
+        _subEditImageFile=file;
+        const preview=document.getElementById('editSubImagePreview');
+        preview.innerHTML=`<div style="position:relative;width:80px;height:80px;border-radius:8px;overflow:hidden;border:1.5px solid #E5E7EB"><img src="${URL.createObjectURL(file)}" style="width:100%;height:100%;object-fit:cover"><button onclick="_subEditImageFile=null;_subEditImageUrl=null;document.getElementById('editSubImagePreview').innerHTML='';document.getElementById('editSubImageFile').value=''" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:#ef4444;color:#fff;border:none;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center">&times;</button></div>`;
+    }
+    input.value='';
+}
 function renderSubscriptionsTable(){
     const tbody=document.getElementById('subscriptionsTableBody');
     if(!tbody) return;
-    if(!adminSubscriptions.length){tbody.innerHTML='<tr><td colspan="6" style="text-align:center;color:#9CA3AF;padding:30px">Нет подписок</td></tr>';return;}
+    if(!adminSubscriptions.length){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:#9CA3AF;padding:30px">Нет подписок</td></tr>';return;}
     tbody.innerHTML=adminSubscriptions.map(s=>{
+        const imgHtml=s.image_url?`<img src="${s.image_url}" style="width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #E5E7EB">`:'<div style="width:48px;height:48px;background:#F3F4F6;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;color:#D1D5DB">📷</div>';
         return `<tr>
             <td style="color:#9CA3AF;font-size:12px">#${s.id}</td>
+            <td>${imgHtml}</td>
             <td><strong>${s.name}</strong>${s.description?'<br><span style="font-size:11px;color:#9CA3AF">'+s.description+'</span>':''}</td>
             <td style="white-space:nowrap"><strong>${formatPrice(s.price)}</strong></td>
             <td>${s.duration_days} дн.</td>
@@ -2643,13 +2835,19 @@ async function addSubscriptionHandler(){
     const price=Number(document.getElementById('subPrice').value)||0;
     const duration_days=Number(document.getElementById('subDuration').value)||30;
     const description=document.getElementById('subDesc').value.trim();
+    let image_url=null;
+    if(_subCreateImageFile){
+        image_url=await uploadProductImage(_subCreateImageFile);
+    }
     try{
-        const result=await _post('/api/admin/subscriptions',{name,price,duration_days,description});
+        const result=await _post('/api/admin/subscriptions',{name,price,duration_days,description,image_url});
         if(result){
             adminSubscriptions.push(result);
             renderSubscriptionsTable();
             ['subName','subPrice','subDesc'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
             document.getElementById('subDuration').value='30';
+            _subCreateImageFile=null;
+            document.getElementById('subImagePreview').innerHTML='';
             showAlert('Подписка добавлена!');
         }
     }catch(e){showAlert('Ошибка добавления','error');}
@@ -2670,24 +2868,45 @@ async function deleteSubscriptionHandler(id){
     }catch(e){showAlert('Ошибка удаления','error');}
 }
 
-// ── Subscription Editing ──────────────────────
-async function editSubscriptionHandler(id){
+// ── Subscription Editing (Modal) ──────────────────────
+function editSubscriptionHandler(id){
     const s=adminSubscriptions.find(x=>x.id===id);
     if(!s) return;
-    const name=prompt('Название подписки:',s.name);
-    if(name===null) return;
-    const priceStr=prompt('Цена:',String(s.price));
-    if(priceStr===null) return;
-    const daysStr=prompt('Длительность (дней):',String(s.duration_days));
-    if(daysStr===null) return;
-    const desc=prompt('Описание:',s.description||'');
-    if(desc===null) return;
+    document.getElementById('editSubId').value=s.id;
+    document.getElementById('editSubName').value=s.name||'';
+    document.getElementById('editSubPrice').value=s.price||'';
+    document.getElementById('editSubDuration').value=s.duration_days||30;
+    document.getElementById('editSubDesc').value=s.description||'';
+    _subEditImageFile=null;
+    _subEditImageUrl=s.image_url||null;
+    const preview=document.getElementById('editSubImagePreview');
+    if(s.image_url){
+        preview.innerHTML=`<div style="position:relative;width:80px;height:80px;border-radius:8px;overflow:hidden;border:1.5px solid #E5E7EB"><img src="${s.image_url}" style="width:100%;height:100%;object-fit:cover"><button onclick="_subEditImageFile=null;_subEditImageUrl=null;document.getElementById('editSubImagePreview').innerHTML=''" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:#ef4444;color:#fff;border:none;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center">&times;</button></div>`;
+    }else{preview.innerHTML='';}
+    openModal('editSubscriptionModal');
+}
+async function saveSubscriptionEdit(){
+    const id=document.getElementById('editSubId').value;
+    if(!id) return;
+    let image_url=_subEditImageUrl;
+    if(_subEditImageFile){
+        const uploaded=await uploadProductImage(_subEditImageFile);
+        if(uploaded) image_url=uploaded;
+    }
+    const updates={
+        name:document.getElementById('editSubName').value.trim(),
+        price:Number(document.getElementById('editSubPrice').value)||0,
+        duration_days:Number(document.getElementById('editSubDuration').value)||30,
+        description:document.getElementById('editSubDesc').value.trim(),
+        image_url:image_url
+    };
     try{
-        const result=await _patch('/api/admin/subscriptions/'+id,{name:name.trim(),price:Number(priceStr)||0,duration_days:Number(daysStr)||30,description:desc.trim()});
+        const result=await _patch('/api/admin/subscriptions/'+id,updates);
         if(result){
-            const idx=adminSubscriptions.findIndex(x=>x.id===id);
+            const idx=adminSubscriptions.findIndex(x=>x.id===Number(id));
             if(idx>=0) adminSubscriptions[idx]=result;
             renderSubscriptionsTable();
+            closeModal('editSubscriptionModal');
             showAlert('Подписка обновлена!');
         }
     }catch(e){showAlert('Ошибка обновления','error');}
@@ -2875,6 +3094,23 @@ function renderVipProductsTable(filtered){
         </tr>`;
     }).join('');
 }
+function toggleVipSubSelect(containerId,checked){
+    const el=document.getElementById(containerId);
+    if(el) el.style.display=checked?'block':'none';
+    if(checked) populateVipSubscriptionSelects();
+}
+function populateVipSubscriptionSelects(){
+    ['vipPSubscriptionId','editVipPSubscriptionId'].forEach(selId=>{
+        const sel=document.getElementById(selId);
+        if(!sel) return;
+        const currentVal=sel.value;
+        sel.innerHTML='<option value="">Любая подписка</option>';
+        (vipSubscriptions||[]).forEach(s=>{
+            sel.innerHTML+=`<option value="${s.id}">${s.name} (${s.duration_days} дн. — ${formatPrice(s.price)})</option>`;
+        });
+        if(currentVal) sel.value=currentVal;
+    });
+}
 async function addVipProductHandler(){
     const name=document.getElementById('vipPName').value.trim();
     if(!name){showAlert('Введите название VIP товара','error');return;}
@@ -2886,6 +3122,10 @@ async function addVipProductHandler(){
     const badge=document.getElementById('vipPBadge')?.value||null;
     const is_available=document.getElementById('vipPAvailable')?.checked!==false;
     const is_adult=document.getElementById('vipPIsAdult')?.checked||false;
+    const requires_subscription=document.getElementById('vipPRequiresSub')?.checked||false;
+    const subscription_id=(requires_subscription&&document.getElementById('vipPSubscriptionId')?.value)?Number(document.getElementById('vipPSubscriptionId').value):null;
+    const pack_quantity=document.getElementById('vipPPackQty')?.value?Number(document.getElementById('vipPPackQty').value):null;
+    const pack_weight_kg=document.getElementById('vipPPackWeight')?.value?Number(document.getElementById('vipPPackWeight').value):null;
     // Upload photos
     let image_url=null;
     let gallery_urls=[];
@@ -2897,7 +3137,7 @@ async function addVipProductHandler(){
     }
     if(gallery_urls.length>0) image_url=gallery_urls[0];
     try{
-        const result=await _post('/api/admin/vip/products',{name,price,description,vip_category_id:vip_category_id?Number(vip_category_id):null,vip_subcategory_id:vip_subcategory_id?Number(vip_subcategory_id):null,vip_supplier_id:vip_supplier_id?Number(vip_supplier_id):null,image_url,badge,is_available,is_adult,gallery_urls:JSON.stringify(gallery_urls)});
+        const result=await _post('/api/admin/vip/products',{name,price,description,vip_category_id:vip_category_id?Number(vip_category_id):null,vip_subcategory_id:vip_subcategory_id?Number(vip_subcategory_id):null,vip_supplier_id:vip_supplier_id?Number(vip_supplier_id):null,image_url,badge,is_available,is_adult,requires_subscription,subscription_id,pack_quantity,pack_weight_kg,gallery_urls:JSON.stringify(gallery_urls)});
         if(result){
             vipProducts.push(result);
             renderVipProductsTable();
@@ -2905,6 +3145,8 @@ async function addVipProductHandler(){
             ['vipPCategory','vipPSubcategory','vipPSupplier','vipPBadge'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
             document.getElementById('vipPAvailable').checked=true;
             document.getElementById('vipPIsAdult').checked=false;
+            if(document.getElementById('vipPRequiresSub'))document.getElementById('vipPRequiresSub').checked=false;
+            toggleVipSubSelect('vipPSubSelect',false);
             _vipCreatePhotos=[];renderVipPhotoPreview('create');
             showAlert('VIP товар добавлен!');
         }
@@ -2932,6 +3174,11 @@ function openEditVipProduct(id){
     // Checkboxes
     document.getElementById('editVipPAvailable').checked=p.is_available!==false;
     document.getElementById('editVipPIsAdult').checked=!!p.is_adult;
+    const reqSubEl=document.getElementById('editVipPRequiresSub');if(reqSubEl)reqSubEl.checked=!!p.requires_subscription;
+    toggleVipSubSelect('editVipPSubSelect',!!p.requires_subscription);
+    const subIdSel=document.getElementById('editVipPSubscriptionId');if(subIdSel&&p.subscription_id)subIdSel.value=p.subscription_id;
+    const vpqEl=document.getElementById('editVipPPackQty');if(vpqEl)vpqEl.value=p.pack_quantity||'';
+    const vpwEl=document.getElementById('editVipPPackWeight');if(vpwEl)vpwEl.value=p.pack_weight_kg||'';
     // Load gallery
     _vipEditPhotos=[];
     const gallery=p.gallery_urls||[];
@@ -2939,7 +3186,7 @@ function openEditVipProduct(id){
     if(urls.length){urls.forEach(u=>_vipEditPhotos.push({url:u,preview:u}));}
     else if(p.image_url){_vipEditPhotos.push({url:p.image_url,preview:p.image_url});}
     renderVipPhotoPreview('edit');
-    document.getElementById('editVipProductModal').style.display='flex';
+    openModal('editVipProductModal');
 }
 async function saveVipProductEdit(){
     const id=document.getElementById('editVipPId').value;
@@ -2965,6 +3212,10 @@ async function saveVipProductEdit(){
         badge:document.getElementById('editVipPBadge')?.value||null,
         is_available:document.getElementById('editVipPAvailable').checked,
         is_adult:document.getElementById('editVipPIsAdult').checked,
+        requires_subscription:document.getElementById('editVipPRequiresSub')?.checked||false,
+        subscription_id:(document.getElementById('editVipPRequiresSub')?.checked&&document.getElementById('editVipPSubscriptionId')?.value)?Number(document.getElementById('editVipPSubscriptionId').value):null,
+        pack_quantity:document.getElementById('editVipPPackQty')?.value?Number(document.getElementById('editVipPPackQty').value):null,
+        pack_weight_kg:document.getElementById('editVipPPackWeight')?.value?Number(document.getElementById('editVipPPackWeight').value):null,
         image_url,
         gallery_urls:JSON.stringify(gallery_urls)
     };
@@ -3127,6 +3378,101 @@ async function deleteVipSubcategoryHandler(id){
     }catch(e){showAlert('Ошибка','error');}
 }
 
+// ── VIP Subscriptions CRUD ──
+let vipSubscriptions=[];
+let _vipSubCreateImageFile=null;
+let _vipSubEditImageFile=null;
+let _vipSubEditImageUrl=null;
+function onVipSubImageSelect(input,mode){
+    const file=input.files[0];if(!file)return;
+    if(mode==='create'){
+        _vipSubCreateImageFile=file;
+        document.getElementById('vipSubImagePreview').innerHTML=`<div style="position:relative;width:80px;height:80px;border-radius:8px;overflow:hidden;border:1.5px solid #F9E79F"><img src="${URL.createObjectURL(file)}" style="width:100%;height:100%;object-fit:cover"><button onclick="_vipSubCreateImageFile=null;document.getElementById('vipSubImagePreview').innerHTML=''" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:#ef4444;color:#fff;border:none;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center">&times;</button></div>`;
+    }else{
+        _vipSubEditImageFile=file;
+        document.getElementById('editVipSubImagePreview').innerHTML=`<div style="position:relative;width:80px;height:80px;border-radius:8px;overflow:hidden;border:1.5px solid #F9E79F"><img src="${URL.createObjectURL(file)}" style="width:100%;height:100%;object-fit:cover"><button onclick="_vipSubEditImageFile=null;_vipSubEditImageUrl=null;document.getElementById('editVipSubImagePreview').innerHTML=''" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:#ef4444;color:#fff;border:none;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center">&times;</button></div>`;
+    }
+    input.value='';
+}
+async function loadVipSubscriptions(){
+    try{vipSubscriptions=await _api('/api/admin/subscriptions?vip=1')||[];}catch(e){vipSubscriptions=[];}
+    renderVipSubscriptionsTable();
+}
+function renderVipSubscriptionsTable(){
+    const tbody=document.getElementById('vipSubscriptionsTableBody');
+    if(!tbody) return;
+    // VIP subscriptions are stored in same table, using naming convention or separate flag
+    // For now reuse adminSubscriptions filtered or use a separate vipSubscriptions array
+    const list=vipSubscriptions;
+    if(!list.length){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:#9CA3AF;padding:30px">Нет VIP подписок</td></tr>';return;}
+    tbody.innerHTML=list.map(s=>{
+        const imgHtml=s.image_url?`<img src="${s.image_url}" style="width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #F9E79F">`:'<div style="width:48px;height:48px;background:#FEF9E7;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;color:#F9E79F">📷</div>';
+        return `<tr>
+            <td style="color:#9CA3AF;font-size:12px">#${s.id}</td>
+            <td>${imgHtml}</td>
+            <td><strong>${s.name}</strong>${s.description?'<br><span style="font-size:11px;color:#9CA3AF">'+s.description+'</span>':''}</td>
+            <td style="white-space:nowrap"><strong>${formatPrice(s.price)}</strong></td>
+            <td>${s.duration_days} дн.</td>
+            <td><label style="cursor:pointer"><input type="checkbox" ${s.is_active?'checked':''} onchange="toggleVipSubscriptionActive(${s.id},this.checked)" style="width:18px;height:18px;accent-color:#B8860B"></label></td>
+            <td><div class="actions"><button class="btn btn-secondary btn-sm" onclick="editVipSubscriptionHandler(${s.id})"><i class="fas fa-edit"></i></button> <button class="btn btn-danger btn-sm" onclick="deleteVipSubscriptionHandler(${s.id})"><i class="fas fa-trash"></i></button></div></td>
+        </tr>`;
+    }).join('');
+}
+async function addVipSubscriptionHandler(){
+    const name=document.getElementById('vipSubName').value.trim();
+    if(!name){showAlert('Введите название VIP подписки','error');return;}
+    const price=Number(document.getElementById('vipSubPrice').value)||0;
+    const duration_days=Number(document.getElementById('vipSubDuration').value)||30;
+    const description=document.getElementById('vipSubDesc').value.trim();
+    let image_url=null;
+    if(_vipSubCreateImageFile){image_url=await uploadProductImage(_vipSubCreateImageFile);}
+    try{
+        const result=await _post('/api/admin/subscriptions',{name,price,duration_days,description,image_url,is_vip:true});
+        if(result){vipSubscriptions.push(result);renderVipSubscriptionsTable();
+            ['vipSubName','vipSubPrice','vipSubDesc'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+            document.getElementById('vipSubDuration').value='30';
+            _vipSubCreateImageFile=null;document.getElementById('vipSubImagePreview').innerHTML='';
+            showAlert('VIP подписка добавлена!');}
+    }catch(e){showAlert('Ошибка','error');}
+}
+async function toggleVipSubscriptionActive(id,val){
+    try{await _patch('/api/admin/subscriptions/'+id,{is_active:val});
+        const idx=vipSubscriptions.findIndex(s=>s.id===id);
+        if(idx>=0) vipSubscriptions[idx].is_active=val;
+        showAlert(val?'VIP подписка активирована':'VIP подписка деактивирована');
+    }catch(e){showAlert('Ошибка','error');}
+}
+async function deleteVipSubscriptionHandler(id){
+    if(!confirm('Удалить VIP подписку?')) return;
+    try{await _del('/api/admin/subscriptions/'+id);
+        vipSubscriptions=vipSubscriptions.filter(s=>s.id!==id);
+        renderVipSubscriptionsTable();showAlert('VIP подписка удалена');
+    }catch(e){showAlert('Ошибка','error');}
+}
+function editVipSubscriptionHandler(id){
+    const s=vipSubscriptions.find(x=>x.id===id);if(!s)return;
+    document.getElementById('editVipSubId').value=s.id;
+    document.getElementById('editVipSubName').value=s.name||'';
+    document.getElementById('editVipSubPrice').value=s.price||'';
+    document.getElementById('editVipSubDuration').value=s.duration_days||30;
+    document.getElementById('editVipSubDesc').value=s.description||'';
+    _vipSubEditImageFile=null;_vipSubEditImageUrl=s.image_url||null;
+    const preview=document.getElementById('editVipSubImagePreview');
+    if(s.image_url){preview.innerHTML=`<div style="position:relative;width:80px;height:80px;border-radius:8px;overflow:hidden;border:1.5px solid #F9E79F"><img src="${s.image_url}" style="width:100%;height:100%;object-fit:cover"><button onclick="_vipSubEditImageFile=null;_vipSubEditImageUrl=null;document.getElementById('editVipSubImagePreview').innerHTML=''" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:#ef4444;color:#fff;border:none;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center">&times;</button></div>`;}else{preview.innerHTML='';}
+    openModal('editVipSubscriptionModal');
+}
+async function saveVipSubscriptionEdit(){
+    const id=document.getElementById('editVipSubId').value;if(!id)return;
+    let image_url=_vipSubEditImageUrl;
+    if(_vipSubEditImageFile){const u=await uploadProductImage(_vipSubEditImageFile);if(u)image_url=u;}
+    const updates={name:document.getElementById('editVipSubName').value.trim(),price:Number(document.getElementById('editVipSubPrice').value)||0,duration_days:Number(document.getElementById('editVipSubDuration').value)||30,description:document.getElementById('editVipSubDesc').value.trim(),image_url:image_url};
+    try{
+        const result=await _patch('/api/admin/subscriptions/'+id,updates);
+        if(result){const idx=vipSubscriptions.findIndex(x=>x.id===Number(id));if(idx>=0)vipSubscriptions[idx]=result;
+            renderVipSubscriptionsTable();closeModal('editVipSubscriptionModal');showAlert('VIP подписка обновлена!');}
+    }catch(e){showAlert('Ошибка','error');}
+}
+
 // ── VIP Suppliers CRUD ──
 function renderVipSuppliersTable(){
     const tbody=document.getElementById('vipSuppliersTableBody');
@@ -3170,7 +3516,7 @@ function openEditVipSupplier(id){
     document.getElementById('editVipSAssembly').value=s.assembly_day||'';
     document.getElementById('editVipSPhone').value=s.contact_phone||'';
     document.getElementById('editVipSTelegram').value=s.contact_telegram||'';
-    document.getElementById('editVipSupplierModal').style.display='flex';
+    openModal('editVipSupplierModal');
 }
 async function saveVipSupplierEdit(){
     const id=document.getElementById('editVipSId').value;if(!id) return;
@@ -3326,7 +3672,7 @@ async function openSupportTicket(id){
     // Load messages
     const msgDiv=document.getElementById('supportMessages');
     msgDiv.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:20px">Загрузка...</div>';
-    document.getElementById('supportTicketModal').style.display='flex';
+    openModal('supportTicketModal');
     try{
         const msgs=await _api('/api/support/tickets/'+id+'/messages');
         if(!msgs.length){msgDiv.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:20px">Нет сообщений</div>';return;}

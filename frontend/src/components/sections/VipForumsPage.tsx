@@ -4,6 +4,18 @@ import { useAuthStore } from '../../store';
 import { Link } from 'react-router-dom';
 import { API_BASE } from '../../api/client';
 
+function normalizeAddressPart(part: string): string {
+  let s = part.trim().toLowerCase().replace(/[.,]/g, ' ');
+  const prefixes = [/^дом\s*/,/^д\s*/,/^улица\s*/,/^ул\s*/,/^город\s*/,/^гор\s*/,/^г\s*/,/^проспект\s*/,/^пр-кт\s*/,/^пр\s*/,/^переулок\s*/,/^пер\s*/,/^бульвар\s*/,/^б-р\s*/,/^шоссе\s*/,/^ш\s*/];
+  for (const p of prefixes) s = s.replace(p, '');
+  return s.trim();
+}
+function normalizeAddressKey(address: string): string {
+  return address.split(',').map(p => p.trim()).filter(Boolean).slice(0, 3).map(normalizeAddressPart).join(', ');
+}
+
+const VIP_SYSTEM_KEYS = ['vip_general', 'vip_social', 'general', 'social'];
+
 interface Forum { id: number; name: string; address_key?: string; description?: string; }
 interface ForumPost { id: number; forum_id: number; user_id?: number; user_name: string; text: string; created_at: string; }
 
@@ -91,7 +103,12 @@ export default function VipForumsPage() {
         const list = Array.isArray(data) ? data : [];
         const vipGeneral = list.find(f => f.address_key === 'vip_general');
         const vipSocial = list.find(f => f.address_key === 'vip_social');
-        const vipLocal = list.find(f => f.address_key === 'vip_local');
+        // Find local forum by user's address (same logic as base forums)
+        let vipLocal: Forum | undefined;
+        if (user?.address) {
+          const userKey = normalizeAddressKey(user.address);
+          vipLocal = list.find(f => f.address_key && !VIP_SYSTEM_KEYS.includes(f.address_key) && normalizeAddressKey(f.address_key) === userKey);
+        }
         const visible = [vipLocal, vipGeneral, vipSocial].filter(Boolean) as Forum[];
         setForums(visible);
         refreshUnreadCounts(visible);
@@ -198,9 +215,9 @@ export default function VipForumsPage() {
   // Chat view
   if (activeForum) {
     return (
-      <section className="min-h-[calc(100vh-68px)] flex flex-col">
-        <div className="max-w-[800px] mx-auto px-5 w-full flex-1 flex flex-col py-4">
-          <div className="flex items-center gap-3 mb-4">
+      <section className="h-[calc(100vh-68px)] max-sm:h-[calc(100vh-56px)] flex flex-col overflow-hidden">
+        <div className="max-w-[800px] mx-auto px-5 w-full flex-1 flex flex-col py-4 min-h-0">
+          <div className="flex items-center gap-3 mb-4 shrink-0">
             <button onClick={closeForum} className="w-9 h-9 bg-yellow-100 rounded-full flex items-center justify-center text-yellow-700 hover:bg-yellow-200 transition-colors cursor-pointer shrink-0">
               <ArrowLeft size={18} />
             </button>
@@ -210,7 +227,7 @@ export default function VipForumsPage() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto overflow-x-hidden bg-white border border-yellow-200 rounded-2xl p-4 flex flex-col-reverse gap-1.5 min-h-[300px]" style={{ overscrollBehavior: 'contain' }}>
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-white border border-yellow-200 rounded-2xl p-4 flex flex-col-reverse gap-1.5" style={{ overscrollBehavior: 'contain' }}>
             {loading ? (
               <div className="flex items-center justify-center py-12 text-muted">
                 <Loader2 size={20} className="animate-spin" />
@@ -264,9 +281,9 @@ export default function VipForumsPage() {
   }
 
   // Forum list — layout: local big top, general bottom-left, social bottom-right
-  const localForum = forums.find(f => f.address_key === 'vip_local');
   const generalForum = forums.find(f => f.address_key === 'vip_general');
   const socialForum = forums.find(f => f.address_key === 'vip_social');
+  const localForum = forums.find(f => f.address_key && !VIP_SYSTEM_KEYS.includes(f.address_key));
 
   return (
     <section className="py-10 min-h-[60vh]">
@@ -297,7 +314,7 @@ export default function VipForumsPage() {
                 icon={<MapPin size={24} />}
                 label="Ваш VIP локальный форум"
                 sublabel={user?.address ? `Форум для адреса: ${user.address}` : (localForum.description || localForum.name)}
-                gradient="bg-gradient-to-br from-blue-500 to-blue-400"
+                gradient="bg-gradient-to-br from-amber-500 to-yellow-600"
                 size="big"
                 unreadCount={unreadCounts[localForum.id] || 0}
                 onOpen={openForum}
@@ -323,7 +340,7 @@ export default function VipForumsPage() {
                   icon={<Heart size={20} />}
                   label="Социальный"
                   sublabel="Свободные темы"
-                  gradient="bg-gradient-to-br from-pink-500 to-rose-400"
+                  gradient="bg-gradient-to-br from-amber-400 to-rose-400"
                   size="small"
                   unreadCount={unreadCounts[socialForum.id] || 0}
                   onOpen={openForum}

@@ -225,10 +225,10 @@ export default function ForumsPage() {
   // Chat view
   if (activeForum) {
     return (
-      <section className="min-h-[calc(100vh-68px)] flex flex-col">
-        <div className="max-w-[800px] mx-auto px-5 w-full flex-1 flex flex-col py-4">
+      <section className="h-[calc(100vh-68px)] max-sm:h-[calc(100vh-56px)] flex flex-col overflow-hidden">
+        <div className="max-w-[800px] mx-auto px-5 w-full flex-1 flex flex-col py-4 min-h-0">
           {/* Header */}
-          <div className="flex items-center gap-3 mb-4">
+          <div className="flex items-center gap-3 mb-4 shrink-0">
             <button onClick={closeForum} className="w-9 h-9 bg-bg rounded-full flex items-center justify-center text-muted hover:text-text transition-colors cursor-pointer shrink-0">
               <ArrowLeft size={18} />
             </button>
@@ -238,8 +238,8 @@ export default function ForumsPage() {
             </div>
           </div>
 
-          {/* Messages */}
-          <div className="flex-1 overflow-y-auto overflow-x-hidden bg-white border border-border rounded-2xl p-4 flex flex-col-reverse gap-1.5 min-h-[300px]" style={{ overscrollBehavior: 'contain' }}>
+          {/* Messages — fixed area, only this scrolls */}
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-white border border-border rounded-2xl p-4 flex flex-col-reverse gap-1.5" style={{ overscrollBehavior: 'contain' }}>
             {loading ? (
               <div className="flex items-center justify-center py-12 text-muted">
                 <Loader2 size={20} className="animate-spin" />

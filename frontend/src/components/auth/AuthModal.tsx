@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { LogIn, UserPlus, Loader2, Mail, Phone, Lock, User, AtSign, Eye, EyeOff, Clock, CheckCircle2 } from 'lucide-react';
 import Modal from '../ui/Modal';
 import AddressFields from '../ui/AddressFields';
+import { formatPhoneDisplay, handlePhoneChange, getPhoneDigits } from '../../utils/phone';
 import { useAuthStore, useNotificationStore, useAppStore, useMusicStore } from '../../store';
 import { registerUser, loginUser } from '../../api/client';
 
@@ -141,11 +142,8 @@ export default function AuthModal() {
               <div className="absolute left-9 top-0 bottom-0 flex items-center text-sm text-text pointer-events-none select-none font-[inherit]">+7</div>
               <input
                 type="tel"
-                value={loginPhone.startsWith('+7') ? loginPhone.slice(2) : loginPhone}
-                onChange={e => {
-                  const val = e.target.value.replace(/\D/g, '').slice(0, 10);
-                  setLoginPhone(`+7${val}`);
-                }}
+                value={formatPhoneDisplay(getPhoneDigits(loginPhone))}
+                onChange={e => handlePhoneChange(e.target.value, setLoginPhone)}
                 placeholder=" (999) 000-00-00"
                 className="w-full pl-14 pr-3 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]"
                 onKeyDown={e => { if (e.key === 'Enter') handleLogin(); }}
@@ -224,11 +222,8 @@ export default function AuthModal() {
                 <div className="absolute left-9 top-0 bottom-0 flex items-center text-sm text-text pointer-events-none select-none font-[inherit]">+7</div>
                 <input
                   type="tel"
-                  value={regPhone.startsWith('+7') ? regPhone.slice(2) : regPhone}
-                  onChange={e => {
-                    const val = e.target.value.replace(/\D/g, '').slice(0, 10);
-                    setRegPhone(`+7${val}`);
-                  }}
+                  value={formatPhoneDisplay(getPhoneDigits(regPhone))}
+                  onChange={e => handlePhoneChange(e.target.value, setRegPhone)}
                   placeholder=" (999) 000-00-00"
                   className="w-full pl-14 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]"
                 />

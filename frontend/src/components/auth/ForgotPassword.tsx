@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { Mail, Loader2, ArrowLeft } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Mail, Loader2, ArrowLeft, Lock, CheckCircle2 } from 'lucide-react';
 import Modal from '../ui/Modal';
 import { useAuthStore } from '../../store';
-import { forgotPassword } from '../../api/client';
+import { forgotPassword, resetPassword } from '../../api/client';
 
 export default function ForgotPassword() {
   const { forgotPasswordOpen, closeForgotPassword, openAuth } = useAuthStore();
@@ -11,6 +11,25 @@ export default function ForgotPassword() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  // Token-based reset form state
+  const [resetToken, setResetToken] = useState('');
+  const [newPass, setNewPass] = useState('');
+  const [newPass2, setNewPass2] = useState('');
+  const [resetDone, setResetDone] = useState(false);
+
+  // Check URL for reset_token on mount
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('reset_token');
+    if (token) {
+      setResetToken(token);
+      // Clean up URL
+      const url = new URL(window.location.href);
+      url.searchParams.delete('reset_token');
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
+  }, []);
+
   const handleSubmit = async () => {
     if (!email.trim()) { setError('Введите email'); return; }
     setError('');
@@ -18,8 +37,86 @@ export default function ForgotPassword() {
     const result = await forgotPassword(email.trim());
     setLoading(false);
     if (result.error) { setError(result.error); return; }
-    setSuccess('Инструкции по восстановлению пароля отправлены на ваш email.');
+    setSuccess('Ссылка для сброса пароля отправлена на ваш email.');
   };
+
+  const handleResetPassword = async () => {
+    if (!newPass || newPass.length < 6) { setError('Пароль минимум 6 символов'); return; }
+    if (newPass !== newPass2) { setError('Пароли не совпадают'); return; }
+    setError('');
+    setLoading(true);
+    const result = await resetPassword(resetToken, newPass);
+    setLoading(false);
+    if (result.error) { setError(result.error); return; }
+    setResetDone(true);
+  };
+
+  // Reset token form — shown when user arrives via email link
+  if (resetToken) {
+    return (
+      <Modal
+        open={true}
+        onClose={() => setResetToken('')}
+        title="Новый пароль"
+        subtitle="Введите новый пароль для вашего аккаунта"
+      >
+        {error && <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-4">{error}</div>}
+        {resetDone ? (
+          <div className="text-center py-6">
+            <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
+              <CheckCircle2 size={28} className="text-primary" />
+            </div>
+            <p className="text-sm text-primary font-semibold mb-2">Пароль успешно изменён!</p>
+            <p className="text-xs text-muted mb-6">Теперь вы можете войти с новым паролем</p>
+            <button
+              onClick={() => { setResetToken(''); setResetDone(false); openAuth('login'); }}
+              className="flex items-center justify-center gap-2 mx-auto px-6 py-2.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-lg text-sm font-semibold border-none cursor-pointer"
+            >
+              <ArrowLeft size={16} /> Войти
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="mb-4">
+              <label className="block text-[13px] font-semibold text-text mb-1.5">Новый пароль</label>
+              <div className="relative">
+                <Lock size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  type="password"
+                  value={newPass}
+                  onChange={e => setNewPass(e.target.value)}
+                  placeholder="Минимум 6 символов"
+                  className="w-full pl-10 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit]"
+                />
+              </div>
+            </div>
+            <div className="mb-4">
+              <label className="block text-[13px] font-semibold text-text mb-1.5">Повторите пароль</label>
+              <div className="relative">
+                <Lock size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  type="password"
+                  value={newPass2}
+                  onChange={e => setNewPass2(e.target.value)}
+                  placeholder="Повторите новый пароль"
+                  className="w-full pl-10 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit]"
+                  onKeyDown={e => { if (e.key === 'Enter') handleResetPassword(); }}
+                />
+              </div>
+            </div>
+            <button
+              onClick={handleResetPassword}
+              disabled={loading}
+              className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-lg text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {loading ? <Loader2 size={18} className="animate-spin" /> : <Lock size={18} />}
+              {loading ? 'Сохраняем...' : 'Сохранить пароль'}
+            </button>
+          </>
+        )}
+      </Modal>
+    );
+  }
 
   return (
     <Modal
@@ -64,7 +161,7 @@ export default function ForgotPassword() {
             className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-lg text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {loading ? <Loader2 size={18} className="animate-spin" /> : <Mail size={18} />}
-            {loading ? 'Отправляем...' : 'Отправить'}
+            {loading ? 'Отправляем...' : 'Отправить ссылку'}
           </button>
           <div className="text-center mt-4">
             <button

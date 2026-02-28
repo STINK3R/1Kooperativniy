@@ -114,47 +114,58 @@ export default function Hero() {
             transition={{ duration: 0.6, delay: 0.1 }}
             className="hidden max-[900px]:flex items-center justify-center w-full mb-6"
           >
-            <div className="w-full max-w-[400px] h-56 max-sm:h-48 rounded-2xl overflow-hidden shadow-xl bg-black/20 relative">
-              {!videoLoaded && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/30 z-[1]">
-                  <div className="w-8 h-8 border-3 border-white/30 border-t-white rounded-full animate-spin" />
-                </div>
-              )}
-              {videoError ? (
-                <img src="/logo.png" alt="1Кооперативный" className="w-full h-full object-contain p-8 bg-white/10" />
-              ) : (
-                <>
-                  <video
-                    ref={mobileVideoRef}
-                    key={`mobile-${videoUrl}`}
-                    loop
-                    muted
-                    playsInline
-                    preload="metadata"
-                    className={`w-full h-full object-cover transition-opacity duration-300 ${videoLoaded ? 'opacity-100' : 'opacity-0'}`}
-                    onCanPlayThrough={handleVideoReady}
-                    onLoadedData={handleVideoReady}
-                    onPlaying={() => { handleVideoReady(); setIsPlaying(true); }}
-                    onPause={() => setIsPlaying(false)}
-                    onError={handleVideoError}
-                  >
-                    <source src={`${videoUrl}#t=0.001`} type="video/mp4" />
-                  </video>
-                  <button
-                    onClick={togglePlay}
-                    className="absolute inset-0 z-[2] flex items-center justify-center bg-transparent border-none cursor-pointer group"
-                    aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-                  >
-                    <div className={`w-14 h-14 rounded-full flex items-center justify-center transition-all duration-300 ${isPlaying ? 'bg-black/0 group-hover:bg-black/40' : 'bg-black/50 group-hover:bg-black/60'}`}>
-                      {isPlaying ? (
-                        <Pause size={24} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
-                      ) : (
-                        <Play size={24} className="text-white ml-1" />
-                      )}
+            <div className="relative w-full max-w-[400px]">
+              {/* Decorative glow */}
+              <div className="absolute -inset-2 bg-gradient-to-br from-yellow-300/25 via-white/8 to-emerald-300/15 rounded-[22px] blur-lg" />
+              {/* Gradient border */}
+              <div className="relative p-[2px] rounded-[18px] bg-gradient-to-br from-yellow-300/50 via-white/25 to-emerald-400/30 shadow-[0_4px_30px_rgba(255,255,255,0.1)]">
+                <div className="h-56 max-sm:h-48 rounded-[16px] overflow-hidden bg-black/30 relative">
+                  {!videoLoaded && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/30 z-[1]">
+                      <div className="w-8 h-8 border-3 border-white/30 border-t-white rounded-full animate-spin" />
                     </div>
-                  </button>
-                </>
-              )}
+                  )}
+                  {videoError ? (
+                    <img src="/logo.png" alt="1Кооперативный" className="w-full h-full object-contain p-8 bg-white/10" />
+                  ) : (
+                    <>
+                      <video
+                        ref={mobileVideoRef}
+                        key={`mobile-${videoUrl}`}
+                        loop
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className={`w-full h-full object-cover transition-opacity duration-300 ${videoLoaded ? 'opacity-100' : 'opacity-0'}`}
+                        onCanPlayThrough={handleVideoReady}
+                        onLoadedData={handleVideoReady}
+                        onPlaying={() => { handleVideoReady(); setIsPlaying(true); }}
+                        onPause={() => setIsPlaying(false)}
+                        onError={handleVideoError}
+                      >
+                        <source src={`${videoUrl}#t=0.001`} type="video/mp4" />
+                      </video>
+                      <button
+                        onClick={togglePlay}
+                        className="absolute inset-0 z-[2] flex items-center justify-center bg-transparent border-none cursor-pointer group"
+                        aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
+                      >
+                        <div className={`w-14 h-14 rounded-full flex items-center justify-center transition-all duration-300 ${isPlaying ? 'opacity-0 group-hover:opacity-100 group-hover:bg-black/40 group-hover:backdrop-blur-sm' : 'bg-black/40 backdrop-blur-sm border-2 border-white/30 group-hover:bg-black/55 group-hover:scale-110'}`}>
+                          {isPlaying ? (
+                            <Pause size={24} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                          ) : (
+                            <Play size={24} className="text-white ml-1 drop-shadow-lg" />
+                          )}
+                        </div>
+                      </button>
+                      {/* Bottom label — hidden when playing */}
+                      <div className={`absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/50 to-transparent h-12 flex items-end justify-center pb-2 pointer-events-none z-[1] transition-opacity duration-300 ${isPlaying ? 'opacity-0' : 'opacity-100'}`}>
+                        <span className="text-[10px] text-white/60 font-medium tracking-wide uppercase">Смотреть видео</span>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
           </motion.div>
 
@@ -218,48 +229,62 @@ export default function Hero() {
           transition={{ duration: 0.8, delay: 0.2 }}
           className="shrink-0 flex items-center justify-center max-[900px]:hidden"
         >
-          <div className="w-80 h-64 max-[900px]:w-full max-[900px]:max-w-[400px] max-[900px]:h-56 max-sm:h-48 rounded-2xl overflow-hidden shadow-2xl bg-black/20 relative">
-            {!videoLoaded && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/30 z-[1]">
-                <div className="w-10 h-10 border-3 border-white/30 border-t-white rounded-full animate-spin" />
-              </div>
-            )}
-            {videoError ? (
-              <img src="/logo.png" alt="1Кооперативный" className="w-full h-full object-contain p-8 bg-white/10" />
-            ) : (
-              <>
-                <video
-                  ref={desktopVideoRef}
-                  key={`desktop-${videoUrl}`}
-                  loop
-                  muted
-                  playsInline
-                  preload="metadata"
-                  className={`w-full h-full object-cover transition-opacity duration-300 ${videoLoaded ? 'opacity-100' : 'opacity-0'}`}
-                  onCanPlayThrough={handleVideoReady}
-                  onLoadedData={handleVideoReady}
-                  onPlaying={() => { handleVideoReady(); setIsPlaying(true); }}
-                  onPause={() => setIsPlaying(false)}
-                  onError={handleVideoError}
-                >
-                  <source src={`${videoUrl}#t=0.001`} type="video/mp4" />
-                </video>
-                {/* Play/Pause overlay button */}
-                <button
-                  onClick={togglePlay}
-                  className="absolute inset-0 z-[2] flex items-center justify-center bg-transparent border-none cursor-pointer group"
-                  aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-                >
-                  <div className={`w-16 h-16 max-sm:w-14 max-sm:h-14 rounded-full flex items-center justify-center transition-all duration-300 ${isPlaying ? 'bg-black/0 group-hover:bg-black/40' : 'bg-black/50 group-hover:bg-black/60'}`}>
-                    {isPlaying ? (
-                      <Pause size={28} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
-                    ) : (
-                      <Play size={28} className="text-white ml-1" />
-                    )}
+          <div className="relative">
+            {/* Decorative glow ring */}
+            <div className="absolute -inset-3 bg-gradient-to-br from-yellow-300/30 via-white/10 to-emerald-300/20 rounded-[28px] blur-xl animate-pulse" style={{ animationDuration: '3s' }} />
+            {/* Gradient border frame */}
+            <div className="relative p-[2px] rounded-[22px] bg-gradient-to-br from-yellow-300/60 via-white/30 to-emerald-400/40 shadow-[0_8px_60px_rgba(255,255,255,0.12),0_0_40px_rgba(250,204,21,0.15)]">
+              <div className="w-80 h-64 rounded-[20px] overflow-hidden bg-black/30 relative">
+                {!videoLoaded && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/30 z-[1]">
+                    <div className="w-10 h-10 border-3 border-white/30 border-t-white rounded-full animate-spin" />
                   </div>
-                </button>
-              </>
-            )}
+                )}
+                {videoError ? (
+                  <img src="/logo.png" alt="1Кооперативный" className="w-full h-full object-contain p-8 bg-white/10" />
+                ) : (
+                  <>
+                    <video
+                      ref={desktopVideoRef}
+                      key={`desktop-${videoUrl}`}
+                      loop
+                      muted
+                      playsInline
+                      preload="metadata"
+                      className={`w-full h-full object-cover transition-opacity duration-300 ${videoLoaded ? 'opacity-100' : 'opacity-0'}`}
+                      onCanPlayThrough={handleVideoReady}
+                      onLoadedData={handleVideoReady}
+                      onPlaying={() => { handleVideoReady(); setIsPlaying(true); }}
+                      onPause={() => setIsPlaying(false)}
+                      onError={handleVideoError}
+                    >
+                      <source src={`${videoUrl}#t=0.001`} type="video/mp4" />
+                    </video>
+                    {/* Play/Pause overlay button */}
+                    <button
+                      onClick={togglePlay}
+                      className="absolute inset-0 z-[2] flex items-center justify-center bg-transparent border-none cursor-pointer group"
+                      aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
+                    >
+                      <div className={`w-16 h-16 rounded-full flex items-center justify-center transition-all duration-300 ${isPlaying ? 'opacity-0 group-hover:opacity-100 group-hover:bg-black/40 group-hover:backdrop-blur-sm' : 'bg-black/40 backdrop-blur-sm border-2 border-white/30 group-hover:bg-black/55 group-hover:scale-110'}`}>
+                        {isPlaying ? (
+                          <Pause size={28} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                        ) : (
+                          <Play size={28} className="text-white ml-1 drop-shadow-lg" />
+                        )}
+                      </div>
+                    </button>
+                    {/* Bottom label — hidden when playing */}
+                    <div className={`absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent h-14 flex items-end justify-center pb-2.5 pointer-events-none z-[1] transition-opacity duration-300 ${isPlaying ? 'opacity-0' : 'opacity-100'}`}>
+                      <span className="text-[11px] text-white/70 font-medium tracking-wide uppercase">Смотреть видео</span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+            {/* Corner accent dots */}
+            <div className="absolute -top-1.5 -left-1.5 w-3 h-3 rounded-full bg-yellow-300/60 blur-[1px]" />
+            <div className="absolute -bottom-1.5 -right-1.5 w-3 h-3 rounded-full bg-emerald-300/50 blur-[1px]" />
           </div>
         </motion.div>
       </div>

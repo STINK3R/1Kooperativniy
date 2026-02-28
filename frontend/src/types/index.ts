@@ -29,6 +29,8 @@ export interface Product {
   box_size?: number | null;
   requires_subscription?: boolean;
   is_adult?: boolean;
+  pack_quantity?: number | null;
+  pack_weight_kg?: number | null;
   is_subscription?: boolean;
   subscription_days?: number | null;
   subscription_category_id?: number | null;
@@ -124,6 +126,7 @@ export interface Subscription {
   price: number;
   duration_days: number;
   description?: string;
+  image_url?: string | null;
   is_active: boolean;
 }
 

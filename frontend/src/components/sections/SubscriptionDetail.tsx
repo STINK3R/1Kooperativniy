@@ -35,19 +35,32 @@ export default function SubscriptionDetailModal({ sub, open, onClose }: Props) {
               <X size={16} />
             </button>
 
-            {/* Header gradient */}
-            <div className="relative h-[140px] bg-gradient-to-br from-purple-500 via-violet-500 to-indigo-600 flex flex-col items-center justify-center text-white px-6 shrink-0">
-              <div className="absolute inset-0 opacity-10">
-                <div className="absolute top-4 left-8 w-20 h-20 bg-white rounded-full blur-2xl" />
-                <div className="absolute bottom-4 right-12 w-28 h-28 bg-white rounded-full blur-3xl" />
+            {/* Image or Header gradient */}
+            {sub.image_url ? (
+              <div className="relative shrink-0 bg-purple-50">
+                <img src={sub.image_url} alt={sub.name} className="w-full h-[220px] object-contain" />
+                <div className="px-5 py-3 bg-white border-b border-border">
+                  <h2 className="text-xl font-extrabold text-text">{sub.name}</h2>
+                  <div className="mt-1 flex items-center gap-2 text-purple-500 text-sm font-medium">
+                    <CreditCard size={13} />
+                    <span>Подписка</span>
+                  </div>
+                </div>
               </div>
-              <Sparkles size={32} className="mb-2 drop-shadow-lg" />
-              <h2 className="text-xl font-extrabold text-center drop-shadow-sm">{sub.name}</h2>
-              <div className="mt-1.5 flex items-center gap-2 text-white/80 text-sm font-medium">
-                <CreditCard size={13} />
-                <span>Подписка</span>
+            ) : (
+              <div className="relative h-[140px] bg-gradient-to-br from-purple-500 via-violet-500 to-indigo-600 flex flex-col items-center justify-center text-white px-6 shrink-0">
+                <div className="absolute inset-0 opacity-10">
+                  <div className="absolute top-4 left-8 w-20 h-20 bg-white rounded-full blur-2xl" />
+                  <div className="absolute bottom-4 right-12 w-28 h-28 bg-white rounded-full blur-3xl" />
+                </div>
+                <Sparkles size={32} className="mb-2 drop-shadow-lg" />
+                <h2 className="text-xl font-extrabold text-center drop-shadow-sm">{sub.name}</h2>
+                <div className="mt-1.5 flex items-center gap-2 text-white/80 text-sm font-medium">
+                  <CreditCard size={13} />
+                  <span>Подписка</span>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Scrollable content */}
             <div className="flex-1 overflow-y-auto p-6" style={{ overscrollBehavior: 'contain' }}>
