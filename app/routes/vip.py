@@ -91,12 +91,29 @@ def api_toggle_vip(uid):
 @bp.route("/api/admin/vip/products", methods=["POST"])
 def api_admin_add_vip_product():
     d = request.json or {}
+    # Map admin field names to actual DB columns and filter unknown fields
+    field_map = {
+        'vip_category_id': 'category_id',
+        'vip_subcategory_id': 'subcategory_id',
+        'vip_supplier_id': 'supplier_id',
+    }
+    _VIP_PRODUCT_COLS = {'name','price','description','category_id','subcategory_id','supplier_id',
+                         'badge','image_url','is_available','product_type','box_size',
+                         'requires_subscription','subscription_id','is_adult',
+                         'pack_quantity','pack_weight_kg'}
+    safe = {}
+    for k, v in d.items():
+        col = field_map.get(k, k)
+        if col in _VIP_PRODUCT_COLS:
+            safe[col] = v
+    if not safe.get('name'):
+        return jsonify({"error": "Название обязательно"}), 400
     try:
         with get_db() as cur:
-            cols = list(d.keys())
+            cols = list(safe.keys())
             placeholders = ', '.join(['%s'] * len(cols))
             col_names = ', '.join(cols)
-            cur.execute(f"INSERT INTO coop_vip_products ({col_names}) VALUES ({placeholders}) RETURNING *", list(d.values()))
+            cur.execute(f"INSERT INTO coop_vip_products ({col_names}) VALUES ({placeholders}) RETURNING *", list(safe.values()))
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
     except Exception as e:

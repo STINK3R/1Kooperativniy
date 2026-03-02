@@ -57,10 +57,11 @@ export async function loadAllData(): Promise<AllData> {
 // ==================== AUTH ====================
 export async function registerUser(
   full_name: string, phone: string, email: string, address: string,
-  password: string, telegram_username: string
+  password: string, telegram_username: string,
+  email_verified?: boolean, referral_code?: string
 ): Promise<{ user?: User; error?: string }> {
   try {
-    return await _post('/api/register', { full_name, phone, email, address, password, telegram_username });
+    return await _post('/api/register', { full_name, phone, email, address, password, telegram_username, email_verified: !!email_verified, referral_code: referral_code || '' });
   } catch (e: unknown) {
     return { error: (e as Error).message };
   }
@@ -324,5 +325,76 @@ export async function fetchMembers(): Promise<{ name: string }[]> {
     return await _api('/api/members');
   } catch {
     return [];
+  }
+}
+
+// ==================== PROMO CODES ====================
+export async function validatePromoCode(code: string, userId?: number): Promise<{ valid?: boolean; discount_amount?: number; code?: string; promo_id?: number; error?: string }> {
+  try {
+    return await _post('/api/promo/validate', { code, user_id: userId });
+  } catch (e: unknown) {
+    return { error: (e as Error).message };
+  }
+}
+
+// ==================== EMAIL VERIFICATION ====================
+export async function sendEmailVerificationCode(email: string): Promise<{ success?: boolean; error?: string }> {
+  try {
+    return await _post('/api/email/send-code', { email });
+  } catch (e: unknown) {
+    return { error: (e as Error).message };
+  }
+}
+
+export async function verifyEmailCode(email: string, code: string): Promise<{ verified?: boolean; error?: string }> {
+  try {
+    return await _post('/api/email/verify-code', { email, code });
+  } catch (e: unknown) {
+    return { error: (e as Error).message };
+  }
+}
+
+// ==================== REFERRALS ====================
+export async function generateReferralCode(userId: number): Promise<{ referral_code?: string; error?: string }> {
+  try {
+    return await _post(`/api/user/${userId}/referral-code`, {});
+  } catch (e: unknown) {
+    return { error: (e as Error).message };
+  }
+}
+
+export interface ReferralReward {
+  id: number;
+  referrer_id: number;
+  referred_id: number;
+  promo_id: number | null;
+  promo_code?: string;
+  discount_amount?: number;
+  reward_amount: number;
+  is_claimed: boolean;
+  created_at: string;
+}
+
+export interface InvitedUser {
+  id: number;
+  full_name: string;
+  created_at: string;
+  has_purchased: boolean;
+}
+
+export interface ReferralStats {
+  referral_code: string | null;
+  referral_count: number;
+  purchased_count: number;
+  milestone: number;
+  invited_users: InvitedUser[];
+  rewards: ReferralReward[];
+}
+
+export async function fetchReferralStats(userId: number): Promise<ReferralStats> {
+  try {
+    return await _api(`/api/user/${userId}/referral-stats`);
+  } catch {
+    return { referral_code: null, referral_count: 0, purchased_count: 0, milestone: 5, invited_users: [], rewards: [] };
   }
 }

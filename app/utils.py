@@ -7,6 +7,7 @@ import time
 import hashlib
 from collections import defaultdict
 
+import bcrypt
 from flask import request
 
 # ── Rate limiting ───────────────────────────────
@@ -27,7 +28,23 @@ def rate_limited():
 
 # ── Password hashing ──────────────────────────
 def hash_password(pw: str) -> str:
-    """Simple SHA-256 hash for passwords."""
+    """Hash password with bcrypt. Returns bcrypt hash string."""
+    return bcrypt.hashpw(pw.encode(), bcrypt.gensalt()).decode()
+
+
+def verify_password(pw: str, stored_hash: str) -> bool:
+    """Verify password against stored hash. Supports both bcrypt and legacy SHA-256."""
+    if stored_hash.startswith('$2b$') or stored_hash.startswith('$2a$'):
+        try:
+            return bcrypt.checkpw(pw.encode(), stored_hash.encode())
+        except Exception:
+            return False
+    # Legacy SHA-256 fallback
+    return hashlib.sha256(pw.encode()).hexdigest() == stored_hash
+
+
+def _legacy_sha256(pw: str) -> str:
+    """Legacy SHA-256 hash for backward compat checks only."""
     return hashlib.sha256(pw.encode()).hexdigest()
 
 

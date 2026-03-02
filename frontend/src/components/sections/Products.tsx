@@ -372,7 +372,14 @@ export default function Products() {
                   Подробнее <ChevronRight size={14} />
                 </button>
                 <div className="flex items-center justify-between mt-auto pt-3 border-t border-purple-100">
-                  <div className="text-lg font-extrabold text-purple-600">{formatPrice(plan.price)}</div>
+                  {user ? (
+                    <div className="text-lg font-extrabold text-purple-600">{formatPrice(plan.price)}</div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-[13px] font-semibold text-muted bg-purple-50 px-2.5 py-1.5 rounded-lg">
+                      <Lock size={11} className="text-purple-500 opacity-70" />
+                      Цена для участников
+                    </div>
+                  )}
                   {(() => {
                     const alreadyHas = userPlanSubs.some(s => s.subscription_id === plan.id) || userProductSubs.some(s => s.product_id === plan.id);
                     const inCart = cartItems.some(ci => ci.id === -plan.id);

@@ -1,6 +1,7 @@
-import { CreditCard, Clock, Calendar, Star, Sparkles, X } from 'lucide-react';
+import { CreditCard, Clock, Calendar, Star, Sparkles, X, Lock } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatPrice } from '../../utils/format';
+import { useAuthStore } from '../../store';
 import type { Subscription } from '../../types';
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export default function SubscriptionDetailModal({ sub, open, onClose }: Props) {
+  const user = useAuthStore((s) => s.user);
   if (!sub) return null;
 
   return (
@@ -68,7 +70,14 @@ export default function SubscriptionDetailModal({ sub, open, onClose }: Props) {
               <div className="flex items-center justify-between mb-5 pb-4 border-b border-border">
                 <div>
                   <div className="text-xs text-muted font-semibold uppercase tracking-wider mb-1">Стоимость</div>
-                  <div className="text-2xl font-extrabold text-primary">{formatPrice(sub.price)}</div>
+                  {user ? (
+                    <div className="text-2xl font-extrabold text-primary">{formatPrice(sub.price)}</div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-sm font-semibold text-muted">
+                      <Lock size={13} className="text-purple-500 opacity-70" />
+                      Цена для участников
+                    </div>
+                  )}
                 </div>
                 <div className="text-right">
                   <div className="text-xs text-muted font-semibold uppercase tracking-wider mb-1">Срок действия</div>

@@ -10,7 +10,7 @@ import time
 from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
-from ..utils import rate_limited, hash_password
+from ..utils import rate_limited, hash_password, verify_password
 from ..auth import _create_admin_token, _verify_admin_token
 from ..email_service import email_order_status_change, email_user_approved, email_user_blocked
 from ..config import UPLOAD_DIR
@@ -89,19 +89,18 @@ def api_admin_login():
         return jsonify({"error": "Введите логин и пароль"}), 400
     try:
         with get_db() as cur:
-            pw_hash = hash_password(password)
-            cur.execute("SELECT * FROM coop_admins WHERE username = %s AND password = %s LIMIT 1", (username, pw_hash))
+            cur.execute("SELECT * FROM coop_admins WHERE username = %s LIMIT 1", (username,))
             admin = cur.fetchone()
-            if not admin:
-                cur.execute("SELECT * FROM coop_admins WHERE username = %s AND password = %s LIMIT 1", (username, password))
-                admin = cur.fetchone()
-                if admin:
-                    cur.execute("UPDATE coop_admins SET password = %s WHERE id = %s", (pw_hash, admin['id']))
             if admin:
-                info = _row_to_dict(admin)
-                info.pop("password", None)
-                token = _create_admin_token(info)
-                return jsonify({"admin": info, "token": token})
+                stored_pw = admin.get("password", "")
+                if verify_password(password, stored_pw):
+                    # Auto-upgrade legacy hash to bcrypt
+                    if not stored_pw.startswith('$2b$') and not stored_pw.startswith('$2a$'):
+                        cur.execute("UPDATE coop_admins SET password = %s WHERE id = %s", (hash_password(password), admin['id']))
+                    info = _row_to_dict(admin)
+                    info.pop("password", None)
+                    token = _create_admin_token(info)
+                    return jsonify({"admin": info, "token": token})
             if username == "admin":
                 cur.execute("SELECT value FROM coop_settings WHERE key = 'admin_password' LIMIT 1")
                 row = cur.fetchone()
@@ -514,6 +513,12 @@ def api_update_order(oid):
                 # Activate subscriptions when order is done
                 if new_status == "done" and uid:
                     _activate_order_subscriptions(cur, oid, uid)
+                    # Check referral milestone (5 referred buyers → reward promo)
+                    try:
+                        from ..routes.public import _check_referral_milestone
+                        _check_referral_milestone(cur, uid)
+                    except Exception:
+                        pass
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -946,5 +951,115 @@ def api_admin_delete_payment_template(tid):
         with get_db() as cur:
             cur.execute("DELETE FROM coop_payment_templates WHERE id = %s", (tid,))
         return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ── Promo Codes ───────────────────────────────
+@bp.route("/api/admin/promo-codes")
+def api_admin_promo_codes():
+    try:
+        with get_db() as cur:
+            cur.execute("SELECT * FROM coop_promo_codes ORDER BY created_at DESC")
+            codes = _rows_to_list(cur.fetchall())
+        return jsonify(codes or [])
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/promo-codes", methods=["POST"])
+def api_admin_create_promo_code():
+    d = request.json or {}
+    code = (d.get("code") or "").strip().upper()
+    discount_amount = d.get("discount_amount", 0)
+    max_activations = d.get("max_activations")  # None = unlimited
+    expires_at = d.get("expires_at")  # ISO string or None
+    if not code:
+        return jsonify({"error": "Укажите код промокода"}), 400
+    if not discount_amount or float(discount_amount) <= 0:
+        return jsonify({"error": "Укажите сумму скидки"}), 400
+    try:
+        with get_db() as cur:
+            cur.execute("SELECT id FROM coop_promo_codes WHERE code = %s LIMIT 1", (code,))
+            if cur.fetchone():
+                return jsonify({"error": "Промокод с таким кодом уже существует"}), 409
+            cur.execute(
+                """INSERT INTO coop_promo_codes (code, discount_amount, max_activations, expires_at)
+                   VALUES (%s, %s, %s, %s) RETURNING *""",
+                (code, float(discount_amount),
+                 int(max_activations) if max_activations is not None and str(max_activations).strip() != '' else None,
+                 expires_at or None)
+            )
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/promo-codes/<int:pid>", methods=["PATCH"])
+def api_admin_update_promo_code(pid):
+    d = request.json or {}
+    allowed = {"code", "discount_amount", "max_activations", "expires_at", "is_active"}
+    updates = {k: v for k, v in d.items() if k in allowed}
+    if not updates:
+        return jsonify({"error": "nothing to update"}), 400
+    if "code" in updates:
+        updates["code"] = (updates["code"] or "").strip().upper()
+    if "max_activations" in updates:
+        val = updates["max_activations"]
+        updates["max_activations"] = int(val) if val is not None and str(val).strip() != '' else None
+    try:
+        with get_db() as cur:
+            sets = ', '.join(f"{k} = %s" for k in updates)
+            vals = list(updates.values()) + [pid]
+            cur.execute(f"UPDATE coop_promo_codes SET {sets} WHERE id = %s RETURNING *", vals)
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/promo-codes/<int:pid>", methods=["DELETE"])
+def api_admin_delete_promo_code(pid):
+    try:
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_promo_codes WHERE id = %s", (pid,))
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/promo-codes/<int:pid>/usages")
+def api_admin_promo_usages(pid):
+    try:
+        with get_db() as cur:
+            cur.execute(
+                """SELECT pu.*, u.full_name as user_name, u.phone as user_phone
+                   FROM coop_promo_usages pu
+                   LEFT JOIN coop_users u ON u.id = pu.user_id
+                   WHERE pu.promo_id = %s ORDER BY pu.used_at DESC""",
+                (pid,)
+            )
+            usages = _rows_to_list(cur.fetchall())
+        return jsonify(usages or [])
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ── Referral Settings ─────────────────────────
+@bp.route("/api/admin/referral-stats")
+def api_admin_referral_stats():
+    try:
+        with get_db() as cur:
+            cur.execute(
+                """SELECT u.id, u.full_name, u.referral_code,
+                          (SELECT COUNT(*) FROM coop_users r WHERE r.referred_by = u.id) as referral_count,
+                          (SELECT COUNT(*) FROM coop_referral_rewards rr WHERE rr.referrer_id = u.id AND rr.is_claimed = TRUE) as rewards_claimed
+                   FROM coop_users u
+                   WHERE u.referral_code IS NOT NULL
+                   ORDER BY referral_count DESC"""
+            )
+            stats = _rows_to_list(cur.fetchall())
+        return jsonify(stats or [])
     except Exception as e:
         return jsonify({"error": str(e)}), 500

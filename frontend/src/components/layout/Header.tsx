@@ -190,6 +190,12 @@ export default function Header() {
                             <UserPen size={14} /> Профиль
                           </button>
                           <button
+                            onClick={() => { setUserDropdown(false); openProfile(); setTimeout(() => { document.querySelector<HTMLButtonElement>('[data-tab-referral]')?.click(); }, 100); }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-text rounded-lg hover:bg-primary/8 hover:text-primary transition-all cursor-pointer whitespace-nowrap"
+                          >
+                            <Share2 size={14} /> Рефералы
+                          </button>
+                          <button
                             onClick={() => { setUserDropdown(false); logout(); show('Вы вышли из аккаунта', 'success'); }}
                             className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-danger rounded-lg hover:bg-red-50 transition-all cursor-pointer whitespace-nowrap"
                           >

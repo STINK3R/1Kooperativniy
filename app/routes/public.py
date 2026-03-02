@@ -8,12 +8,14 @@ Covers: /api/data, /api/register, /api/login, /api/user, /api/orders,
 
 import json
 import secrets
+import random
+import string
 
 from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
-from ..utils import rate_limited, hash_password, _find_forum_by_normalized_address, _ensure_local_forum, normalize_address_key
-from ..email_service import email_welcome, email_order_confirmation, email_admin_new_order, email_forgot_password
+from ..utils import rate_limited, hash_password, verify_password, _find_forum_by_normalized_address, _ensure_local_forum, normalize_address_key
+from ..email_service import email_welcome, email_order_confirmation, email_admin_new_order, email_forgot_password, email_verification_code
 from ..config import DEVELOPMENT_FEE
 
 bp = Blueprint('public', __name__)
@@ -63,23 +65,57 @@ def api_register():
     password = (d.get("password") or "").strip()
     telegram_username = (d.get("telegram_username") or "").strip()
     email = (d.get("email") or "").strip()
+    referral_code_input = (d.get("referral_code") or "").strip().upper()
+    email_verified = d.get("email_verified", False)
     if not full_name or not phone or not address or not password:
         return jsonify({"error": "Заполните все обязательные поля"}), 400
+    if not email:
+        return jsonify({"error": "Укажите email для уведомлений"}), 400
     if len(password) < 6:
         return jsonify({"error": "Пароль минимум 6 символов"}), 400
+    if not email_verified:
+        return jsonify({"error": "Подтвердите email перед регистрацией"}), 400
     try:
         with get_db() as cur:
             cur.execute("SELECT id FROM coop_users WHERE phone = %s LIMIT 1", (phone,))
             if cur.fetchone():
                 return jsonify({"error": "Пользователь с таким номером уже существует"}), 409
+            cur.execute("SELECT id FROM coop_users WHERE email = %s LIMIT 1", (email,))
+            if cur.fetchone():
+                return jsonify({"error": "Пользователь с таким email уже существует"}), 409
+            # Ensure v9 columns exist (safe idempotent — uses DO block to avoid tx abort)
+            cur.execute("""
+                DO $$ BEGIN
+                    ALTER TABLE coop_users ADD COLUMN email_verified BOOLEAN DEFAULT FALSE;
+                EXCEPTION WHEN duplicate_column THEN NULL;
+                END $$;
+                DO $$ BEGIN
+                    ALTER TABLE coop_users ADD COLUMN referred_by INTEGER DEFAULT NULL;
+                EXCEPTION WHEN duplicate_column THEN NULL;
+                END $$;
+                DO $$ BEGIN
+                    ALTER TABLE coop_users ADD COLUMN referral_code VARCHAR(20) DEFAULT NULL;
+                EXCEPTION WHEN duplicate_column THEN NULL;
+                END $$;
+            """)
+            # Resolve referral
+            referred_by = None
+            if referral_code_input:
+                cur.execute("SELECT id FROM coop_users WHERE referral_code = %s LIMIT 1", (referral_code_input,))
+                referrer = cur.fetchone()
+                if referrer:
+                    referred_by = referrer["id"]
             cur.execute(
-                """INSERT INTO coop_users (full_name, phone, address, password, telegram_username, email, is_approved)
-                   VALUES (%s, %s, %s, %s, %s, %s, FALSE) RETURNING *""",
-                (full_name, phone, address, hash_password(password), telegram_username, email)
+                """INSERT INTO coop_users (full_name, phone, address, password, telegram_username, email, is_approved, email_verified, referred_by)
+                   VALUES (%s, %s, %s, %s, %s, %s, FALSE, %s, %s) RETURNING *""",
+                (full_name, phone, address, hash_password(password), telegram_username, email, True, referred_by)
             )
             user = _row_to_dict(cur.fetchone())
             user.pop("password", None)
             _ensure_local_forum(cur, address)
+            # Note: referral promo is NOT given at registration.
+            # It is awarded when the referrer accumulates 5 referred users who have PURCHASED.
+            # See _check_referral_milestone() called from order completion.
         if email:
             email_welcome(full_name, email)
         return jsonify({"user": user})
@@ -96,18 +132,18 @@ def api_login():
     password = (d.get("password") or "").strip()
     if not phone or not password:
         return jsonify({"error": "Заполните все поля"}), 400
-    pw_hash = hash_password(password)
     try:
         with get_db() as cur:
-            cur.execute("SELECT * FROM coop_users WHERE phone = %s AND password = %s LIMIT 1", (phone, pw_hash))
+            cur.execute("SELECT * FROM coop_users WHERE phone = %s LIMIT 1", (phone,))
             user = cur.fetchone()
             if not user:
-                cur.execute("SELECT * FROM coop_users WHERE phone = %s AND password = %s LIMIT 1", (phone, password))
-                user = cur.fetchone()
-                if user:
-                    cur.execute("UPDATE coop_users SET password = %s WHERE id = %s", (pw_hash, user['id']))
-            if not user:
                 return jsonify({"error": "Неверный номер или пароль"}), 401
+            stored_pw = user.get("password", "")
+            if not verify_password(password, stored_pw):
+                return jsonify({"error": "Неверный номер или пароль"}), 401
+            # Auto-upgrade legacy SHA-256 hash to bcrypt
+            if not stored_pw.startswith('$2b$') and not stored_pw.startswith('$2a$'):
+                cur.execute("UPDATE coop_users SET password = %s WHERE id = %s", (hash_password(password), user['id']))
             user = _row_to_dict(user)
             if user.get("is_blocked"):
                 return jsonify({"error": "Ваш аккаунт заблокирован. Обратитесь к администратору."}), 403
@@ -242,16 +278,70 @@ def api_create_order():
     else:
         items_list = items_raw
     items_list.append({"name": "На развитие, поддержание сайта и продвижение проекта", "qty": 1, "price": DEVELOPMENT_FEE})
+
+    # Handle promo code discount
+    promo_code = (d.get("promo_code") or "").strip().upper()
+    discount_amount = 0
+    promo_id = None
+    if promo_code and d.get("user_id"):
+        try:
+            with get_db() as cur:
+                cur.execute(
+                    "SELECT * FROM coop_promo_codes WHERE code = %s AND is_active = TRUE LIMIT 1",
+                    (promo_code,)
+                )
+                promo = cur.fetchone()
+                if promo:
+                    valid = True
+                    if promo.get("expires_at"):
+                        cur.execute("SELECT NOW() > %s AS expired", (promo["expires_at"],))
+                        if cur.fetchone().get("expired"):
+                            valid = False
+                    max_act = promo.get("max_activations")
+                    cur_act = promo.get("current_activations", 0)
+                    if max_act is not None and cur_act >= max_act:
+                        valid = False
+                    cur.execute(
+                        "SELECT id FROM coop_promo_usages WHERE promo_id = %s AND user_id = %s LIMIT 1",
+                        (promo["id"], d["user_id"])
+                    )
+                    if cur.fetchone():
+                        valid = False
+                    if valid:
+                        discount_amount = float(promo["discount_amount"])
+                        promo_id = promo["id"]
+        except Exception:
+            pass
+
+    if discount_amount > 0:
+        total_with_fee = max(0, total_with_fee - discount_amount)
+
     items_json = json.dumps(items_list, ensure_ascii=False)
     try:
         with get_db() as cur:
+            # Ensure promo columns exist on orders table (safe before v9 migration)
+            cur.execute("""
+                DO $$ BEGIN ALTER TABLE coop_orders ADD COLUMN promo_code VARCHAR(50) DEFAULT NULL; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+                DO $$ BEGIN ALTER TABLE coop_orders ADD COLUMN discount_amount NUMERIC(12,2) DEFAULT 0; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+            """)
             cur.execute(
-                """INSERT INTO coop_orders (full_name, phone, address, comment, items, total, status, user_id)
-                   VALUES (%s, %s, %s, %s, %s, %s, 'new', %s) RETURNING *""",
+                """INSERT INTO coop_orders (full_name, phone, address, comment, items, total, status, user_id, promo_code, discount_amount)
+                   VALUES (%s, %s, %s, %s, %s, %s, 'new', %s, %s, %s) RETURNING *""",
                 (d["full_name"], d["phone"], d["address"], d.get("comment", ""),
-                 items_json, total_with_fee, d.get("user_id"))
+                 items_json, total_with_fee, d.get("user_id"),
+                 promo_code if promo_id else None, discount_amount)
             )
             created = _row_to_dict(cur.fetchone())
+            # Record promo usage
+            if promo_id and created:
+                cur.execute(
+                    "INSERT INTO coop_promo_usages (promo_id, user_id, order_id) VALUES (%s, %s, %s)",
+                    (promo_id, d.get("user_id"), created["id"])
+                )
+                cur.execute(
+                    "UPDATE coop_promo_codes SET current_activations = current_activations + 1 WHERE id = %s",
+                    (promo_id,)
+                )
             if created and d.get("user_id"):
                 cur.execute("SELECT email, full_name FROM coop_users WHERE id = %s LIMIT 1", (d["user_id"],))
                 u = cur.fetchone()
@@ -608,5 +698,265 @@ def api_purchase_subscription():
             )
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ── Promo Code Validation ─────────────────────
+@bp.route("/api/promo/validate", methods=["POST"])
+def api_validate_promo():
+    if rate_limited():
+        return jsonify({"error": "rate limit"}), 429
+    d = request.json or {}
+    code = (d.get("code") or "").strip().upper()
+    user_id = d.get("user_id")
+    if not code:
+        return jsonify({"error": "Введите промокод"}), 400
+    try:
+        with get_db() as cur:
+            cur.execute(
+                "SELECT * FROM coop_promo_codes WHERE code = %s AND is_active = TRUE LIMIT 1",
+                (code,)
+            )
+            promo = cur.fetchone()
+            if not promo:
+                return jsonify({"error": "Промокод не найден или неактивен"}), 404
+            # Check expiration
+            if promo.get("expires_at"):
+                cur.execute("SELECT NOW() > %s AS expired", (promo["expires_at"],))
+                if cur.fetchone().get("expired"):
+                    return jsonify({"error": "Срок действия промокода истёк"}), 400
+            # Check activation limit
+            max_act = promo.get("max_activations")
+            cur_act = promo.get("current_activations", 0)
+            if max_act is not None and cur_act >= max_act:
+                return jsonify({"error": "Промокод исчерпал лимит активаций"}), 400
+            # Check if user already used this promo
+            if user_id:
+                cur.execute(
+                    "SELECT id FROM coop_promo_usages WHERE promo_id = %s AND user_id = %s LIMIT 1",
+                    (promo["id"], user_id)
+                )
+                if cur.fetchone():
+                    return jsonify({"error": "Вы уже использовали этот промокод"}), 400
+        return jsonify({
+            "valid": True,
+            "discount_amount": float(promo["discount_amount"]),
+            "code": promo["code"],
+            "promo_id": promo["id"],
+        })
+    except Exception as e:
+        if "не найден" in str(e) or "истёк" in str(e) or "лимит" in str(e) or "уже использовали" in str(e):
+            return jsonify({"error": str(e)}), 400
+        return jsonify({"error": "Ошибка проверки промокода"}), 500
+
+
+# ── Email Verification ────────────────────────
+def _generate_verification_code():
+    return ''.join(random.choices(string.digits, k=6))
+
+
+@bp.route("/api/email/send-code", methods=["POST"])
+def api_send_email_code():
+    if rate_limited():
+        return jsonify({"error": "rate limit"}), 429
+    d = request.json or {}
+    email = (d.get("email") or "").strip()
+    if not email:
+        return jsonify({"error": "Укажите email"}), 400
+    code = _generate_verification_code()
+    try:
+        with get_db() as cur:
+            # Auto-create table if it doesn't exist (safe for first run before migration)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS coop_email_verification_codes (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER DEFAULT NULL,
+                    email VARCHAR(255) NOT NULL,
+                    code VARCHAR(6) NOT NULL,
+                    expires_at TIMESTAMPTZ NOT NULL,
+                    used BOOLEAN DEFAULT FALSE,
+                    created_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            """)
+            # Invalidate old codes for this email
+            cur.execute(
+                "UPDATE coop_email_verification_codes SET used = TRUE WHERE email = %s AND used = FALSE",
+                (email,)
+            )
+            cur.execute(
+                """INSERT INTO coop_email_verification_codes (email, code, expires_at)
+                   VALUES (%s, %s, NOW() + INTERVAL '10 minutes')""",
+                (email, code)
+            )
+        email_verification_code(email, code)
+        return jsonify({"success": True, "message": "Код отправлен на email"})
+    except Exception as e:
+        print(f"⚠️ Email send-code error: {e}")
+        return jsonify({"error": "Ошибка отправки кода. Проверьте настройки SMTP."}), 500
+
+
+@bp.route("/api/email/verify-code", methods=["POST"])
+def api_verify_email_code():
+    if rate_limited():
+        return jsonify({"error": "rate limit"}), 429
+    d = request.json or {}
+    email = (d.get("email") or "").strip()
+    code = (d.get("code") or "").strip()
+    if not email or not code:
+        return jsonify({"error": "Укажите email и код"}), 400
+    try:
+        with get_db() as cur:
+            cur.execute(
+                """SELECT id FROM coop_email_verification_codes
+                   WHERE email = %s AND code = %s AND used = FALSE AND expires_at > NOW()
+                   ORDER BY created_at DESC LIMIT 1""",
+                (email, code)
+            )
+            row = cur.fetchone()
+            if not row:
+                return jsonify({"error": "Неверный или просроченный код"}), 400
+            cur.execute("UPDATE coop_email_verification_codes SET used = TRUE WHERE id = %s", (row["id"],))
+        return jsonify({"verified": True})
+    except Exception as e:
+        return jsonify({"error": "Ошибка проверки кода"}), 500
+
+
+# ── Referral System ───────────────────────────
+REFERRAL_MILESTONE = 5  # Number of referred users who must PURCHASE before promo is awarded
+
+def _generate_referral_code():
+    chars = string.ascii_uppercase + string.digits
+    return ''.join(random.choices(chars, k=8))
+
+
+def _check_referral_milestone(cur, user_id):
+    """Called after an order is marked done. Check if the user who placed the order
+    was referred by someone, and if that referrer now has 5+ referred users who purchased."""
+    try:
+        cur.execute("SELECT referred_by FROM coop_users WHERE id = %s LIMIT 1", (user_id,))
+        row = cur.fetchone()
+        if not row or not row.get("referred_by"):
+            return
+        referrer_id = row["referred_by"]
+        # Count referred users who have at least one completed order
+        cur.execute("""
+            SELECT COUNT(DISTINCT u.id) as cnt
+            FROM coop_users u
+            WHERE u.referred_by = %s
+              AND EXISTS (SELECT 1 FROM coop_orders o WHERE o.user_id = u.id AND o.status = 'done')
+        """, (referrer_id,))
+        purchased_count = cur.fetchone()["cnt"]
+        if purchased_count < REFERRAL_MILESTONE:
+            return
+        # Check if reward already given for this milestone
+        cur.execute("""CREATE TABLE IF NOT EXISTS coop_referral_rewards (
+            id SERIAL PRIMARY KEY, referrer_id INTEGER NOT NULL, referred_id INTEGER NOT NULL,
+            promo_id INTEGER DEFAULT NULL, reward_amount NUMERIC(12,2) DEFAULT 200,
+            is_claimed BOOLEAN DEFAULT FALSE, created_at TIMESTAMPTZ DEFAULT NOW())""")
+        cur.execute("SELECT id FROM coop_referral_rewards WHERE referrer_id = %s LIMIT 1", (referrer_id,))
+        if cur.fetchone():
+            return  # Already rewarded
+        # Award promo
+        cur.execute("SELECT value FROM coop_settings WHERE key = 'referral_reward_amount' LIMIT 1")
+        srow = cur.fetchone()
+        reward_amount = float(srow["value"]) if srow else 200
+        cur.execute("""CREATE TABLE IF NOT EXISTS coop_promo_codes (
+            id SERIAL PRIMARY KEY, code VARCHAR(50) NOT NULL UNIQUE,
+            discount_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+            max_activations INTEGER DEFAULT NULL, current_activations INTEGER DEFAULT 0,
+            expires_at TIMESTAMPTZ DEFAULT NULL, is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMPTZ DEFAULT NOW())""")
+        promo_code = f"REF{referrer_id}_REWARD"
+        # Check if promo already exists
+        cur.execute("SELECT id FROM coop_promo_codes WHERE code = %s LIMIT 1", (promo_code,))
+        if cur.fetchone():
+            return
+        cur.execute(
+            """INSERT INTO coop_promo_codes (code, discount_amount, max_activations, is_active)
+               VALUES (%s, %s, 1, TRUE) RETURNING id""",
+            (promo_code, reward_amount)
+        )
+        promo_row = cur.fetchone()
+        promo_id = promo_row["id"] if promo_row else None
+        cur.execute(
+            """INSERT INTO coop_referral_rewards (referrer_id, referred_id, promo_id, reward_amount)
+               VALUES (%s, %s, %s, %s)""",
+            (referrer_id, user_id, promo_id, reward_amount)
+        )
+    except Exception as e:
+        print(f"⚠️ Referral milestone check error: {e}")
+
+
+@bp.route("/api/user/<int:user_id>/referral-code", methods=["POST"])
+def api_generate_referral_code(user_id):
+    if rate_limited():
+        return jsonify({"error": "rate limit"}), 429
+    try:
+        with get_db() as cur:
+            cur.execute("SELECT referral_code FROM coop_users WHERE id = %s LIMIT 1", (user_id,))
+            user = cur.fetchone()
+            if not user:
+                return jsonify({"error": "Пользователь не найден"}), 404
+            if user.get("referral_code"):
+                return jsonify({"referral_code": user["referral_code"]})
+            # Generate unique referral code
+            for _ in range(10):
+                code = _generate_referral_code()
+                cur.execute("SELECT id FROM coop_users WHERE referral_code = %s LIMIT 1", (code,))
+                if not cur.fetchone():
+                    break
+            cur.execute(
+                "UPDATE coop_users SET referral_code = %s WHERE id = %s RETURNING referral_code",
+                (code, user_id)
+            )
+            result = cur.fetchone()
+        return jsonify({"referral_code": result["referral_code"] if result else code})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/user/<int:user_id>/referral-stats")
+def api_referral_stats(user_id):
+    if rate_limited():
+        return jsonify({"error": "rate limit"}), 429
+    try:
+        with get_db() as cur:
+            cur.execute("SELECT referral_code FROM coop_users WHERE id = %s LIMIT 1", (user_id,))
+            user = cur.fetchone()
+            if not user:
+                return jsonify({"error": "Пользователь не найден"}), 404
+            # Get list of invited users with purchase status
+            cur.execute("""
+                SELECT u.id, u.full_name, u.created_at,
+                       EXISTS (SELECT 1 FROM coop_orders o WHERE o.user_id = u.id AND o.status = 'done') as has_purchased
+                FROM coop_users u
+                WHERE u.referred_by = %s
+                ORDER BY u.created_at DESC
+            """, (user_id,))
+            invited_users = _rows_to_list(cur.fetchall())
+            referral_count = len(invited_users)
+            purchased_count = sum(1 for u in invited_users if u.get("has_purchased"))
+            # Get rewards
+            rewards = []
+            try:
+                cur.execute(
+                    """SELECT rr.*, pc.code as promo_code, pc.discount_amount
+                       FROM coop_referral_rewards rr
+                       LEFT JOIN coop_promo_codes pc ON pc.id = rr.promo_id
+                       WHERE rr.referrer_id = %s ORDER BY rr.created_at DESC""",
+                    (user_id,)
+                )
+                rewards = _rows_to_list(cur.fetchall())
+            except Exception:
+                pass
+        return jsonify({
+            "referral_code": user.get("referral_code"),
+            "referral_count": referral_count,
+            "purchased_count": purchased_count,
+            "milestone": REFERRAL_MILESTONE,
+            "invited_users": invited_users or [],
+            "rewards": rewards or [],
+        })
     except Exception as e:
         return jsonify({"error": str(e)}), 500

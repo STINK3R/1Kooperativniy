@@ -472,6 +472,28 @@ def email_user_approved(full_name: str, email: str):
     send_email(email, "Заявка одобрена — 1Кооперативный", _email_wrapper(content))
 
 
+def email_verification_code(email: str, code: str):
+    """Send email verification code."""
+    content = f"""
+    <div style="text-align:center;margin-bottom:24px">
+      <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F5E9;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+          &#128274;
+        </td></tr>
+      </table>
+      <h2 style="margin:0;color:#2E7D32;font-size:22px;font-weight:700">Подтверждение email</h2>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">Код для подтверждения вашего адреса</p>
+    </div>
+    <div style="text-align:center;margin:24px 0">
+      <div style="display:inline-block;background:linear-gradient(135deg,#2E7D32,#43A047);color:#fff;font-size:32px;font-weight:800;letter-spacing:8px;padding:16px 32px;border-radius:12px">{code}</div>
+    </div>
+    <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px;text-align:center">Введите этот код на странице регистрации для подтверждения email.</p>
+    <div style="background:#FFF8E1;border:1px solid #FFE082;border-radius:12px;padding:16px 20px;margin:20px 0">
+      <p style="margin:0;font-size:13px;color:#F57F17;line-height:1.5">&#9888; Код действителен 10 минут. Если вы не запрашивали код, проигнорируйте это письмо.</p>
+    </div>"""
+    send_email(email, f"Код подтверждения: {code} — 1Кооперативный", _email_wrapper(content))
+
+
 def email_user_blocked(full_name: str, email: str):
     """Send block notification email."""
     content = f"""

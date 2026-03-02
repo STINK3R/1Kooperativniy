@@ -1,4 +1,4 @@
-# 1Кооперативный — Сборка и деплой на сервер
+# 1Кооперативный — Сборка и деплой
 
 ## Требования
 
@@ -6,6 +6,48 @@
 - **Docker**: 24+ и Docker Compose v2
 - **Домен**: DNS A-запись указывает на IP сервера
 - **SSL**: Let's Encrypt (certbot)
+
+---
+
+## 0. Локальная разработка (Windows / macOS)
+
+### Быстрый старт (Docker)
+
+```bash
+# 1. Клонировать репозиторий
+git clone <your-repo-url>
+cd 1Kooperativniy
+
+# 2. Создать .env из примера (опционально для SMTP/Telegram)
+cp .env.example .env
+
+# 3. Запустить локально (без SSL)
+docker compose -f docker-compose.local.yml up --build
+
+# Сайт:     http://localhost
+# Бэкенд:   http://localhost:5000
+# Админка:   http://localhost:5000/admin.html
+# Adminer:   http://localhost:8080 (логин: coop / coop / coop)
+```
+
+### Разработка фронтенда (без Docker)
+
+```bash
+cd frontend
+npm install
+npm run dev
+# → http://localhost:5173 (прокси на бэкенд localhost:5000)
+```
+
+### Разработка бэкенда (без Docker)
+
+```bash
+pip install -r requirements-backend.txt
+# Нужна PostgreSQL локально или через Docker:
+docker compose -f docker-compose.local.yml up -d db
+# Запустить бэкенд:
+python server.py
+```
 
 ---
 
@@ -19,8 +61,8 @@ sudo usermod -aG docker $USER
 # Установить certbot для SSL
 sudo apt update && sudo apt install -y certbot
 
-# Получить SSL-сертификат (замените домен)
-sudo certbot certonly --standalone -d onecooperative.ru
+# Получить SSL-сертификат для НОВОГО домена
+sudo certbot certonly --standalone -d 1koop.ru -d www.1koop.ru
 ```
 
 ---
@@ -53,26 +95,22 @@ nano .env
 | Переменная | Описание |
 |---|---|
 | `SMTP_HOST` | SMTP сервер (smtp.yandex.ru) |
-| `SMTP_PORT` | Порт (587) |
+| `SMTP_PORT` | Порт (587 для STARTTLS, 465 для SSL) |
 | `SMTP_USER` | Email отправителя |
 | `SMTP_PASS` | Пароль приложения |
 | `SMTP_FROM` | Email отправителя |
 | `ADMIN_NOTIFY_EMAIL` | Email для уведомлений админу |
 | `TELEGRAM_BOT_TOKEN` | Токен Telegram бота |
 | `TELEGRAM_ADMIN_CHAT_IDS` | Chat ID администратора |
-| `SERVER_SECRET` | Секретный ключ (сгенерируйте: `openssl rand -hex 32`) |
-| `WEBSITE_URL` | URL сайта (https://onecooperative.ru) |
+| `SERVER_SECRET` | Секретный ключ (`openssl rand -hex 32`) |
+| `WEBSITE_URL` | **`https://1koop.ru`** |
 | `VITE_DADATA_TOKEN` | Токен DaData для подсказок адресов |
 
 ---
 
-## 4. Миграции базы данных (обновление с прода)
+## 4. Миграции базы данных
 
-> **ВАЖНО**: У вас в проде стоит старая версия. Нужно применить миграции v3–v7.
-> Данные в БД **НЕ** потеряются — миграции только **добавляют** таблицы/колонки.
-> v7 не меняет схему — только документирует новый статус "ready".
-
-### Вариант А: Применить одним скриптом (рекомендуется)
+> **ВАЖНО**: Миграции только **добавляют** таблицы/колонки — данные НЕ теряются.
 
 ```bash
 cd /opt/1Kooperativniy
@@ -81,11 +119,14 @@ cd /opt/1Kooperativniy
 docker compose up -d db
 sleep 5
 
-# Применить все миграции одним файлом
+# Применить ВСЕ миграции (безопасно повторять)
 docker compose exec -T db psql -U coop -d coop < db/migrate_all.sql
+
+# Применить V9 (промокоды, рефералы, верификация email)
+docker compose exec -T db psql -U coop -d coop < db/migrate_v9.sql
 ```
 
-### Вариант Б: Применить по одной (если хотите контроль)
+### Отдельные миграции (если нужен контроль):
 
 ```bash
 docker compose exec -T db psql -U coop -d coop < db/migrate_v3.sql
@@ -93,6 +134,8 @@ docker compose exec -T db psql -U coop -d coop < db/migrate_v4.sql
 docker compose exec -T db psql -U coop -d coop < db/migrate_v5.sql
 docker compose exec -T db psql -U coop -d coop < db/migrate_v6.sql
 docker compose exec -T db psql -U coop -d coop < db/migrate_v7.sql
+docker compose exec -T db psql -U coop -d coop < db/migrate_v8.sql
+docker compose exec -T db psql -U coop -d coop < db/migrate_v9.sql
 ```
 
 ---
@@ -117,19 +160,10 @@ docker compose logs -f --tail=50
 ### Проверка работоспособности:
 
 ```bash
-# Все контейнеры должны быть running
 docker compose ps
-
-# Проверить бэкенд
 curl -s http://localhost:5000/api/data | head -c 200
-
-# Проверить фронтенд
 curl -s http://localhost | head -c 200
-
-# Логи (если что-то не работает)
 docker compose logs backend --tail=100
-docker compose logs frontend --tail=100
-docker compose logs bot --tail=100
 ```
 
 ---
@@ -138,47 +172,127 @@ docker compose logs bot --tail=100
 
 ```bash
 cd /opt/1Kooperativniy
-
-# Получить новый код
 git pull origin main
 
-# Пересобрать только нужные сервисы
+# Пересобрать
 docker compose up -d --build backend frontend bot
 
-# Если добавились новые миграции:
-docker compose exec -T db psql -U coop -d coop < db/migrate_all.sql
+# Применить новые миграции
+docker compose exec -T db psql -U coop -d coop < db/migrate_v9.sql
 ```
 
 > **ВАЖНО**: Volume `pgdata` и `uploads` **НЕ** удаляются при `docker compose up --build`.
-> Данные БД и загруженные файлы сохраняются.
 
 ---
 
-## 7. Бэкап базы данных
+## 7. Миграция домена: onecooperative.ru → 1koop.ru
+
+### Шаг 1: DNS
+
+У регистратора **1koop.ru** создайте A-записи:
+
+```
+1koop.ru      → <IP вашего сервера>
+www.1koop.ru  → <IP вашего сервера>
+```
+
+### Шаг 2: SSL-сертификат
+
+```bash
+# Остановить nginx
+docker compose stop frontend
+
+# Получить сертификат для нового домена
+sudo certbot certonly --standalone -d 1koop.ru -d www.1koop.ru
+
+# Запустить nginx обратно
+docker compose start frontend
+```
+
+### Шаг 3: Обновить nginx-ssl.conf
+
+Замените содержимое `nginx-ssl.conf` — измените пути к сертификатам и добавьте редирект со старого домена:
+
+```nginx
+# Редирект HTTP → HTTPS
+server {
+    listen 80;
+    server_name 1koop.ru www.1koop.ru onecooperative.ru www.onecooperative.ru;
+    return 301 https://1koop.ru$request_uri;
+}
+
+# Основной сайт
+server {
+    listen 443 ssl;
+    server_name 1koop.ru www.1koop.ru;
+
+    ssl_certificate /etc/letsencrypt/live/1koop.ru/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/1koop.ru/privkey.pem;
+    # ... остальная конфигурация без изменений ...
+}
+
+# 301 редирект со старого домена
+server {
+    listen 443 ssl;
+    server_name onecooperative.ru www.onecooperative.ru;
+
+    ssl_certificate /etc/letsencrypt/live/onecooperative.ru/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/onecooperative.ru/privkey.pem;
+
+    return 301 https://1koop.ru$request_uri;
+}
+```
+
+### Шаг 4: Обновить .env
+
+```bash
+WEBSITE_URL=https://1koop.ru
+```
+
+### Шаг 5: Перезапуск
+
+```bash
+cp nginx-ssl.conf nginx.conf
+docker compose up -d --build frontend backend
+```
+
+### Шаг 6: Проверка
+
+- `https://1koop.ru` — работает
+- `https://onecooperative.ru` → 301 на `https://1koop.ru`
+- Обновить сайт в Яндекс.Вебмастере / Google Search Console
+
+---
+
+## 8. Бэкап базы данных
 
 ```bash
 # Создать бэкап
 docker compose exec db pg_dump -U coop -d coop > backup_$(date +%Y%m%d).sql
 
-# Восстановить из бэкапа (ОСТОРОЖНО — перезапишет данные)
+# Восстановить (ОСТОРОЖНО)
 docker compose exec -T db psql -U coop -d coop < backup_YYYYMMDD.sql
 ```
 
 ---
 
-## 8. Админ-панель
+## 9. Админ-панель
 
-Админ-панель доступна **только** через прямой IP бэкенда (заблокирована на домене):
+Доступна **только** через прямой IP бэкенда (заблокирована на домене):
 
 ```
 http://<IP-сервера>:5000/admin.html
 ```
 
-Логин по умолчанию: `admin` / пароль из настроек (меняется в админке).
+Логин: `admin` / пароль из настроек (меняется в админке).
+
+**Новые функции админки:**
+- Промокоды: `/api/admin/promo-codes` — создание, редактирование, удаление
+- Статистика рефералов: `/api/admin/referral-stats`
 
 ---
 
-## 9. Устранение проблем
+## 10. Устранение проблем
 
 | Проблема | Решение |
 |---|---|
@@ -188,6 +302,8 @@ http://<IP-сервера>:5000/admin.html
 | Письма не приходят | Проверить SMTP_* в `.env`, `docker compose logs backend` |
 | Бот не работает | `docker compose logs bot` → проверить токен |
 | SSL сертификат истёк | `sudo certbot renew && docker compose restart frontend` |
+| 500 на email/send-code | Миграция v9 не применена или SMTP не настроен |
+| Zoom на мобильных | Viewport meta уже исправлен (max-scale=1) |
 
 ---
 
@@ -195,21 +311,29 @@ http://<IP-сервера>:5000/admin.html
 
 ```
 ├── app/                  # Python backend (Flask)
-│   ├── routes/           # API маршруты
-│   ├── auth.py           # Авторизация
-│   ├── config.py         # Конфигурация
-│   ├── db.py             # Подключение к БД
-│   └── email_service.py  # Email уведомления
-├── frontend/             # React + Vite + TailwindCSS
+│   ├── routes/           # API маршруты (public, admin, vip, support)
+│   ├── auth.py           # HMAC-токен авторизация
+│   ├── config.py         # Конфигурация из .env
+│   ├── db.py             # Пул подключений PostgreSQL
+│   ├── utils.py          # bcrypt хеширование, rate limiting
+│   └── email_service.py  # Email уведомления (HTML шаблоны)
+├── frontend/             # React + Vite + TailwindCSS v4
+│   └── src/
+│       ├── components/   # UI компоненты
+│       ├── store/        # Zustand stores
+│       ├── api/          # API клиент
+│       └── types/        # TypeScript типы
 ├── db/                   # SQL миграции
-│   ├── init.sql          # Начальная схема (для новых БД)
-│   ├── migrate_all.sql   # Все миграции v3-v6 (для обновления)
+│   ├── init.sql          # Начальная схема (новые БД)
+│   ├── migrate_all.sql   # Миграции v3-v8
+│   ├── migrate_v9.sql    # Промокоды, рефералы, верификация email
 │   └── migrate_v*.sql    # Отдельные миграции
 ├── admin.html            # Админ-панель (SPA)
 ├── bot.py                # Telegram бот
 ├── server.py             # Точка входа бэкенда
 ├── docker-compose.yml    # Продакшн конфиг
-├── nginx-ssl.conf        # Nginx с SSL
+├── docker-compose.local.yml # Локальная разработка
+├── nginx-ssl.conf        # Nginx с SSL + security headers
 ├── Dockerfile.*          # Докерфайлы
 └── .env.example          # Шаблон переменных окружения
 ```

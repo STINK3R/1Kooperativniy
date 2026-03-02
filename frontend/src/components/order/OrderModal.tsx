@@ -1,11 +1,11 @@
 import { API_BASE } from '../../api/client';
 import { useState, useEffect } from 'react';
-import { Check, Loader2, AlertTriangle, Sparkles, Phone } from 'lucide-react';
+import { Check, Loader2, AlertTriangle, Sparkles, Phone, Tag, X } from 'lucide-react';
 import Modal from '../ui/Modal';
 import AddressFields from '../ui/AddressFields';
 import { formatPhoneDisplay, handlePhoneChange, getPhoneDigits } from '../../utils/phone';
 import { useOrderStore, useCartStore, useAuthStore, useNotificationStore } from '../../store';
-import { createOrder, fetchUserById } from '../../api/client';
+import { createOrder, fetchUserById, validatePromoCode } from '../../api/client';
 import { formatPrice } from '../../utils/format';
 
 const TG_BOT_USERNAME = 'Kooperativ1_bot';
@@ -61,6 +61,12 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
   const [success, setSuccess] = useState('');
   const [showTgLink, setShowTgLink] = useState(false);
 
+  // Promo code state
+  const [promoInput, setPromoInput] = useState('');
+  const [promoLoading, setPromoLoading] = useState(false);
+  const [promoError, setPromoError] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discount_amount: number } | null>(null);
+
   const cartTotal = total();
 
   const handleSubmit = async () => {
@@ -102,6 +108,7 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
       total: cartTotal,
       status: 'new' as const,
       user_id: user?.id || null,
+      promo_code: appliedPromo?.code || '',
     };
 
     const result = await createOrder(order);
@@ -192,9 +199,15 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
               <span className="truncate text-muted italic">На развитие, поддержание сайта и продвижение проекта</span>
               <span className="whitespace-nowrap">{formatPrice(DEVELOPMENT_FEE)}</span>
             </div>
+            {appliedPromo && (
+              <div className="flex justify-between text-[13px] py-1 text-green-600 font-semibold">
+                <span className="flex items-center gap-1.5"><Tag size={12} /> Скидка ({appliedPromo.code})</span>
+                <span>−{formatPrice(appliedPromo.discount_amount)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-[15px] font-bold pt-2.5 mt-1.5 border-t border-border text-text">
               <span>Итого</span>
-              <span>{formatPrice(cartTotal + DEVELOPMENT_FEE)}</span>
+              <span>{formatPrice(Math.max(0, cartTotal + DEVELOPMENT_FEE - (appliedPromo?.discount_amount || 0)))}</span>
             </div>
           </div>
 
@@ -219,6 +232,55 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
           <div className="mb-4">
             <label className="block text-[13px] font-semibold text-text mb-1.5">Комментарий</label>
             <textarea value={comment} onChange={e => setComment(e.target.value)} placeholder="Пожелания к заказу..." className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white resize-y min-h-[60px] focus:outline-none focus:border-primary transition-all font-[inherit]" />
+          </div>
+
+          {/* Promo Code */}
+          <div className="mb-4">
+            <label className="block text-[13px] font-semibold text-text mb-1.5">Промокод</label>
+            {appliedPromo ? (
+              <div className="flex items-center gap-2 px-3.5 py-2.5 bg-green-50 border-[1.5px] border-green-300 rounded-lg">
+                <Tag size={14} className="text-green-600 shrink-0" />
+                <span className="text-sm font-semibold text-green-700 flex-1">{appliedPromo.code}</span>
+                <span className="text-sm font-bold text-green-600">−{formatPrice(appliedPromo.discount_amount)}</span>
+                <button onClick={() => { setAppliedPromo(null); setPromoInput(''); setPromoError(''); }} className="w-6 h-6 flex items-center justify-center text-green-600 hover:text-red-500 transition-colors cursor-pointer bg-transparent border-none p-0">
+                  <X size={14} />
+                </button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Tag size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                  <input
+                    value={promoInput}
+                    onChange={e => { setPromoInput(e.target.value.toUpperCase()); setPromoError(''); }}
+                    placeholder="Введите промокод"
+                    className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit] uppercase"
+                  />
+                </div>
+                <button
+                  onClick={async () => {
+                    if (!promoInput.trim()) return;
+                    setPromoLoading(true);
+                    setPromoError('');
+                    const result = await validatePromoCode(promoInput.trim(), user?.id);
+                    setPromoLoading(false);
+                    if (result.error) {
+                      setPromoError(result.error);
+                    } else if (result.valid && result.discount_amount && result.code) {
+                      setAppliedPromo({ code: result.code, discount_amount: result.discount_amount });
+                      show(`Промокод применён: скидка ${result.discount_amount} ₽`, 'success');
+                    }
+                  }}
+                  disabled={promoLoading || !promoInput.trim()}
+                  className="px-4 py-2.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-lg text-sm font-bold border-none cursor-pointer hover:opacity-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  {promoLoading ? <Loader2 size={14} className="animate-spin" /> : 'Применить'}
+                </button>
+              </div>
+            )}
+            {promoError && (
+              <div className="text-[12px] text-danger mt-1.5">{promoError}</div>
+            )}
           </div>
 
           {error && (

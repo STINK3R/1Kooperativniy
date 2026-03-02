@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { Save, Loader2, Clock, Package, Phone } from 'lucide-react';
+import { Save, Loader2, Clock, Package, Phone, Gift, Copy, Check, Users } from 'lucide-react';
 import Modal from '../ui/Modal';
 import AddressFields from '../ui/AddressFields';
 import { formatPhoneDisplay, handlePhoneChange, getPhoneDigits } from '../../utils/phone';
 import { useAuthStore, useNotificationStore } from '../../store';
-import { updateUser, fetchUserOrders, cancelOrder } from '../../api/client';
+import { updateUser, fetchUserOrders, cancelOrder, generateReferralCode, fetchReferralStats } from '../../api/client';
+import type { ReferralStats } from '../../api/client';
 import { getInitials, formatPrice, formatDate } from '../../utils/format';
 import type { Order, User } from '../../types';
 
@@ -45,7 +46,12 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [orders, setOrders] = useState<Order[]>([]);
-  const [tab, setTab] = useState<'profile' | 'orders'>('profile');
+  const [tab, setTab] = useState<'profile' | 'orders' | 'referral'>('profile');
+
+  // Referral state
+  const [referralStats, setReferralStats] = useState<ReferralStats | null>(null);
+  const [referralLoading, setReferralLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,9 +59,31 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
       fetchUserOrders(user.id).then((data) => {
         if (!cancelled) setOrders(data);
       });
+      fetchReferralStats(user.id).then((data) => {
+        if (!cancelled) setReferralStats(data);
+      });
     }
     return () => { cancelled = true; };
   }, [user.id]);
+
+  const handleGenerateReferralCode = async () => {
+    setReferralLoading(true);
+    const result = await generateReferralCode(user.id);
+    setReferralLoading(false);
+    if (result.referral_code) {
+      setReferralStats(prev => prev ? { ...prev, referral_code: result.referral_code! } : { referral_code: result.referral_code!, referral_count: 0, purchased_count: 0, milestone: 5, invited_users: [], rewards: [] });
+      show('Реферальный код создан!', 'success');
+    }
+  };
+
+  const handleCopyReferralCode = () => {
+    if (referralStats?.referral_code) {
+      navigator.clipboard.writeText(referralStats.referral_code);
+      setCopied(true);
+      show('Код скопирован!', 'success');
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
 
   const handleSave = async () => {
     if (!user) return;
@@ -130,7 +158,16 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
             tab === 'orders' ? 'text-primary border-primary' : 'text-muted border-transparent'
           }`}
         >
-          Мои заказы ({orders.length})
+          Заказы ({orders.length})
+        </button>
+        <button
+          data-tab-referral
+          onClick={() => setTab('referral')}
+          className={`flex items-center gap-1.5 px-5 py-2.5 bg-transparent border-none text-sm font-semibold cursor-pointer border-b-2 -mb-[2px] transition-all ${
+            tab === 'referral' ? 'text-primary border-primary' : 'text-muted border-transparent'
+          }`}
+        >
+          <Gift size={13} /> Рефералы
         </button>
       </div>
 
@@ -207,7 +244,7 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
             {loading ? 'Сохраняем...' : 'Сохранить изменения'}
           </button>
         </>
-      ) : (
+      ) : tab === 'orders' ? (
         <div className="space-y-3">
           {orders.length === 0 ? (
             <div className="text-center py-8 text-muted">
@@ -254,7 +291,143 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
             })
           )}
         </div>
-      )}
+      ) : tab === 'referral' ? (
+        <div>
+          {/* Referral Code Section */}
+          <div className="bg-gradient-to-br from-primary/5 to-primary/10 border border-primary/20 rounded-2xl p-5 mb-5">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 bg-gradient-to-br from-primary to-primary-light rounded-xl flex items-center justify-center text-white shrink-0">
+                <Gift size={18} />
+              </div>
+              <div>
+                <h3 className="text-[15px] font-bold text-text">Приглашайте друзей</h3>
+                <p className="text-[12px] text-muted">Пригласите {referralStats?.milestone || 5} друзей, которые сделают покупку — получите промокод на 200 ₽</p>
+              </div>
+            </div>
+            {referralStats?.referral_code ? (
+              <div className="flex items-center gap-2">
+                <div className="flex-1 px-4 py-3 bg-white border-[1.5px] border-primary/30 rounded-lg text-center font-mono text-lg font-bold text-primary tracking-wider select-all">
+                  {referralStats.referral_code}
+                </div>
+                <button
+                  onClick={handleCopyReferralCode}
+                  className="px-4 py-3 bg-gradient-to-br from-primary to-primary-light text-white rounded-lg font-bold border-none cursor-pointer hover:opacity-90 transition-all flex items-center gap-1.5 shrink-0"
+                >
+                  {copied ? <Check size={16} /> : <Copy size={16} />}
+                  <span className="max-sm:hidden">{copied ? 'Скопировано' : 'Копировать'}</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={handleGenerateReferralCode}
+                disabled={referralLoading}
+                className="w-full py-3 bg-gradient-to-br from-primary to-primary-light text-white rounded-lg text-sm font-bold border-none cursor-pointer hover:opacity-90 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {referralLoading ? <Loader2 size={16} className="animate-spin" /> : <Gift size={16} />}
+                Создать реферальный код
+              </button>
+            )}
+          </div>
+
+          {/* Progress bar toward milestone */}
+          {(() => {
+            const purchased = referralStats?.purchased_count || 0;
+            const milestone = referralStats?.milestone || 5;
+            const pct = Math.min(100, Math.round((purchased / milestone) * 100));
+            const reached = purchased >= milestone;
+            return (
+              <div className="mb-5">
+                <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
+                  <span className="text-text">Прогресс до награды</span>
+                  <span className={reached ? 'text-green-600' : 'text-primary'}>{purchased}/{milestone} купивших</span>
+                </div>
+                <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden">
+                  <div className={`h-full rounded-full transition-all duration-500 ${reached ? 'bg-gradient-to-r from-green-400 to-green-600' : 'bg-gradient-to-r from-primary to-primary-light'}`} style={{ width: `${pct}%` }} />
+                </div>
+                {reached && referralStats?.rewards && referralStats.rewards.length > 0 && (
+                  <div className="mt-2 text-xs font-bold text-green-600 flex items-center gap-1.5">
+                    <Check size={13} /> Награда получена! Используйте промокод при заказе.
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Stats */}
+          <div className="grid grid-cols-2 gap-3 mb-5">
+            <div className="bg-bg border border-border rounded-xl p-4 text-center">
+              <Users size={20} className="mx-auto mb-2 text-primary opacity-60" />
+              <div className="text-2xl font-extrabold text-text">{referralStats?.referral_count || 0}</div>
+              <div className="text-xs text-muted mt-1">Приглашённых</div>
+            </div>
+            <div className="bg-bg border border-border rounded-xl p-4 text-center">
+              <Package size={20} className="mx-auto mb-2 text-green-600 opacity-60" />
+              <div className="text-2xl font-extrabold text-text">{referralStats?.purchased_count || 0}</div>
+              <div className="text-xs text-muted mt-1">Купивших</div>
+            </div>
+          </div>
+
+          {/* Rewards / Promo codes */}
+          {referralStats?.rewards && referralStats.rewards.length > 0 && (
+            <div className="mb-5">
+              <h4 className="text-sm font-bold text-text mb-3">Ваш промокод-награда</h4>
+              <div className="space-y-2">
+                {referralStats.rewards.map(reward => (
+                  <div key={reward.id} className="flex items-center justify-between bg-green-50 border border-green-200 rounded-lg px-4 py-3">
+                    <div>
+                      <div className="text-sm font-bold text-green-700 font-mono tracking-wider">{reward.promo_code || '—'}</div>
+                      <div className="text-[11px] text-green-600">Введите при оформлении заказа</div>
+                    </div>
+                    <div className="text-sm font-extrabold text-green-700">{formatPrice(reward.reward_amount)}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Invited users list */}
+          {referralStats?.invited_users && referralStats.invited_users.length > 0 && (
+            <div className="mb-5">
+              <h4 className="text-sm font-bold text-text mb-3">Приглашённые друзья</h4>
+              <div className="space-y-2">
+                {referralStats.invited_users.map(u => (
+                  <div key={u.id} className="flex items-center justify-between bg-bg border border-border rounded-lg px-4 py-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-7 h-7 bg-gray-200 rounded-full flex items-center justify-center text-[11px] font-bold text-muted shrink-0">
+                        {(u.full_name || '?').charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-text truncate">{u.full_name}</div>
+                        <div className="text-[10px] text-muted">{formatDate(u.created_at)}</div>
+                      </div>
+                    </div>
+                    {u.has_purchased ? (
+                      <span className="text-[11px] font-bold text-green-600 bg-green-50 px-2.5 py-1 rounded-full border border-green-200 flex items-center gap-1 shrink-0">
+                        <Check size={11} /> Купил
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-muted bg-gray-100 px-2.5 py-1 rounded-full shrink-0">
+                        Ожидание
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* How it works */}
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+            <h4 className="text-sm font-bold text-amber-800 mb-2">Как это работает?</h4>
+            <ol className="text-xs text-amber-700 space-y-1.5 list-decimal list-inside">
+              <li>Создайте реферальный код и поделитесь с друзьями</li>
+              <li>Друг вводит код при регистрации на сайте</li>
+              <li>Когда {referralStats?.milestone || 5} приглашённых друзей сделают покупку — вы получите промокод на 200 ₽</li>
+              <li>Промокод можно ввести при оформлении заказа</li>
+            </ol>
+          </div>
+        </div>
+      ) : null}
     </Modal>
   );
 }

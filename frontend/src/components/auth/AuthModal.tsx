@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { LogIn, UserPlus, Loader2, Mail, Phone, Lock, User, AtSign, Eye, EyeOff, Clock, CheckCircle2 } from 'lucide-react';
+import { LogIn, UserPlus, Loader2, Mail, Phone, Lock, User, AtSign, Eye, EyeOff, CheckCircle2, Gift, ShieldCheck, ArrowLeft } from 'lucide-react';
 import Modal from '../ui/Modal';
 import AddressFields from '../ui/AddressFields';
 import { formatPhoneDisplay, handlePhoneChange, getPhoneDigits } from '../../utils/phone';
 import { useAuthStore, useNotificationStore, useAppStore, useMusicStore } from '../../store';
-import { registerUser, loginUser } from '../../api/client';
+import { registerUser, loginUser, sendEmailVerificationCode, verifyEmailCode } from '../../api/client';
 
 export default function AuthModal() {
   const { authModalOpen, authTab, setAuthTab, closeAuth, setUser, openForgotPassword } = useAuthStore();
@@ -29,6 +29,62 @@ export default function AuthModal() {
   const [regTelegram, setRegTelegram] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regCharter, setRegCharter] = useState(false);
+  const [regReferral, setRegReferral] = useState('');
+
+  // Registration step: 'form' | 'verify_email' | 'pending'
+  const [regStep, setRegStep] = useState<'form' | 'verify_email' | 'pending'>('form');
+
+  // Email verification state
+  const [emailCode, setEmailCode] = useState('');
+  const [emailVerifyLoading, setEmailVerifyLoading] = useState(false);
+  const [emailVerifyError, setEmailVerifyError] = useState('');
+
+  // Saved form data for after email verification
+  const [savedFormData, setSavedFormData] = useState<{
+    fullName: string; phone: string; email: string; address: string;
+    password: string; telegram: string; referral: string;
+  } | null>(null);
+
+  const handleSendEmailCode = async () => {
+    setEmailVerifyLoading(true);
+    setEmailVerifyError('');
+    const result = await sendEmailVerificationCode(regEmail.trim());
+    setEmailVerifyLoading(false);
+    if (result.error) {
+      setEmailVerifyError(result.error);
+    } else {
+      show('Код подтверждения отправлен на ' + regEmail.trim(), 'success');
+    }
+  };
+
+  const handleVerifyAndRegister = async () => {
+    if (!emailCode.trim() || emailCode.length < 6) { setEmailVerifyError('Введите 6-значный код'); return; }
+    setEmailVerifyLoading(true);
+    setEmailVerifyError('');
+    const verifyResult = await verifyEmailCode(regEmail.trim(), emailCode.trim());
+    if (verifyResult.error) {
+      setEmailVerifyLoading(false);
+      setEmailVerifyError(verifyResult.error);
+      return;
+    }
+    if (!verifyResult.verified) {
+      setEmailVerifyLoading(false);
+      setEmailVerifyError('Не удалось подтвердить код');
+      return;
+    }
+    // Email verified — now register
+    if (!savedFormData) { setEmailVerifyLoading(false); return; }
+    const result = await registerUser(
+      savedFormData.fullName, savedFormData.phone, savedFormData.email,
+      savedFormData.address, savedFormData.password, savedFormData.telegram,
+      true, savedFormData.referral
+    );
+    setEmailVerifyLoading(false);
+    if (result.error) { setEmailVerifyError(result.error); return; }
+    if (result.user) {
+      setRegStep('pending');
+    }
+  };
 
   const handleLogin = async () => {
     if (!loginPhone || !loginPassword) { setError('Заполните все поля'); return; }
@@ -42,11 +98,10 @@ export default function AuthModal() {
     }
   };
 
-  const [regPending, setRegPending] = useState(false);
   const [showLoginPw, setShowLoginPw] = useState(false);
   const [showRegPw, setShowRegPw] = useState(false);
 
-  const handleRegister = async () => {
+  const handleRegisterSubmit = async () => {
     const fullName = [regSurname, regName, regPatronymic].filter(Boolean).join(' ');
     const tg = regTelegram.startsWith('@') ? regTelegram.slice(1) : regTelegram;
     if (!regSurname || !regName || !regPhone || !regAddress || !regPassword) {
@@ -56,12 +111,19 @@ export default function AuthModal() {
     if (regPassword.length < 6) { setError('Пароль минимум 6 символов'); return; }
     if (!regCharter) { setError('Необходимо ознакомиться с уставом'); return; }
     setError('');
-    setLoading(true);
-    const result = await registerUser(fullName, regPhone, regEmail, regAddress, regPassword, tg);
-    setLoading(false);
-    if (result.error) { setError(result.error); return; }
-    if (result.user) {
-      setRegPending(true);
+    // Save form data and move to email verification step
+    setSavedFormData({
+      fullName, phone: regPhone, email: regEmail.trim(),
+      address: regAddress, password: regPassword, telegram: tg, referral: regReferral,
+    });
+    setRegStep('verify_email');
+    // Auto-send verification code
+    setEmailVerifyLoading(true);
+    setEmailVerifyError('');
+    const sendResult = await sendEmailVerificationCode(regEmail.trim());
+    setEmailVerifyLoading(false);
+    if (sendResult.error) {
+      setEmailVerifyError(sendResult.error);
     }
   };
 
@@ -74,20 +136,26 @@ export default function AuthModal() {
       // Could show music consent here
     }
     // Reset form
+    resetForm();
+  };
+
+  const resetForm = () => {
     setLoginPhone(''); setLoginPassword('');
     setRegSurname(''); setRegName(''); setRegPatronymic('');
     setRegPhone(''); setRegEmail(''); setRegAddress('');
     setRegTelegram(''); setRegPassword(''); setRegCharter(false);
-    setError(''); setSuccess('');
+    setRegReferral(''); setError(''); setSuccess('');
+    setRegStep('form'); setEmailCode('');
+    setEmailVerifyError(''); setSavedFormData(null);
   };
 
   return (
-    <Modal open={authModalOpen} onClose={() => { closeAuth(); setRegPending(false); }}>
+    <Modal open={authModalOpen} onClose={() => { closeAuth(); resetForm(); }}>
       {/* Registration pending screen */}
-      {regPending ? (
+      {regStep === 'pending' ? (
         <div className="text-center py-6">
-          <div className="w-16 h-16 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Clock size={32} className="text-amber-500" />
+          <div className="w-16 h-16 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce-in">
+            <CheckCircle2 size={32} className="text-green-500" />
           </div>
           <h3 className="text-xl font-extrabold text-text mb-2">Заявка отправлена!</h3>
           <p className="text-sm text-muted leading-relaxed mb-4 max-w-[320px] mx-auto">
@@ -101,11 +169,69 @@ export default function AuthModal() {
             <p className="text-xs text-amber-600">После одобрения вы получите письмо и сможете войти</p>
           </div>
           <button
-            onClick={() => { closeAuth(); setRegPending(false); }}
+            onClick={() => { closeAuth(); resetForm(); }}
             className="w-full py-3 bg-gradient-to-br from-primary to-primary-light text-white rounded-lg text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 transition-all"
           >
             Понятно
           </button>
+        </div>
+      ) : regStep === 'verify_email' ? (
+        /* ── Email Verification Step ── */
+        <div className="py-4">
+          <button
+            onClick={() => { setRegStep('form'); setEmailCode(''); setEmailVerifyError(''); }}
+            className="flex items-center gap-1.5 text-sm text-muted hover:text-text transition-colors cursor-pointer bg-transparent border-none p-0 mb-4"
+          >
+            <ArrowLeft size={15} /> Назад к форме
+          </button>
+          <div className="text-center mb-6">
+            <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Mail size={28} className="text-blue-500" />
+            </div>
+            <h3 className="text-xl font-extrabold text-text mb-1">Подтвердите email</h3>
+            <p className="text-sm text-muted">Мы отправили 6-значный код на</p>
+            <p className="text-sm font-bold text-text mt-0.5">{regEmail}</p>
+          </div>
+
+          {/* Code Input */}
+          <div className="mb-4">
+            <input
+              value={emailCode}
+              onChange={e => { setEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setEmailVerifyError(''); }}
+              placeholder="000000"
+              maxLength={6}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              className="w-full px-4 py-4 border-[2px] border-border rounded-xl text-2xl text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit] text-center tracking-[0.5em] font-extrabold placeholder:text-border placeholder:tracking-[0.5em]"
+            />
+          </div>
+
+          {emailVerifyError && (
+            <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-4">{emailVerifyError}</div>
+          )}
+
+          <button
+            onClick={handleVerifyAndRegister}
+            disabled={emailVerifyLoading || emailCode.length < 6}
+            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed mb-3"
+          >
+            {emailVerifyLoading ? <Loader2 size={18} className="animate-spin" /> : <ShieldCheck size={18} />}
+            {emailVerifyLoading ? 'Проверяем...' : 'Подтвердить и зарегистрироваться'}
+          </button>
+
+          <div className="text-center">
+            <button
+              onClick={handleSendEmailCode}
+              disabled={emailVerifyLoading}
+              className="text-sm text-primary font-semibold bg-transparent border-none cursor-pointer hover:underline disabled:opacity-50"
+            >
+              Отправить код повторно
+            </button>
+          </div>
+
+          <div className="mt-5 bg-gray-50 rounded-xl p-3.5 text-center">
+            <p className="text-[12px] text-muted leading-relaxed">Код действителен 10 минут. Проверьте папку «Спам», если письмо не пришло.</p>
+          </div>
         </div>
       ) : (
       <>
@@ -225,7 +351,7 @@ export default function AuthModal() {
                   value={formatPhoneDisplay(getPhoneDigits(regPhone))}
                   onChange={e => handlePhoneChange(e.target.value, setRegPhone)}
                   placeholder=" (999) 000-00-00"
-                  className="w-full pl-14 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]"
+                  className="w-full pl-14 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]"
                 />
               </div>
             </div>
@@ -233,7 +359,7 @@ export default function AuthModal() {
               <label className="block text-[13px] font-semibold text-text mb-1.5">Email *</label>
               <div className="relative">
                 <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                <input type="email" value={regEmail} onChange={e => setRegEmail(e.target.value)} placeholder="email@example.com" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]" />
+                <input type="email" value={regEmail} onChange={e => setRegEmail(e.target.value)} placeholder="email@example.com" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]" />
               </div>
             </div>
           </div>
@@ -257,6 +383,16 @@ export default function AuthModal() {
                 {showRegPw ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
+          </div>
+
+          {/* Referral code */}
+          <div className="mb-4">
+            <label className="block text-[13px] font-semibold text-text mb-1.5">Реферальный код <span className="text-muted font-normal">(необязательно)</span></label>
+            <div className="relative">
+              <Gift size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <input value={regReferral} onChange={e => setRegReferral(e.target.value.toUpperCase())} placeholder="Код друга" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit] uppercase" />
+            </div>
+            <p className="text-[11px] text-muted mt-1">Введите код друга и получите скидку на следующий заказ</p>
           </div>
 
 {/* Info banner */}
@@ -299,12 +435,12 @@ export default function AuthModal() {
             <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-3">{error}</div>
           )}
           <button
-            onClick={handleRegister}
+            onClick={handleRegisterSubmit}
             disabled={loading || !regCharter}
             className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {loading ? <Loader2 size={18} className="animate-spin" /> : <UserPlus size={18} />}
-            {loading ? 'Регистрируем...' : 'Подать заявку'}
+            {loading ? 'Отправляем...' : 'Подать заявку'}
           </button>
           <div className="text-center mt-4 text-[13px] text-muted">
             Уже есть аккаунт?{' '}
