@@ -209,16 +209,20 @@ export default function AddressFields({ value, onChange }: AddressFieldsProps) {
         )}
       </div>
 
-      {/* Apartment — plain input, no suggestions needed */}
+      {/* Apartment — disabled until house is selected */}
       <div className="relative">
         <DoorOpen size={15} className={ICON_CLS} />
-        <input
-          type="text"
-          value={apt}
-          onChange={e => onAptChange(e.target.value)}
-          placeholder="Квартира"
-          className={INPUT_CLS}
-        />
+        {!house ? (
+          <input type="text" disabled placeholder="Сначала выберите дом" className={INPUT_DISABLED_CLS} />
+        ) : (
+          <input
+            type="text"
+            value={apt}
+            onChange={e => onAptChange(e.target.value)}
+            placeholder="Квартира"
+            className={INPUT_CLS}
+          />
+        )}
       </div>
     </div>
   );
