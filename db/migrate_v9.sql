@@ -88,6 +88,13 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_column THEN NULL;
 END $$;
 
+-- is_vip flag for promo codes (VIP promos can't be used on VIP orders)
+DO $$ BEGIN
+    ALTER TABLE coop_promo_codes ADD COLUMN is_vip BOOLEAN DEFAULT FALSE;
+EXCEPTION WHEN duplicate_column THEN NULL;
+END $$;
+
 -- Settings for referral reward amount and min order for referral promo
 INSERT INTO coop_settings (key, value) VALUES ('referral_reward_amount', '200') ON CONFLICT DO NOTHING;
 INSERT INTO coop_settings (key, value) VALUES ('referral_milestone', '5') ON CONFLICT DO NOTHING;
+INSERT INTO coop_settings (key, value) VALUES ('referral_referred_bonus', '100') ON CONFLICT DO NOTHING;

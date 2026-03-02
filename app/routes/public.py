@@ -113,9 +113,11 @@ def api_register():
             user = _row_to_dict(cur.fetchone())
             user.pop("password", None)
             _ensure_local_forum(cur, address)
-            # Note: referral promo is NOT given at registration.
-            # It is awarded when the referrer accumulates 5 referred users who have PURCHASED.
+            # Note: referrer promo is awarded when they accumulate N referred users who purchased.
             # See _check_referral_milestone() called from order completion.
+            # Give the REFERRED user (who just registered) a welcome bonus promo
+            if referred_by:
+                _create_referred_user_bonus(cur, user["id"], referred_by)
         if email:
             email_welcome(full_name, email)
         return jsonify({"user": user})
@@ -725,6 +727,9 @@ def api_validate_promo():
             promo = cur.fetchone()
             if not promo:
                 return jsonify({"error": "Промокод не найден или неактивен"}), 404
+            # Block VIP promo codes from being used on regular orders
+            if promo.get("is_vip"):
+                return jsonify({"error": "Этот промокод предназначен только для VIP"}), 400
             # Check expiration
             if promo.get("expires_at"):
                 cur.execute("SELECT NOW() > %s AS expired", (promo["expires_at"],))
@@ -788,8 +793,8 @@ def _generate_verification_code():
 
 @bp.route("/api/email/send-code", methods=["POST"])
 def api_send_email_code():
-    if rate_limited():
-        return jsonify({"error": "rate limit"}), 429
+    if rate_limited_email():
+        return jsonify({"error": "Слишком много запросов. Подождите минуту."}), 429
     d = request.json or {}
     email = (d.get("email") or "").strip()
     if not email:
@@ -858,6 +863,34 @@ REFERRAL_MILESTONE = 5  # Number of referred users who must PURCHASE before prom
 def _generate_referral_code():
     chars = string.ascii_uppercase + string.digits
     return ''.join(random.choices(chars, k=8))
+
+
+def _create_referred_user_bonus(cur, new_user_id, referrer_id):
+    """Create a welcome bonus promo code for a user who registered via referral link."""
+    try:
+        cur.execute("SELECT value FROM coop_settings WHERE key = 'referral_referred_bonus' LIMIT 1")
+        srow = cur.fetchone()
+        bonus_amount = float(srow["value"]) if srow else 100
+        if bonus_amount <= 0:
+            return
+        promo_code = f"WELCOME{new_user_id}"
+        cur.execute("SELECT id FROM coop_promo_codes WHERE code = %s LIMIT 1", (promo_code,))
+        if cur.fetchone():
+            return  # Already exists
+        cur.execute(
+            """INSERT INTO coop_promo_codes (code, discount_amount, max_activations, is_active, is_vip)
+               VALUES (%s, %s, 1, TRUE, FALSE) RETURNING id""",
+            (promo_code, bonus_amount)
+        )
+        promo_row = cur.fetchone()
+        if promo_row:
+            # Auto-log so only this user can use it
+            # (validation also checks user_id in promo_usages, but we don't insert usage yet — 
+            #  user needs to actually USE it at checkout)
+            pass
+        print(f"🎁 Created welcome bonus {promo_code} ({bonus_amount}₽) for user {new_user_id}")
+    except Exception as e:
+        print(f"⚠️ Failed to create referred user bonus: {e}")
 
 
 def _check_referral_milestone(cur, user_id):

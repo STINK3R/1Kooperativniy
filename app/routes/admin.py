@@ -927,14 +927,12 @@ def api_admin_update_payment_template(tid):
     d = request.json or {}
     try:
         with get_db() as cur:
-            allowed = ["name","bank_name","recipient_name","card_number","phone_number","account_number","bik","inn","extra_info","is_default"]
+            allowed = {"name","bank_name","recipient_name","card_number","phone_number","account_number","bik","inn","extra_info","is_default"}
             updates = {k: v for k, v in d.items() if k in allowed}
             if not updates:
                 return jsonify({"error": "nothing to update"}), 400
-            sets = ', '.join(f"{k} = %s" for k in updates)
-            vals = list(updates.values()) + [tid]
-            cur.execute(f"UPDATE coop_payment_templates SET {sets} WHERE id = %s RETURNING *", vals)
-            tpl = _row_to_dict(cur.fetchone())
+            result = safe_update(cur, "coop_payment_templates", allowed, updates, "id", tid)
+            tpl = _row_to_dict(result) if result else None
             if tpl and tpl.get("is_default"):
                 cur.execute("UPDATE coop_payment_templates SET is_default = FALSE WHERE id != %s", (tpl["id"],))
         return jsonify(tpl)
@@ -981,15 +979,17 @@ def api_admin_create_promo_code():
             if cur.fetchone():
                 return jsonify({"error": "Промокод с таким кодом уже существует"}), 409
             min_order_amount = d.get("min_order_amount", 0)
+            is_vip = bool(d.get("is_vip", False))
             cur.execute("""
                 DO $$ BEGIN ALTER TABLE coop_promo_codes ADD COLUMN min_order_amount NUMERIC(12,2) DEFAULT 0; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+                DO $$ BEGIN ALTER TABLE coop_promo_codes ADD COLUMN is_vip BOOLEAN DEFAULT FALSE; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
             """)
             cur.execute(
-                """INSERT INTO coop_promo_codes (code, discount_amount, max_activations, expires_at, min_order_amount)
-                   VALUES (%s, %s, %s, %s, %s) RETURNING *""",
+                """INSERT INTO coop_promo_codes (code, discount_amount, max_activations, expires_at, min_order_amount, is_vip)
+                   VALUES (%s, %s, %s, %s, %s, %s) RETURNING *""",
                 (code, float(discount_amount),
                  int(max_activations) if max_activations is not None and str(max_activations).strip() != '' else None,
-                 expires_at or None, float(min_order_amount or 0))
+                 expires_at or None, float(min_order_amount or 0), is_vip)
             )
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
@@ -1000,22 +1000,19 @@ def api_admin_create_promo_code():
 @bp.route("/api/admin/promo-codes/<int:pid>", methods=["PATCH"])
 def api_admin_update_promo_code(pid):
     d = request.json or {}
-    allowed = {"code", "discount_amount", "max_activations", "expires_at", "is_active", "min_order_amount"}
+    allowed = {"code", "discount_amount", "max_activations", "expires_at", "is_active", "min_order_amount", "is_vip"}
     updates = {k: v for k, v in d.items() if k in allowed}
     if not updates:
         return jsonify({"error": "nothing to update"}), 400
     if "code" in updates:
-        updates["code"] = (updates["code"] or "").strip().upper()
+        updates["code"] = sanitize_string((updates["code"] or ""), 50).upper()
     if "max_activations" in updates:
         val = updates["max_activations"]
         updates["max_activations"] = int(val) if val is not None and str(val).strip() != '' else None
     try:
         with get_db() as cur:
-            sets = ', '.join(f"{k} = %s" for k in updates)
-            vals = list(updates.values()) + [pid]
-            cur.execute(f"UPDATE coop_promo_codes SET {sets} WHERE id = %s RETURNING *", vals)
-            result = _row_to_dict(cur.fetchone())
-        return jsonify(result)
+            result = safe_update(cur, "coop_promo_codes", allowed, updates, "id", pid)
+        return jsonify(_row_to_dict(result) if result else {"error": "not found"})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 

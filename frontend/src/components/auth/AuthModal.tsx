@@ -31,8 +31,8 @@ export default function AuthModal() {
   const [regCharter, setRegCharter] = useState(false);
   const [regReferral, setRegReferral] = useState('');
 
-  // Registration step: 'form' | 'verify_email' | 'confirm_address' | 'pending'
-  const [regStep, setRegStep] = useState<'form' | 'verify_email' | 'confirm_address' | 'pending'>('form');
+  // Registration step: 'form' | 'verify_email' | 'confirm_address' | 'edit_address' | 'pending'
+  const [regStep, setRegStep] = useState<'form' | 'verify_email' | 'confirm_address' | 'edit_address' | 'pending'>('form');
 
   // Email verification state
   const [emailCode, setEmailCode] = useState('');
@@ -267,10 +267,47 @@ export default function AuthModal() {
             {emailVerifyLoading ? 'Регистрируем...' : 'Адрес верный — зарегистрироваться'}
           </button>
           <button
-            onClick={() => { setRegStep('form'); setEmailCode(''); setEmailVerifyError(''); }}
+            onClick={() => { setRegStep('edit_address'); setEmailVerifyError(''); }}
             className="w-full py-2.5 bg-gray-100 text-muted rounded-lg text-sm font-semibold cursor-pointer hover:bg-gray-200 transition border-none"
           >
             Изменить адрес
+          </button>
+        </div>
+      ) : regStep === 'edit_address' ? (
+        /* ── Address-only editing (no email re-verification needed) ── */
+        <div className="py-4">
+          <div className="text-center mb-5">
+            <h3 className="text-lg font-extrabold text-text mb-1">Измените адрес доставки</h3>
+            <p className="text-[12px] text-muted">Email уже подтверждён — повторная проверка не требуется</p>
+          </div>
+
+          <div className="mb-4">
+            <AddressFields value={regAddress} onChange={setRegAddress} />
+          </div>
+
+          {emailVerifyError && (
+            <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-4">{emailVerifyError}</div>
+          )}
+
+          <button
+            onClick={() => {
+              if (!regAddress || regAddress.split(',').filter(Boolean).length < 3) {
+                setEmailVerifyError('Укажите полный адрес (город, улица, дом)');
+                return;
+              }
+              setSavedFormData(prev => prev ? { ...prev, address: regAddress } : prev);
+              setEmailVerifyError('');
+              setRegStep('confirm_address');
+            }}
+            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all mb-3"
+          >
+            <CheckCircle2 size={18} /> Сохранить адрес
+          </button>
+          <button
+            onClick={() => { setRegAddress(savedFormData?.address || ''); setRegStep('confirm_address'); setEmailVerifyError(''); }}
+            className="w-full py-2.5 bg-gray-100 text-muted rounded-lg text-sm font-semibold cursor-pointer hover:bg-gray-200 transition border-none"
+          >
+            Отмена
           </button>
         </div>
       ) : (
