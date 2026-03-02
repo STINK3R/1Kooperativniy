@@ -494,6 +494,29 @@ def email_verification_code(email: str, code: str):
     send_email(email, f"Код подтверждения: {code} — 1Кооперативный", _email_wrapper(content))
 
 
+def email_referral_promo_earned(full_name: str, email: str, promo_code: str, discount_amount: float):
+    """Send notification when user earns a referral promo code."""
+    content = f"""
+    <div style="text-align:center;margin-bottom:24px">
+      <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F5E9;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+          &#127873;
+        </td></tr>
+      </table>
+      <h2 style="margin:0;color:#2E7D32;font-size:22px;font-weight:700">Вы получили промокод!</h2>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {full_name}!</p>
+    </div>
+    <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Ваши приглашённые друзья сделали покупки, и вы заработали промокод на скидку!</p>
+    <div style="text-align:center;margin:24px 0">
+      <div style="display:inline-block;background:linear-gradient(135deg,#2E7D32,#43A047);color:#fff;font-size:28px;font-weight:800;letter-spacing:6px;padding:16px 32px;border-radius:12px">{promo_code}</div>
+      <p style="margin:12px 0 0;font-size:18px;font-weight:700;color:#2E7D32">Скидка {int(discount_amount)} ₽</p>
+    </div>
+    <div style="background:#E8F5E9;border:1px solid #A5D6A7;border-radius:12px;padding:16px 20px;margin:20px 0">
+      <p style="margin:0;font-size:13px;color:#2E7D32;line-height:1.5">Введите промокод при оформлении заказа на сайте. Промокод также доступен в вашем профиле, во вкладке «Рефералы».</p>
+    </div>"""
+    send_email(email, f"Вы получили промокод {promo_code} — 1Кооперативный", _email_wrapper(content))
+
+
 def email_user_blocked(full_name: str, email: str):
     """Send block notification email."""
     content = f"""

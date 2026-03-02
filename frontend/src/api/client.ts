@@ -329,7 +329,7 @@ export async function fetchMembers(): Promise<{ name: string }[]> {
 }
 
 // ==================== PROMO CODES ====================
-export async function validatePromoCode(code: string, userId?: number): Promise<{ valid?: boolean; discount_amount?: number; code?: string; promo_id?: number; error?: string }> {
+export async function validatePromoCode(code: string, userId?: number): Promise<{ valid?: boolean; discount_amount?: number; min_order_amount?: number; code?: string; promo_id?: number; error?: string }> {
   try {
     return await _post('/api/promo/validate', { code, user_id: userId });
   } catch (e: unknown) {

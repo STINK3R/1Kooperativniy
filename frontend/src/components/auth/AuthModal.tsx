@@ -31,8 +31,8 @@ export default function AuthModal() {
   const [regCharter, setRegCharter] = useState(false);
   const [regReferral, setRegReferral] = useState('');
 
-  // Registration step: 'form' | 'verify_email' | 'pending'
-  const [regStep, setRegStep] = useState<'form' | 'verify_email' | 'pending'>('form');
+  // Registration step: 'form' | 'verify_email' | 'confirm_address' | 'pending'
+  const [regStep, setRegStep] = useState<'form' | 'verify_email' | 'confirm_address' | 'pending'>('form');
 
   // Email verification state
   const [emailCode, setEmailCode] = useState('');
@@ -57,23 +57,28 @@ export default function AuthModal() {
     }
   };
 
-  const handleVerifyAndRegister = async () => {
+  const handleVerifyEmail = async () => {
     if (!emailCode.trim() || emailCode.length < 6) { setEmailVerifyError('Введите 6-значный код'); return; }
     setEmailVerifyLoading(true);
     setEmailVerifyError('');
     const verifyResult = await verifyEmailCode(regEmail.trim(), emailCode.trim());
+    setEmailVerifyLoading(false);
     if (verifyResult.error) {
-      setEmailVerifyLoading(false);
       setEmailVerifyError(verifyResult.error);
       return;
     }
     if (!verifyResult.verified) {
-      setEmailVerifyLoading(false);
       setEmailVerifyError('Не удалось подтвердить код');
       return;
     }
-    // Email verified — now register
-    if (!savedFormData) { setEmailVerifyLoading(false); return; }
+    // Email verified — go to address confirmation step
+    setRegStep('confirm_address');
+  };
+
+  const handleConfirmAndRegister = async () => {
+    if (!savedFormData) return;
+    setEmailVerifyLoading(true);
+    setEmailVerifyError('');
     const result = await registerUser(
       savedFormData.fullName, savedFormData.phone, savedFormData.email,
       savedFormData.address, savedFormData.password, savedFormData.telegram,
@@ -211,12 +216,12 @@ export default function AuthModal() {
           )}
 
           <button
-            onClick={handleVerifyAndRegister}
+            onClick={handleVerifyEmail}
             disabled={emailVerifyLoading || emailCode.length < 6}
             className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed mb-3"
           >
             {emailVerifyLoading ? <Loader2 size={18} className="animate-spin" /> : <ShieldCheck size={18} />}
-            {emailVerifyLoading ? 'Проверяем...' : 'Подтвердить и зарегистрироваться'}
+            {emailVerifyLoading ? 'Проверяем...' : 'Подтвердить код'}
           </button>
 
           <div className="text-center">
@@ -232,6 +237,41 @@ export default function AuthModal() {
           <div className="mt-5 bg-gray-50 rounded-xl p-3.5 text-center">
             <p className="text-[12px] text-muted leading-relaxed">Код действителен 10 минут. Проверьте папку «Спам», если письмо не пришло.</p>
           </div>
+        </div>
+      ) : regStep === 'confirm_address' ? (
+        /* ── Address Confirmation Step ── */
+        <div className="py-4">
+          <div className="text-center mb-5">
+            <div className="w-16 h-16 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-4">
+              <CheckCircle2 size={28} className="text-green-500" />
+            </div>
+            <h3 className="text-xl font-extrabold text-text mb-1">Email подтверждён!</h3>
+            <p className="text-sm text-muted">Проверьте ваш адрес доставки</p>
+          </div>
+
+          <div className="bg-bg border border-border rounded-xl p-4 mb-4">
+            <div className="text-[11px] font-bold text-muted uppercase tracking-wider mb-2">Адрес доставки</div>
+            <div className="text-[15px] font-semibold text-text leading-relaxed">{savedFormData?.address || regAddress}</div>
+          </div>
+
+          {emailVerifyError && (
+            <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-4">{emailVerifyError}</div>
+          )}
+
+          <button
+            onClick={handleConfirmAndRegister}
+            disabled={emailVerifyLoading}
+            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed mb-3"
+          >
+            {emailVerifyLoading ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}
+            {emailVerifyLoading ? 'Регистрируем...' : 'Адрес верный — зарегистрироваться'}
+          </button>
+          <button
+            onClick={() => { setRegStep('form'); setEmailCode(''); setEmailVerifyError(''); }}
+            className="w-full py-2.5 bg-gray-100 text-muted rounded-lg text-sm font-semibold cursor-pointer hover:bg-gray-200 transition border-none"
+          >
+            Изменить адрес
+          </button>
         </div>
       ) : (
       <>

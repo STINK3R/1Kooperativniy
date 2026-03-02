@@ -82,5 +82,12 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_column THEN NULL;
 END $$;
 
--- Settings for referral reward amount
+-- Min order amount for promo codes
+DO $$ BEGIN
+    ALTER TABLE coop_promo_codes ADD COLUMN min_order_amount NUMERIC(12,2) DEFAULT 0;
+EXCEPTION WHEN duplicate_column THEN NULL;
+END $$;
+
+-- Settings for referral reward amount and min order for referral promo
 INSERT INTO coop_settings (key, value) VALUES ('referral_reward_amount', '200') ON CONFLICT DO NOTHING;
+INSERT INTO coop_settings (key, value) VALUES ('referral_milestone', '5') ON CONFLICT DO NOTHING;

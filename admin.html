@@ -948,13 +948,26 @@
         </div>
         <div class="form-row">
             <div class="form-group"><label>Макс. активаций <span style="color:#9CA3AF;font-weight:400">(пусто = безлимит)</span></label><input type="number" id="promoMaxAct" placeholder="Без ограничений"></div>
+            <div class="form-group"><label>Мин. сумма заказа (руб.) <span style="color:#9CA3AF;font-weight:400">(0 = без мин.)</span></label><input type="number" id="promoMinOrder" placeholder="0"></div>
+        </div>
+        <div class="form-row">
             <div class="form-group"><label>Действует до <span style="color:#9CA3AF;font-weight:400">(пусто = бессрочно)</span></label><input type="datetime-local" id="promoExpires"></div>
+            <div></div>
         </div>
         <button class="btn btn-primary" onclick="createPromoHandler()"><i class="fas fa-tag"></i> Создать промокод</button>
     </div>
     <div class="card">
         <div class="card-title"><i class="fas fa-tags"></i> Все промокоды</div>
-        <div class="table-wrap"><table><thead><tr><th>Код</th><th>Скидка</th><th>Использовано</th><th>Лимит</th><th>Истекает</th><th>Статус</th><th>Действия</th></tr></thead><tbody id="promoTableBody"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>Код</th><th>Скидка</th><th>Использовано</th><th>Лимит</th><th>Мин. заказ</th><th>Истекает</th><th>Статус</th><th>Действия</th></tr></thead><tbody id="promoTableBody"></tbody></table></div>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-gift"></i> Настройки реферальной программы</div>
+        <div class="form-row">
+            <div class="form-group"><label>Сумма бонуса за рефералку (руб.)</label><input type="number" id="referralRewardAmount" placeholder="200"></div>
+            <div class="form-group"><label>Кол-во купивших друзей для получения бонуса</label><input type="number" id="referralMilestone" placeholder="5"></div>
+        </div>
+        <button class="btn btn-primary" onclick="saveReferralSettings()"><i class="fas fa-save"></i> Сохранить настройки</button>
+        <p style="font-size:11px;color:#9CA3AF;margin-top:8px">Бонусный промокод будет автоматически создан и отправлен на email пользователю, когда его приглашённые друзья сделают указанное количество покупок.</p>
     </div>
 </div>
 <!-- VIP PROMO CODES TAB (same UI, separate data namespace) -->
@@ -967,7 +980,11 @@
         </div>
         <div class="form-row">
             <div class="form-group"><label>Макс. активаций <span style="color:#9CA3AF;font-weight:400">(пусто = безлимит)</span></label><input type="number" id="vipPromoMaxAct" placeholder="Без ограничений"></div>
+            <div class="form-group"><label>Мин. сумма заказа (руб.) <span style="color:#9CA3AF;font-weight:400">(0 = без мин.)</span></label><input type="number" id="vipPromoMinOrder" placeholder="0"></div>
+        </div>
+        <div class="form-row">
             <div class="form-group"><label>Действует до <span style="color:#9CA3AF;font-weight:400">(пусто = бессрочно)</span></label><input type="datetime-local" id="vipPromoExpires"></div>
+            <div></div>
         </div>
         <button class="btn btn-primary" onclick="createPromoHandler('vip')"><i class="fas fa-tag"></i> Создать VIP промокод</button>
     </div>
@@ -1499,6 +1516,7 @@ async function initAdmin(){
     try{await loadSupportTickets();}catch(e){}
     try{await loadTgAdminChatIds();}catch(e){}
     try{await loadPromoCodes();}catch(e){}
+    try{await loadReferralSettings();}catch(e){}
     // Periodic polling for support badge updates (every 20s)
     setInterval(()=>{
         _api('/api/admin/support/tickets').then(tickets=>{
@@ -4055,7 +4073,7 @@ function renderPromoTable(prefix){
     const tbody=document.getElementById(isVip?'vipPromoTableBody':'promoTableBody');
     if(!tbody)return;
     const codes=adminPromoCodes;
-    if(!codes.length){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;padding:20px;color:#9CA3AF">Нет промокодов</td></tr>';return;}
+    if(!codes.length){tbody.innerHTML='<tr><td colspan="8" style="text-align:center;padding:20px;color:#9CA3AF">Нет промокодов</td></tr>';return;}
     tbody.innerHTML=codes.map(c=>{
         const isExpired=c.expires_at&&new Date(c.expires_at)<new Date();
         const isExhausted=c.max_activations!==null&&c.current_activations>=c.max_activations;
@@ -4063,11 +4081,13 @@ function renderPromoTable(prefix){
             :isExpired?'<span style="color:#F59E0B;font-weight:600">Истёк</span>'
             :isExhausted?'<span style="color:#F59E0B;font-weight:600">Исчерпан</span>'
             :'<span style="color:#2ecc71;font-weight:600">Активен</span>';
+        const minOrd=c.min_order_amount?Number(c.min_order_amount):0;
         return `<tr>
             <td><code style="background:#F3F4F6;padding:3px 8px;border-radius:6px;font-weight:700;font-size:13px">${c.code}</code></td>
             <td style="font-weight:700;color:var(--p)">${c.discount_amount} ₽</td>
             <td>${c.current_activations||0}</td>
             <td>${c.max_activations!==null?c.max_activations:'∞'}</td>
+            <td>${minOrd>0?minOrd+' ₽':'—'}</td>
             <td>${c.expires_at?new Date(c.expires_at).toLocaleDateString('ru-RU'):'Бессрочно'}</td>
             <td>${statusHtml}</td>
             <td>
@@ -4082,11 +4102,12 @@ async function createPromoHandler(prefix){
     const code=(document.getElementById(isVip?'vipPromoCode':'promoCode').value||'').trim().toUpperCase();
     const discount=Number(document.getElementById(isVip?'vipPromoDiscount':'promoDiscount').value)||0;
     const maxAct=document.getElementById(isVip?'vipPromoMaxAct':'promoMaxAct').value;
+    const minOrder=Number(document.getElementById(isVip?'vipPromoMinOrder':'promoMinOrder').value)||0;
     const expires=document.getElementById(isVip?'vipPromoExpires':'promoExpires').value;
     if(!code){showAlert('Введите код промокода','error');return;}
     if(!discount||discount<=0){showAlert('Укажите сумму скидки','error');return;}
     try{
-        const result=await _post('/api/admin/promo-codes',{code,discount_amount:discount,max_activations:maxAct||null,expires_at:expires||null});
+        const result=await _post('/api/admin/promo-codes',{code,discount_amount:discount,max_activations:maxAct||null,min_order_amount:minOrder,expires_at:expires||null});
         if(result&&!result.error){
             adminPromoCodes.push(result);
             renderPromoTable();renderPromoTable('vip');
@@ -4115,6 +4136,31 @@ async function deletePromo(id){
         renderPromoTable();renderPromoTable('vip');
         showAlert('Промокод удалён');
     }catch(e){showAlert('Ошибка','error');}
+}
+
+// ── Referral Settings ────────────────────────
+async function loadReferralSettings(){
+    try{
+        const settings=await _api('/api/settings');
+        if(settings.referral_reward_amount){
+            const el=document.getElementById('referralRewardAmount');
+            if(el) el.value=settings.referral_reward_amount;
+        }
+        if(settings.referral_milestone){
+            const el=document.getElementById('referralMilestone');
+            if(el) el.value=settings.referral_milestone;
+        }
+    }catch(e){}
+}
+async function saveReferralSettings(){
+    const amount=document.getElementById('referralRewardAmount').value;
+    const milestone=document.getElementById('referralMilestone').value;
+    if(!amount||Number(amount)<=0){showAlert('Укажите сумму бонуса','error');return;}
+    if(!milestone||Number(milestone)<=0){showAlert('Укажите кол-во друзей','error');return;}
+    try{
+        await _patch('/api/admin/settings',{referral_reward_amount:amount,referral_milestone:milestone});
+        showAlert('Настройки реферальной программы сохранены!');
+    }catch(e){showAlert('Ошибка сохранения','error');}
 }
 
 // ══════════════════════════════════════════════════

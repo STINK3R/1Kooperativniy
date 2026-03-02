@@ -267,8 +267,13 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
                     if (result.error) {
                       setPromoError(result.error);
                     } else if (result.valid && result.discount_amount && result.code) {
-                      setAppliedPromo({ code: result.code, discount_amount: result.discount_amount });
-                      show(`Промокод применён: скидка ${result.discount_amount} ₽`, 'success');
+                      const minOrder = result.min_order_amount || 0;
+                      if (minOrder > 0 && cartTotal < minOrder) {
+                        setPromoError(`Минимальная сумма заказа для промокода: ${minOrder} ₽ (текущая: ${cartTotal} ₽)`);
+                      } else {
+                        setAppliedPromo({ code: result.code, discount_amount: result.discount_amount });
+                        show(`Промокод применён: скидка ${result.discount_amount} ₽`, 'success');
+                      }
                     }
                   }}
                   disabled={promoLoading || !promoInput.trim()}

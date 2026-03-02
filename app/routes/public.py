@@ -14,7 +14,7 @@ import string
 from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
-from ..utils import rate_limited, hash_password, verify_password, _find_forum_by_normalized_address, _ensure_local_forum, normalize_address_key
+from ..utils import rate_limited, rate_limited_auth, rate_limited_email, check_brute_force, record_login_fail, record_login_success, hash_password, verify_password, sanitize_string, validate_upload, _find_forum_by_normalized_address, _ensure_local_forum, normalize_address_key
 from ..email_service import email_welcome, email_order_confirmation, email_admin_new_order, email_forgot_password, email_verification_code
 from ..config import DEVELOPMENT_FEE
 
@@ -125,10 +125,12 @@ def api_register():
 
 @bp.route("/api/login", methods=["POST"])
 def api_login():
-    if rate_limited():
-        return jsonify({"error": "rate limit"}), 429
+    if rate_limited_auth():
+        return jsonify({"error": "Слишком много попыток. Подождите минуту."}), 429
+    if check_brute_force():
+        return jsonify({"error": "IP заблокирован на 5 минут из-за множества неудачных попыток входа."}), 429
     d = request.json or {}
-    phone = (d.get("phone") or "").strip()
+    phone = sanitize_string(d.get("phone") or "", 50)
     password = (d.get("password") or "").strip()
     if not phone or not password:
         return jsonify({"error": "Заполните все поля"}), 400
@@ -137,9 +139,11 @@ def api_login():
             cur.execute("SELECT * FROM coop_users WHERE phone = %s LIMIT 1", (phone,))
             user = cur.fetchone()
             if not user:
+                record_login_fail()
                 return jsonify({"error": "Неверный номер или пароль"}), 401
             stored_pw = user.get("password", "")
             if not verify_password(password, stored_pw):
+                record_login_fail()
                 return jsonify({"error": "Неверный номер или пароль"}), 401
             # Auto-upgrade legacy SHA-256 hash to bcrypt
             if not stored_pw.startswith('$2b$') and not stored_pw.startswith('$2a$'):
@@ -150,6 +154,7 @@ def api_login():
             if user.get("is_approved") is False:
                 return jsonify({"error": "Ваша заявка ещё не одобрена администратором. Ожидайте уведомления на email."}), 403
             user.pop("password", None)
+            record_login_success()
             return jsonify({"user": user})
     except Exception as e:
         return jsonify({"error": "Ошибка входа"}), 500
@@ -191,10 +196,9 @@ def api_update_user(user_id):
         return jsonify({"error": "Нечего обновлять"}), 400
     try:
         with get_db() as cur:
-            sets = ', '.join(f"{k} = %s" for k in updates)
-            vals = list(updates.values()) + [user_id]
-            cur.execute(f"UPDATE coop_users SET {sets} WHERE id = %s RETURNING *", vals)
-            user = _row_to_dict(cur.fetchone())
+            from ..utils import safe_update
+            row = safe_update(cur, 'coop_users', allowed, updates, 'id', user_id)
+            user = _row_to_dict(row)
             if user:
                 user.pop("password", None)
             # If address changed, ensure local forum exists for the new address
@@ -739,9 +743,11 @@ def api_validate_promo():
                 )
                 if cur.fetchone():
                     return jsonify({"error": "Вы уже использовали этот промокод"}), 400
+        min_order = float(promo.get("min_order_amount") or 0)
         return jsonify({
             "valid": True,
             "discount_amount": float(promo["discount_amount"]),
+            "min_order_amount": min_order,
             "code": promo["code"],
             "promo_id": promo["id"],
         })
@@ -749,6 +755,30 @@ def api_validate_promo():
         if "не найден" in str(e) or "истёк" in str(e) or "лимит" in str(e) or "уже использовали" in str(e):
             return jsonify({"error": str(e)}), 400
         return jsonify({"error": "Ошибка проверки промокода"}), 500
+
+
+# ── User's Promo Codes ────────────────────────
+@bp.route("/api/user/<int:user_id>/promo-codes")
+def api_user_promo_codes(user_id):
+    """Return promo codes available to this user (referral rewards etc.)."""
+    if rate_limited():
+        return jsonify({"error": "rate limit"}), 429
+    try:
+        with get_db() as cur:
+            # Get referral reward promos for this user
+            cur.execute("""
+                SELECT pc.code, pc.discount_amount, pc.min_order_amount, pc.max_activations,
+                       pc.current_activations, pc.expires_at, pc.is_active,
+                       rr.created_at as earned_at
+                FROM coop_referral_rewards rr
+                JOIN coop_promo_codes pc ON pc.id = rr.promo_id
+                WHERE rr.referrer_id = %s
+                ORDER BY rr.created_at DESC
+            """, (user_id,))
+            referral_promos = _rows_to_list(cur.fetchall())
+        return jsonify({"promos": referral_promos or []})
+    except Exception:
+        return jsonify({"promos": []})
 
 
 # ── Email Verification ────────────────────────
@@ -884,6 +914,18 @@ def _check_referral_milestone(cur, user_id):
                VALUES (%s, %s, %s, %s)""",
             (referrer_id, user_id, promo_id, reward_amount)
         )
+        # Send email notification to the referrer
+        try:
+            cur.execute("SELECT full_name, email FROM coop_users WHERE id = %s LIMIT 1", (referrer_id,))
+            referrer_user = cur.fetchone()
+            if referrer_user and referrer_user.get("email"):
+                from ..email_service import email_referral_promo_earned
+                email_referral_promo_earned(
+                    referrer_user["full_name"], referrer_user["email"],
+                    promo_code, reward_amount
+                )
+        except Exception:
+            pass
     except Exception as e:
         print(f"⚠️ Referral milestone check error: {e}")
 

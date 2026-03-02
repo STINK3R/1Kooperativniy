@@ -131,6 +131,8 @@ export default function AddressFields({ value, onChange }: AddressFieldsProps) {
     : cityFilter;
 
   return (
+    <div>
+    <p className="text-[10px] text-muted mb-2 leading-relaxed">Выбирайте адрес из подсказок — начните вводить и выберите из списка</p>
     <div className="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
       {/* City */}
       <div className="relative">
@@ -209,10 +211,10 @@ export default function AddressFields({ value, onChange }: AddressFieldsProps) {
         )}
       </div>
 
-      {/* Apartment — disabled until house is selected */}
+      {/* Apartment — disabled until house is selected from suggestions */}
       <div className="relative">
         <DoorOpen size={15} className={ICON_CLS} />
-        {!house ? (
+        {!houseSug ? (
           <input type="text" disabled placeholder="Сначала выберите дом" className={INPUT_DISABLED_CLS} />
         ) : (
           <input
@@ -224,6 +226,7 @@ export default function AddressFields({ value, onChange }: AddressFieldsProps) {
           />
         )}
       </div>
+    </div>
     </div>
   );
 }

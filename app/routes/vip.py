@@ -7,7 +7,7 @@ import json
 from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
-from ..utils import rate_limited
+from ..utils import rate_limited, safe_update, safe_insert
 from ..email_service import email_vip_order_confirmation, email_vip_order_status_change, email_admin_new_vip_order
 
 bp = Blueprint('vip', __name__)
@@ -120,15 +120,20 @@ def api_admin_add_vip_product():
         return jsonify({"error": str(e)}), 500
 
 
+_VIP_PRODUCT_COLS = {'name','price','description','category_id','subcategory_id','supplier_id',
+                     'badge','image_url','is_available','product_type','box_size',
+                     'requires_subscription','subscription_id','is_adult',
+                     'pack_quantity','pack_weight_kg'}
+
 @bp.route("/api/admin/vip/products/<int:pid>", methods=["PATCH"])
 def api_admin_update_vip_product(pid):
     d = request.json or {}
+    _map = {'vip_category_id':'category_id','vip_subcategory_id':'subcategory_id','vip_supplier_id':'supplier_id'}
+    mapped = {_map.get(k,k): v for k,v in d.items()}
     try:
         with get_db() as cur:
-            sets = ', '.join(f"{k} = %s" for k in d)
-            vals = list(d.values()) + [pid]
-            cur.execute(f"UPDATE coop_vip_products SET {sets} WHERE id = %s RETURNING *", vals)
-            result = _row_to_dict(cur.fetchone())
+            row = safe_update(cur, 'coop_vip_products', _VIP_PRODUCT_COLS, mapped, 'id', pid)
+            result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -161,10 +166,9 @@ def api_admin_update_vip_order(oid):
     payment_template_id = d.pop("payment_template_id", None)
     try:
         with get_db() as cur:
-            sets = ', '.join(f"{k} = %s" for k in d)
-            vals = list(d.values()) + [oid]
-            cur.execute(f"UPDATE coop_vip_orders SET {sets} WHERE id = %s RETURNING *", vals)
-            result = _row_to_dict(cur.fetchone())
+            _VIP_ORDER_COLS = {'status','comment','items','total','full_name','phone','address'}
+            row = safe_update(cur, 'coop_vip_orders', _VIP_ORDER_COLS, d, 'id', oid)
+            result = _row_to_dict(row)
             # Send VIP status email if status changed
             new_status = d.get("status")
             if new_status and result:
@@ -259,10 +263,8 @@ def api_admin_update_vip_category(cid):
     d = request.json or {}
     try:
         with get_db() as cur:
-            sets = ', '.join(f"{k} = %s" for k in d)
-            vals = list(d.values()) + [cid]
-            cur.execute(f"UPDATE coop_vip_categories SET {sets} WHERE id = %s RETURNING *", vals)
-            return jsonify(_row_to_dict(cur.fetchone()))
+            row = safe_update(cur, 'coop_vip_categories', {'name','description'}, d, 'id', cid)
+            return jsonify(_row_to_dict(row))
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -322,10 +324,8 @@ def api_admin_update_vip_supplier(sid):
     d = request.json or {}
     try:
         with get_db() as cur:
-            sets = ', '.join(f"{k} = %s" for k in d)
-            vals = list(d.values()) + [sid]
-            cur.execute(f"UPDATE coop_vip_suppliers SET {sets} WHERE id = %s RETURNING *", vals)
-            return jsonify(_row_to_dict(cur.fetchone()))
+            row = safe_update(cur, 'coop_vip_suppliers', {'name','delivery_day','delivery_note','assembly_day','contact_phone','contact_telegram'}, d, 'id', sid)
+            return jsonify(_row_to_dict(row))
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -377,10 +377,9 @@ def api_admin_update_vip_payment_template(tid):
         with get_db() as cur:
             if d.get("is_default"):
                 cur.execute("UPDATE coop_vip_payment_templates SET is_default = FALSE WHERE is_default = TRUE")
-            sets = ', '.join(f"{k} = %s" for k in d)
-            vals = list(d.values()) + [tid]
-            cur.execute(f"UPDATE coop_vip_payment_templates SET {sets} WHERE id = %s RETURNING *", vals)
-            return jsonify(_row_to_dict(cur.fetchone()))
+            _TPL_COLS = {'name','bank_name','recipient_name','card_number','phone_number','account_number','bik','inn','extra_info','is_default'}
+            row = safe_update(cur, 'coop_vip_payment_templates', _TPL_COLS, d, 'id', tid)
+            return jsonify(_row_to_dict(row))
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 

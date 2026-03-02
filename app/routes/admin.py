@@ -10,7 +10,7 @@ import time
 from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
-from ..utils import rate_limited, hash_password, verify_password
+from ..utils import rate_limited, rate_limited_auth, check_brute_force, record_login_fail, record_login_success, hash_password, verify_password, safe_update, safe_insert, sanitize_string, validate_upload
 from ..auth import _create_admin_token, _verify_admin_token
 from ..email_service import email_order_status_change, email_user_approved, email_user_blocked
 from ..config import UPLOAD_DIR
@@ -80,10 +80,12 @@ def _deactivate_order_subscriptions(cur, order_id, user_id):
 # ── Login ──────────────────────────────────────
 @bp.route("/api/admin/login", methods=["POST"])
 def api_admin_login():
-    if rate_limited():
-        return jsonify({"error": "rate limit"}), 429
+    if rate_limited_auth():
+        return jsonify({"error": "Слишком много попыток. Подождите минуту."}), 429
+    if check_brute_force():
+        return jsonify({"error": "IP заблокирован на 5 минут из-за множества неудачных попыток входа."}), 429
     d = request.json or {}
-    username = (d.get("username") or "").strip()
+    username = sanitize_string(d.get("username") or "", 100)
     password = (d.get("password") or "").strip()
     if not username or not password:
         return jsonify({"error": "Введите логин и пароль"}), 400
@@ -94,12 +96,12 @@ def api_admin_login():
             if admin:
                 stored_pw = admin.get("password", "")
                 if verify_password(password, stored_pw):
-                    # Auto-upgrade legacy hash to bcrypt
                     if not stored_pw.startswith('$2b$') and not stored_pw.startswith('$2a$'):
                         cur.execute("UPDATE coop_admins SET password = %s WHERE id = %s", (hash_password(password), admin['id']))
                     info = _row_to_dict(admin)
                     info.pop("password", None)
                     token = _create_admin_token(info)
+                    record_login_success()
                     return jsonify({"admin": info, "token": token})
             if username == "admin":
                 cur.execute("SELECT value FROM coop_settings WHERE key = 'admin_password' LIMIT 1")
@@ -108,7 +110,9 @@ def api_admin_login():
                 if password == master:
                     info = {"id": 0, "username": "admin", "display_name": "Администратор"}
                     token = _create_admin_token(info)
+                    record_login_success()
                     return jsonify({"admin": info, "token": token})
+        record_login_fail()
         return jsonify({"error": "Неверный логин или пароль"}), 401
     except Exception as e:
         return jsonify({"error": "Ошибка входа"}), 500
@@ -179,12 +183,11 @@ def api_add_category():
 @bp.route("/api/admin/categories/<int:cid>", methods=["PATCH"])
 def api_update_category(cid):
     d = request.json or {}
+    _COLS = {'name', 'description'}
     try:
         with get_db() as cur:
-            sets = ', '.join(f"{k} = %s" for k in d)
-            vals = list(d.values()) + [cid]
-            cur.execute(f"UPDATE coop_categories SET {sets} WHERE id = %s RETURNING *", vals)
-            result = _row_to_dict(cur.fetchone())
+            row = safe_update(cur, 'coop_categories', _COLS, d, 'id', cid)
+            result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -217,12 +220,11 @@ def api_add_subcategory():
 @bp.route("/api/admin/subcategories/<int:sid>", methods=["PATCH"])
 def api_update_subcategory(sid):
     d = request.json or {}
+    _COLS = {'name', 'category_id', 'description'}
     try:
         with get_db() as cur:
-            sets = ', '.join(f"{k} = %s" for k in d)
-            vals = list(d.values()) + [sid]
-            cur.execute(f"UPDATE coop_subcategories SET {sets} WHERE id = %s RETURNING *", vals)
-            result = _row_to_dict(cur.fetchone())
+            row = safe_update(cur, 'coop_subcategories', _COLS, d, 'id', sid)
+            result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -239,16 +241,18 @@ def api_delete_subcategory(sid):
 
 
 # ── CRUD: products ─────────────────────────────
+_PRODUCT_COLS = {'name','price','description','category_id','subcategory_id','supplier_id',
+                 'badge','image_url','is_available','product_type','box_size',
+                 'counter_reset_at','requires_subscription','is_adult',
+                 'pack_quantity','pack_weight_kg'}
+
 @bp.route("/api/admin/products", methods=["POST"])
 def api_add_product():
     d = request.json or {}
     try:
         with get_db() as cur:
-            cols = list(d.keys())
-            placeholders = ', '.join(['%s'] * len(cols))
-            col_names = ', '.join(cols)
-            cur.execute(f"INSERT INTO coop_products ({col_names}) VALUES ({placeholders}) RETURNING *", list(d.values()))
-            result = _row_to_dict(cur.fetchone())
+            row = safe_insert(cur, 'coop_products', _PRODUCT_COLS, d)
+            result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -289,19 +293,11 @@ def api_update_product(pid):
                     elif current_in_box >= threshold:
                         print(f"📦 Box product #{pid}: {current_in_box}/{box_size} (>=80%) — auto-completed")
                     d['counter_reset_at'] = time.strftime('%Y-%m-%dT%H:%M:%S')
-            _PRODUCT_COLS = {'name','price','description','category_id','subcategory_id','supplier_id',
-                            'badge','image_url','is_available','product_type','box_size',
-                            'counter_reset_at','requires_subscription','is_adult',
-                            'pack_quantity','pack_weight_kg'}
-            safe = {k: v for k, v in d.items() if k in _PRODUCT_COLS}
-            if not safe:
+            row = safe_update(cur, 'coop_products', _PRODUCT_COLS, d, 'id', pid)
+            if not row:
                 cur.execute("SELECT * FROM coop_products WHERE id = %s", (pid,))
-                result = _row_to_dict(cur.fetchone())
-                return jsonify(result)
-            sets = ', '.join(f"{k} = %s" for k in safe)
-            vals = list(safe.values()) + [pid]
-            cur.execute(f"UPDATE coop_products SET {sets} WHERE id = %s RETURNING *", vals)
-            result = _row_to_dict(cur.fetchone())
+                row = cur.fetchone()
+            result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -479,10 +475,9 @@ def api_update_order(oid):
                 old_row = cur.fetchone()
                 if old_row:
                     old_status = old_row.get("status")
-            sets = ', '.join(f"{k} = %s" for k in d)
-            vals = list(d.values()) + [oid]
-            cur.execute(f"UPDATE coop_orders SET {sets} WHERE id = %s RETURNING *", vals)
-            result = _row_to_dict(cur.fetchone())
+            _ORDER_COLS = {'status', 'comment', 'items', 'total', 'full_name', 'phone', 'address'}
+            row = safe_update(cur, 'coop_orders', _ORDER_COLS, d, 'id', oid)
+            result = _row_to_dict(row)
             if new_status and old_status and new_status != old_status and result:
                 uid = result.get("user_id")
                 # Load payment template for "ready" orders (requisites sent at ready stage)
@@ -535,16 +530,15 @@ def api_delete_order(oid):
 
 
 # ── CRUD: suppliers ────────────────────────────
+_SUPPLIER_COLS = {'name', 'delivery_day', 'delivery_note', 'assembly_date', 'contact_phone', 'contact_telegram'}
+
 @bp.route("/api/admin/suppliers", methods=["POST"])
 def api_add_supplier():
     d = request.json or {}
     try:
         with get_db() as cur:
-            cols = list(d.keys())
-            placeholders = ', '.join(['%s'] * len(cols))
-            col_names = ', '.join(cols)
-            cur.execute(f"INSERT INTO coop_suppliers ({col_names}) VALUES ({placeholders}) RETURNING *", list(d.values()))
-            result = _row_to_dict(cur.fetchone())
+            row = safe_insert(cur, 'coop_suppliers', _SUPPLIER_COLS, d)
+            result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -553,12 +547,11 @@ def api_add_supplier():
 @bp.route("/api/admin/suppliers/<int:sid>", methods=["PATCH"])
 def api_update_supplier(sid):
     d = request.json or {}
+    _COLS = {'name', 'delivery_day', 'delivery_note', 'assembly_date', 'contact_phone', 'contact_telegram'}
     try:
         with get_db() as cur:
-            sets = ', '.join(f"{k} = %s" for k in d)
-            vals = list(d.values()) + [sid]
-            cur.execute(f"UPDATE coop_suppliers SET {sets} WHERE id = %s RETURNING *", vals)
-            result = _row_to_dict(cur.fetchone())
+            row = safe_update(cur, 'coop_suppliers', _COLS, d, 'id', sid)
+            result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -746,12 +739,11 @@ def api_admin_add_subscription():
 @bp.route("/api/admin/subscriptions/<int:sid>", methods=["PATCH"])
 def api_admin_update_subscription(sid):
     d = request.json or {}
+    _COLS = {'name', 'price', 'duration_days', 'description', 'image_url', 'category_id', 'is_vip', 'is_active'}
     try:
         with get_db() as cur:
-            sets = ', '.join(f"{k} = %s" for k in d)
-            vals = list(d.values()) + [sid]
-            cur.execute(f"UPDATE coop_subscriptions SET {sets} WHERE id = %s RETURNING *", vals)
-            result = _row_to_dict(cur.fetchone())
+            row = safe_update(cur, 'coop_subscriptions', _COLS, d, 'id', sid)
+            result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -804,21 +796,26 @@ def api_admin_subscription_history():
         return jsonify({"error": str(e)}), 500
 
 
-# ── File upload ────────────────────────────────
+# ── File upload (with malware validation) ─────
 @bp.route("/api/admin/upload", methods=["POST"])
 def api_upload():
     if "file" not in request.files:
         return jsonify({"error": "No file"}), 400
     f = request.files["file"]
-    ext = f.filename.rsplit(".", 1)[-1] if "." in f.filename else "bin"
-    prefix = request.form.get("prefix", "file")
+    # Validate file (extension, magic bytes, SVG script check)
+    is_valid, err_msg = validate_upload(f)
+    if not is_valid:
+        return jsonify({"error": err_msg}), 400
+    ext = f.filename.rsplit(".", 1)[-1].lower() if "." in f.filename else "bin"
+    prefix = sanitize_string(request.form.get("prefix", "file"), 50)
+    prefix = prefix.replace('/', '_').replace('\\', '_').replace('..', '_')
     old_url = request.form.get("old_url", "")
     filename = f"{prefix}_{int(time.time() * 1000)}.{ext}"
     filepath = os.path.join(UPLOAD_DIR, filename)
     f.save(filepath)
     public_url = f"/uploads/{filename}"
-    if old_url and old_url.startswith("/uploads/"):
-        old_path = os.path.join(UPLOAD_DIR, old_url.replace("/uploads/", ""))
+    if old_url and old_url.startswith("/uploads/") and '..' not in old_url:
+        old_path = os.path.join(UPLOAD_DIR, os.path.basename(old_url.replace("/uploads/", "")))
         if os.path.exists(old_path):
             try:
                 os.remove(old_path)
@@ -983,12 +980,16 @@ def api_admin_create_promo_code():
             cur.execute("SELECT id FROM coop_promo_codes WHERE code = %s LIMIT 1", (code,))
             if cur.fetchone():
                 return jsonify({"error": "Промокод с таким кодом уже существует"}), 409
+            min_order_amount = d.get("min_order_amount", 0)
+            cur.execute("""
+                DO $$ BEGIN ALTER TABLE coop_promo_codes ADD COLUMN min_order_amount NUMERIC(12,2) DEFAULT 0; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+            """)
             cur.execute(
-                """INSERT INTO coop_promo_codes (code, discount_amount, max_activations, expires_at)
-                   VALUES (%s, %s, %s, %s) RETURNING *""",
+                """INSERT INTO coop_promo_codes (code, discount_amount, max_activations, expires_at, min_order_amount)
+                   VALUES (%s, %s, %s, %s, %s) RETURNING *""",
                 (code, float(discount_amount),
                  int(max_activations) if max_activations is not None and str(max_activations).strip() != '' else None,
-                 expires_at or None)
+                 expires_at or None, float(min_order_amount or 0))
             )
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
@@ -999,7 +1000,7 @@ def api_admin_create_promo_code():
 @bp.route("/api/admin/promo-codes/<int:pid>", methods=["PATCH"])
 def api_admin_update_promo_code(pid):
     d = request.json or {}
-    allowed = {"code", "discount_amount", "max_activations", "expires_at", "is_active"}
+    allowed = {"code", "discount_amount", "max_activations", "expires_at", "is_active", "min_order_amount"}
     updates = {k: v for k, v in d.items() if k in allowed}
     if not updates:
         return jsonify({"error": "nothing to update"}), 400
