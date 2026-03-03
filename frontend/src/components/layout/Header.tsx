@@ -94,14 +94,14 @@ export default function Header() {
             )}
 
             {/* Desktop Nav */}
-            <nav className="hidden md:flex items-center gap-0.5">
-              <button onClick={() => scrollToSection('#products')} className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all cursor-pointer">Каталог</button>
-              <button onClick={() => scrollToSection('#features')} className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all cursor-pointer">О нас</button>
-              <Link to="/forums" className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all">Форумы</Link>
+            <nav className="hidden md:flex items-center bg-slate-100 rounded-full p-1">
+              <button onClick={() => scrollToSection('#products')} className="px-4 py-1.5 text-[#334155] text-[14px] font-semibold rounded-full hover:bg-white hover:shadow-sm hover:text-primary transition-all cursor-pointer">Каталог</button>
+              <button onClick={() => scrollToSection('#features')} className="px-4 py-1.5 text-[#334155] text-[14px] font-semibold rounded-full hover:bg-white hover:shadow-sm hover:text-primary transition-all cursor-pointer">О нас</button>
+              <Link to="/forums" className="px-4 py-1.5 text-[#334155] text-[14px] font-semibold rounded-full hover:bg-white hover:shadow-sm hover:text-primary transition-all">Форумы</Link>
               {user?.is_vip && (
-                <Link to="/vip" className="px-3.5 py-2 text-sm font-bold rounded-lg bg-gradient-to-r from-yellow-400/10 to-yellow-600/10 text-yellow-700 hover:from-yellow-400/20 hover:to-yellow-600/20 transition-all flex items-center gap-1"><Crown size={14} /> VIP</Link>
+                <Link to="/vip" className="px-4 py-1.5 text-[14px] font-bold rounded-full bg-[#F3E5C8] text-[#9A7314] hover:bg-[#ebd4aa] transition-all flex items-center gap-1.5 shadow-sm"><Crown size={15} /> VIP</Link>
               )}
-              <button onClick={() => scrollToSection('#reviews')} className="px-3.5 py-2 text-muted text-sm font-medium rounded-lg hover:text-primary hover:bg-primary/8 transition-all cursor-pointer">Отзывы</button>
+              <button onClick={() => scrollToSection('#reviews')} className="px-4 py-1.5 text-[#334155] text-[14px] font-semibold rounded-full hover:bg-white hover:shadow-sm hover:text-primary transition-all cursor-pointer">Отзывы</button>
             </nav>
 
             {/* Right Actions */}

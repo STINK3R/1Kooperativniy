@@ -69,10 +69,20 @@ export default function CartSidebar() {
         {/* Items */}
         <div className="flex-1 overflow-y-auto px-6 py-4 max-sm:px-4">
           {items.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full gap-3 text-muted text-center py-10">
-              <ShoppingCart size={56} className="opacity-30" />
-              <p className="text-[15px]">Корзина пуста</p>
-              <p className="text-[13px] text-muted">Добавьте товары из каталога</p>
+            <div className="flex flex-col items-center justify-center h-full text-center">
+              <div className="w-[100px] h-[100px] bg-[#F8F9FA] rounded-full flex items-center justify-center mb-6">
+                <ShoppingCart size={44} className="text-[#B0B8C1]" />
+              </div>
+              <h3 className="text-[22px] font-bold text-[#1A1A2E] mb-3">Корзина пуста</h3>
+              <p className="text-[15px] text-[#6B7280] leading-snug mb-8 max-w-[240px] mx-auto">
+                Добавьте свежие фермерские продукты из каталога
+              </p>
+              <button 
+                onClick={closeSidebar} 
+                className="px-8 py-3.5 bg-[#E8F0EA] text-primary font-bold text-[16px] rounded-2xl hover:bg-[#DCE7E0] transition-colors cursor-pointer w-full max-w-[280px]"
+              >
+                Перейти к покупкам
+              </button>
             </div>
           ) : (
             items.map(item => {
