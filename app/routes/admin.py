@@ -1179,6 +1179,17 @@ def api_admin_quick_orders_list():
         return jsonify({"error": str(e)}), 500
 
 
+@bp.route("/api/admin/quick-orders/<int:oid>", methods=["DELETE"])
+def api_admin_quick_orders_delete(oid):
+    try:
+        with get_db() as cur:
+            _ensure_quick_order_tables(cur)
+            cur.execute("DELETE FROM coop_quick_orders WHERE id = %s", (oid,))
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": "Ошибка удаления заказа"}), 500
+
+
 _QUICK_ORDER_STATUSES = {"new", "processing", "done", "cancelled"}
 
 @bp.route("/api/admin/quick-orders/<int:oid>", methods=["PATCH"])

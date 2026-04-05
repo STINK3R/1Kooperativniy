@@ -1067,8 +1067,10 @@
         <div class="table-wrap"><table><thead><tr><th>ID</th><th>Код</th><th>Метка</th><th>Использовано</th><th>Макс.</th><th>Срок</th><th>Статус</th><th>Действия</th></tr></thead><tbody id="quickCodesTableBody"></tbody></table></div>
     </div>
     <div class="card">
-        <div class="card-title"><i class="fas fa-shopping-bag"></i> Быстрые заказы</div>
-        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Код</th><th>Имя</th><th>Связь</th><th>Контакт</th><th>Сумма</th><th>Статус</th><th>Дата</th><th>Товары</th></tr></thead><tbody id="quickOrdersTableBody"></tbody></table></div>
+        <div class="card-title"><i class="fas fa-shopping-bag"></i> Быстрые заказы
+            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="refreshQuickOrders()"><i class="fas fa-sync-alt"></i> Обновить</button>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Код</th><th>Имя</th><th>Связь</th><th>Контакт</th><th>Сумма</th><th>Статус</th><th>Дата</th><th>Товары</th><th>Действия</th></tr></thead><tbody id="quickOrdersTableBody"></tbody></table></div>
     </div>
 </div>
 </div>
@@ -4328,7 +4330,7 @@ function renderQuickCodesTable(){
 function renderQuickOrdersTable(){
     const tbody=document.getElementById('quickOrdersTableBody');
     if(!tbody) return;
-    if(!adminQuickOrders.length){tbody.innerHTML='<tr><td colspan="9" style="text-align:center;color:#9CA3AF;padding:24px">Нет быстрых заказов</td></tr>';return;}
+    if(!adminQuickOrders.length){tbody.innerHTML='<tr><td colspan="10" style="text-align:center;color:#9CA3AF;padding:24px">Нет быстрых заказов</td></tr>';return;}
     tbody.innerHTML=adminQuickOrders.map(o=>{
         const contactLabel=o.contact_type==='phone'?'📞 Телефон':'💬 Telegram';
         const dt=o.created_at?new Date(o.created_at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
@@ -4337,8 +4339,6 @@ function renderQuickOrdersTable(){
             const parsed=typeof o.items==='string'?JSON.parse(o.items):o.items;
             if(Array.isArray(parsed)) items=parsed.map(i=>`${i.name} ×${i.qty}`).join(', ');
         }catch(e){}
-        const statusCls={'new':'badge-status-new','processing':'badge-status-processing','done':'badge-status-done','cancelled':'badge-status-cancelled'}[o.status]||'badge-status-new';
-        const statusLabels={'new':'Новый','processing':'В работе','done':'Выполнен','cancelled':'Отменён'};
         return `<tr>
             <td>${o.id}</td>
             <td><span style="font-family:monospace;font-size:12px">${o.quick_code}</span></td>
@@ -4356,6 +4356,7 @@ function renderQuickOrdersTable(){
             </td>
             <td style="font-size:12px;white-space:nowrap">${dt}</td>
             <td style="max-width:200px;font-size:12px;overflow:hidden;text-overflow:ellipsis" title="${items}">${items}</td>
+            <td class="actions"><button class="btn btn-danger btn-sm" onclick="deleteQuickOrder(${o.id})"><i class="fas fa-trash"></i></button></td>
         </tr>`;
     }).join('');
 }
@@ -4432,6 +4433,27 @@ async function updateQuickOrderStatus(id,status){
         const o=adminQuickOrders.find(x=>x.id===id);
         if(o) o.status=status;
     }catch(e){showAlert('Ошибка','error');}
+}
+
+async function deleteQuickOrder(id){
+    if(!confirm('Удалить этот быстрый заказ?')) return;
+    try{
+        await _del('/api/admin/quick-orders/'+id);
+        adminQuickOrders=adminQuickOrders.filter(o=>o.id!==id);
+        renderQuickOrdersTable();
+        showAlert('Быстрый заказ удалён');
+    }catch(e){showAlert('Ошибка удаления','error');}
+}
+
+async function refreshQuickOrders(){
+    const btn=event?.target?.closest?.('.btn');
+    if(btn) btnLoading(btn,true);
+    try{
+        adminQuickOrders=await _api('/api/admin/quick-orders')||[];
+        renderQuickOrdersTable();
+        showAlert('Быстрые заказы обновлены');
+    }catch(e){showAlert('Ошибка обновления','error');}
+    if(btn) btnLoading(btn,false);
 }
 
 // Call initSectionTabs after DOM is ready
