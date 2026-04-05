@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useQuickOrderStore, useCartStore, useNotificationStore } from '../../store';
 import { submitQuickOrder } from '../../api/client';
 import { formatPrice } from '../../utils/format';
+import { formatPhoneDisplay, handlePhoneChange, getPhoneDigits } from '../../utils/phone';
 
 export default function QuickOrderCheckoutModal() {
   const { checkoutModalOpen, closeQuickCheckout, quickCode, endQuickSession } = useQuickOrderStore();
@@ -172,13 +173,14 @@ export default function QuickOrderCheckoutModal() {
                 <div className="relative">
                   {contactType === 'phone' ? (
                     <>
-                      <Phone size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                      <Phone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                      <div className="absolute left-9 top-0 bottom-0 flex items-center text-sm text-text pointer-events-none select-none font-[inherit]">+7</div>
                       <input
                         type="tel"
-                        value={contactValue}
-                        onChange={(e) => { setContactValue(e.target.value); setError(''); }}
-                        placeholder="+7 (999) 000-00-00"
-                        className="w-full pl-10 pr-4 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit]"
+                        value={formatPhoneDisplay(getPhoneDigits(contactValue))}
+                        onChange={(e) => { handlePhoneChange(e.target.value, setContactValue); setError(''); }}
+                        placeholder=" (999) 000-00-00"
+                        className="w-full pl-14 pr-4 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit]"
                       />
                     </>
                   ) : (

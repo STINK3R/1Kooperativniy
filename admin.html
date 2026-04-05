@@ -4373,7 +4373,7 @@ function updateQuickOrdersToggleUI(enabled){
 }
 async function loadQuickOrdersEnabled(){
     try{
-        const s=await _get('/api/settings');
+        const s=await _api('/api/settings');
         const enabled=s.quick_orders_enabled!=='false';
         updateQuickOrdersToggleUI(enabled);
     }catch(e){console.error(e);}
@@ -4382,7 +4382,7 @@ async function toggleQuickOrders(){
     const cb=document.getElementById('quickOrdersEnabledToggle');
     const enabled=cb?.checked;
     try{
-        await _post('/api/admin/settings',{quick_orders_enabled:enabled?'true':'false'});
+        await _patch('/api/admin/settings',{quick_orders_enabled:enabled?'true':'false'});
         updateQuickOrdersToggleUI(enabled);
         showAlert(enabled?'Быстрые заказы включены':'Быстрые заказы выключены');
     }catch(e){
