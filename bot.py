@@ -322,8 +322,8 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         await msg.reply_text(
             f"👋 Привет, @{username}!\n\n"
             f"Ваш Telegram пока не привязан к кооперативу.\n\n"
-            f"Зарегистрируйтесь на сайте с username <b>@{username}</b>, "
-            f"затем нажмите кнопку ниже.",
+            f"Зарегистрируйтесь или измените в настройках профиля username на сайте на: <b>@{username}</b>, "
+            f'затем нажмите кнопку "Попробовать заново".',
             parse_mode=ParseMode.HTML,
             reply_markup=main_menu_kb(is_linked=False),
         )

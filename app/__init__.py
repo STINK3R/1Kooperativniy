@@ -16,7 +16,8 @@ from .auth import admin_token_refresh, ADMIN_TOKEN_REFRESH, _create_admin_token,
 def create_app():
     app = Flask(__name__, static_folder=None)
     app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB
-    CORS(app, resources={r"/api/*": {"origins": "*"}})
+    from .config import CORS_ORIGINS
+    CORS(app, resources={r"/api/*": {"origins": CORS_ORIGINS}})
 
     # ── Gzip compression middleware ────────────────
     @app.after_request
@@ -41,6 +42,16 @@ def create_app():
         response.headers['Content-Encoding'] = 'gzip'
         response.headers['Content-Length'] = len(response.get_data())
         response.headers['Vary'] = 'Accept-Encoding'
+        return response
+
+    # ── Security headers ──────────────────────────
+    @app.after_request
+    def add_security_headers(response):
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['X-Frame-Options'] = 'SAMEORIGIN'
+        response.headers['X-XSS-Protection'] = '1; mode=block'
+        response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+        response.headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=()'
         return response
 
     # ── Admin token auto-refresh middleware ────────

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Category, Subcategory, Product, Supplier, MusicTrack, User, CartItem, Order, Review } from '../types';
-import { loadAllData, fetchUserById, fetchUserOrders, fetchReviews, fetchTurnover } from '../api/client';
+import { loadAllData, fetchSettings, fetchUserById, fetchUserOrders, fetchReviews, fetchTurnover } from '../api/client';
 
 // ==================== APP STORE ====================
 interface AppState {
@@ -11,6 +11,7 @@ interface AppState {
   musicTracks: MusicTrack[];
   reviews: Review[];
   turnover: number;
+  settings: Record<string, string>;
   loading: boolean;
   loadData: () => Promise<void>;
   loadReviews: () => Promise<void>;
@@ -25,17 +26,19 @@ export const useAppStore = create<AppState>((set) => ({
   musicTracks: [],
   reviews: [],
   turnover: 0,
+  settings: {},
   loading: true,
   loadData: async () => {
     set({ loading: true });
     try {
-      const data = await loadAllData();
+      const [data, settings] = await Promise.all([loadAllData(), fetchSettings()]);
       set({
         categories: data.categories,
         subcategories: data.subcategories,
         products: data.products,
         suppliers: data.suppliers,
         musicTracks: data.music,
+        settings,
         loading: false,
       });
     } catch {
@@ -301,6 +304,42 @@ interface NotificationState {
 }
 
 let _notifId = 0;
+
+// ==================== QUICK ORDER STORE ====================
+interface QuickOrderState {
+  quickCode: string | null;
+  isQuickSession: boolean;
+  codeModalOpen: boolean;
+  checkoutModalOpen: boolean;
+  activateQuickSession: (code: string) => void;
+  endQuickSession: () => void;
+  openCodeModal: () => void;
+  closeCodeModal: () => void;
+  openQuickCheckout: () => void;
+  closeQuickCheckout: () => void;
+}
+
+const savedQuickCode = sessionStorage.getItem('coop_quick_code');
+
+export const useQuickOrderStore = create<QuickOrderState>((set) => ({
+  quickCode: savedQuickCode || null,
+  isQuickSession: !!savedQuickCode,
+  codeModalOpen: false,
+  checkoutModalOpen: false,
+  activateQuickSession: (code) => {
+    sessionStorage.setItem('coop_quick_code', code);
+    set({ quickCode: code, isQuickSession: true, codeModalOpen: false });
+  },
+  endQuickSession: () => {
+    sessionStorage.removeItem('coop_quick_code');
+    set({ quickCode: null, isQuickSession: false, checkoutModalOpen: false });
+    useCartStore.getState().clearCart();
+  },
+  openCodeModal: () => set({ codeModalOpen: true }),
+  closeCodeModal: () => set({ codeModalOpen: false }),
+  openQuickCheckout: () => set({ checkoutModalOpen: true }),
+  closeQuickCheckout: () => set({ checkoutModalOpen: false }),
+}));
 
 export const useNotificationStore = create<NotificationState>((set, get) => ({
   notifications: [],

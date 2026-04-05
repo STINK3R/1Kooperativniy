@@ -197,6 +197,8 @@ def sanitize_string(s: str, max_len: int = 500) -> str:
     s = s.strip()[:max_len]
     # Remove null bytes and control chars (except newline/tab)
     s = _re_sql.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', s)
+    # Escape HTML to prevent stored XSS
+    s = _html.escape(s, quote=True)
     return s
 
 

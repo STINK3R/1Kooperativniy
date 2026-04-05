@@ -34,6 +34,8 @@ services:
       ADMIN_NOTIFY_EMAIL: ${ADMIN_NOTIFY_EMAIL:-}
       SERVER_SECRET: ${SERVER_SECRET:-coop-secret-change-me}
       WEBSITE_URL: ${WEBSITE_URL:-http://localhost}
+      SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
     volumes:
       - uploads:/app/uploads
     ports:

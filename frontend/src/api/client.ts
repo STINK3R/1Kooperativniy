@@ -54,6 +54,11 @@ export async function loadAllData(): Promise<AllData> {
   };
 }
 
+// ==================== SETTINGS ====================
+export async function fetchSettings(): Promise<Record<string, string>> {
+  return _api<Record<string, string>>('/api/settings').catch(() => ({}));
+}
+
 // ==================== AUTH ====================
 export async function registerUser(
   full_name: string, phone: string, email: string, address: string,
@@ -396,5 +401,29 @@ export async function fetchReferralStats(userId: number): Promise<ReferralStats>
     return await _api(`/api/user/${userId}/referral-stats`);
   } catch {
     return { referral_code: null, referral_count: 0, purchased_count: 0, milestone: 5, invited_users: [], rewards: [] };
+  }
+}
+
+// ==================== QUICK ORDER ====================
+export async function validateQuickOrderCode(code: string): Promise<{ valid?: boolean; code?: string; error?: string }> {
+  try {
+    return await _post('/api/quick-order/validate', { code });
+  } catch (e: unknown) {
+    return { error: (e as Error).message };
+  }
+}
+
+export async function submitQuickOrder(data: {
+  code: string;
+  guest_name: string;
+  contact_type: 'phone' | 'telegram';
+  contact_value: string;
+  items: { id: number; name: string; qty: number; price: number }[];
+  total: number;
+}): Promise<{ id?: number; error?: string }> {
+  try {
+    return await _post('/api/quick-order/submit', data);
+  } catch (e: unknown) {
+    return { error: (e as Error).message };
   }
 }

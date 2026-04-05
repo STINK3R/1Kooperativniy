@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect, useCallback, memo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Star, ChevronDown, ChevronRight, Lock, UserPlus, ShoppingCart, Check, Clock, Truck, Package, X, AlertTriangle, CreditCard } from 'lucide-react';
 import SubscriptionDetailModal from './SubscriptionDetail';
-import { useAppStore, useAuthStore, useCartStore, useNotificationStore } from '../../store';
+import { useAppStore, useAuthStore, useCartStore, useNotificationStore, useQuickOrderStore } from '../../store';
 import { formatPrice, getBadgePriority } from '../../utils/format';
 import { API_BASE, fetchUserSubscriptions } from '../../api/client';
 import type { ProductSubscription } from '../../api/client';
@@ -15,6 +15,7 @@ export default function Products() {
   const { user, openAuth } = useAuthStore();
   const { items: cartItems, addItem, removeItem } = useCartStore();
   const show = useNotificationStore((s) => s.show);
+  const isQuickSession = useQuickOrderStore((s) => s.isQuickSession);
   const [activeCategory, setActiveCategory] = useState<string>('__aktual__');
   const [activeSubcategory, setActiveSubcategory] = useState<number | null>(null);
   const [searchInput, setSearchInput] = useState('');
@@ -479,6 +480,7 @@ export default function Products() {
                   product={product}
                   index={i}
                   user={user}
+                  isQuickSession={isQuickSession}
                   inCart={cartItems.some(ci => ci.id === product.id)}
                   supplier={suppliers.find(s => s.id === product.supplier_id)}
                   orderCount={orderCounts[product.id] || 0}
@@ -821,6 +823,7 @@ interface ProductCardProps {
   product: Product;
   index: number;
   user: unknown;
+  isQuickSession: boolean;
   inCart: boolean;
   supplier?: { name: string; delivery_day?: string; assembly_date?: string };
   orderCount: number;
@@ -830,7 +833,8 @@ interface ProductCardProps {
   onDetail: () => void;
 }
 
-const ProductCard = memo(function ProductCard({ product, index, user, inCart, supplier, orderCount, onAdd, onRemove, onJoin, onDetail }: ProductCardProps) {
+const ProductCard = memo(function ProductCard({ product, index, user, isQuickSession, inCart, supplier, orderCount, onAdd, onRemove, onJoin, onDetail }: ProductCardProps) {
+  const canAccess = !!user || isQuickSession;
   const unavailable = product.is_available === false;
 
   const badgeColors: Record<string, string> = {
@@ -904,7 +908,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
             <span className="text-white text-sm font-bold bg-red-600/80 px-3 py-1 rounded-full">18+</span>
           </div>
         )}
-        {!user && (
+        {!canAccess && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/18">
             <Lock size={22} className="text-white drop-shadow-md" />
           </div>
@@ -935,7 +939,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
         <BoxAggBadge product={product} orderCount={orderCount} user={user} />
         <BoxWarningBanner product={product} orderCount={orderCount} user={user} compact />
         <div className="flex items-center justify-between gap-2.5 mt-auto pt-3 border-t border-border max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
-          {user ? (
+          {canAccess ? (
             <div>
               <div className="text-base font-extrabold text-primary leading-tight">
                 {formatPrice(product.price)}
@@ -951,7 +955,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, inCart, su
             </div>
           )}
 
-          {!user ? (
+          {!canAccess ? (
             <button onClick={onJoin} className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-lg text-[13px] font-bold cursor-pointer hover:opacity-90 hover:-translate-y-0.5 transition-all whitespace-nowrap max-sm:w-full">
               <UserPlus size={14} /> Вступить
             </button>

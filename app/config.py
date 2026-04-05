@@ -22,6 +22,13 @@ SMTP_FROM = os.environ.get("SMTP_FROM", SMTP_USER or "noreply@1kooperativniy.ru"
 SMTP_ENABLED = bool(SMTP_HOST and SMTP_USER and SMTP_PASS)
 ADMIN_NOTIFY_EMAIL = os.environ.get("ADMIN_NOTIFY_EMAIL", "")
 
+# ── Site Domain (used for password reset links — prevents host header injection) ──
+SITE_DOMAIN = os.environ.get("SITE_DOMAIN", "http://localhost:5000")
+
+# ── CORS (comma-separated origins, or "*" for dev) ──
+_cors_raw = os.environ.get("CORS_ORIGINS", "*")
+CORS_ORIGINS = _cors_raw if _cors_raw == "*" else [o.strip() for o in _cors_raw.split(",") if o.strip()]
+
 # ── Paths ──
 BASE_DIR = os.path.dirname(os.path.dirname(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")

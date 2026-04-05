@@ -2,7 +2,7 @@ import { API_BASE } from '../../api/client';
 import { useState, useEffect } from 'react';
 import { X, ShoppingCart, Minus, Plus, Trash2, AlertTriangle, CreditCard, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useCartStore, useOrderStore, useNotificationStore, useAuthStore } from '../../store';
+import { useCartStore, useOrderStore, useNotificationStore, useAuthStore, useQuickOrderStore } from '../../store';
 import { formatPrice } from '../../utils/format';
 
 export default function CartSidebar() {
@@ -20,6 +20,7 @@ export default function CartSidebar() {
   const { openOrderModal } = useOrderStore();
   const { user, openAuth } = useAuthStore();
   const show = useNotificationStore((s) => s.show);
+  const { isQuickSession, openQuickCheckout } = useQuickOrderStore();
   const cartTotal = total();
   const [orderCounts, setOrderCounts] = useState<Record<number, number>>({});
 
@@ -33,6 +34,11 @@ export default function CartSidebar() {
   }, [sidebarOpen]);
   const handleCheckout = () => {
     if (items.length === 0) { show('Корзина пуста', 'error'); return; }
+    if (!user && isQuickSession) {
+      closeSidebar();
+      openQuickCheckout();
+      return;
+    }
     if (!user) { closeSidebar(); openAuth('login'); return; }
     if (user.is_approved === false) { show('Ваш аккаунт ожидает одобрения администратором', 'error'); return; }
     closeSidebar();

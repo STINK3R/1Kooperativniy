@@ -135,6 +135,8 @@ def api_admin_data():
             music = _rows_to_list(cur.fetchall())
             cur.execute("SELECT * FROM coop_admins ORDER BY created_at ASC")
             admins = _rows_to_list(cur.fetchall())
+            for a in admins:
+                a.pop("password", None)
             cur.execute("SELECT * FROM coop_users ORDER BY created_at DESC")
             users = _rows_to_list(cur.fetchall())
             for u in users:
@@ -568,19 +570,18 @@ def api_delete_supplier(sid):
 
 
 # ── CRUD: music ────────────────────────────────
+_MUSIC_COLS = {'title', 'artist', 'url', 'sort_order', 'duration'}
+
 @bp.route("/api/admin/music", methods=["POST"])
 def api_add_music():
     d = request.json or {}
     try:
         with get_db() as cur:
-            cols = list(d.keys())
-            placeholders = ', '.join(['%s'] * len(cols))
-            col_names = ', '.join(cols)
-            cur.execute(f"INSERT INTO coop_music ({col_names}) VALUES ({placeholders}) RETURNING *", list(d.values()))
-            result = _row_to_dict(cur.fetchone())
+            row = safe_insert(cur, 'coop_music', _MUSIC_COLS, d)
+            result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Ошибка добавления трека"}), 500
 
 
 @bp.route("/api/admin/music/<int:mid>", methods=["DELETE"])
@@ -1061,3 +1062,138 @@ def api_admin_referral_stats():
         return jsonify(stats or [])
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+# ══════════════════════════════════════════════════
+# QUICK ORDER CODES (admin CRUD)
+# ══════════════════════════════════════════════════
+
+def _ensure_quick_order_tables(cur):
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS coop_quick_order_codes (
+            id SERIAL PRIMARY KEY,
+            code VARCHAR(50) UNIQUE NOT NULL,
+            label VARCHAR(255) DEFAULT '',
+            is_active BOOLEAN DEFAULT TRUE,
+            max_uses INTEGER DEFAULT NULL,
+            current_uses INTEGER DEFAULT 0,
+            expires_at TIMESTAMPTZ DEFAULT NULL,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS coop_quick_orders (
+            id SERIAL PRIMARY KEY,
+            quick_code VARCHAR(50) NOT NULL,
+            guest_name VARCHAR(255) NOT NULL,
+            contact_type VARCHAR(20) NOT NULL,
+            contact_value VARCHAR(255) NOT NULL,
+            items JSONB NOT NULL DEFAULT '[]',
+            total NUMERIC(12,2) NOT NULL DEFAULT 0,
+            status VARCHAR(30) DEFAULT 'new',
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+    """)
+
+
+@bp.route("/api/admin/quick-codes")
+def api_admin_quick_codes_list():
+    try:
+        with get_db() as cur:
+            _ensure_quick_order_tables(cur)
+            cur.execute("SELECT * FROM coop_quick_order_codes ORDER BY created_at DESC")
+            codes = _rows_to_list(cur.fetchall())
+        return jsonify(codes or [])
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/quick-codes", methods=["POST"])
+def api_admin_quick_codes_create():
+    d = request.json or {}
+    code = sanitize_string((d.get("code") or ""), 50).upper()
+    label = sanitize_string(d.get("label") or "", 255)
+    max_uses = d.get("max_uses")
+    expires_at = d.get("expires_at")
+    if not code:
+        return jsonify({"error": "Укажите код"}), 400
+    try:
+        with get_db() as cur:
+            _ensure_quick_order_tables(cur)
+            cur.execute("SELECT id FROM coop_quick_order_codes WHERE code = %s LIMIT 1", (code,))
+            if cur.fetchone():
+                return jsonify({"error": "Код уже существует"}), 409
+            cur.execute(
+                """INSERT INTO coop_quick_order_codes (code, label, max_uses, expires_at)
+                   VALUES (%s, %s, %s, %s) RETURNING *""",
+                (code, label,
+                 int(max_uses) if max_uses is not None and str(max_uses).strip() != '' else None,
+                 expires_at or None)
+            )
+            result = _row_to_dict(cur.fetchone())
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/quick-codes/<int:cid>", methods=["PATCH"])
+def api_admin_quick_codes_update(cid):
+    d = request.json or {}
+    allowed = {"code", "label", "is_active", "max_uses", "expires_at"}
+    updates = {k: v for k, v in d.items() if k in allowed}
+    if not updates:
+        return jsonify({"error": "nothing to update"}), 400
+    if "code" in updates:
+        updates["code"] = sanitize_string((updates["code"] or ""), 50).upper()
+    if "max_uses" in updates:
+        val = updates["max_uses"]
+        updates["max_uses"] = int(val) if val is not None and str(val).strip() != '' else None
+    try:
+        with get_db() as cur:
+            _ensure_quick_order_tables(cur)
+            result = safe_update(cur, "coop_quick_order_codes", allowed, updates, "id", cid)
+        return jsonify(_row_to_dict(result) if result else {"error": "not found"})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/quick-codes/<int:cid>", methods=["DELETE"])
+def api_admin_quick_codes_delete(cid):
+    try:
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_quick_order_codes WHERE id = %s", (cid,))
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/quick-orders")
+def api_admin_quick_orders_list():
+    try:
+        with get_db() as cur:
+            _ensure_quick_order_tables(cur)
+            cur.execute("SELECT * FROM coop_quick_orders ORDER BY created_at DESC")
+            orders = _rows_to_list(cur.fetchall())
+        return jsonify(orders or [])
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+_QUICK_ORDER_STATUSES = {"new", "processing", "done", "cancelled"}
+
+@bp.route("/api/admin/quick-orders/<int:oid>", methods=["PATCH"])
+def api_admin_quick_orders_update(oid):
+    d = request.json or {}
+    allowed = {"status"}
+    updates = {k: v for k, v in d.items() if k in allowed}
+    if not updates:
+        return jsonify({"error": "nothing to update"}), 400
+    if "status" in updates and updates["status"] not in _QUICK_ORDER_STATUSES:
+        return jsonify({"error": "Недопустимый статус"}), 400
+    try:
+        with get_db() as cur:
+            _ensure_quick_order_tables(cur)
+            result = safe_update(cur, "coop_quick_orders", allowed, updates, "id", oid)
+        return jsonify(_row_to_dict(result) if result else {"error": "not found"})
+    except Exception as e:
+        return jsonify({"error": "Ошибка обновления заказа"}), 500

@@ -24,6 +24,8 @@ const ForumsPage = lazy(() => import('./components/sections/ForumsPage'));
 const VipCatalog = lazy(() => import('./components/sections/VipCatalog'));
 const VipForumsPage = lazy(() => import('./components/sections/VipForumsPage'));
 const NotFound = lazy(() => import('./components/sections/NotFound'));
+const QuickOrderCodeModal = lazy(() => import('./components/quickorder/QuickOrderCodeModal'));
+const QuickOrderCheckoutModal = lazy(() => import('./components/quickorder/QuickOrderCheckoutModal'));
 
 function App() {
   const { loading, loadData, loadTurnover, musicTracks } = useAppStore();
@@ -99,6 +101,8 @@ function App() {
         <CartSidebar />
         <OrderModal />
         <ProfileModal />
+        <QuickOrderCodeModal />
+        <QuickOrderCheckoutModal />
       </Suspense>
       <Notification />
       <MusicPrompt />

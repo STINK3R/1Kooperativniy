@@ -59,13 +59,13 @@ def api_register():
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     d = request.json or {}
-    full_name = (d.get("full_name") or "").strip()
-    phone = (d.get("phone") or "").strip()
-    address = (d.get("address") or "").strip()
+    full_name = sanitize_string(d.get("full_name") or "", 200)
+    phone = sanitize_string(d.get("phone") or "", 30)
+    address = sanitize_string(d.get("address") or "", 500)
     password = (d.get("password") or "").strip()
-    telegram_username = (d.get("telegram_username") or "").strip()
-    email = (d.get("email") or "").strip()
-    referral_code_input = (d.get("referral_code") or "").strip().upper()
+    telegram_username = sanitize_string(d.get("telegram_username") or "", 100)
+    email = sanitize_string(d.get("email") or "", 255)
+    referral_code_input = sanitize_string(d.get("referral_code") or "", 20).upper()
     email_verified = d.get("email_verified", False)
     if not full_name or not phone or not address or not password:
         return jsonify({"error": "Заполните все обязательные поля"}), 400
@@ -122,7 +122,8 @@ def api_register():
             email_welcome(full_name, email)
         return jsonify({"user": user})
     except Exception as e:
-        return jsonify({"error": f"Ошибка регистрации: {e}"}), 500
+        print(f"⚠️ Registration error: {e}")
+        return jsonify({"error": "Ошибка регистрации"}), 500
 
 
 @bp.route("/api/login", methods=["POST"])
@@ -171,12 +172,12 @@ def api_get_user(user_id):
             cur.execute("SELECT * FROM coop_users WHERE id = %s LIMIT 1", (user_id,))
             user = cur.fetchone()
         if not user:
-            return jsonify({"error": "not found"}), 404
+            return jsonify({"error": "Пользователь не найден"}), 404
         user = _row_to_dict(user)
         user.pop("password", None)
         return jsonify({"user": user})
     except:
-        return jsonify({"error": "error"}), 500
+        return jsonify({"error": "Ошибка получения статистики"}), 500
 
 
 @bp.route("/api/user/<int:user_id>", methods=["PATCH"])
@@ -230,10 +231,9 @@ def api_forgot_password():
                 "INSERT INTO coop_password_reset_tokens (user_id, token, expires_at) VALUES (%s, %s, NOW() + INTERVAL '1 hour')",
                 (user['id'], token)
             )
-        # Build reset link using request host
-        host = request.headers.get('X-Forwarded-Host') or request.headers.get('Host') or 'localhost'
-        scheme = request.headers.get('X-Forwarded-Proto') or request.scheme or 'http'
-        reset_url = f"{scheme}://{host}/?reset_token={token}"
+        # Build reset link — use configured domain to prevent host header injection
+        from ..config import SITE_DOMAIN
+        reset_url = f"{SITE_DOMAIN}/?reset_token={token}"
         email_forgot_password(user.get("full_name", ""), email, reset_url)
         return jsonify({"success": True, "message": "Ссылка для сброса пароля отправлена на email"})
     except Exception as e:
@@ -277,6 +277,10 @@ def api_create_order():
     for f in required:
         if not d.get(f):
             return jsonify({"error": f"Поле {f} обязательно"}), 400
+    d["full_name"] = sanitize_string(d["full_name"], 200)
+    d["phone"] = sanitize_string(d["phone"], 30)
+    d["address"] = sanitize_string(d["address"], 500)
+    d["comment"] = sanitize_string(d.get("comment") or "", 1000)
     total_with_fee = float(d["total"]) + DEVELOPMENT_FEE
     items_raw = d["items"]
     if isinstance(items_raw, str):
@@ -384,7 +388,7 @@ def api_user_orders(user_id):
             all_orders.sort(key=lambda x: x.get("created_at", ""), reverse=True)
         return jsonify(all_orders or [])
     except:
-        return jsonify([]), 500
+        return jsonify({"error": "Ошибка получения заказов"}), 500
 
 
 @bp.route("/api/orders/<int:oid>/cancel", methods=["PATCH"])
@@ -402,7 +406,7 @@ def api_cancel_order(oid):
             cur.execute("UPDATE coop_orders SET status = 'cancelled' WHERE id = %s", (oid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Ошибка отмены заказа"}), 500
 
 
 @bp.route("/api/orders/<int:oid>/modify", methods=["PATCH"])
@@ -426,7 +430,7 @@ def api_modify_order(oid):
                 cur.execute("UPDATE coop_orders SET total = %s WHERE id = %s", (d["total"], oid))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Ошибка изменения заказа"}), 500
 
 
 # ── Reviews ────────────────────────────────────
@@ -438,7 +442,7 @@ def api_get_reviews():
             reviews = _rows_to_list(cur.fetchall())
         return jsonify(reviews or [])
     except:
-        return jsonify([])
+        return jsonify({"error": "Ошибка получения отзывов"}), 500
 
 
 @bp.route("/api/reviews", methods=["POST"])
@@ -447,8 +451,8 @@ def api_add_review():
         return jsonify({"error": "rate limit"}), 429
     d = request.json or {}
     user_id = d.get("user_id")
-    text = (d.get("text") or "").strip()
-    rating = d.get("rating", 5)
+    text = sanitize_string(d.get("text") or "", 2000)
+    rating = min(5, max(1, int(d.get("rating", 5))))
     if not user_id or not text:
         return jsonify({"error": "Заполните текст отзыва"}), 400
     try:
@@ -463,7 +467,8 @@ def api_add_review():
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"⚠️ Review error: {e}")
+        return jsonify({"error": "Ошибка добавления отзыва"}), 500
 
 
 # ── Misc ───────────────────────────────────────
@@ -475,7 +480,7 @@ def api_turnover():
             row = cur.fetchone()
         return jsonify({"turnover": float(row["turnover"]) if row else 0})
     except:
-        return jsonify({"turnover": 0})
+        return jsonify({"error": "Ошибка получения оборота"}), 500
 
 
 @bp.route("/api/settings")
@@ -488,7 +493,7 @@ def api_settings():
         return jsonify(settings)
     except Exception as e:
         print(f"⚠️ Settings fetch error: {e}")
-        return jsonify({})
+        return jsonify({"error": "Ошибка получения настроек"}), 500
 
 
 @bp.route("/api/members")
@@ -510,7 +515,7 @@ def api_members():
                 members.append({"name": parts[0]})
         return jsonify(members)
     except:
-        return jsonify([])
+        return jsonify({"error": "Ошибка получения списка участников"}), 500
 
 
 @bp.route("/api/subcategories")
@@ -521,7 +526,7 @@ def api_get_subcategories():
             subs = _rows_to_list(cur.fetchall())
         return jsonify(subs or [])
     except:
-        return jsonify([])
+        return jsonify({"error": "Ошибка получения подкатегорий"}), 500
 
 
 @bp.route("/api/product-order-counts")
@@ -553,7 +558,7 @@ def api_product_order_counts():
                 pass
         return jsonify(counts)
     except:
-        return jsonify({})
+        return jsonify({"error": "Ошибка получения количества заказов"}), 500
 
 
 # ── Forums ─────────────────────────────────────
@@ -576,7 +581,7 @@ def api_forums():
             forums = _rows_to_list(cur.fetchall())
         return jsonify(forums or [])
     except:
-        return jsonify([])
+        return jsonify({"error": "Ошибка получения форумов"}), 500
 
 
 @bp.route("/api/forums/<int:fid>/posts")
@@ -587,7 +592,7 @@ def api_forum_posts(fid):
             posts = _rows_to_list(cur.fetchall())
         return jsonify(posts or [])
     except:
-        return jsonify([])
+        return jsonify({"error": "Ошибка получения постов форума"}), 500
 
 
 @bp.route("/api/forums/posts", methods=["POST"])
@@ -597,8 +602,8 @@ def api_create_forum_post():
     d = request.json or {}
     forum_id = d.get("forum_id")
     user_id = d.get("user_id")
-    user_name = (d.get("user_name") or "").strip()
-    text = (d.get("text") or "").strip()
+    user_name = sanitize_string(d.get("user_name") or "", 200)
+    text = sanitize_string(d.get("text") or "", 5000)
     if not forum_id or not text:
         return jsonify({"error": "Заполните текст сообщения"}), 400
     try:
@@ -610,7 +615,7 @@ def api_create_forum_post():
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Ошибка создания поста"}), 500
 
 
 @bp.route("/api/forums/find-or-create", methods=["POST"])
@@ -705,7 +710,7 @@ def api_purchase_subscription():
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Ошибка покупки подписки"}), 500
 
 
 # ── Promo Code Validation ─────────────────────
@@ -988,7 +993,7 @@ def api_generate_referral_code(user_id):
             result = cur.fetchone()
         return jsonify({"referral_code": result["referral_code"] if result else code})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Ошибка генерации кода"}), 500
 
 
 @bp.route("/api/user/<int:user_id>/referral-stats")
@@ -1035,3 +1040,165 @@ def api_referral_stats(user_id):
         })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+# ══════════════════════════════════════════════════
+# QUICK ORDER (guest access via special code)
+# ══════════════════════════════════════════════════
+
+def _ensure_quick_order_tables(cur):
+    """Create quick order tables if they don't exist yet."""
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS coop_quick_order_codes (
+            id SERIAL PRIMARY KEY,
+            code VARCHAR(50) UNIQUE NOT NULL,
+            label VARCHAR(255) DEFAULT '',
+            is_active BOOLEAN DEFAULT TRUE,
+            max_uses INTEGER DEFAULT NULL,
+            current_uses INTEGER DEFAULT 0,
+            expires_at TIMESTAMPTZ DEFAULT NULL,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS coop_quick_orders (
+            id SERIAL PRIMARY KEY,
+            quick_code VARCHAR(50) NOT NULL,
+            guest_name VARCHAR(255) NOT NULL,
+            contact_type VARCHAR(20) NOT NULL,
+            contact_value VARCHAR(255) NOT NULL,
+            items JSONB NOT NULL DEFAULT '[]',
+            total NUMERIC(12,2) NOT NULL DEFAULT 0,
+            status VARCHAR(30) DEFAULT 'new',
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+    """)
+
+
+@bp.route("/api/quick-order/validate", methods=["POST"])
+def api_quick_order_validate():
+    """Validate a quick order code. Returns success if valid."""
+    if rate_limited_auth():
+        return jsonify({"error": "Слишком много попыток. Подождите минуту."}), 429
+    d = request.json or {}
+    code = (d.get("code") or "").strip().upper()
+    if not code:
+        return jsonify({"error": "Введите код быстрого заказа"}), 400
+    try:
+        with get_db() as cur:
+            _ensure_quick_order_tables(cur)
+            # Check global toggle
+            cur.execute("SELECT value FROM coop_settings WHERE key = 'quick_orders_enabled' LIMIT 1")
+            s = cur.fetchone()
+            if s and s["value"] == "false":
+                return jsonify({"error": "Быстрые заказы временно отключены"}), 403
+            cur.execute(
+                "SELECT * FROM coop_quick_order_codes WHERE code = %s AND is_active = TRUE LIMIT 1",
+                (code,)
+            )
+            row = cur.fetchone()
+            if not row:
+                return jsonify({"error": "Неверный или неактивный код"}), 404
+            # Check expiry
+            if row.get("expires_at"):
+                cur.execute("SELECT NOW() > %s AS expired", (row["expires_at"],))
+                if cur.fetchone().get("expired"):
+                    return jsonify({"error": "Срок действия кода истёк"}), 410
+            # Check max uses
+            max_uses = row.get("max_uses")
+            cur_uses = row.get("current_uses", 0)
+            if max_uses is not None and cur_uses >= max_uses:
+                return jsonify({"error": "Код исчерпал лимит использований"}), 410
+        return jsonify({"valid": True, "code": code})
+    except Exception as e:
+        return jsonify({"error": "Ошибка проверки кода"}), 500
+
+
+@bp.route("/api/quick-order/submit", methods=["POST"])
+def api_quick_order_submit():
+    """Submit a quick order from a guest user."""
+    if rate_limited():
+        return jsonify({"error": "rate limit"}), 429
+    d = request.json or {}
+    code = (d.get("code") or "").strip().upper()
+    guest_name = sanitize_string(d.get("guest_name") or "", 255)
+    contact_type = (d.get("contact_type") or "").strip()
+    contact_value = sanitize_string(d.get("contact_value") or "", 255)
+    items_raw = d.get("items")
+    total = d.get("total", 0)
+
+    if not code:
+        return jsonify({"error": "Код быстрого заказа обязателен"}), 400
+    if not guest_name:
+        return jsonify({"error": "Укажите ваше имя"}), 400
+    if contact_type not in ("phone", "telegram"):
+        return jsonify({"error": "Укажите способ связи (телефон или Telegram)"}), 400
+    if not contact_value:
+        return jsonify({"error": "Укажите контактные данные"}), 400
+    if not items_raw:
+        return jsonify({"error": "Корзина пуста"}), 400
+
+    items_list = items_raw if isinstance(items_raw, list) else json.loads(items_raw)
+    if not items_list:
+        return jsonify({"error": "Корзина пуста"}), 400
+
+    try:
+        with get_db() as cur:
+            _ensure_quick_order_tables(cur)
+            # Check global toggle
+            cur.execute("SELECT value FROM coop_settings WHERE key = 'quick_orders_enabled' LIMIT 1")
+            s = cur.fetchone()
+            if s and s["value"] == "false":
+                return jsonify({"error": "Быстрые заказы временно отключены"}), 403
+            # Validate code again
+            cur.execute(
+                "SELECT * FROM coop_quick_order_codes WHERE code = %s AND is_active = TRUE LIMIT 1",
+                (code,)
+            )
+            qcode = cur.fetchone()
+            if not qcode:
+                return jsonify({"error": "Неверный или неактивный код"}), 404
+            if qcode.get("expires_at"):
+                cur.execute("SELECT NOW() > %s AS expired", (qcode["expires_at"],))
+                if cur.fetchone().get("expired"):
+                    return jsonify({"error": "Срок действия кода истёк"}), 410
+            max_uses = qcode.get("max_uses")
+            cur_uses = qcode.get("current_uses", 0)
+            if max_uses is not None and cur_uses >= max_uses:
+                return jsonify({"error": "Код исчерпал лимит использований"}), 410
+
+            # Recalculate total server-side from actual DB prices to prevent client-side manipulation
+            server_total = 0
+            for it in items_list:
+                pid = it.get("id")
+                qty = it.get("qty", 1)
+                if pid:
+                    cur.execute("SELECT price FROM coop_products WHERE id = %s LIMIT 1", (pid,))
+                    prod = cur.fetchone()
+                    if prod:
+                        it["price"] = float(prod["price"])
+                        server_total += float(prod["price"]) * int(qty)
+            items_json = json.dumps(items_list, ensure_ascii=False)
+            cur.execute(
+                """INSERT INTO coop_quick_orders (quick_code, guest_name, contact_type, contact_value, items, total, status)
+                   VALUES (%s, %s, %s, %s, %s, %s, 'new') RETURNING *""",
+                (code, guest_name, contact_type, contact_value, items_json, server_total)
+            )
+            created = _row_to_dict(cur.fetchone())
+            # Increment usage counter
+            cur.execute(
+                "UPDATE coop_quick_order_codes SET current_uses = current_uses + 1 WHERE id = %s",
+                (qcode["id"],)
+            )
+            # Notify admin via email
+            try:
+                contact_display = f"Телефон: {contact_value}" if contact_type == "phone" else f"Telegram: @{contact_value}"
+                email_admin_new_order(
+                    created["id"], f"[Быстрый заказ] {guest_name}", contact_display,
+                    float(total), items_json
+                )
+            except Exception:
+                pass
+        return jsonify(created)
+    except Exception as e:
+        return jsonify({"error": "Ошибка создания заказа"}), 500

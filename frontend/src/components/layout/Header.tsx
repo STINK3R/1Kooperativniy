@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown, CreditCard } from 'lucide-react';
-import { useAuthStore, useNotificationStore } from '../../store';
+import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown, CreditCard, Zap } from 'lucide-react';
+import { useAppStore, useAuthStore, useNotificationStore, useQuickOrderStore } from '../../store';
 import { getInitials, getFirstName } from '../../utils/format';
 import { fetchUserSubscriptions, fetchSubscriptions } from '../../api/client';
 import SubscriptionDetailModal from '../sections/SubscriptionDetail';
@@ -12,6 +12,8 @@ import OrdersHistoryModal from '../order/OrdersHistoryModal';
 export default function Header() {
   const { user, openAuth, openProfile, logout } = useAuthStore();
   const show = useNotificationStore((s) => s.show);
+  const quickOrdersEnabled = useAppStore((s) => s.settings.quick_orders_enabled !== 'false');
+  const { isQuickSession, openCodeModal, endQuickSession } = useQuickOrderStore();
   const [menuOpen, setMenuOpen] = useState(false);
   const [userDropdown, setUserDropdown] = useState(false);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
@@ -206,14 +208,40 @@ export default function Header() {
                     </>
                   )}
                 </div>
+              ) : isQuickSession && quickOrdersEnabled ? (
+                <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200 rounded-full text-[12px] font-bold text-amber-700 max-sm:px-2 max-sm:text-[10px]">
+                    <Zap size={13} className="text-amber-500" />
+                    <span className="max-sm:hidden">Быстрый заказ</span>
+                  </div>
+                  <button
+                    onClick={() => { endQuickSession(); show('Сессия быстрого заказа завершена', 'success'); }}
+                    className="flex items-center gap-1 px-2.5 py-1.5 bg-red-50 border border-red-200 rounded-full text-[11px] font-semibold text-danger hover:bg-red-100 transition-all cursor-pointer max-sm:px-2"
+                    title="Завершить сессию"
+                  >
+                    <LogOut size={12} />
+                    <span className="max-sm:hidden">Выйти</span>
+                  </button>
+                </div>
               ) : (
-                <button
-                  onClick={() => openAuth('login')}
-                  className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-full text-sm font-semibold shadow-[0_4px_20px_rgba(46,125,50,0.25)] hover:-translate-y-0.5 hover:shadow-[0_6px_24px_rgba(46,125,50,0.35)] transition-all cursor-pointer max-sm:px-3 max-sm:py-1.5 max-sm:text-xs"
-                >
-                  <LogIn size={16} />
-                  <span>Войти</span>
-                </button>
+                <div className="flex items-center gap-2 max-sm:gap-1">
+                  {quickOrdersEnabled && (
+                    <button
+                      onClick={openCodeModal}
+                      className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-50 border border-amber-200 text-amber-700 rounded-full text-[13px] font-semibold hover:bg-amber-100 transition-all cursor-pointer max-sm:px-2.5 max-sm:py-1.5 max-sm:text-[11px]"
+                    >
+                      <Zap size={14} />
+                      <span className="max-sm:hidden">Быстрый заказ</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={() => openAuth('login')}
+                    className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-full text-sm font-semibold shadow-[0_4px_20px_rgba(46,125,50,0.25)] hover:-translate-y-0.5 hover:shadow-[0_6px_24px_rgba(46,125,50,0.35)] transition-all cursor-pointer max-sm:px-3 max-sm:py-1.5 max-sm:text-xs"
+                  >
+                    <LogIn size={16} />
+                    <span>Войти</span>
+                  </button>
+                </div>
               )}
 
               {/* Mobile menu btn */}
@@ -283,10 +311,21 @@ export default function Header() {
                   <LogOut size={16} /> Выйти
                 </button>
               </>
-            ) : (
-              <button onClick={() => { setMenuOpen(false); openAuth('register'); }} className="w-full flex items-center gap-2 px-4 py-3 text-sm font-semibold bg-gradient-to-br from-primary to-primary-light text-white rounded-lg cursor-pointer">
-                <LogIn size={16} /> Войти / Вступить
+            ) : isQuickSession && quickOrdersEnabled ? (
+              <button onClick={() => { setMenuOpen(false); endQuickSession(); show('Сессия быстрого заказа завершена', 'success'); }} className="w-full flex items-center gap-2 px-4 py-3 text-sm font-semibold bg-red-50 text-danger border border-danger/20 rounded-lg cursor-pointer">
+                <LogOut size={16} /> Завершить быстрый заказ
               </button>
+            ) : (
+              <>
+                {quickOrdersEnabled && (
+                  <button onClick={() => { setMenuOpen(false); openCodeModal(); }} className="w-full flex items-center gap-2 px-4 py-3 text-sm font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-lg mb-2 cursor-pointer">
+                    <Zap size={16} /> Быстрый заказ
+                  </button>
+                )}
+                <button onClick={() => { setMenuOpen(false); openAuth('register'); }} className="w-full flex items-center gap-2 px-4 py-3 text-sm font-semibold bg-gradient-to-br from-primary to-primary-light text-white rounded-lg cursor-pointer">
+                  <LogIn size={16} /> Войти / Вступить
+                </button>
+              </>
             )}
           </div>
         </div>

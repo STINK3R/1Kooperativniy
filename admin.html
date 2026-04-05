@@ -238,6 +238,7 @@
     <button class="tab-btn" data-tab="subscriptions"><i class="fas fa-credit-card"></i> Подписки</button>
     <button class="tab-btn" data-tab="promo-codes"><i class="fas fa-tag"></i> Промокоды и реферальная система</button>
     <button class="tab-btn" data-tab="admins"><i class="fas fa-shield-halved"></i> Администраторы</button>
+    <button class="tab-btn" data-tab="quick-codes"><i class="fas fa-bolt"></i> Быстрые заказы</button>
 </div>
 <!-- VIP section tabs -->
 <div class="tabs section-tabs" data-section="vip" style="display:none">
@@ -1035,6 +1036,41 @@
         <div style="margin-top:10px;font-size:12px;color:#9CA3AF"><i class="fas fa-info-circle"></i> Чтобы узнать Chat ID, отправьте /start боту @userinfobot в Telegram</div>
     </div>
 </div>
+<!-- QUICK ORDER CODES TAB -->
+<div id="tab-quick-codes" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-power-off"></i> Быстрые заказы на сайте</div>
+        <div style="display:flex;align-items:center;gap:12px">
+            <label style="position:relative;display:inline-block;width:50px;height:26px;margin:0">
+                <input type="checkbox" id="quickOrdersEnabledToggle" onchange="toggleQuickOrders()" style="opacity:0;width:0;height:0">
+                <span style="position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:#ccc;border-radius:26px;transition:.3s"></span>
+                <span id="quickOrdersToggleKnob" style="position:absolute;content:'';height:20px;width:20px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.3s"></span>
+            </label>
+            <span id="quickOrdersStatusText" style="font-weight:600;font-size:14px">Загрузка...</span>
+        </div>
+        <p style="font-size:12px;color:#6B7280;margin-top:8px">Когда выключено — кнопка «Быстрый заказ» не отображается на сайте, коды не принимаются.</p>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-plus"></i> Создать код быстрого заказа</div>
+        <div class="form-row">
+            <div class="form-group"><label>Код (будет в верхнем регистре)</label><input type="text" id="qcCode" placeholder="SPRING2025" style="text-transform:uppercase"></div>
+            <div class="form-group"><label>Описание / метка</label><input type="text" id="qcLabel" placeholder="Для весенней акции"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group"><label>Макс. использований (пусто = безлимит)</label><input type="number" id="qcMaxUses" placeholder="100" min="1"></div>
+            <div class="form-group"><label>Срок действия</label><input type="datetime-local" id="qcExpiresAt"></div>
+        </div>
+        <button class="btn btn-primary" onclick="createQuickCode()"><i class="fas fa-bolt"></i> Создать код</button>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-list"></i> Коды быстрого заказа</div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Код</th><th>Метка</th><th>Использовано</th><th>Макс.</th><th>Срок</th><th>Статус</th><th>Действия</th></tr></thead><tbody id="quickCodesTableBody"></tbody></table></div>
+    </div>
+    <div class="card">
+        <div class="card-title"><i class="fas fa-shopping-bag"></i> Быстрые заказы</div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Код</th><th>Имя</th><th>Связь</th><th>Контакт</th><th>Сумма</th><th>Статус</th><th>Дата</th><th>Товары</th></tr></thead><tbody id="quickOrdersTableBody"></tbody></table></div>
+    </div>
+</div>
 </div>
 </div>
 <!-- SUBSCRIPTION EDIT MODAL (top-level for proper centering) -->
@@ -1532,6 +1568,7 @@ async function initAdmin(){
     try{await loadTgAdminChatIds();}catch(e){}
     try{await loadPromoCodes();}catch(e){}
     try{await loadReferralSettings();}catch(e){}
+    try{await loadQuickCodes();await loadQuickOrdersEnabled();}catch(e){}
     // Periodic polling for support badge updates (every 20s)
     setInterval(()=>{
         _api('/api/admin/support/tickets').then(tickets=>{
@@ -4204,6 +4241,7 @@ function initSectionTabs(){
             if(this.dataset.tab==='vip-categories'){renderVipCategoriesTable();renderVipSubcategoriesTable();}
             if(this.dataset.tab==='vip-suppliers') renderVipSuppliersTable();
             if(this.dataset.tab==='vip-users') renderVipUsersTable();
+            if(this.dataset.tab==='quick-codes'){loadQuickCodes();loadQuickOrdersEnabled();}
         });
     });
 }
@@ -4247,6 +4285,153 @@ async function removeTgAdmin(id){
     renderTgAdminList();
     await _saveTgAdminIds();
     showAlert('Администратор удалён');
+}
+
+// ══════════════════════════════════════════════════
+// QUICK ORDER CODES
+// ══════════════════════════════════════════════════
+let adminQuickCodes=[];
+let adminQuickOrders=[];
+
+async function loadQuickCodes(){
+    try{adminQuickCodes=await _api('/api/admin/quick-codes')||[];}catch(e){adminQuickCodes=[];}
+    try{adminQuickOrders=await _api('/api/admin/quick-orders')||[];}catch(e){adminQuickOrders=[];}
+    renderQuickCodesTable();
+    renderQuickOrdersTable();
+}
+
+function renderQuickCodesTable(){
+    const tbody=document.getElementById('quickCodesTableBody');
+    if(!tbody) return;
+    if(!adminQuickCodes.length){tbody.innerHTML='<tr><td colspan="8" style="text-align:center;color:#9CA3AF;padding:24px">Нет кодов</td></tr>';return;}
+    tbody.innerHTML=adminQuickCodes.map(c=>{
+        const exp=c.expires_at?new Date(c.expires_at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'∞';
+        const isExpired=c.expires_at&&new Date(c.expires_at)<new Date();
+        const maxLabel=c.max_uses!=null?c.max_uses:'∞';
+        const statusBadge=c.is_active===false?'<span class="badge" style="background:#FDEDEC;color:#e74c3c">Выкл</span>':isExpired?'<span class="badge" style="background:#FEF9E7;color:#d4ac0d">Истёк</span>':'<span class="badge" style="background:#EAFAF1;color:#27ae60">Активен</span>';
+        return `<tr>
+            <td>${c.id}</td>
+            <td><strong style="font-family:monospace;letter-spacing:1px">${c.code}</strong></td>
+            <td>${c.label||'—'}</td>
+            <td>${c.current_uses||0}</td>
+            <td>${maxLabel}</td>
+            <td style="font-size:12px">${exp}</td>
+            <td>${statusBadge}</td>
+            <td class="actions">
+                <button class="btn btn-sm ${c.is_active!==false?'btn-secondary':'btn-primary'}" onclick="toggleQuickCode(${c.id},${c.is_active===false})"><i class="fas fa-${c.is_active!==false?'pause':'play'}"></i></button>
+                <button class="btn btn-sm btn-danger" onclick="deleteQuickCode(${c.id})"><i class="fas fa-trash"></i></button>
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+function renderQuickOrdersTable(){
+    const tbody=document.getElementById('quickOrdersTableBody');
+    if(!tbody) return;
+    if(!adminQuickOrders.length){tbody.innerHTML='<tr><td colspan="9" style="text-align:center;color:#9CA3AF;padding:24px">Нет быстрых заказов</td></tr>';return;}
+    tbody.innerHTML=adminQuickOrders.map(o=>{
+        const contactLabel=o.contact_type==='phone'?'📞 Телефон':'💬 Telegram';
+        const dt=o.created_at?new Date(o.created_at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+        let items='—';
+        try{
+            const parsed=typeof o.items==='string'?JSON.parse(o.items):o.items;
+            if(Array.isArray(parsed)) items=parsed.map(i=>`${i.name} ×${i.qty}`).join(', ');
+        }catch(e){}
+        const statusCls={'new':'badge-status-new','processing':'badge-status-processing','done':'badge-status-done','cancelled':'badge-status-cancelled'}[o.status]||'badge-status-new';
+        const statusLabels={'new':'Новый','processing':'В работе','done':'Выполнен','cancelled':'Отменён'};
+        return `<tr>
+            <td>${o.id}</td>
+            <td><span style="font-family:monospace;font-size:12px">${o.quick_code}</span></td>
+            <td><strong>${o.guest_name}</strong></td>
+            <td>${contactLabel}</td>
+            <td>${o.contact_type==='telegram'?'@':''}${o.contact_value}</td>
+            <td><strong>${Number(o.total||0).toLocaleString('ru-RU')}&nbsp;₽</strong></td>
+            <td>
+                <select onchange="updateQuickOrderStatus(${o.id},this.value)" class="filter-select" style="font-size:12px">
+                    <option value="new" ${o.status==='new'?'selected':''}>Новый</option>
+                    <option value="processing" ${o.status==='processing'?'selected':''}>В работе</option>
+                    <option value="done" ${o.status==='done'?'selected':''}>Выполнен</option>
+                    <option value="cancelled" ${o.status==='cancelled'?'selected':''}>Отменён</option>
+                </select>
+            </td>
+            <td style="font-size:12px;white-space:nowrap">${dt}</td>
+            <td style="max-width:200px;font-size:12px;overflow:hidden;text-overflow:ellipsis" title="${items}">${items}</td>
+        </tr>`;
+    }).join('');
+}
+
+// ── Quick Orders Global Toggle ──
+function updateQuickOrdersToggleUI(enabled){
+    const cb=document.getElementById('quickOrdersEnabledToggle');
+    const knob=document.getElementById('quickOrdersToggleKnob');
+    const track=cb?.previousElementSibling||cb?.parentElement?.querySelector('span');
+    const txt=document.getElementById('quickOrdersStatusText');
+    if(cb) cb.checked=enabled;
+    if(knob) knob.style.transform=enabled?'translateX(24px)':'translateX(0)';
+    if(track) track.style.background=enabled?'#10B981':'#ccc';
+    if(txt){txt.textContent=enabled?'Включены':'Выключены';txt.style.color=enabled?'#10B981':'#EF4444';}
+}
+async function loadQuickOrdersEnabled(){
+    try{
+        const s=await _get('/api/settings');
+        const enabled=s.quick_orders_enabled!=='false';
+        updateQuickOrdersToggleUI(enabled);
+    }catch(e){console.error(e);}
+}
+async function toggleQuickOrders(){
+    const cb=document.getElementById('quickOrdersEnabledToggle');
+    const enabled=cb?.checked;
+    try{
+        await _post('/api/admin/settings',{quick_orders_enabled:enabled?'true':'false'});
+        updateQuickOrdersToggleUI(enabled);
+        showAlert(enabled?'Быстрые заказы включены':'Быстрые заказы выключены');
+    }catch(e){
+        updateQuickOrdersToggleUI(!enabled);
+        showAlert('Ошибка сохранения','error');
+    }
+}
+
+async function createQuickCode(){
+    const code=(document.getElementById('qcCode').value||'').trim().toUpperCase();
+    const label=(document.getElementById('qcLabel').value||'').trim();
+    const maxUses=document.getElementById('qcMaxUses').value||null;
+    const expiresAt=document.getElementById('qcExpiresAt').value||null;
+    if(!code){showAlert('Укажите код','error');return;}
+    try{
+        await _post('/api/admin/quick-codes',{code,label,max_uses:maxUses,expires_at:expiresAt});
+        document.getElementById('qcCode').value='';
+        document.getElementById('qcLabel').value='';
+        document.getElementById('qcMaxUses').value='';
+        document.getElementById('qcExpiresAt').value='';
+        showAlert('Код создан');
+        await loadQuickCodes();
+    }catch(e){showAlert(e.message||'Ошибка создания','error');}
+}
+
+async function toggleQuickCode(id,activate){
+    try{
+        await _patch('/api/admin/quick-codes/'+id,{is_active:!!activate});
+        showAlert(activate?'Код активирован':'Код деактивирован');
+        await loadQuickCodes();
+    }catch(e){showAlert('Ошибка','error');}
+}
+
+async function deleteQuickCode(id){
+    if(!confirm('Удалить этот код быстрого заказа?')) return;
+    try{
+        await _del('/api/admin/quick-codes/'+id);
+        showAlert('Код удалён');
+        await loadQuickCodes();
+    }catch(e){showAlert('Ошибка удаления','error');}
+}
+
+async function updateQuickOrderStatus(id,status){
+    try{
+        await _patch('/api/admin/quick-orders/'+id,{status});
+        showAlert('Статус обновлён');
+        const o=adminQuickOrders.find(x=>x.id===id);
+        if(o) o.status=status;
+    }catch(e){showAlert('Ошибка','error');}
 }
 
 // Call initSectionTabs after DOM is ready
