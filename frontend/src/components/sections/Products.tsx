@@ -988,7 +988,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, isQuickSes
           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500 text-white leading-tight">🔑 Подписка</span>
         )}
         {product.product_type === 'box' && (
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-400 leading-tight">📦 Коробка</span>
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500 text-white leading-tight">📦 Коробка</span>
         )}
       </div>
 

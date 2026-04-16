@@ -66,7 +66,12 @@
         td{padding:12px 13px;font-size:14px;border-bottom:1px solid #C5D4EB;vertical-align:middle}
         tr:last-child td{border-bottom:none}
         tr:hover td{background:#EDF3FA}
-        .actions{display:flex;gap:6px}
+        .actions{display:flex;gap:6px;flex-wrap:nowrap;white-space:nowrap}
+        /* Sticky-right action column — keeps buttons visible when table scrolls horizontally */
+        th.th-actions,td.td-actions{position:sticky;right:0;background:white;box-shadow:-6px 0 10px -6px rgba(0,0,0,.08);z-index:2}
+        th.th-actions{background:#EDF3FA}
+        tr:hover td.td-actions{background:#EDF3FA}
+        tr[style*="opacity"] td.td-actions{background:white}
         .badge{padding:3px 9px;border-radius:20px;font-size:11px;font-weight:700}
         .badge-new{background:rgba(41,128,185,.15);color:#5dade2}.badge-hit{background:rgba(231,76,60,.15);color:#f87171}
         .badge-sale{background:rgba(39,174,96,.15);color:#4ade80}.badge-vip{background:rgba(212,172,13,.15);color:#fbbf24}
@@ -527,7 +532,7 @@
             <button class="btn btn-secondary btn-sm" style="margin-left:auto;" onclick="exportUsersPDF()"><i class="fas fa-file-pdf"></i> PDF</button>
         </div>
         <div class="search-bar"><i class="fas fa-search"></i><input type="text" id="searchUser" placeholder="Поиск..." oninput="filterUsers()"></div>
-        <div class="table-wrap"><table><thead><tr><th>ID</th><th>ФИО</th><th>Телефон</th><th>Email</th><th>Telegram</th><th>Адрес</th><th>Статус</th><th>Роль</th><th>Дата</th><th>Действия</th></tr></thead><tbody id="usersTableBody"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>ФИО</th><th>Телефон</th><th>Email</th><th>Telegram</th><th>Адрес</th><th>Статус</th><th>Роль</th><th>Дата</th><th class="th-actions">Действия</th></tr></thead><tbody id="usersTableBody"></tbody></table></div>
     </div>
 </div>
 <!-- REVIEWS TAB -->
@@ -2367,7 +2372,7 @@ function renderUsersTable(filtered){
         if(u.is_vip) roleBadges+='<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#78350f;border-radius:10px;font-size:10px;font-weight:700;margin-right:4px"><i class="fas fa-crown"></i> VIP</span>';
         if(isSeller) roleBadges+='<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;background:rgba(107,165,215,.15);color:#3B82F6;border-radius:10px;font-size:10px;font-weight:700"><i class="fas fa-store"></i> Продавец</span>';
         if(!roleBadges) roleBadges='<span style="color:#9CA3AF;font-size:12px">—</span>';
-        let actions='<div class="actions" style="flex-wrap:wrap">';
+        let actions='<div class="actions">';
         if(!approved&&!blocked) actions+=`<button class="btn btn-primary btn-sm" onclick="approveUserHandler(${u.id})" title="Одобрить"><i class="fas fa-check"></i></button>`;
         if(!blocked) actions+=`<button class="btn btn-sm" style="background:#f59e0b;color:white;" onclick="blockUserHandler(${u.id})" title="Заблокировать"><i class="fas fa-ban"></i></button>`;
         else actions+=`<button class="btn btn-sm" style="background:#10b981;color:white;" onclick="unblockUserHandler(${u.id})" title="Разблокировать"><i class="fas fa-unlock"></i></button>`;
@@ -2377,14 +2382,14 @@ function renderUsersTable(filtered){
         return `<tr${blocked?' style="opacity:.6"':''}>
             <td style="color:#9CA3AF;font-size:12px">#${u.id}</td>
             <td><strong>${u.full_name||'—'}</strong></td>
-            <td>${u.phone||'—'}</td>
+            <td style="white-space:nowrap">${u.phone||'—'}</td>
             <td>${u.email||'—'}</td>
             <td>${tgLink}</td>
             <td style="font-size:12px;max-width:160px;overflow:hidden;text-overflow:ellipsis;">${u.address||'—'}</td>
             <td>${statusBadge}</td>
             <td>${roleBadges}</td>
-            <td>${date}</td>
-            <td>${actions}</td>
+            <td style="white-space:nowrap">${date}</td>
+            <td class="td-actions">${actions}</td>
         </tr>`;
     }).join('');
 }
@@ -4877,11 +4882,29 @@ function selectSellerGrantCandidate(uid){
     if(selEl){
         selEl.style.display='flex';
         selEl.style.alignItems='center';
-        selEl.style.gap='6px';
-        selEl.innerHTML=`<i class="fas fa-check-circle" style="color:#16a34a"></i><span><strong>Выбран:</strong> ${(u.full_name||'—').replace(/</g,'&lt;')} · ${(u.phone||'—').replace(/</g,'&lt;')}</span>`;
+        selEl.style.gap='8px';
+        selEl.innerHTML=`
+            <i class="fas fa-check-circle" style="color:#16a34a;flex-shrink:0"></i>
+            <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><strong>Выбран:</strong> ${(u.full_name||'—').replace(/</g,'&lt;')} · ${(u.phone||'—').replace(/</g,'&lt;')}</span>
+            <button type="button" onmousedown="event.preventDefault();clearSellerGrantSelection()" title="Убрать из выбранных" style="flex-shrink:0;width:22px;height:22px;border-radius:50%;background:rgba(107,165,215,.18);color:#334155;border:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:11px;transition:background .15s,color .15s" onmouseenter="this.style.background='#e74c3c';this.style.color='white'" onmouseleave="this.style.background='rgba(107,165,215,.18)';this.style.color='#334155'"><i class="fas fa-times"></i></button>
+        `;
     }
     if(btn){ btn.disabled=false; btn.style.opacity='1'; }
     closeSellerGrantDropdown();
+}
+
+function clearSellerGrantSelection(){
+    const idEl=document.getElementById('sellerGrantUserId');
+    const searchEl=document.getElementById('sellerGrantSearch');
+    const selEl=document.getElementById('sellerGrantSelected');
+    const btn=document.getElementById('sellerGrantBtn');
+    if(idEl) idEl.value='';
+    if(searchEl) searchEl.value='';
+    if(selEl){ selEl.style.display='none'; selEl.innerHTML=''; }
+    if(btn){ btn.disabled=true; btn.style.opacity='.55'; }
+    closeSellerGrantDropdown();
+    // Return focus to the search input so the admin can immediately pick someone else.
+    if(searchEl){ try{ searchEl.focus(); }catch(e){} }
 }
 
 async function grantSellerFromSelect(){
