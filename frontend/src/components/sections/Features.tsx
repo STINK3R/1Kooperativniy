@@ -48,7 +48,7 @@ export default function Features() {
   ];
 
   return (
-    <section id="features" className="py-16 bg-white max-sm:py-10">
+    <section id="features" className="py-16 max-sm:py-10">
       <div className="max-w-[1200px] mx-auto px-5">
         <div className="text-center mb-9">
           <span className="inline-block px-3.5 py-1 bg-primary/10 text-primary rounded-full text-xs font-semibold tracking-wider uppercase mb-2.5">
@@ -72,7 +72,7 @@ export default function Features() {
               transition={{ duration: 0.3, delay: i * 0.06 }}
               whileHover={{ y: -3 }}
               onClick={() => setActivePanel(f.id)}
-              className="text-center p-7 rounded-xl border-[1.5px] border-border bg-bg hover:border-primary/30 hover:shadow-lg transition-all cursor-pointer flex flex-col items-center max-sm:text-left max-sm:flex-row max-sm:items-start max-sm:gap-3.5 max-sm:p-5"
+              className="text-center p-7 rounded-xl border-[1.5px] border-border bg-card hover:border-primary/40 hover:shadow-[0_4px_20px_rgba(107,165,215,0.1)] transition-all cursor-pointer flex flex-col items-center max-sm:text-left max-sm:flex-row max-sm:items-start max-sm:gap-3.5 max-sm:p-5"
             >
               <div className="w-[60px] h-[60px] bg-primary/10 rounded-2xl flex items-center justify-center mb-4 text-primary max-sm:mb-0 max-sm:shrink-0 max-sm:w-12 max-sm:h-12">
                 {f.icon}
@@ -95,10 +95,10 @@ export default function Features() {
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: 0.2 }}
-              className="bg-white rounded-2xl p-8 max-w-lg w-full max-h-[80vh] overflow-y-auto relative shadow-2xl"
+              className="bg-card rounded-2xl p-8 max-w-lg w-full max-h-[80vh] overflow-y-auto relative shadow-2xl border border-border"
               onClick={e => e.stopPropagation()}
             >
-              <button onClick={() => setActivePanel(null)} className="absolute top-4 right-4 w-8 h-8 bg-bg rounded-full flex items-center justify-center text-muted hover:bg-red-50 hover:text-danger transition-colors cursor-pointer">
+              <button onClick={() => setActivePanel(null)} className="absolute top-4 right-4 w-8 h-8 bg-bg rounded-full flex items-center justify-center text-muted hover:bg-red-500/10 hover:text-danger transition-colors cursor-pointer">
                 <X size={16} />
               </button>
 

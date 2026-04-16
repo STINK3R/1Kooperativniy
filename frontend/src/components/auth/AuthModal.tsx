@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LogIn, UserPlus, Loader2, Mail, Phone, Lock, User, AtSign, Eye, EyeOff, CheckCircle2, Gift, ShieldCheck, ArrowLeft } from 'lucide-react';
+import { LogIn, UserPlus, Loader2, Mail, Phone, Lock, User, Eye, EyeOff, CheckCircle2, Gift, ShieldCheck, ArrowLeft } from 'lucide-react';
 import Modal from '../ui/Modal';
 import AddressFields from '../ui/AddressFields';
 import { formatPhoneDisplay, handlePhoneChange, getPhoneDigits } from '../../utils/phone';
@@ -20,15 +20,11 @@ export default function AuthModal() {
   const [loginPassword, setLoginPassword] = useState('');
 
   // Register form
-  const [regSurname, setRegSurname] = useState('');
   const [regName, setRegName] = useState('');
-  const [regPatronymic, setRegPatronymic] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regAddress, setRegAddress] = useState('');
-  const [regTelegram, setRegTelegram] = useState('');
   const [regPassword, setRegPassword] = useState('');
-  const [regCharter, setRegCharter] = useState(false);
   const [regReferral, setRegReferral] = useState('');
 
   // Registration step: 'form' | 'verify_email' | 'confirm_address' | 'edit_address' | 'pending'
@@ -107,19 +103,18 @@ export default function AuthModal() {
   const [showRegPw, setShowRegPw] = useState(false);
 
   const handleRegisterSubmit = async () => {
-    const fullName = [regSurname, regName, regPatronymic].filter(Boolean).join(' ');
-    const tg = regTelegram.startsWith('@') ? regTelegram.slice(1) : regTelegram;
-    if (!regSurname || !regName || !regPhone || !regAddress || !regPassword) {
-      setError('Заполните все обязательные поля'); return;
+    const fullName = regName.trim();
+    if (!regName || (!regPhone && !regEmail)) {
+      setError('Укажите имя и email или телефон'); return;
     }
+    if (!regAddress) { setError('Укажите адрес доставки'); return; }
     if (!regEmail) { setError('Укажите email для уведомлений'); return; }
     if (regPassword.length < 6) { setError('Пароль минимум 6 символов'); return; }
-    if (!regCharter) { setError('Необходимо ознакомиться с уставом'); return; }
     setError('');
     // Save form data and move to email verification step
     setSavedFormData({
       fullName, phone: regPhone, email: regEmail.trim(),
-      address: regAddress, password: regPassword, telegram: tg, referral: regReferral,
+      address: regAddress, password: regPassword, telegram: '', referral: regReferral,
     });
     setRegStep('verify_email');
     // Auto-send verification code
@@ -146,9 +141,9 @@ export default function AuthModal() {
 
   const resetForm = () => {
     setLoginPhone(''); setLoginPassword('');
-    setRegSurname(''); setRegName(''); setRegPatronymic('');
+    setRegName('');
     setRegPhone(''); setRegEmail(''); setRegAddress('');
-    setRegTelegram(''); setRegPassword(''); setRegCharter(false);
+    setRegPassword('');
     setRegReferral(''); setError(''); setSuccess('');
     setRegStep('form'); setEmailCode('');
     setEmailVerifyError(''); setSavedFormData(null);
@@ -218,7 +213,7 @@ export default function AuthModal() {
           <button
             onClick={handleVerifyEmail}
             disabled={emailVerifyLoading || emailCode.length < 6}
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed mb-3"
+            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed mb-3"
           >
             {emailVerifyLoading ? <Loader2 size={18} className="animate-spin" /> : <ShieldCheck size={18} />}
             {emailVerifyLoading ? 'Проверяем...' : 'Подтвердить код'}
@@ -261,7 +256,7 @@ export default function AuthModal() {
           <button
             onClick={handleConfirmAndRegister}
             disabled={emailVerifyLoading}
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed mb-3"
+            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed mb-3"
           >
             {emailVerifyLoading ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}
             {emailVerifyLoading ? 'Регистрируем...' : 'Адрес верный — зарегистрироваться'}
@@ -299,7 +294,7 @@ export default function AuthModal() {
               setEmailVerifyError('');
               setRegStep('confirm_address');
             }}
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all mb-3"
+            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] transition-all mb-3"
           >
             <CheckCircle2 size={18} /> Сохранить адрес
           </button>
@@ -342,13 +337,13 @@ export default function AuthModal() {
             <label className="block text-[13px] font-semibold text-text mb-1.5">Телефон</label>
             <div className="relative">
               <Phone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <div className="absolute left-9 top-0 bottom-0 flex items-center text-sm text-text pointer-events-none select-none font-[inherit]">+7</div>
+              <div className="absolute left-9 top-0 bottom-0 flex items-center text-[16px] leading-none text-text pointer-events-none select-none font-[inherit]">+7</div>
               <input
                 type="tel"
                 value={formatPhoneDisplay(getPhoneDigits(loginPhone))}
                 onChange={e => handlePhoneChange(e.target.value, setLoginPhone)}
                 placeholder=" (999) 000-00-00"
-                className="w-full pl-14 pr-3 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]"
+                className="w-full pl-14 pr-3 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
                 onKeyDown={e => { if (e.key === 'Enter') handleLogin(); }}
               />
             </div>
@@ -362,7 +357,7 @@ export default function AuthModal() {
                 value={loginPassword}
                 onChange={e => setLoginPassword(e.target.value)}
                 placeholder="Ваш пароль"
-                className="w-full pl-9 pr-10 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]"
+                className="w-full pl-9 pr-10 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
                 onKeyDown={e => { if (e.key === 'Enter') handleLogin(); }}
               />
               <button type="button" onClick={() => setShowLoginPw(!showLoginPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-text transition-colors cursor-pointer bg-transparent border-none p-0">
@@ -376,7 +371,7 @@ export default function AuthModal() {
           <button
             onClick={handleLogin}
             disabled={loading}
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {loading ? <Loader2 size={18} className="animate-spin" /> : <LogIn size={18} />}
             {loading ? 'Входим...' : 'Войти'}
@@ -395,40 +390,25 @@ export default function AuthModal() {
         </div>
       ) : (
         <div className="pt-5">
-          
-
-          <div className="grid grid-cols-2 gap-3 mb-4 max-sm:grid-cols-1">
-            <div>
-              <label className="block text-[13px] font-semibold text-text mb-1.5">Фамилия *</label>
-              <div className="relative">
-                <User size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                <input value={regSurname} onChange={e => setRegSurname(e.target.value)} placeholder="Иванов" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]" />
-              </div>
-            </div>
-            <div>
-              <label className="block text-[13px] font-semibold text-text mb-1.5">Имя *</label>
-              <div className="relative">
-                <User size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                <input value={regName} onChange={e => setRegName(e.target.value)} placeholder="Иван" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]" />
-              </div>
-            </div>
-          </div>
           <div className="mb-4">
-            <label className="block text-[13px] font-semibold text-text mb-1.5">Отчество</label>
-            <input value={regPatronymic} onChange={e => setRegPatronymic(e.target.value)} placeholder="Иванович" className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]" />
+            <label className="block text-[13px] font-semibold text-text mb-1.5">Имя *</label>
+            <div className="relative">
+              <User size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <input value={regName} onChange={e => setRegName(e.target.value)} placeholder="Ваше имя" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit]" />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3 mb-4 max-sm:grid-cols-1">
             <div>
-              <label className="block text-[13px] font-semibold text-text mb-1.5">Телефон *</label>
+              <label className="block text-[13px] font-semibold text-text mb-1.5">Телефон</label>
               <div className="relative">
                 <Phone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                <div className="absolute left-9 top-0 bottom-0 flex items-center text-sm text-text pointer-events-none select-none font-[inherit]">+7</div>
+                <div className="absolute left-9 top-0 bottom-0 flex items-center text-[16px] leading-none text-text pointer-events-none select-none font-[inherit]">+7</div>
                 <input
                   type="tel"
                   value={formatPhoneDisplay(getPhoneDigits(regPhone))}
                   onChange={e => handlePhoneChange(e.target.value, setRegPhone)}
                   placeholder=" (999) 000-00-00"
-                  className="w-full pl-14 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]"
+                  className="w-full pl-14 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit]"
                 />
               </div>
             </div>
@@ -436,26 +416,19 @@ export default function AuthModal() {
               <label className="block text-[13px] font-semibold text-text mb-1.5">Email *</label>
               <div className="relative">
                 <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                <input type="email" value={regEmail} onChange={e => setRegEmail(e.target.value)} placeholder="email@example.com" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]" />
+                <input type="email" value={regEmail} onChange={e => setRegEmail(e.target.value)} placeholder="email@example.com" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit]" />
               </div>
             </div>
           </div>
           <div className="mb-4">
-            <label className="block text-[13px] font-semibold text-text mb-1.5">Адрес доставки *</label>
+            <label className="block text-[13px] font-semibold text-text mb-1.5">Адрес доставки * <span className="text-muted font-normal">(город, улица, дом)</span></label>
             <AddressFields value={regAddress} onChange={setRegAddress} />
-          </div>
-          <div className="mb-4">
-            <label className="block text-[13px] font-semibold text-text mb-1.5">Telegram <span className="text-muted font-normal">(необязательно)</span></label>
-            <div className="relative">
-              <AtSign size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input value={regTelegram} onChange={e => setRegTelegram(e.target.value)} placeholder="username" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]" />
-            </div>
           </div>
           <div className="mb-4">
             <label className="block text-[13px] font-semibold text-text mb-1.5">Пароль * <span className="text-muted font-normal">(мин. 6 символов)</span></label>
             <div className="relative">
               <Lock size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input type={showRegPw ? 'text' : 'password'} value={regPassword} onChange={e => setRegPassword(e.target.value)} placeholder="••••••" className="w-full pl-9 pr-10 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]" />
+              <input type={showRegPw ? 'text' : 'password'} value={regPassword} onChange={e => setRegPassword(e.target.value)} placeholder="••••••" className="w-full pl-9 pr-10 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit]" />
               <button type="button" onClick={() => setShowRegPw(!showRegPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-text transition-colors cursor-pointer bg-transparent border-none p-0">
                 {showRegPw ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
@@ -467,12 +440,12 @@ export default function AuthModal() {
             <label className="block text-[13px] font-semibold text-text mb-1.5">Реферальный код <span className="text-muted font-normal">(необязательно)</span></label>
             <div className="relative">
               <Gift size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input value={regReferral} onChange={e => setRegReferral(e.target.value.toUpperCase())} placeholder="Код друга" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit] uppercase" />
+              <input value={regReferral} onChange={e => setRegReferral(e.target.value.toUpperCase())} placeholder="Код друга" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit] uppercase" />
             </div>
             <p className="text-[11px] text-muted mt-1">Введите код друга и получите скидку на следующий заказ</p>
           </div>
 
-{/* Info banner */}
+          {/* Info banner */}
           <div className="bg-primary/5 border border-primary/15 rounded-xl p-3 mb-4 flex items-start gap-2.5">
             <CheckCircle2 size={16} className="text-primary shrink-0 mt-0.5" />
             <p className="text-[12px] text-muted leading-relaxed">
@@ -480,41 +453,13 @@ export default function AuthModal() {
             </p>
           </div>
 
-          {/* Charter */}
-          <div className="border-[1.5px] border-border rounded-[10px] max-h-[130px] overflow-y-auto p-3 mb-3 bg-[#FAFAFA] text-xs leading-relaxed text-muted">
-            <p><strong className="text-text">Устав кооператива «1Кооперативный»</strong></p>
-            <p className="mt-1">1. Кооператив создан для совместных закупок качественных продуктов.</p>
-            <p>2. Участники обязуются соблюдать правила кооператива.</p>
-            <p>3. Администрация одобряет новых участников.</p>
-            <p>4. Заказы оформляются через сайт или бот.</p>
-            <p>5. Минимальные требования для заморозки: 1 коробка (10-15 штук).</p>
-            <p>6. Для фруктов/овощей: минимум 20 штук на адрес за период.</p>
-          </div>
-          <div
-            onClick={() => setRegCharter(!regCharter)}
-            className="flex items-start gap-2.5 mb-4 text-[13px] text-text cursor-pointer select-none"
-          >
-            <span
-              className={`w-[20px] h-[20px] shrink-0 mt-0.5 rounded border-[1.5px] flex items-center justify-center transition-all cursor-pointer ${
-                regCharter ? 'bg-primary border-primary' : 'bg-white border-border'
-              }`}
-            >
-              {regCharter && (
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              )}
-            </span>
-            <span>Я ознакомился(ась) с уставом кооператива и согласен(на) с его условиями</span>
-          </div>
-
           {error && (
             <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-3">{error}</div>
           )}
           <button
             onClick={handleRegisterSubmit}
-            disabled={loading || !regCharter}
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+            disabled={loading}
+            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-dark text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.3)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {loading ? <Loader2 size={18} className="animate-spin" /> : <UserPlus size={18} />}
             {loading ? 'Отправляем...' : 'Подать заявку'}

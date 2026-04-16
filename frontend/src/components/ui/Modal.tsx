@@ -44,7 +44,7 @@ export default function Modal({ open, onClose, children, title, subtitle, maxWid
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ duration: 0.15, ease: 'easeOut' }}
-            className={`bg-white rounded-t-3xl sm:rounded-2xl p-6 sm:p-8 w-full ${maxWidth} max-h-[92vh] sm:max-h-[90vh] overflow-y-auto relative shadow-2xl`}
+            className={`bg-card rounded-t-3xl sm:rounded-2xl p-6 sm:p-8 w-full ${maxWidth} max-h-[92vh] sm:max-h-[90vh] overflow-y-auto relative shadow-2xl border border-border`}
             style={{ overscrollBehavior: 'contain' }}
             onMouseDown={(e) => e.stopPropagation()}
           >

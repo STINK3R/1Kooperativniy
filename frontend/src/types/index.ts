@@ -73,6 +73,7 @@ export interface User {
   telegram_chat_id?: string;
   is_approved?: boolean;
   is_vip?: boolean;
+  is_seller?: boolean;
   created_at?: string;
 }
 

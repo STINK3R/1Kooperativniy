@@ -76,7 +76,7 @@ export default function CartFAB() {
               }}
               transition={{ duration: 0.65, ease: 'easeInOut', times: [0, 0.45, 1] }}
             >
-              <div className="w-4 h-4 rounded-full bg-gradient-to-br from-primary to-primary-light shadow-[0_0_14px_rgba(46,125,50,0.9),0_0_6px_rgba(46,125,50,0.6)]" />
+              <div className="w-4 h-4 rounded-full bg-gradient-to-br from-primary to-primary-light shadow-[0_0_14px_rgba(107,165,215,0.9),0_0_6px_rgba(107,165,215,0.6)]" />
             </motion.div>
           );
         })}
@@ -85,7 +85,7 @@ export default function CartFAB() {
       <button
         ref={fabRef}
         onClick={openSidebar}
-        className={`fixed top-[78px] max-sm:top-[62px] right-5 max-sm:right-3 z-[999] w-[60px] h-[60px] max-sm:w-[48px] max-sm:h-[48px] bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-full flex items-center justify-center shadow-[0_4px_24px_rgba(46,125,50,0.5)] hover:shadow-[0_6px_32px_rgba(46,125,50,0.65)] hover:-translate-y-0.5 active:scale-95 transition-all duration-200 ease-out cursor-pointer transform-gpu ${bounce ? 'animate-cartBounce' : ''}`}
+        className={`fixed top-[78px] max-sm:top-[62px] right-5 max-sm:right-3 z-[999] w-[60px] h-[60px] max-sm:w-[48px] max-sm:h-[48px] bg-gradient-to-br from-primary to-primary-dark text-white border-none rounded-full flex items-center justify-center shadow-[0_4px_24px_rgba(107,165,215,0.5)] hover:shadow-[0_6px_32px_rgba(107,165,215,0.65)] hover:-translate-y-0.5 active:scale-95 transition-all duration-200 ease-out cursor-pointer transform-gpu ${bounce ? 'animate-cartBounce' : ''}`}
       >
         <ShoppingCart size={24} className="max-sm:w-[19px] max-sm:h-[19px]" />
         {count > 0 && (

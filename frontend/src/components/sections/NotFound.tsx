@@ -16,7 +16,7 @@ export default function NotFound() {
         </p>
         <Link
           to="/"
-          className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-sm font-semibold shadow-[0_4px_20px_rgba(46,125,50,0.25)] hover:-translate-y-0.5 hover:shadow-[0_6px_24px_rgba(46,125,50,0.35)] transition-all"
+          className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-sm font-semibold shadow-[0_4px_20px_rgba(107,165,215,0.25)] hover:-translate-y-0.5 hover:shadow-[0_6px_24px_rgba(107,165,215,0.35)] transition-all"
         >
           <ArrowLeft size={16} /> На главную
         </Link>

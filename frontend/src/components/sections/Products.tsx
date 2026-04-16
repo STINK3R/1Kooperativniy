@@ -36,6 +36,12 @@ export default function Products() {
   const [adultConfirmed, setAdultConfirmed] = useState(false);
   const [adultPromptProduct, setAdultPromptProduct] = useState<Product | null>(null);
 
+  // Custom order ("под заказ") state
+  const [customOrderProduct, setCustomOrderProduct] = useState<Product | null>(null);
+  const [customOrderDesc, setCustomOrderDesc] = useState('');
+  const [customOrderPhoto, setCustomOrderPhoto] = useState<File | null>(null);
+  const [customOrderPhotoPreview, setCustomOrderPhotoPreview] = useState<string | null>(null);
+
   // Subscription plans from coop_subscriptions
   interface SubscriptionPlan { id: number; name: string; price: number; duration_days: number; description?: string; is_active?: boolean; }
   const [subscriptionPlans, setSubscriptionPlans] = useState<SubscriptionPlan[]>([]);
@@ -236,7 +242,7 @@ export default function Products() {
             value={searchInput}
             onChange={e => handleSearch(e.target.value)}
             placeholder="Поиск товаров..."
-            className="w-full pl-11 pr-4 py-3 border-[1.5px] border-border rounded-full text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]"
+            className="w-full pl-11 pr-4 py-3 border-[1.5px] border-border rounded-full text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
           />
         </div>
 
@@ -254,7 +260,7 @@ export default function Products() {
               onClick={() => onPillClick(() => { setActiveCategory('__aktual__'); setActiveSubcategory(null); setShownCount({}); })}
               className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold whitespace-nowrap border-[1.5px] transition-all cursor-pointer shrink-0 ${
                 activeCategory === '__aktual__'
-                  ? 'bg-gradient-to-br from-primary to-primary-light text-white border-transparent shadow-[0_4px_20px_rgba(46,125,50,0.25)]'
+                  ? 'bg-gradient-to-br from-primary to-primary-light text-white border-transparent shadow-[0_4px_20px_rgba(107,165,215,0.25)]'
                   : 'bg-gradient-to-br from-primary/10 to-primary-light/15 text-primary border-primary/30 hover:border-primary'
               }`}
             >
@@ -288,7 +294,7 @@ export default function Products() {
                   onClick={() => onPillClick(() => { setActiveCategory(String(cat.id)); setActiveSubcategory(null); setShownCount({}); })}
                   className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold whitespace-nowrap border-[1.5px] transition-all cursor-pointer shrink-0 ${
                     activeCategory === String(cat.id)
-                      ? 'bg-gradient-to-br from-primary to-primary-light text-white border-transparent shadow-[0_4px_20px_rgba(46,125,50,0.25)]'
+                      ? 'bg-gradient-to-br from-primary to-primary-light text-white border-transparent shadow-[0_4px_20px_rgba(107,165,215,0.25)]'
                       : 'bg-white text-muted border-border hover:border-primary hover:text-primary'
                   }`}
                 >
@@ -489,6 +495,13 @@ export default function Products() {
                       show('Купите подписку для этих товаров — они хранятся на нашем складе', 'error');
                       return;
                     }
+                    if (product.badge === 'custom') {
+                      setCustomOrderProduct(product);
+                      setCustomOrderDesc('');
+                      setCustomOrderPhoto(null);
+                      setCustomOrderPhotoPreview(null);
+                      return;
+                    }
                     addItem(product);
                     show(`"${product.name}" в корзине`, 'success');
                     if (e) {
@@ -584,6 +597,14 @@ export default function Products() {
                   show('Купите подписку для этих товаров — они хранятся на нашем складе', 'error');
                   return;
                 }
+                if (selectedProduct.badge === 'custom') {
+                  setCustomOrderProduct(selectedProduct);
+                  setCustomOrderDesc('');
+                  setCustomOrderPhoto(null);
+                  setCustomOrderPhotoPreview(null);
+                  setSelectedProduct(null);
+                  return;
+                }
                 addItem(selectedProduct);
                 show(`"${selectedProduct.name}" в корзине`, 'success');
               }}
@@ -591,6 +612,84 @@ export default function Products() {
               onJoin={() => openAuth('register')}
               onClose={() => setSelectedProduct(null)}
             />
+          )}
+        </AnimatePresence>
+
+        {/* Custom Order Modal */}
+        <AnimatePresence>
+          {customOrderProduct && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/60 p-4"
+              onClick={() => setCustomOrderProduct(null)}
+            >
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                className="bg-card rounded-2xl max-w-md w-full p-6 shadow-2xl border border-border relative"
+                onClick={e => e.stopPropagation()}
+              >
+                <button onClick={() => setCustomOrderProduct(null)} className="absolute top-4 right-4 w-8 h-8 bg-bg rounded-full flex items-center justify-center text-muted hover:bg-red-50 hover:text-danger transition-colors cursor-pointer">
+                  <X size={16} />
+                </button>
+                <h3 className="text-lg font-extrabold text-text mb-1">Заказ: {customOrderProduct.name}</h3>
+                <p className="text-sm text-muted mb-5">Опишите, что именно вы хотите, или прикрепите фото/референс</p>
+                <div className="mb-4">
+                  <label className="block text-[13px] font-semibold text-text mb-1.5">Описание заказа *</label>
+                  <textarea
+                    value={customOrderDesc}
+                    onChange={e => setCustomOrderDesc(e.target.value)}
+                    placeholder="Опишите ваши пожелания: размер, цвет, материал, количество..."
+                    className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm resize-y min-h-[80px] focus:outline-none focus:border-primary transition-all font-[inherit]"
+                  />
+                </div>
+                <div className="mb-4">
+                  <label className="block text-[13px] font-semibold text-text mb-1.5">Фото / референс <span className="text-muted font-normal">(необязательно)</span></label>
+                  <label className="flex items-center justify-center gap-2 w-full py-3 border-[1.5px] border-dashed border-border rounded-lg text-sm text-muted cursor-pointer hover:border-primary hover:text-primary transition-all">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={e => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          setCustomOrderPhoto(file);
+                          setCustomOrderPhotoPreview(URL.createObjectURL(file));
+                        }
+                      }}
+                    />
+                    📎 {customOrderPhoto ? customOrderPhoto.name : 'Прикрепить изображение'}
+                  </label>
+                  {customOrderPhotoPreview && (
+                    <div className="mt-2 relative inline-block">
+                      <img src={customOrderPhotoPreview} alt="preview" className="w-20 h-20 object-cover rounded-lg border border-border" />
+                      <button onClick={() => { setCustomOrderPhoto(null); setCustomOrderPhotoPreview(null); }} className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-danger text-white rounded-full flex items-center justify-center text-[10px] cursor-pointer">✕</button>
+                    </div>
+                  )}
+                </div>
+                <button
+                  onClick={() => {
+                    if (!customOrderDesc.trim() && !customOrderPhoto) {
+                      show('Опишите заказ или прикрепите фото', 'error');
+                      return;
+                    }
+                    addItem({
+                      ...customOrderProduct,
+                      description: `[ПОД ЗАКАЗ] ${customOrderDesc.trim()}${customOrderPhoto ? ' [+ фото]' : ''}`,
+                    } as any);
+                    show(`"${customOrderProduct.name}" добавлен в корзину (под заказ)`, 'success');
+                    window.dispatchEvent(new CustomEvent('cart-item-added', { detail: {} }));
+                    setCustomOrderProduct(null);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-dark text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.3)] transition-all"
+                >
+                  <ShoppingCart size={18} /> Добавить в корзину
+                </button>
+              </motion.div>
+            </motion.div>
           )}
         </AnimatePresence>
 
@@ -614,7 +713,7 @@ function BoxAggBadge({ product, orderCount, user }: { product: Product; orderCou
     const completedBoxes = Math.floor(orderCount / boxSize);
     
     return (
-      <div className="flex flex-col gap-1 text-[11px] max-sm:text-[9px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-blue-50 text-blue-800">
+      <div className="flex flex-col gap-1 text-[11px] max-sm:text-[9px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-blue-500/15 text-blue-400">
         <div className="flex items-center gap-1.5">
           <Package size={11} />
           <span>Заказано: {completedBoxes} {completedBoxes === 1 ? 'коробка' : completedBoxes > 1 && completedBoxes < 5 ? 'коробки' : 'коробок'}</span>
@@ -629,7 +728,7 @@ function BoxAggBadge({ product, orderCount, user }: { product: Product; orderCou
   
   if (product.product_type === 'piece') {
     return (
-      <div className="flex items-center gap-1.5 text-[11px] max-sm:text-[9px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-green-50 text-green-800">
+      <div className="flex items-center gap-1.5 text-[11px] max-sm:text-[9px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-green-500/15 text-green-400">
         <Package size={11} />
         <span>Заказано: {orderCount} шт.</span>
       </div>
@@ -659,7 +758,7 @@ function BoxWarningBanner({ product, orderCount, user, compact = false }: { prod
     ? `Ещё никто не заказал — нужно собрать полную коробку (заказы складываются с другими пользователями)`
     : `Набрано ${currentBoxItems} из ${boxSize} шт. — менее половины коробки`;
   return (
-    <div className="flex flex-col gap-1 text-[11px] max-sm:text-[9px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-amber-50 text-amber-700 border border-amber-200">
+    <div className="flex flex-col gap-1 text-[11px] max-sm:text-[9px] font-semibold px-2.5 py-1.5 rounded-lg mt-1 bg-amber-500/10 text-amber-400 border border-amber-500/20">
       <div className="flex items-center gap-1.5">
         <AlertTriangle size={12} className="shrink-0" />
         <span>{msg}</span>
@@ -846,6 +945,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, isQuickSes
     profitable: 'bg-emerald-500',
     healthy: 'bg-teal-500',
     rare: 'bg-indigo-500',
+    custom: 'bg-gradient-to-br from-primary to-primary-dark',
   };
 
   const badgeLabels: Record<string, string> = {
@@ -857,6 +957,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, isQuickSes
     profitable: 'Выгодно',
     healthy: 'Полезно',
     rare: 'Редкое',
+    custom: 'Под заказ',
   };
 
   const handleCardClick = (e: React.MouseEvent) => {
@@ -871,7 +972,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, isQuickSes
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: Math.min(index * 0.03, 0.15), ease: 'easeOut' }}
       onClick={handleCardClick}
-      className={`bg-white rounded-xl border-[1.5px] border-border overflow-hidden flex flex-col relative shadow-sm transition-all duration-300 ease-out cursor-pointer ${unavailable ? 'opacity-75' : 'hover:-translate-y-1.5 hover:shadow-xl hover:border-primary/25'}`}
+      className={`bg-card rounded-xl border-[1.5px] border-border overflow-hidden flex flex-col relative shadow-sm transition-all duration-300 ease-out cursor-pointer ${unavailable ? 'opacity-75' : 'hover:-translate-y-1.5 hover:shadow-xl hover:border-primary/25'}`}
     >
       {/* Badges row — top-left */}
       <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5 z-[2] max-w-[calc(100%-20px)]">
@@ -887,7 +988,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, isQuickSes
           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500 text-white leading-tight">🔑 Подписка</span>
         )}
         {product.product_type === 'box' && (
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 leading-tight">📦 Коробка</span>
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-400 leading-tight">📦 Коробка</span>
         )}
       </div>
 
@@ -968,7 +1069,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, isQuickSes
               <Check size={14} /> В корзине
             </button>
           ) : (
-            <button onClick={(e) => onAdd(e)} className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-lg text-[13px] font-bold cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all whitespace-nowrap max-sm:w-full">
+            <button onClick={(e) => onAdd(e)} className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-lg text-[13px] font-bold cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] transition-all whitespace-nowrap max-sm:w-full">
               <ShoppingCart size={14} /> В корзину
             </button>
           )}

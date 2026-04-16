@@ -248,7 +248,7 @@ export default function VipForumsPage() {
                   </div>
                   <div className={`flex flex-col min-w-0 ${isMe ? 'items-end' : 'items-start'}`} style={{ maxWidth: '75%' }}>
                     <div className={`text-[10px] text-muted mb-0.5 font-semibold px-1 ${isMe ? 'text-right' : ''}`}>{p.user_name}</div>
-                    <div className={`inline-block px-3 py-1.5 rounded-2xl text-[13px] leading-snug ${isMe ? 'bg-yellow-500/15 text-text rounded-br-md' : 'bg-[#F0F0F0] text-text rounded-bl-md'}`} style={{ overflowWrap: 'break-word', wordBreak: 'break-word', maxWidth: '100%' }}>
+                    <div className={`inline-block px-3 py-1.5 rounded-2xl text-[13px] leading-snug ${isMe ? 'bg-yellow-500/15 text-text rounded-br-md' : 'bg-surface text-text rounded-bl-md'}`} style={{ overflowWrap: 'break-word', wordBreak: 'break-word', maxWidth: '100%' }}>
                       {p.text}
                       <span className="inline-block text-[9px] text-muted/70 ml-2 -mb-0.5 align-bottom whitespace-nowrap">{timeStr}</span>
                     </div>

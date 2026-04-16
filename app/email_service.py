@@ -269,6 +269,59 @@ def email_admin_new_order(order_id: int, full_name: str, phone: str, total: floa
     send_email(ADMIN_NOTIFY_EMAIL, f"Новый заказ #{order_id} — {int(total):,} ₽ | 1Кооперативный", _email_wrapper(content))
 
 
+def email_seller_new_order(seller_name: str, seller_email: str, order_id: int,
+                            customer_name: str, customer_phone: str,
+                            items_str: str, total: float):
+    """Send email notification to a seller about a new marketplace order for their products."""
+    if not seller_email:
+        return
+    try:
+        items = json.loads(items_str) if isinstance(items_str, str) else items_str
+        rows = "".join(
+            f"<tr><td style='padding:8px 12px;border-bottom:1px solid #f0f0f0;font-size:13px;color:#333'>{it.get('name','')}</td>"
+            f"<td style='padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:center;font-size:13px;color:#666'>{it.get('qty',1)}</td>"
+            f"<td style='padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:right;font-size:13px;font-weight:600;color:#333'>{int(float(it.get('price',0)) * it.get('qty',1)):,} ₽</td></tr>"
+            for it in items
+        )
+    except Exception:
+        rows = ""
+    website_url = os.environ.get('WEBSITE_URL', 'http://localhost')
+    greeting = f"Здравствуйте, {seller_name}!" if seller_name else "Здравствуйте!"
+    content = f"""
+    <div style="text-align:center;margin-bottom:24px">
+      <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E3F2FD;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+          &#128722;
+        </td></tr>
+      </table>
+      <h2 style="margin:0;color:#1565C0;font-size:22px;font-weight:700">Новый заказ #{order_id}</h2>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">{greeting}</p>
+    </div>
+    <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">У вас новый заказ в маркетплейсе. Ниже — контакты покупателя и ваши позиции из этого заказа.</p>
+    <div style="background:#f8f9fa;border-radius:12px;padding:16px 20px;margin:0 0 16px">
+      <table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;color:#444">
+        <tr><td style="padding:4px 0;font-weight:600;width:100px">Покупатель:</td><td>{customer_name}</td></tr>
+        <tr><td style="padding:4px 0;font-weight:600">Телефон:</td><td>{customer_phone}</td></tr>
+      </table>
+    </div>
+    <div style="background:#fafafa;border-radius:12px;overflow:hidden;border:1px solid #eee">
+      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
+        <thead><tr style="background:#E3F2FD">
+          <th style="padding:10px;text-align:left;font-size:11px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Товар</th>
+          <th style="padding:10px;text-align:center;font-size:11px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Кол-во</th>
+          <th style="padding:10px;text-align:right;font-size:11px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Сумма</th>
+        </tr></thead>
+        <tbody>{rows}</tbody>
+      </table>
+    </div>
+    <div style="background:linear-gradient(135deg,#6BA5D7,#5993C5);border-radius:12px;padding:16px 20px;margin:16px 0;text-align:center">
+      <span style="color:rgba(255,255,255,0.8);font-size:13px">Ваша выручка с заказа</span>
+      <div style="color:#fff;font-size:26px;font-weight:800;margin-top:4px">{int(total):,} ₽</div>
+    </div>
+    <p style="color:#888;font-size:12px;line-height:1.5;margin:0;text-align:center">Откройте <a href="{website_url}/seller" style="color:#1565C0;font-weight:600">кабинет продавца</a>, чтобы принять заказ в обработку.</p>"""
+    send_email(seller_email, f"Новый заказ #{order_id} — {int(total):,} ₽ | 1Кооперативный", _email_wrapper(content))
+
+
 def _vip_email_wrapper(content: str) -> str:
     """VIP-branded email wrapper with gold/amber color scheme."""
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>

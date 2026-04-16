@@ -88,6 +88,27 @@ def api_toggle_vip(uid):
         return jsonify({"error": str(e)}), 500
 
 
+@bp.route("/api/admin/users/<int:uid>/seller", methods=["PATCH"])
+def api_toggle_seller(uid):
+    d = request.json or {}
+    is_seller = d.get("is_seller", False)
+    try:
+        with get_db() as cur:
+            cur.execute("""
+                DO $$ BEGIN
+                    ALTER TABLE coop_users ADD COLUMN is_seller BOOLEAN DEFAULT FALSE;
+                EXCEPTION WHEN duplicate_column THEN NULL;
+                END $$;
+            """)
+            cur.execute("UPDATE coop_users SET is_seller = %s WHERE id = %s RETURNING *", (is_seller, uid))
+            user = _row_to_dict(cur.fetchone())
+            if user:
+                user.pop("password", None)
+        return jsonify({"user": user})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
 @bp.route("/api/admin/vip/products", methods=["POST"])
 def api_admin_add_vip_product():
     d = request.json or {}
@@ -390,5 +411,488 @@ def api_admin_delete_vip_payment_template(tid):
         with get_db() as cur:
             cur.execute("DELETE FROM coop_vip_payment_templates WHERE id = %s", (tid,))
         return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ══════════════════════════════════════════════
+# ── Seller endpoints ──────────────────────────
+# ══════════════════════════════════════════════
+_SELLER_PRODUCT_COLS = {
+    'name', 'price', 'description', 'category_id', 'subcategory_id',
+    'badge', 'image_url', 'gallery_urls', 'is_available', 'is_adult',
+    'pack_quantity', 'pack_weight_kg', 'stock_quantity',
+    'approval_status', 'moderation_note'
+}
+
+
+def _ensure_seller_schema(cur):
+    """Create or upgrade seller tables with full fields."""
+    # Base products table
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS coop_seller_products (
+            id SERIAL PRIMARY KEY,
+            seller_id INTEGER NOT NULL REFERENCES coop_users(id) ON DELETE CASCADE,
+            name VARCHAR(255) NOT NULL,
+            price NUMERIC(12,2) DEFAULT 0,
+            description TEXT DEFAULT '',
+            image_url TEXT DEFAULT '',
+            is_available BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+    """)
+    # Migrations for additional fields
+    migrations = [
+        "ALTER TABLE coop_seller_products ADD COLUMN category_id INTEGER DEFAULT NULL",
+        "ALTER TABLE coop_seller_products ADD COLUMN subcategory_id INTEGER DEFAULT NULL",
+        "ALTER TABLE coop_seller_products ADD COLUMN badge VARCHAR(30) DEFAULT NULL",
+        "ALTER TABLE coop_seller_products ADD COLUMN gallery_urls TEXT DEFAULT '[]'",
+        "ALTER TABLE coop_seller_products ADD COLUMN is_adult BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE coop_seller_products ADD COLUMN pack_quantity INTEGER DEFAULT NULL",
+        "ALTER TABLE coop_seller_products ADD COLUMN pack_weight_kg NUMERIC(10,3) DEFAULT NULL",
+        "ALTER TABLE coop_seller_products ADD COLUMN stock_quantity INTEGER DEFAULT NULL",
+        "ALTER TABLE coop_seller_products ADD COLUMN approval_status VARCHAR(20) DEFAULT 'approved'",
+        "ALTER TABLE coop_seller_products ADD COLUMN moderation_note TEXT DEFAULT ''",
+        "ALTER TABLE coop_seller_products ADD COLUMN views_count INTEGER DEFAULT 0",
+    ]
+    for sql in migrations:
+        try:
+            cur.execute(f"DO $$ BEGIN {sql}; EXCEPTION WHEN duplicate_column THEN NULL; END $$;")
+        except Exception:
+            pass
+    # Seller orders table
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS coop_seller_orders (
+            id SERIAL PRIMARY KEY,
+            seller_id INTEGER NOT NULL REFERENCES coop_users(id) ON DELETE CASCADE,
+            user_id INTEGER DEFAULT NULL,
+            full_name VARCHAR(255) NOT NULL,
+            phone VARCHAR(50) NOT NULL,
+            address TEXT DEFAULT '',
+            comment TEXT DEFAULT '',
+            items TEXT NOT NULL DEFAULT '[]',
+            total NUMERIC(12,2) DEFAULT 0,
+            status VARCHAR(30) DEFAULT 'new',
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+    """)
+
+
+def _filter_seller_fields(d):
+    """Normalize + whitelist seller product fields."""
+    safe = {}
+    for k, v in d.items():
+        if k in _SELLER_PRODUCT_COLS:
+            if k == 'gallery_urls' and isinstance(v, list):
+                safe[k] = json.dumps(v, ensure_ascii=False)
+            elif k in ('price', 'pack_weight_kg'):
+                try:
+                    safe[k] = float(v) if v not in (None, '') else None
+                except (TypeError, ValueError):
+                    pass
+            elif k in ('category_id', 'subcategory_id', 'pack_quantity', 'stock_quantity'):
+                try:
+                    safe[k] = int(v) if v not in (None, '') else None
+                except (TypeError, ValueError):
+                    pass
+            elif k in ('is_available', 'is_adult'):
+                safe[k] = bool(v)
+            else:
+                safe[k] = v
+    return safe
+
+
+# ── Public: list all approved+available seller products ──
+@bp.route("/api/seller/catalog")
+def api_seller_catalog():
+    """Public catalog of all seller products (approved + available)."""
+    try:
+        with get_db() as cur:
+            _ensure_seller_schema(cur)
+            cur.execute("""
+                SELECT p.*, u.full_name AS seller_name
+                FROM coop_seller_products p
+                LEFT JOIN coop_users u ON u.id = p.seller_id
+                WHERE p.is_available = TRUE AND (p.approval_status = 'approved' OR p.approval_status IS NULL)
+                ORDER BY p.created_at DESC
+            """)
+            prods = _rows_to_list(cur.fetchall())
+        return jsonify(prods or [])
+    except:
+        return jsonify([])
+
+
+# ── Seller: categories (reuse admin categories) ──
+@bp.route("/api/seller/categories")
+def api_seller_categories():
+    try:
+        with get_db() as cur:
+            cur.execute("SELECT id, name, description FROM coop_categories ORDER BY id ASC")
+            cats = _rows_to_list(cur.fetchall())
+            cur.execute("SELECT id, category_id, name FROM coop_subcategories ORDER BY id ASC")
+            subs = _rows_to_list(cur.fetchall())
+        return jsonify({"categories": cats or [], "subcategories": subs or []})
+    except:
+        return jsonify({"categories": [], "subcategories": []})
+
+
+# ── Seller: own products ──
+@bp.route("/api/seller/products")
+def api_seller_products():
+    user_id = request.args.get("user_id", type=int)
+    if not user_id:
+        return jsonify([])
+    try:
+        with get_db() as cur:
+            _ensure_seller_schema(cur)
+            cur.execute("SELECT * FROM coop_seller_products WHERE seller_id = %s ORDER BY created_at DESC", (user_id,))
+            prods = _rows_to_list(cur.fetchall())
+        return jsonify(prods or [])
+    except:
+        return jsonify([])
+
+
+@bp.route("/api/seller/products", methods=["POST"])
+def api_seller_create_product():
+    d = request.json or {}
+    user_id = d.get("user_id")
+    name = (d.get("name") or "").strip()
+    if not user_id or not name:
+        return jsonify({"error": "Название обязательно"}), 400
+    safe = _filter_seller_fields(d)
+    safe['name'] = name
+    try:
+        with get_db() as cur:
+            _ensure_seller_schema(cur)
+            cols = ['seller_id'] + list(safe.keys())
+            placeholders = ', '.join(['%s'] * len(cols))
+            params = [user_id] + list(safe.values())
+            cur.execute(
+                f"INSERT INTO coop_seller_products ({', '.join(cols)}) VALUES ({placeholders}) RETURNING *",
+                params
+            )
+            prod = _row_to_dict(cur.fetchone())
+        return jsonify(prod)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/seller/products/<int:pid>", methods=["PATCH"])
+def api_seller_update_product(pid):
+    d = request.json or {}
+    user_id = d.get("user_id")
+    if not user_id:
+        return jsonify({"error": "Не авторизован"}), 403
+    # Seller cannot change own approval_status/moderation_note
+    d.pop('approval_status', None)
+    d.pop('moderation_note', None)
+    safe = _filter_seller_fields(d)
+    if not safe:
+        return jsonify({"error": "Нечего обновлять"}), 400
+    try:
+        with get_db() as cur:
+            _ensure_seller_schema(cur)
+            updates = ', '.join([f"{k} = %s" for k in safe.keys()])
+            params = list(safe.values()) + [pid, user_id]
+            cur.execute(
+                f"UPDATE coop_seller_products SET {updates} WHERE id = %s AND seller_id = %s RETURNING *",
+                params
+            )
+            prod = _row_to_dict(cur.fetchone())
+        return jsonify(prod)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/seller/products/<int:pid>", methods=["DELETE"])
+def api_seller_delete_product(pid):
+    user_id = request.args.get("user_id", type=int)
+    if not user_id:
+        return jsonify({"error": "Не авторизован"}), 403
+    try:
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_seller_products WHERE id = %s AND seller_id = %s", (pid, user_id))
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ── Seller: orders for this seller ──
+@bp.route("/api/seller/orders")
+def api_seller_orders():
+    user_id = request.args.get("user_id", type=int)
+    if not user_id:
+        return jsonify([])
+    try:
+        with get_db() as cur:
+            _ensure_seller_schema(cur)
+            cur.execute("SELECT * FROM coop_seller_orders WHERE seller_id = %s ORDER BY created_at DESC", (user_id,))
+            orders = _rows_to_list(cur.fetchall())
+        return jsonify(orders or [])
+    except:
+        return jsonify([])
+
+
+@bp.route("/api/seller/orders/<int:oid>", methods=["PATCH"])
+def api_seller_update_order(oid):
+    d = request.json or {}
+    user_id = d.get("user_id")
+    if not user_id:
+        return jsonify({"error": "Не авторизован"}), 403
+    new_status = d.get("status")
+    if not new_status:
+        return jsonify({"error": "status обязателен"}), 400
+    try:
+        with get_db() as cur:
+            cur.execute(
+                "UPDATE coop_seller_orders SET status = %s WHERE id = %s AND seller_id = %s RETURNING *",
+                (new_status, oid, user_id)
+            )
+            order = _row_to_dict(cur.fetchone())
+        return jsonify(order)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ── Seller: analytics/stats ──
+@bp.route("/api/seller/stats")
+def api_seller_stats():
+    user_id = request.args.get("user_id", type=int)
+    if not user_id:
+        return jsonify({})
+    try:
+        with get_db() as cur:
+            _ensure_seller_schema(cur)
+            # Product counts
+            cur.execute("""
+                SELECT
+                    COUNT(*)::int AS total_products,
+                    COUNT(*) FILTER (WHERE is_available = TRUE)::int AS active_products,
+                    COUNT(*) FILTER (WHERE approval_status = 'pending')::int AS pending_products,
+                    COUNT(*) FILTER (WHERE approval_status = 'rejected')::int AS rejected_products,
+                    COALESCE(SUM(views_count), 0)::int AS total_views
+                FROM coop_seller_products
+                WHERE seller_id = %s
+            """, (user_id,))
+            pstats = _row_to_dict(cur.fetchone()) or {}
+            # Order counts + revenue
+            cur.execute("""
+                SELECT
+                    COUNT(*)::int AS total_orders,
+                    COUNT(*) FILTER (WHERE status = 'new')::int AS new_orders,
+                    COUNT(*) FILTER (WHERE status = 'done' OR status = 'delivered')::int AS done_orders,
+                    COALESCE(SUM(total), 0)::float AS total_revenue,
+                    COALESCE(SUM(total) FILTER (WHERE status = 'done' OR status = 'delivered'), 0)::float AS paid_revenue,
+                    COALESCE(AVG(total), 0)::float AS avg_order_value
+                FROM coop_seller_orders
+                WHERE seller_id = %s
+            """, (user_id,))
+            ostats = _row_to_dict(cur.fetchone()) or {}
+            # Revenue by day for last 30 days
+            cur.execute("""
+                SELECT TO_CHAR(created_at::date, 'YYYY-MM-DD') AS day,
+                       COUNT(*)::int AS orders,
+                       COALESCE(SUM(total), 0)::float AS revenue
+                FROM coop_seller_orders
+                WHERE seller_id = %s AND created_at >= NOW() - INTERVAL '30 days'
+                GROUP BY day ORDER BY day ASC
+            """, (user_id,))
+            daily = _rows_to_list(cur.fetchall()) or []
+            # Top products (by count across items)
+            cur.execute("""
+                SELECT p.id, p.name, p.price, p.image_url, p.is_available,
+                       COALESCE(p.views_count, 0)::int AS views_count
+                FROM coop_seller_products p
+                WHERE p.seller_id = %s
+                ORDER BY COALESCE(p.views_count, 0) DESC, p.created_at DESC
+                LIMIT 5
+            """, (user_id,))
+            top_products = _rows_to_list(cur.fetchall()) or []
+            # Products by category
+            cur.execute("""
+                SELECT COALESCE(c.name, 'Без категории') AS category,
+                       COUNT(*)::int AS count
+                FROM coop_seller_products p
+                LEFT JOIN coop_categories c ON c.id = p.category_id
+                WHERE p.seller_id = %s
+                GROUP BY c.name
+                ORDER BY count DESC
+            """, (user_id,))
+            by_category = _rows_to_list(cur.fetchall()) or []
+        return jsonify({
+            **pstats,
+            **ostats,
+            "daily_revenue": daily,
+            "top_products": top_products,
+            "by_category": by_category,
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ══════════════════════════════════════════════
+# ── Admin: seller management ──────────────────
+# ══════════════════════════════════════════════
+@bp.route("/api/admin/sellers")
+def api_admin_list_sellers():
+    """List all seller users with their stats."""
+    try:
+        with get_db() as cur:
+            _ensure_seller_schema(cur)
+            cur.execute("""
+                SELECT u.id, u.full_name, u.phone, u.email, u.is_seller, u.is_approved, u.is_blocked, u.created_at,
+                    COALESCE(pc.cnt, 0)::int AS products_count,
+                    COALESCE(pc.active, 0)::int AS products_active,
+                    COALESCE(oc.cnt, 0)::int AS orders_count,
+                    COALESCE(oc.revenue, 0)::float AS revenue
+                FROM coop_users u
+                LEFT JOIN (
+                    SELECT seller_id,
+                        COUNT(*)::int AS cnt,
+                        COUNT(*) FILTER (WHERE is_available = TRUE)::int AS active
+                    FROM coop_seller_products GROUP BY seller_id
+                ) pc ON pc.seller_id = u.id
+                LEFT JOIN (
+                    SELECT seller_id,
+                        COUNT(*)::int AS cnt,
+                        COALESCE(SUM(total), 0)::float AS revenue
+                    FROM coop_seller_orders GROUP BY seller_id
+                ) oc ON oc.seller_id = u.id
+                WHERE u.is_seller = TRUE
+                ORDER BY revenue DESC, u.created_at DESC
+            """)
+            sellers = _rows_to_list(cur.fetchall())
+            for s in sellers or []:
+                s.pop("password", None)
+        return jsonify(sellers or [])
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/seller/products")
+def api_admin_list_seller_products():
+    """List all seller products across sellers (for moderation)."""
+    try:
+        with get_db() as cur:
+            _ensure_seller_schema(cur)
+            cur.execute("""
+                SELECT p.*, u.full_name AS seller_name, u.phone AS seller_phone
+                FROM coop_seller_products p
+                LEFT JOIN coop_users u ON u.id = p.seller_id
+                ORDER BY p.created_at DESC
+            """)
+            prods = _rows_to_list(cur.fetchall())
+        return jsonify(prods or [])
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/seller/products/<int:pid>", methods=["PATCH"])
+def api_admin_update_seller_product(pid):
+    """Admin can update anything including approval_status/moderation_note."""
+    d = request.json or {}
+    safe = _filter_seller_fields(d)
+    if not safe:
+        return jsonify({"error": "Нечего обновлять"}), 400
+    try:
+        with get_db() as cur:
+            updates = ', '.join([f"{k} = %s" for k in safe.keys()])
+            params = list(safe.values()) + [pid]
+            cur.execute(
+                f"UPDATE coop_seller_products SET {updates} WHERE id = %s RETURNING *",
+                params
+            )
+            prod = _row_to_dict(cur.fetchone())
+        return jsonify(prod)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/seller/products/<int:pid>", methods=["DELETE"])
+def api_admin_delete_seller_product(pid):
+    try:
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_seller_products WHERE id = %s", (pid,))
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/seller/orders")
+def api_admin_list_seller_orders():
+    """List all seller orders across sellers."""
+    try:
+        with get_db() as cur:
+            _ensure_seller_schema(cur)
+            cur.execute("""
+                SELECT o.*, u.full_name AS seller_name, u.phone AS seller_phone
+                FROM coop_seller_orders o
+                LEFT JOIN coop_users u ON u.id = o.seller_id
+                ORDER BY o.created_at DESC
+            """)
+            orders = _rows_to_list(cur.fetchall())
+        return jsonify(orders or [])
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/seller/orders/<int:oid>", methods=["PATCH"])
+def api_admin_update_seller_order(oid):
+    d = request.json or {}
+    new_status = d.get("status")
+    if not new_status:
+        return jsonify({"error": "status обязателен"}), 400
+    try:
+        with get_db() as cur:
+            cur.execute(
+                "UPDATE coop_seller_orders SET status = %s WHERE id = %s RETURNING *",
+                (new_status, oid)
+            )
+            order = _row_to_dict(cur.fetchone())
+        return jsonify(order)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/seller/stats")
+def api_admin_seller_stats():
+    """Global seller marketplace analytics."""
+    try:
+        with get_db() as cur:
+            _ensure_seller_schema(cur)
+            cur.execute("""
+                SELECT
+                    (SELECT COUNT(*)::int FROM coop_users WHERE is_seller = TRUE) AS total_sellers,
+                    (SELECT COUNT(*)::int FROM coop_seller_products) AS total_products,
+                    (SELECT COUNT(*)::int FROM coop_seller_products WHERE is_available = TRUE) AS active_products,
+                    (SELECT COUNT(*)::int FROM coop_seller_products WHERE approval_status = 'pending') AS pending_products,
+                    (SELECT COUNT(*)::int FROM coop_seller_orders) AS total_orders,
+                    (SELECT COALESCE(SUM(total), 0)::float FROM coop_seller_orders) AS total_revenue
+            """)
+            stats = _row_to_dict(cur.fetchone()) or {}
+            # Top 5 sellers by revenue
+            cur.execute("""
+                SELECT u.id, u.full_name, u.phone,
+                    COALESCE(SUM(o.total), 0)::float AS revenue,
+                    COUNT(o.id)::int AS orders_count
+                FROM coop_users u
+                LEFT JOIN coop_seller_orders o ON o.seller_id = u.id
+                WHERE u.is_seller = TRUE
+                GROUP BY u.id, u.full_name, u.phone
+                ORDER BY revenue DESC
+                LIMIT 5
+            """)
+            top_sellers = _rows_to_list(cur.fetchall()) or []
+            # Revenue last 30 days
+            cur.execute("""
+                SELECT TO_CHAR(created_at::date, 'YYYY-MM-DD') AS day,
+                    COUNT(*)::int AS orders,
+                    COALESCE(SUM(total), 0)::float AS revenue
+                FROM coop_seller_orders
+                WHERE created_at >= NOW() - INTERVAL '30 days'
+                GROUP BY day ORDER BY day ASC
+            """)
+            daily = _rows_to_list(cur.fetchall()) or []
+        return jsonify({**stats, "top_sellers": top_sellers, "daily_revenue": daily})
     except Exception as e:
         return jsonify({"error": str(e)}), 500

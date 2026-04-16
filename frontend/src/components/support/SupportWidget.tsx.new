@@ -1,0 +1,3 @@
+// DEPRECATED — accidentally created during refactor. Safe to delete.
+// The real widget lives in ./SupportWidget.tsx and the modal in ./SupportChatModal.tsx.
+export {};

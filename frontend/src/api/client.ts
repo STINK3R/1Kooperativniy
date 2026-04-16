@@ -248,12 +248,16 @@ export async function deleteUser(id: number): Promise<boolean> {
   try { await _del(`/api/admin/users/${id}`); return true; } catch { return false; }
 }
 
-export async function uploadFile(file: File, prefix: string): Promise<string | null> {
+export async function uploadFile(file: File, prefix: string, userId?: number): Promise<string | null> {
   const form = new FormData();
   form.append('file', file);
   form.append('prefix', prefix);
+  // If userId provided, use the public authenticated endpoint (for sellers, etc.);
+  // otherwise fall back to the admin endpoint.
+  const endpoint = userId ? '/api/upload' : '/api/admin/upload';
+  if (userId) form.append('user_id', String(userId));
   try {
-    const d = await _api<{ url: string }>('/api/admin/upload', { method: 'POST', body: form });
+    const d = await _api<{ url: string }>(endpoint, { method: 'POST', body: form });
     return d.url || null;
   } catch {
     return null;

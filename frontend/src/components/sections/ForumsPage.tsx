@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Globe, MapPin, MessageSquare, Send, ArrowLeft, Loader2, Lock, Heart } from 'lucide-react';
+import { Globe, MapPin, MessageSquare, Send, ArrowLeft, Loader2, Lock, Heart, User } from 'lucide-react';
 import { useAuthStore } from '../../store';
 import { Link } from 'react-router-dom';
 import { API_BASE } from '../../api/client';
@@ -21,7 +21,7 @@ interface ForumCardProps {
 function UnreadBadge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span className="min-w-[20px] h-[20px] bg-danger text-white rounded-full text-[10px] font-bold grid place-items-center border-2 border-white shadow-sm px-[4px] leading-[1] box-border">
+    <span className="min-w-[20px] h-[20px] bg-danger text-white rounded-full text-[10px] font-bold grid place-items-center border-2 border-card shadow-sm px-[4px] leading-[1] box-border">
       {count > 99 ? '99+' : count}
     </span>
   );
@@ -31,7 +31,7 @@ function ForumCard({ forum, icon, label, sublabel, gradient, size, unreadCount, 
   return (
     <button
       onClick={() => onOpen(forum)}
-      className={`flex ${size === 'big' ? 'flex-col items-center text-center gap-3 p-6 max-sm:p-4' : 'items-center gap-3 p-4 max-sm:p-3'} bg-white border-[1.5px] border-border rounded-xl cursor-pointer hover:border-primary hover:shadow-[0_4px_20px_rgba(46,125,50,0.12)] hover:-translate-y-0.5 transition-all w-full`}
+      className={`flex ${size === 'big' ? 'flex-col items-center text-center gap-3 p-6 max-sm:p-4' : 'items-center gap-3 p-4 max-sm:p-3'} bg-card border-[1.5px] border-border rounded-xl cursor-pointer hover:border-primary hover:shadow-[0_4px_20px_rgba(107,165,215,0.12)] hover:-translate-y-0.5 transition-all w-full`}
     >
       <div className={`${size === 'big' ? 'w-14 h-14' : 'w-11 h-11'} rounded-[12px] flex items-center justify-center text-white shrink-0 ${gradient}`}>
         {icon}
@@ -68,7 +68,7 @@ function markRead(forumId: number, latestId: number) {
 }
 
 export default function ForumsPage() {
-  const { user, openAuth } = useAuthStore();
+  const { user } = useAuthStore();
   const [forums, setForums] = useState<Forum[]>([]);
   const [activeForum, setActiveForum] = useState<Forum | null>(null);
   const [posts, setPosts] = useState<ForumPost[]>([]);
@@ -78,8 +78,23 @@ export default function ForumsPage() {
   const [unreadCounts, setUnreadCounts] = useState<Record<number, number>>({});
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // Guest nickname for posting in general forum without auth.
+  // Auto-generate a friendly "Гость-NNNN" default so guests can post immediately
+  // without going through a manual nickname gate (they can change it anytime).
+  const [guestNick, setGuestNick] = useState(() => {
+    try {
+      const saved = localStorage.getItem('forum_guest_nick');
+      if (saved) return saved;
+      const generated = `Гость-${Math.floor(1000 + Math.random() * 9000)}`;
+      localStorage.setItem('forum_guest_nick', generated);
+      return generated;
+    } catch {
+      return `Гость-${Math.floor(1000 + Math.random() * 9000)}`;
+    }
+  });
+  const [editingGuestNick, setEditingGuestNick] = useState(false);
+
   const refreshUnreadCounts = useCallback(async (forumList: Forum[]) => {
-    if (!user) return;
     const counts: Record<number, number> = {};
     for (const f of forumList) {
       try {
@@ -87,8 +102,7 @@ export default function ForumsPage() {
         const data = await r.json();
         const arr: ForumPost[] = Array.isArray(data) ? data : [];
         const lastRead = getLastReadId(f.id);
-        // Exclude own messages from unread count
-        counts[f.id] = arr.filter(p => p.id > lastRead && p.user_id !== user.id).length;
+        counts[f.id] = arr.filter(p => p.id > lastRead && (!user || p.user_id !== user.id)).length;
       } catch { counts[f.id] = 0; }
     }
     setUnreadCounts(counts);
@@ -100,12 +114,10 @@ export default function ForumsPage() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
     fetch(`${API_BASE}/api/forums`)
       .then(r => r.json())
       .then((data: Forum[]) => {
         const list = Array.isArray(data) ? data : [];
-        // Filter: show general + social + user's local forum
         const general = list.find(f => f.address_key === 'general');
         const social = list.find(f => f.address_key === 'social');
         let local: Forum | undefined;
@@ -113,7 +125,10 @@ export default function ForumsPage() {
           const userKey = normalizeAddressKey(user.address);
           local = list.find(f => f.address_key && f.address_key !== 'general' && f.address_key !== 'social' && normalizeAddressKey(f.address_key) === userKey);
         }
-        const visible = [local, general, social].filter(Boolean) as Forum[];
+        // Guests only see general; authenticated see all
+        const visible = user
+          ? [local, general, social].filter(Boolean) as Forum[]
+          : [general].filter(Boolean) as Forum[];
         setForums(visible);
         refreshUnreadCounts(visible);
       })
@@ -174,53 +189,25 @@ export default function ForumsPage() {
   }, [activeForum, closeForum]);
 
   const sendMessage = async () => {
-    if (!newMsg.trim() || !activeForum || !user) return;
+    if (!newMsg.trim() || !activeForum) return;
+    const senderName = user ? user.full_name : guestNick.trim();
+    const senderId = user ? user.id : undefined;
+    if (!senderName) return;
     setSending(true);
     try {
       const r = await fetch(`${API_BASE}/api/forums/posts`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ forum_id: activeForum.id, user_id: user.id, user_name: user.full_name, text: newMsg.trim() }),
+        body: JSON.stringify({ forum_id: activeForum.id, user_id: senderId, user_name: senderName, text: newMsg.trim() }),
       });
       const post = await r.json();
       if (post?.id) {
         setPosts(prev => [post, ...prev]);
         setNewMsg('');
-        // Mark own message as read immediately so it won't show as unread
         markRead(activeForum.id, post.id);
       }
     } catch { /* silent */ }
     setSending(false);
   };
-
-  // Not logged in
-  if (!user) {
-    return (
-      <section className="py-16 min-h-[60vh]">
-        <div className="max-w-[800px] mx-auto px-5">
-          <div className="mb-6">
-            <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted hover:text-primary transition-colors">
-              <ArrowLeft size={16} /> На главную
-            </Link>
-          </div>
-          <div className="text-center mb-8">
-            <h2 className="text-[28px] font-extrabold text-text max-sm:text-xl">Форум кооператива</h2>
-          </div>
-          <div className="flex flex-col items-center gap-4 max-w-md mx-auto py-10">
-            <div className="w-16 h-16 bg-bg rounded-full flex items-center justify-center border-2 border-border">
-              <Lock size={28} className="text-muted" />
-            </div>
-            <div className="text-center">
-              <div className="text-base font-bold text-text mb-1">Форум доступен участникам</div>
-              <div className="text-sm text-muted mb-4">Войдите или зарегистрируйтесь, чтобы читать и писать сообщения</div>
-              <button onClick={() => openAuth('login')} className="px-6 py-2.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-sm font-bold border-none cursor-pointer hover:-translate-y-0.5 transition-all">
-                Войти
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-    );
-  }
 
   // Chat view
   if (activeForum) {
@@ -239,7 +226,7 @@ export default function ForumsPage() {
           </div>
 
           {/* Messages — fixed area, only this scrolls */}
-          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-white border border-border rounded-2xl p-4 flex flex-col-reverse gap-1.5" style={{ overscrollBehavior: 'contain' }}>
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-card border border-border rounded-2xl p-4 flex flex-col-reverse gap-1.5" style={{ overscrollBehavior: 'contain' }}>
             {loading ? (
               <div className="flex items-center justify-center py-12 text-muted">
                 <Loader2 size={20} className="animate-spin" />
@@ -250,7 +237,7 @@ export default function ForumsPage() {
                 <p className="text-sm text-muted">Пока нет сообщений. Начните обсуждение!</p>
               </div>
             ) : posts.map(p => {
-              const isMe = user && p.user_id === user.id;
+              const isMe = user ? p.user_id === user.id : (guestNick && p.user_name === guestNick);
               const initials = (p.user_name || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
               const timeStr = p.created_at ? new Date(p.created_at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
               return (
@@ -260,7 +247,7 @@ export default function ForumsPage() {
                   </div>
                   <div className={`flex flex-col min-w-0 ${isMe ? 'items-end' : 'items-start'}`} style={{ maxWidth: '75%' }}>
                     <div className={`text-[10px] text-muted mb-0.5 font-semibold px-1 ${isMe ? 'text-right' : ''}`}>{p.user_name}</div>
-                    <div className={`inline-block px-3 py-1.5 rounded-2xl text-[13px] leading-snug ${isMe ? 'bg-primary/10 text-text rounded-br-md' : 'bg-[#F0F0F0] text-text rounded-bl-md'}`} style={{ overflowWrap: 'break-word', wordBreak: 'break-word', maxWidth: '100%' }}>
+                    <div className={`inline-block px-3 py-1.5 rounded-2xl text-[13px] leading-snug ${isMe ? 'bg-primary/10 text-text rounded-br-md' : 'bg-surface text-text rounded-bl-md'}`} style={{ overflowWrap: 'break-word', wordBreak: 'break-word', maxWidth: '100%' }}>
                       {p.text}
                       <span className="inline-block text-[9px] text-muted/70 ml-2 -mb-0.5 align-bottom whitespace-nowrap">{timeStr}</span>
                     </div>
@@ -270,30 +257,83 @@ export default function ForumsPage() {
             })}
           </div>
 
-          {/* Input */}
-          <div className="mt-3 flex gap-2.5">
-            <input
-              type="text"
-              value={newMsg}
-              onChange={e => setNewMsg(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
-              placeholder="Написать сообщение..."
-              className="flex-1 px-3.5 py-2.5 border-[1.5px] border-border rounded-xl text-sm bg-white focus:outline-none focus:border-primary transition-all font-[inherit]"
-            />
-            <button
-              onClick={sendMessage}
-              disabled={!newMsg.trim() || sending}
-              className="w-10 h-10 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl flex items-center justify-center border-none cursor-pointer hover:shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
-            >
-              {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-            </button>
+          {/* Guest-mode banner: shows the current nickname and lets the user rename it inline */}
+          {!user && (
+            <div className="mt-2 mb-1 flex items-center gap-2 px-3 py-2 bg-primary/5 border border-primary/15 rounded-lg text-[12px] text-muted">
+              <User size={13} className="text-primary shrink-0" />
+              {editingGuestNick ? (
+                <>
+                  <input
+                    type="text"
+                    value={guestNick}
+                    onChange={e => setGuestNick(e.target.value.slice(0, 20))}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        const trimmed = guestNick.trim() || `Гость-${Math.floor(1000 + Math.random() * 9000)}`;
+                        try { localStorage.setItem('forum_guest_nick', trimmed); } catch {}
+                        setGuestNick(trimmed);
+                        setEditingGuestNick(false);
+                      } else if (e.key === 'Escape') {
+                        setEditingGuestNick(false);
+                      }
+                    }}
+                    autoFocus
+                    maxLength={20}
+                    placeholder="Ваш ник"
+                    className="flex-1 px-2 py-1 border border-border rounded text-[12px] bg-card focus:outline-none focus:border-primary font-[inherit]"
+                  />
+                  <button
+                    onClick={() => {
+                      const trimmed = guestNick.trim() || `Гость-${Math.floor(1000 + Math.random() * 9000)}`;
+                      try { localStorage.setItem('forum_guest_nick', trimmed); } catch {}
+                      setGuestNick(trimmed);
+                      setEditingGuestNick(false);
+                    }}
+                    className="text-primary text-[11px] font-bold bg-transparent border-none cursor-pointer px-1.5 hover:underline"
+                  >
+                    Сохранить
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span>Вы в режиме гостя — <strong className="text-text font-semibold">{guestNick}</strong></span>
+                  <button
+                    onClick={() => setEditingGuestNick(true)}
+                    className="ml-auto text-primary text-[11px] font-bold bg-transparent border-none cursor-pointer hover:underline"
+                  >
+                    Сменить ник
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Input — always available, even for guests (they have an auto-nick) */}
+          <div className="mt-2">
+            <div className="flex gap-2.5">
+              <input
+                type="text"
+                value={newMsg}
+                onChange={e => setNewMsg(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
+                placeholder={user ? 'Написать сообщение...' : 'Написать от имени ' + guestNick + '...'}
+                className="flex-1 px-3.5 py-2.5 border-[1.5px] border-border rounded-xl text-sm bg-card focus:outline-none focus:border-primary transition-all font-[inherit]"
+              />
+              <button
+                onClick={sendMessage}
+                disabled={!newMsg.trim() || sending}
+                className="w-10 h-10 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl flex items-center justify-center border-none cursor-pointer hover:shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+              >
+                {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+              </button>
+            </div>
           </div>
         </div>
       </section>
     );
   }
 
-  // Forum list — layout: local big top, general bottom-left, social bottom-right
+  // Forum list
   const localForum = forums.find(f => f.address_key !== 'general' && f.address_key !== 'social');
   const generalForum = forums.find(f => f.address_key === 'general');
   const socialForum = forums.find(f => f.address_key === 'social');
@@ -318,8 +358,8 @@ export default function ForumsPage() {
           <div className="text-center py-10 text-muted text-sm">Загрузка форумов...</div>
         ) : (
           <div className="flex flex-col gap-3 max-w-lg mx-auto">
-            {/* Top — Local forum (big) */}
-            {localForum && (
+            {/* Top — Local forum (big) — only for auth users */}
+            {localForum && user && (
               <ForumCard
                 forum={localForum}
                 icon={<MapPin size={24} />}
@@ -331,21 +371,33 @@ export default function ForumsPage() {
                 onOpen={openForum}
               />
             )}
-            {/* Bottom row — General left, Social right */}
+            {/* Locked local forum placeholder for guests */}
+            {!user && (
+              <div className="flex flex-col items-center text-center gap-2 p-5 bg-card border-[1.5px] border-border rounded-xl opacity-50">
+                <div className="w-12 h-12 bg-gradient-to-br from-secondary to-blue-400 rounded-[12px] flex items-center justify-center text-white relative">
+                  <MapPin size={22} />
+                  <Lock size={10} className="absolute -bottom-0.5 -right-0.5 text-white bg-muted rounded-full p-[1px]" />
+                </div>
+                <div className="text-sm font-bold text-text">Локальный форум</div>
+                <div className="text-[11px] text-muted">Доступен после регистрации</div>
+              </div>
+            )}
+            {/* Bottom row — General + Social */}
             <div className="grid grid-cols-2 gap-3 max-sm:gap-2">
               {generalForum && (
                 <ForumCard
                   forum={generalForum}
                   icon={<Globe size={20} />}
                   label="Общий"
-                  sublabel="Все участники"
+                  sublabel="Открыт для всех"
                   gradient="bg-gradient-to-br from-primary to-primary-light"
                   size="small"
                   unreadCount={unreadCounts[generalForum.id] || 0}
                   onOpen={openForum}
                 />
               )}
-              {socialForum && (
+              {/* Social forum: real card for users, locked placeholder for guests */}
+              {user && socialForum ? (
                 <ForumCard
                   forum={socialForum}
                   icon={<Heart size={20} />}
@@ -356,6 +408,17 @@ export default function ForumsPage() {
                   unreadCount={unreadCounts[socialForum.id] || 0}
                   onOpen={openForum}
                 />
+              ) : !user && (
+                <div className="flex items-center gap-3 p-4 max-sm:p-3 bg-card border-[1.5px] border-border rounded-xl opacity-50">
+                  <div className="w-11 h-11 rounded-[12px] flex items-center justify-center text-white shrink-0 bg-gradient-to-br from-pink-500 to-rose-400 relative">
+                    <Heart size={20} />
+                    <Lock size={10} className="absolute -bottom-0.5 -right-0.5 text-white bg-muted rounded-full p-[1px]" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-bold text-text">Социальный</div>
+                    <div className="text-xs text-muted">После регистрации</div>
+                  </div>
+                </div>
               )}
             </div>
           </div>

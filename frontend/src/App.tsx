@@ -14,6 +14,8 @@ import Notification from './components/ui/Notification';
 import CartFAB from './components/cart/CartFAB';
 import MusicPrompt from './components/music/MusicPrompt';
 import SupportWidget from './components/support/SupportWidget';
+import SupportChatModal from './components/support/SupportChatModal';
+import SupportSection from './components/sections/SupportSection';
 
 const AuthModal = lazy(() => import('./components/auth/AuthModal'));
 const ForgotPassword = lazy(() => import('./components/auth/ForgotPassword'));
@@ -24,6 +26,7 @@ const ForumsPage = lazy(() => import('./components/sections/ForumsPage'));
 const VipCatalog = lazy(() => import('./components/sections/VipCatalog'));
 const VipForumsPage = lazy(() => import('./components/sections/VipForumsPage'));
 const NotFound = lazy(() => import('./components/sections/NotFound'));
+const SellerDashboard = lazy(() => import('./components/sections/SellerDashboard'));
 const QuickOrderCodeModal = lazy(() => import('./components/quickorder/QuickOrderCodeModal'));
 const QuickOrderCheckoutModal = lazy(() => import('./components/quickorder/QuickOrderCheckoutModal'));
 
@@ -53,9 +56,9 @@ function App() {
     <>
       <LoadingOverlay visible={loading} />
       {/* Subtle decorative background blobs */}
-      <div className="bg-blob" style={{ width: 600, height: 600, top: '10%', left: '-5%', background: '#2E7D32', animationDelay: '0s' }} />
-      <div className="bg-blob" style={{ width: 500, height: 500, top: '60%', right: '-8%', background: '#1565C0', animationDelay: '-7s' }} />
-      <div className="bg-blob" style={{ width: 400, height: 400, bottom: '5%', left: '30%', background: '#43A047', animationDelay: '-14s' }} />
+      <div className="bg-blob" style={{ width: 600, height: 600, top: '10%', left: '-5%', background: '#A3CEEF', animationDelay: '0s' }} />
+      <div className="bg-blob" style={{ width: 500, height: 500, top: '60%', right: '-8%', background: '#BBD2EC', animationDelay: '-7s' }} />
+      <div className="bg-blob" style={{ width: 400, height: 400, bottom: '5%', left: '30%', background: '#DFE9F5', animationDelay: '-14s' }} />
       <Header />
       {!isVipPage && <CartFAB />}
       <Routes>
@@ -65,6 +68,7 @@ function App() {
             <ForumsTeaser />
             <Products />
             <Features />
+            <SupportSection />
             <Reviews />
           </main>
         } />
@@ -84,6 +88,13 @@ function App() {
           <Suspense fallback={<div className="pt-[68px] max-sm:pt-14 min-h-screen flex items-center justify-center"><div className="w-8 h-8 border-3 border-primary/30 border-t-primary rounded-full animate-spin" /></div>}>
             <main className="w-full pt-[68px] max-sm:pt-14">
               <VipForumsPage />
+            </main>
+          </Suspense>
+        } />
+        <Route path="/seller" element={
+          <Suspense fallback={<div className="pt-[68px] max-sm:pt-14 min-h-screen flex items-center justify-center"><div className="w-8 h-8 border-3 border-primary/30 border-t-primary rounded-full animate-spin" /></div>}>
+            <main className="w-full pt-[68px] max-sm:pt-14">
+              <SellerDashboard />
             </main>
           </Suspense>
         } />
@@ -107,6 +118,7 @@ function App() {
       <Notification />
       <MusicPrompt />
       <SupportWidget />
+      <SupportChatModal />
     </>
   );
 }

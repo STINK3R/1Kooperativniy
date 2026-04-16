@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown, CreditCard, Zap } from 'lucide-react';
+import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown, CreditCard, Zap, Store } from 'lucide-react';
 import { useAppStore, useAuthStore, useNotificationStore, useQuickOrderStore } from '../../store';
 import { getInitials, getFirstName } from '../../utils/format';
 import { fetchUserSubscriptions, fetchSubscriptions } from '../../api/client';
@@ -70,7 +70,7 @@ export default function Header() {
 
   return (
     <>
-      <header className={`fixed top-0 left-0 right-0 z-[1000] backdrop-blur-xl shadow-sm ${isVip ? 'bg-gradient-to-r from-yellow-50/97 via-amber-50/97 to-yellow-50/97' : 'bg-white/97'}`}>
+      <header className={`fixed top-0 left-0 right-0 z-[1000] backdrop-blur-xl shadow-[0_1px_20px_rgba(0,0,0,0.08)] ${isVip ? 'bg-gradient-to-r from-amber-50/97 via-amber-100/97 to-amber-50/97' : 'bg-white/95'}`}>
         <div className="max-w-[1200px] mx-auto px-5">
           <div className="flex items-center justify-between h-[68px] gap-4 max-sm:h-14 max-sm:gap-1.5">
             {/* Logo — transforms on VIP page */}
@@ -81,7 +81,7 @@ export default function Header() {
                 </Link>
                 <img src="/logo-vip.png" alt="VIP" className="w-9 h-9 shrink-0" />
                 <div className="min-w-0">
-                  <h1 className="text-[17px] font-extrabold leading-none max-sm:text-[13px] truncate" style={{ background: 'linear-gradient(135deg, #B8860B, #D4A017, #F5C842, #D4A017)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>1Кооперативный</h1>
+                  <h1 className="text-[17px] font-extrabold leading-none max-sm:text-[13px] truncate" style={{ background: 'linear-gradient(135deg, #B8860B, #D4A017, #F5C842, #D4A017)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>1-й Альтернативный</h1>
                   <p className="text-[10px] text-amber-700/70 font-medium tracking-wide uppercase max-sm:text-[9px] max-sm:hidden">Премиальный закрытый кооператив</p>
                 </div>
               </div>
@@ -89,21 +89,24 @@ export default function Header() {
               <Link to="/" className="flex items-center gap-2 shrink min-w-0">
                 <img src="/logo.png" alt="logo" className="w-9 h-9 shrink-0" />
                 <div className="min-w-0">
-                  <h1 className="text-[17px] font-extrabold text-primary leading-none max-sm:text-[14px] truncate">1Кооперативный</h1>
-                  <p className="text-[10px] text-muted tracking-wide uppercase max-sm:hidden">Закрытый потребительский кооператив</p>
+                  <h1 className="text-[17px] font-extrabold text-primary leading-none max-sm:text-[14px] truncate">1-й Альтернативный</h1>
+                  <p className="text-[10px] text-muted tracking-wide uppercase max-sm:hidden">кооператив</p>
                 </div>
               </Link>
             )}
 
             {/* Desktop Nav */}
-            <nav className="hidden md:flex items-center bg-slate-100 rounded-full p-1">
-              <button onClick={() => scrollToSection('#products')} className="px-4 py-1.5 text-[#334155] text-[14px] font-semibold rounded-full hover:bg-white hover:shadow-sm hover:text-primary transition-all cursor-pointer">Каталог</button>
-              <button onClick={() => scrollToSection('#features')} className="px-4 py-1.5 text-[#334155] text-[14px] font-semibold rounded-full hover:bg-white hover:shadow-sm hover:text-primary transition-all cursor-pointer">О нас</button>
-              <Link to="/forums" className="px-4 py-1.5 text-[#334155] text-[14px] font-semibold rounded-full hover:bg-white hover:shadow-sm hover:text-primary transition-all">Форумы</Link>
+            <nav className="hidden md:flex items-center bg-surface border border-border rounded-full p-1">
+              <button onClick={() => scrollToSection('#products')} className="px-4 py-1.5 text-muted text-[14px] font-semibold rounded-full hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all cursor-pointer">Каталог</button>
+              <button onClick={() => scrollToSection('#features')} className="px-4 py-1.5 text-muted text-[14px] font-semibold rounded-full hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all cursor-pointer">О нас</button>
+              <Link to="/forums" className="px-4 py-1.5 text-muted text-[14px] font-semibold rounded-full hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all">Форумы</Link>
               {user?.is_vip && (
                 <Link to="/vip" className="px-4 py-1.5 text-[14px] font-bold rounded-full bg-[#F3E5C8] text-[#9A7314] hover:bg-[#ebd4aa] transition-all flex items-center gap-1.5 shadow-sm"><Crown size={15} /> VIP</Link>
               )}
-              <button onClick={() => scrollToSection('#reviews')} className="px-4 py-1.5 text-[#334155] text-[14px] font-semibold rounded-full hover:bg-white hover:shadow-sm hover:text-primary transition-all cursor-pointer">Отзывы</button>
+              {user?.is_seller && (
+                <Link to="/seller" className="px-4 py-1.5 text-[14px] font-bold rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition-all flex items-center gap-1.5 shadow-sm"><Store size={15} /> Продавец</Link>
+              )}
+              <button onClick={() => scrollToSection('#reviews')} className="px-4 py-1.5 text-muted text-[14px] font-semibold rounded-full hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all cursor-pointer">Отзывы</button>
             </nav>
 
             {/* Right Actions */}
@@ -124,7 +127,7 @@ export default function Header() {
                 <div className="relative">
                   <button
                     onClick={() => setUserDropdown(!userDropdown)}
-                    className="flex items-center gap-2 px-3.5 py-1.5 bg-bg border-[1.5px] border-border rounded-full text-sm font-medium text-text hover:border-primary transition-all cursor-pointer max-sm:px-2.5 max-sm:gap-1.5"
+                    className="flex items-center gap-2 px-3.5 py-1.5 bg-surface border-[1.5px] border-border rounded-full text-sm font-medium text-text hover:border-primary transition-all cursor-pointer max-sm:px-2.5 max-sm:gap-1.5"
                   >
                     <div className="w-7 h-7 bg-gradient-to-br from-primary to-primary-light rounded-full flex items-center justify-center text-white text-xs font-bold">
                       {getInitials(user.full_name)}
@@ -169,7 +172,7 @@ export default function Header() {
                                     if (plan) { setSubDetailData(plan); setSubDetailOpen(true); }
                                     setUserDropdown(false);
                                   }}
-                                  className="text-[10px] text-purple-600 font-semibold hover:text-purple-800 whitespace-nowrap px-2 py-1 rounded-md hover:bg-purple-50 transition-colors cursor-pointer bg-transparent border-none"
+                                  className="text-[10px] text-purple-600 font-semibold hover:text-purple-800 whitespace-nowrap px-2 py-1 rounded-md hover:bg-purple-500/10 transition-colors cursor-pointer bg-transparent border-none"
                                 >
                                   Подробнее
                                 </button>
@@ -197,9 +200,18 @@ export default function Header() {
                           >
                             <Share2 size={14} /> Рефералы
                           </button>
+                          {user?.is_seller && (
+                            <Link
+                              to="/seller"
+                              onClick={() => setUserDropdown(false)}
+                              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-text rounded-lg hover:bg-primary/8 hover:text-primary transition-all whitespace-nowrap"
+                            >
+                              <Store size={14} /> Кабинет продавца
+                            </Link>
+                          )}
                           <button
                             onClick={() => { setUserDropdown(false); logout(); show('Вы вышли из аккаунта', 'success'); }}
-                            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-danger rounded-lg hover:bg-red-50 transition-all cursor-pointer whitespace-nowrap"
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-danger rounded-lg hover:bg-red-500/10 transition-all cursor-pointer whitespace-nowrap"
                           >
                             <LogOut size={14} /> Выйти
                           </button>
@@ -210,13 +222,13 @@ export default function Header() {
                 </div>
               ) : isQuickSession && quickOrdersEnabled ? (
                 <div className="flex items-center gap-1.5">
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200 rounded-full text-[12px] font-bold text-amber-700 max-sm:px-2 max-sm:text-[10px]">
+                  <div className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 border border-amber-500/20 rounded-full text-[12px] font-bold text-amber-400 max-sm:px-2 max-sm:text-[10px]">
                     <Zap size={13} className="text-amber-500" />
                     <span className="max-sm:hidden">Быстрый заказ</span>
                   </div>
                   <button
                     onClick={() => { endQuickSession(); show('Сессия быстрого заказа завершена', 'success'); }}
-                    className="flex items-center gap-1 px-2.5 py-1.5 bg-red-50 border border-red-200 rounded-full text-[11px] font-semibold text-danger hover:bg-red-100 transition-all cursor-pointer max-sm:px-2"
+                    className="flex items-center gap-1 px-2.5 py-1.5 bg-red-500/10 border border-red-500/20 rounded-full text-[11px] font-semibold text-danger hover:bg-red-500/20 transition-all cursor-pointer max-sm:px-2"
                     title="Завершить сессию"
                   >
                     <LogOut size={12} />
@@ -236,7 +248,7 @@ export default function Header() {
                   )}
                   <button
                     onClick={() => openAuth('login')}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-full text-sm font-semibold shadow-[0_4px_20px_rgba(46,125,50,0.25)] hover:-translate-y-0.5 hover:shadow-[0_6px_24px_rgba(46,125,50,0.35)] transition-all cursor-pointer max-sm:px-3 max-sm:py-1.5 max-sm:text-xs"
+                    className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-br from-primary to-primary-dark text-white border-none rounded-full text-sm font-semibold shadow-[0_4px_20px_rgba(107,165,215,0.3)] hover:-translate-y-0.5 hover:shadow-[0_6px_24px_rgba(107,165,215,0.45)] transition-all cursor-pointer max-sm:px-3 max-sm:py-1.5 max-sm:text-xs"
                   >
                     <LogIn size={16} />
                     <span>Войти</span>
@@ -258,12 +270,15 @@ export default function Header() {
 
       {/* Mobile Menu */}
       {menuOpen && (
-        <div className="fixed top-[68px] max-sm:top-14 left-0 right-0 bg-white border-b border-border shadow-lg z-[1010] flex flex-col gap-2 p-4 md:hidden">
+        <div className="fixed top-[68px] max-sm:top-14 left-0 right-0 bg-card border-b border-border shadow-lg z-[1010] flex flex-col gap-2 p-4 md:hidden">
           <button onClick={() => { setMenuOpen(false); scrollToSection('#products'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">Каталог</button>
           <button onClick={() => { setMenuOpen(false); scrollToSection('#features'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">О нас</button>
           <Link to="/forums" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all">Форумы</Link>
           {user?.is_vip && (
-            <Link to="/vip" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-4 py-3 text-[15px] font-bold rounded-lg bg-gradient-to-r from-yellow-400/10 to-yellow-600/10 text-yellow-700 hover:from-yellow-400/20 hover:to-yellow-600/20 transition-all"><Crown size={16} /> VIP Каталог</Link>
+            <Link to="/vip" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-4 py-3 text-[15px] font-bold rounded-lg bg-gradient-to-r from-amber-500/10 to-amber-700/10 text-amber-600 hover:from-amber-500/20 hover:to-amber-700/20 transition-all"><Crown size={16} /> VIP Каталог</Link>
+          )}
+          {user?.is_seller && (
+            <Link to="/seller" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-4 py-3 text-[15px] font-bold rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all"><Store size={16} /> Кабинет продавца</Link>
           )}
           <button onClick={() => { setMenuOpen(false); scrollToSection('#reviews'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">Отзывы</button>
           {user && (
@@ -307,18 +322,18 @@ export default function Header() {
                 <button onClick={() => { setMenuOpen(false); openProfile(); }} className="w-full flex items-center gap-2 px-4 py-3 text-sm font-medium bg-bg text-primary border border-primary/25 rounded-lg mb-2 cursor-pointer">
                   <UserPen size={16} /> Профиль
                 </button>
-                <button onClick={() => { setMenuOpen(false); logout(); show('Вы вышли из аккаунта', 'success'); }} className="w-full flex items-center gap-2 px-4 py-3 text-sm font-medium bg-red-50/50 text-danger border border-danger/20 rounded-lg cursor-pointer">
+                <button onClick={() => { setMenuOpen(false); logout(); show('Вы вышли из аккаунта', 'success'); }} className="w-full flex items-center gap-2 px-4 py-3 text-sm font-medium bg-red-500/10 text-danger border border-danger/20 rounded-lg cursor-pointer">
                   <LogOut size={16} /> Выйти
                 </button>
               </>
             ) : isQuickSession && quickOrdersEnabled ? (
-              <button onClick={() => { setMenuOpen(false); endQuickSession(); show('Сессия быстрого заказа завершена', 'success'); }} className="w-full flex items-center gap-2 px-4 py-3 text-sm font-semibold bg-red-50 text-danger border border-danger/20 rounded-lg cursor-pointer">
+              <button onClick={() => { setMenuOpen(false); endQuickSession(); show('Сессия быстрого заказа завершена', 'success'); }} className="w-full flex items-center gap-2 px-4 py-3 text-sm font-semibold bg-red-500/10 text-danger border border-danger/20 rounded-lg cursor-pointer">
                 <LogOut size={16} /> Завершить быстрый заказ
               </button>
             ) : (
               <>
                 {quickOrdersEnabled && (
-                  <button onClick={() => { setMenuOpen(false); openCodeModal(); }} className="w-full flex items-center gap-2 px-4 py-3 text-sm font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-lg mb-2 cursor-pointer">
+                  <button onClick={() => { setMenuOpen(false); openCodeModal(); }} className="w-full flex items-center gap-2 px-4 py-3 text-sm font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-lg mb-2 cursor-pointer">
                     <Zap size={16} /> Быстрый заказ
                   </button>
                 )}

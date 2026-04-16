@@ -97,7 +97,7 @@ export default function Reviews() {
           <div className="text-center">
             <button
               onClick={() => setModalOpen(true)}
-              className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-sm font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-sm font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] transition-all"
             >
               <MessageSquarePlus size={18} />
               Оставить отзыв
@@ -149,7 +149,7 @@ export default function Reviews() {
                   value={text}
                   onChange={e => setText(e.target.value)}
                   placeholder="Расскажите о вашем опыте..."
-                  className="w-full p-3.5 border-[1.5px] border-border rounded-xl text-sm text-text bg-white resize-y min-h-[100px] focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]"
+                  className="w-full p-3.5 border-[1.5px] border-border rounded-xl text-sm text-text bg-white resize-y min-h-[100px] focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
                 />
                 <button
                   onClick={async () => {
@@ -158,7 +158,7 @@ export default function Reviews() {
                     setModalOpen(false);
                   }}
                   disabled={submitting}
-                  className="mt-4 w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="mt-4 w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <Send size={16} />
                   {submitting ? 'Отправляем...' : 'Отправить отзыв'}

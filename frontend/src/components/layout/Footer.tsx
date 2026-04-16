@@ -4,48 +4,48 @@ import TelegramIcon from '../ui/TelegramIcon';
 
 export default function Footer() {
   return (
-    <footer className="bg-[#1A2332] text-white pt-12 pb-7 max-sm:pt-9 max-sm:pb-20">
+    <footer className="bg-surface text-text pt-12 pb-7 max-sm:pt-9 max-sm:pb-20 border-t border-border">
       <div className="max-w-[1200px] mx-auto px-5">
         <div className="grid grid-cols-[1.5fr_1fr_1fr] gap-10 mb-10 max-md:grid-cols-2 max-sm:grid-cols-1 max-sm:gap-6">
           <div>
-            <div className="text-[22px] font-extrabold mb-2">1Кооперативный</div>
-            <p className="text-[13px] text-white/50 leading-relaxed max-w-[260px]">
-              Закрытый потребительский кооператив. Совместные закупки качественных продуктов по выгодным ценам для участников.
+            <div className="text-[22px] font-extrabold mb-2"><span className="text-primary">1-й</span> Альтернативный</div>
+            <p className="text-[13px] text-muted leading-relaxed max-w-[260px]">
+              Альтернативный кооператив. Совместные закупки качественных продуктов по выгодным ценам для участников.
             </p>
             <div className="flex gap-2.5 mt-4">
-              <a href="https://t.me/coop1" target="_blank" rel="noreferrer" className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center text-white hover:bg-[#2CA5E0] transition-all">
+              <a href="https://t.me/coop1" target="_blank" rel="noreferrer" className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary hover:bg-[#2CA5E0] hover:text-white transition-all">
                 <TelegramIcon size={17} />
               </a>
-              <a href="tel:+79200002929" className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center text-white hover:bg-primary transition-all">
+              <a href="tel:+79200002929" className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary hover:bg-primary hover:text-white transition-all">
                 <Phone size={16} />
               </a>
             </div>
           </div>
           <div>
-            <h4 className="text-[13px] font-bold uppercase tracking-wider mb-3.5">Навигация</h4>
+            <h4 className="text-[13px] font-bold uppercase tracking-wider mb-3.5 text-text">Навигация</h4>
             <div className="flex flex-col gap-2.5">
-              <a href="/#products" className="text-white/50 text-sm hover:text-white transition-colors">Каталог</a>
-              <a href="/#features" className="text-white/50 text-sm hover:text-white transition-colors">О кооперативе</a>
-              <Link to="/forums" className="text-white/50 text-sm hover:text-white transition-colors">Форумы</Link>
-              <a href="/#reviews" className="text-white/50 text-sm hover:text-white transition-colors">Отзывы</a>
+              <a href="/#products" className="text-muted text-sm hover:text-primary transition-colors">Каталог</a>
+              <a href="/#features" className="text-muted text-sm hover:text-primary transition-colors">О кооперативе</a>
+              <Link to="/forums" className="text-muted text-sm hover:text-primary transition-colors">Форумы</Link>
+              <a href="/#reviews" className="text-muted text-sm hover:text-primary transition-colors">Отзывы</a>
             </div>
           </div>
           <div className="max-sm:hidden">
-            <h4 className="text-[13px] font-bold uppercase tracking-wider mb-3.5">Контакты</h4>
+            <h4 className="text-[13px] font-bold uppercase tracking-wider mb-3.5 text-text">Контакты</h4>
             <div className="flex flex-col gap-2.5">
-              <a href="tel:+79200002929" className="text-white/50 text-sm hover:text-white transition-colors flex items-center gap-2">
+              <a href="tel:+79200002929" className="text-muted text-sm hover:text-primary transition-colors flex items-center gap-2">
                 <Phone size={13} /> +7 920 000-29-29
               </a>
-              <a href="mailto:kooperativnomer1@gmail.com" className="text-white/50 text-sm hover:text-white transition-colors flex items-center gap-2">
+              <a href="mailto:kooperativnomer1@gmail.com" className="text-muted text-sm hover:text-primary transition-colors flex items-center gap-2">
                 <Mail size={13} /> kooperativnomer1@gmail.com
               </a>
-              <span className="text-white/35 text-[11px] ml-5">Вопросы и коммерческие предложения</span>
+              <span className="text-light text-[11px] ml-5">Вопросы и коммерческие предложения</span>
             </div>
           </div>
         </div>
-        <div className="flex items-center justify-between pt-6 border-t border-white/8 max-sm:flex-col max-sm:gap-2 max-sm:text-center">
-          <span className="text-[13px] text-white/35">© 2026 1Кооперативный. Все права защищены.</span>
-          <span className="text-[13px] text-white/35">Закрытый потребительский кооператив</span>
+        <div className="flex items-center justify-between pt-6 border-t border-border max-sm:flex-col max-sm:gap-2 max-sm:text-center">
+          <span className="text-[13px] text-light">© 2026 1-й альтернативный кооператив. Все права защищены.</span>
+          <span className="text-[13px] text-light">Альтернативный кооператив</span>
         </div>
       </div>
     </footer>

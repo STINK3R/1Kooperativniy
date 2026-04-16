@@ -10,7 +10,7 @@ interface AddressFieldsProps {
   onChange: (value: string) => void;
 }
 
-const INPUT_CLS = 'w-full pl-9 pr-3 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(46,125,50,0.1)] transition-all font-[inherit]';
+const INPUT_CLS = 'w-full pl-9 pr-3 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]';
 const INPUT_DISABLED_CLS = 'w-full pl-9 pr-3 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-muted bg-gray-50 cursor-not-allowed font-[inherit] opacity-60';
 const ICON_CLS = 'absolute left-3 top-3 text-muted pointer-events-none z-10';
 const CONTAINER_CLS = 'relative';

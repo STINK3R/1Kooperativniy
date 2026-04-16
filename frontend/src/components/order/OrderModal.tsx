@@ -214,8 +214,8 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
 
           {/* Form */}
           <div className="mb-4">
-            <label className="block text-[13px] font-semibold text-text mb-1.5">ФИО *</label>
-            <input value={fullName} onChange={e => setFullName(e.target.value)} className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit]" />
+            <label className="block text-[13px] font-semibold text-text mb-1.5">Имя *</label>
+            <input value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Ваше имя" className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit]" />
           </div>
           <div className="mb-4">
             <label className="block text-[13px] font-semibold text-text mb-1.5">Телефон *</label>
@@ -277,7 +277,7 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
                     }
                   }}
                   disabled={promoLoading || !promoInput.trim()}
-                  className="px-4 py-2.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-lg text-sm font-bold border-none cursor-pointer hover:opacity-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                  className="px-4 py-2.5 bg-gradient-to-br from-primary to-primary-dark text-white rounded-lg text-sm font-bold border-none cursor-pointer hover:opacity-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                 >
                   {promoLoading ? <Loader2 size={14} className="animate-spin" /> : 'Применить'}
                 </button>
@@ -295,7 +295,7 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
           <button
             onClick={handleSubmit}
             disabled={submitting}
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-lg text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-dark text-white rounded-lg text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.3)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {submitting ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
             {submitting ? 'Обработка...' : 'Подтвердить заказ'}

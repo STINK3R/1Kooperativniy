@@ -15,10 +15,65 @@ from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
 from ..utils import rate_limited, rate_limited_auth, rate_limited_email, check_brute_force, record_login_fail, record_login_success, hash_password, verify_password, sanitize_string, validate_upload, _find_forum_by_normalized_address, _ensure_local_forum, normalize_address_key
-from ..email_service import email_welcome, email_order_confirmation, email_admin_new_order, email_forgot_password, email_verification_code
-from ..config import DEVELOPMENT_FEE
+from ..email_service import email_welcome, email_order_confirmation, email_admin_new_order, email_forgot_password, email_verification_code, email_seller_new_order
+from ..config import DEVELOPMENT_FEE, UPLOAD_DIR
+
+import os
+import time
 
 bp = Blueprint('public', __name__)
+
+
+# ── Public file upload (for authenticated users, e.g. sellers) ──
+@bp.route("/api/upload", methods=["POST"])
+def api_public_upload():
+    if rate_limited():
+        return jsonify({"error": "rate limit"}), 429
+    # Verify user is authenticated (and approved)
+    user_id = request.form.get("user_id")
+    if not user_id:
+        return jsonify({"error": "Требуется авторизация"}), 401
+    try:
+        uid = int(user_id)
+        with get_db() as cur:
+            cur.execute("SELECT id, is_approved, is_blocked, is_seller FROM coop_users WHERE id = %s", (uid,))
+            u = cur.fetchone()
+            if not u:
+                return jsonify({"error": "Пользователь не найден"}), 401
+            if u.get("is_blocked"):
+                return jsonify({"error": "Аккаунт заблокирован"}), 403
+            if not u.get("is_approved"):
+                return jsonify({"error": "Аккаунт не одобрен"}), 403
+    except Exception:
+        return jsonify({"error": "Неверный пользователь"}), 401
+
+    if "file" not in request.files:
+        return jsonify({"error": "No file"}), 400
+    f = request.files["file"]
+    is_valid, err_msg = validate_upload(f)
+    if not is_valid:
+        return jsonify({"error": err_msg}), 400
+    ext = f.filename.rsplit(".", 1)[-1].lower() if "." in f.filename else "bin"
+    prefix = sanitize_string(request.form.get("prefix", "file"), 50)
+    prefix = prefix.replace('/', '_').replace('\\', '_').replace('..', '_')
+    # Force user prefix so uploaded files are traceable
+    prefix = f"u{uid}_{prefix}"
+    old_url = request.form.get("old_url", "")
+    filename = f"{prefix}_{int(time.time() * 1000)}.{ext}"
+    filepath = os.path.join(UPLOAD_DIR, filename)
+    f.save(filepath)
+    public_url = f"/uploads/{filename}"
+    # Allow user to delete only their own files (matching u{uid}_ prefix)
+    if old_url and old_url.startswith("/uploads/") and '..' not in old_url:
+        old_basename = os.path.basename(old_url.replace("/uploads/", ""))
+        if old_basename.startswith(f"u{uid}_"):
+            old_path = os.path.join(UPLOAD_DIR, old_basename)
+            if os.path.exists(old_path):
+                try:
+                    os.remove(old_path)
+                except Exception:
+                    pass
+    return jsonify({"url": public_url})
 
 
 # ── Main data endpoint ─────────────────────────
@@ -44,6 +99,43 @@ def api_data():
                 img_map[pid].append(img)
             for p in prods:
                 p["images"] = img_map.get(p["id"], [])
+            # Append approved seller products (marketplace items) so they appear in the catalog
+            try:
+                cur.execute("""
+                    SELECT sp.*, u.full_name AS seller_name, u.phone AS seller_phone
+                    FROM coop_seller_products sp
+                    LEFT JOIN coop_users u ON sp.seller_id = u.id
+                    WHERE COALESCE(sp.approval_status, 'approved') = 'approved'
+                      AND COALESCE(sp.is_available, TRUE) = TRUE
+                    ORDER BY sp.created_at ASC
+                """)
+                seller_prods = _rows_to_list(cur.fetchall())
+                # Namespace IDs to avoid collisions with regular products (negative range)
+                for sp in seller_prods:
+                    sp["original_id"] = sp["id"]
+                    sp["id"] = -int(sp["id"])  # negative = seller product marker
+                    sp["is_seller_product"] = True
+                    sp["supplier_id"] = None
+                    sp["product_type"] = sp.get("product_type") or "piece"
+                    # Build images list from gallery_urls + image_url
+                    images = []
+                    if sp.get("image_url"):
+                        images.append({"id": 0, "image_url": sp["image_url"], "sort_order": 0})
+                    gallery = sp.get("gallery_urls")
+                    if gallery:
+                        try:
+                            urls = json.loads(gallery) if isinstance(gallery, str) else gallery
+                            if isinstance(urls, list):
+                                for i, u in enumerate(urls):
+                                    if isinstance(u, str) and u:
+                                        images.append({"id": i + 1, "image_url": u, "sort_order": i + 1})
+                        except Exception:
+                            pass
+                    sp["images"] = images
+                prods.extend(seller_prods)
+            except Exception:
+                # Table may not exist yet on a fresh install
+                pass
             cur.execute("SELECT * FROM coop_suppliers ORDER BY name ASC")
             supps = _rows_to_list(cur.fetchall())
             cur.execute("SELECT * FROM coop_music ORDER BY sort_order ASC")
@@ -270,6 +362,23 @@ def api_reset_password():
 # ── Orders ─────────────────────────────────────
 @bp.route("/api/orders", methods=["POST"])
 def api_create_order():
+    """Create an order.
+
+    Cart items are classified into two buckets:
+      • Regular cooperative products  → inserted into coop_orders (with the
+        development fee and any promo discount). This is the central record the
+        admin handles on the main "Заказы" tab and the customer sees in their
+        order history.
+      • Seller marketplace products (id < 0 in the merged /api/data response,
+        resolved to their seller_id via coop_seller_products) → inserted into
+        coop_seller_orders, one row per seller. Sellers see these in their
+        dashboard; admin sees them under Продавцы → Заказы.
+
+    No duplication: a seller item appears ONLY in coop_seller_orders and the
+    development fee / promo code apply ONLY to the regular cooperative slice.
+    If the cart contains only seller items, coop_orders is skipped entirely and
+    the first seller-order is returned to the frontend as the primary order.
+    """
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     d = request.json or {}
@@ -281,91 +390,224 @@ def api_create_order():
     d["phone"] = sanitize_string(d["phone"], 30)
     d["address"] = sanitize_string(d["address"], 500)
     d["comment"] = sanitize_string(d.get("comment") or "", 1000)
-    total_with_fee = float(d["total"]) + DEVELOPMENT_FEE
     items_raw = d["items"]
     if isinstance(items_raw, str):
-        items_list = json.loads(items_raw)
-    else:
-        items_list = items_raw
-    items_list.append({"name": "На развитие, поддержание сайта и продвижение проекта", "qty": 1, "price": DEVELOPMENT_FEE})
-
-    # Handle promo code discount
-    promo_code = (d.get("promo_code") or "").strip().upper()
-    discount_amount = 0
-    promo_id = None
-    if promo_code and d.get("user_id"):
         try:
-            with get_db() as cur:
-                cur.execute(
-                    "SELECT * FROM coop_promo_codes WHERE code = %s AND is_active = TRUE LIMIT 1",
-                    (promo_code,)
-                )
-                promo = cur.fetchone()
-                if promo:
-                    valid = True
-                    if promo.get("expires_at"):
-                        cur.execute("SELECT NOW() > %s AS expired", (promo["expires_at"],))
-                        if cur.fetchone().get("expired"):
-                            valid = False
-                    max_act = promo.get("max_activations")
-                    cur_act = promo.get("current_activations", 0)
-                    if max_act is not None and cur_act >= max_act:
-                        valid = False
-                    cur.execute(
-                        "SELECT id FROM coop_promo_usages WHERE promo_id = %s AND user_id = %s LIMIT 1",
-                        (promo["id"], d["user_id"])
-                    )
-                    if cur.fetchone():
-                        valid = False
-                    if valid:
-                        discount_amount = float(promo["discount_amount"])
-                        promo_id = promo["id"]
+            items_list = json.loads(items_raw)
         except Exception:
-            pass
+            items_list = []
+    else:
+        items_list = items_raw or []
+    if not isinstance(items_list, list) or not items_list:
+        return jsonify({"error": "Пустой заказ"}), 400
 
-    if discount_amount > 0:
-        total_with_fee = max(0, total_with_fee - discount_amount)
+    def _item_subtotal(it: dict) -> float:
+        try:
+            return float(it.get("price") or 0) * int(it.get("qty") or it.get("quantity") or 1)
+        except Exception:
+            return 0.0
 
-    items_json = json.dumps(items_list, ensure_ascii=False)
+    promo_code_input = (d.get("promo_code") or "").strip().upper()
+
     try:
         with get_db() as cur:
-            # Ensure promo columns exist on orders table (safe before v9 migration)
-            cur.execute("""
-                DO $$ BEGIN ALTER TABLE coop_orders ADD COLUMN promo_code VARCHAR(50) DEFAULT NULL; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
-                DO $$ BEGIN ALTER TABLE coop_orders ADD COLUMN discount_amount NUMERIC(12,2) DEFAULT 0; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
-            """)
-            cur.execute(
-                """INSERT INTO coop_orders (full_name, phone, address, comment, items, total, status, user_id, promo_code, discount_amount)
-                   VALUES (%s, %s, %s, %s, %s, %s, 'new', %s, %s, %s) RETURNING *""",
-                (d["full_name"], d["phone"], d["address"], d.get("comment", ""),
-                 items_json, total_with_fee, d.get("user_id"),
-                 promo_code if promo_id else None, discount_amount)
-            )
-            created = _row_to_dict(cur.fetchone())
-            # Record promo usage
-            if promo_id and created:
-                cur.execute(
-                    "INSERT INTO coop_promo_usages (promo_id, user_id, order_id) VALUES (%s, %s, %s)",
-                    (promo_id, d.get("user_id"), created["id"])
-                )
-                cur.execute(
-                    "UPDATE coop_promo_codes SET current_activations = current_activations + 1 WHERE id = %s",
-                    (promo_id,)
-                )
-            if created and d.get("user_id"):
-                cur.execute("SELECT email, full_name FROM coop_users WHERE id = %s LIMIT 1", (d["user_id"],))
-                u = cur.fetchone()
-                if u and u.get("email"):
-                    email_order_confirmation(
-                        u["full_name"], u["email"],
-                        created["id"], float(created.get("total", 0)), created.get("items", "[]")
+            # ── 1. Classify items: regular vs seller groups ─────────
+            regular_items: list = []
+            seller_groups: dict = {}  # seller_id -> list of items
+            for it in items_list:
+                if not isinstance(it, dict):
+                    continue
+                try:
+                    iid = int(it.get("id") or 0)
+                except (TypeError, ValueError):
+                    iid = 0
+                if iid < 0:
+                    orig_id = -iid
+                    sp_row = None
+                    try:
+                        cur.execute(
+                            "SELECT seller_id FROM coop_seller_products WHERE id = %s LIMIT 1",
+                            (orig_id,)
+                        )
+                        sp_row = cur.fetchone()
+                    except Exception:
+                        sp_row = None
+                    if sp_row and sp_row.get("seller_id"):
+                        sid = int(sp_row["seller_id"])
+                        seller_groups.setdefault(sid, []).append(it)
+                        continue
+                    # Phantom seller item (product was deleted) — drop it.
+                    continue
+                regular_items.append(it)
+
+            has_regular = len(regular_items) > 0
+            has_sellers = len(seller_groups) > 0
+            if not has_regular and not has_sellers:
+                return jsonify({"error": "Пустой заказ"}), 400
+
+            # ── 2. Promo code (applies only to the cooperative slice) ─
+            discount_amount = 0.0
+            promo_id = None
+            if has_regular and promo_code_input and d.get("user_id"):
+                try:
+                    cur.execute(
+                        "SELECT * FROM coop_promo_codes WHERE code = %s AND is_active = TRUE LIMIT 1",
+                        (promo_code_input,)
                     )
-            email_admin_new_order(
-                created["id"], d["full_name"], d["phone"],
-                float(created.get("total", 0)), created.get("items", "[]")
-            )
-        return jsonify(created)
-    except Exception as e:
+                    promo = cur.fetchone()
+                    if promo:
+                        valid = True
+                        if promo.get("expires_at"):
+                            cur.execute("SELECT NOW() > %s AS expired", (promo["expires_at"],))
+                            if cur.fetchone().get("expired"):
+                                valid = False
+                        max_act = promo.get("max_activations")
+                        cur_act = promo.get("current_activations", 0)
+                        if max_act is not None and cur_act >= max_act:
+                            valid = False
+                        cur.execute(
+                            "SELECT id FROM coop_promo_usages WHERE promo_id = %s AND user_id = %s LIMIT 1",
+                            (promo["id"], d["user_id"])
+                        )
+                        if cur.fetchone():
+                            valid = False
+                        if valid:
+                            discount_amount = float(promo["discount_amount"])
+                            promo_id = promo["id"]
+                except Exception:
+                    pass
+
+            # ── 3. Compute totals from items (ignore frontend total to prevent mismatch) ─
+            regular_subtotal = sum(_item_subtotal(it) for it in regular_items)
+
+            # ── 4. Create coop_orders (only if there are regular items) ─
+            created = None
+            if has_regular:
+                coop_items = list(regular_items)
+                coop_items.append({
+                    "name": "На развитие, поддержание сайта и продвижение проекта",
+                    "qty": 1, "price": DEVELOPMENT_FEE
+                })
+                coop_total = regular_subtotal + DEVELOPMENT_FEE
+                if discount_amount > 0:
+                    coop_total = max(0, coop_total - discount_amount)
+                cur.execute("""
+                    DO $$ BEGIN ALTER TABLE coop_orders ADD COLUMN promo_code VARCHAR(50) DEFAULT NULL; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+                    DO $$ BEGIN ALTER TABLE coop_orders ADD COLUMN discount_amount NUMERIC(12,2) DEFAULT 0; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+                """)
+                cur.execute(
+                    """INSERT INTO coop_orders (full_name, phone, address, comment, items, total, status, user_id, promo_code, discount_amount)
+                       VALUES (%s, %s, %s, %s, %s, %s, 'new', %s, %s, %s) RETURNING *""",
+                    (d["full_name"], d["phone"], d["address"], d.get("comment", ""),
+                     json.dumps(coop_items, ensure_ascii=False), coop_total, d.get("user_id"),
+                     promo_code_input if promo_id else None, discount_amount)
+                )
+                created = _row_to_dict(cur.fetchone())
+                if promo_id and created:
+                    cur.execute(
+                        "INSERT INTO coop_promo_usages (promo_id, user_id, order_id) VALUES (%s, %s, %s)",
+                        (promo_id, d.get("user_id"), created["id"])
+                    )
+                    cur.execute(
+                        "UPDATE coop_promo_codes SET current_activations = current_activations + 1 WHERE id = %s",
+                        (promo_id,)
+                    )
+
+            # ── 5. Create coop_seller_orders (one per seller) ────────
+            # Store tuples of (seller_id, order_id, items, total) for email fan-out
+            seller_order_rows: list = []
+            if has_sellers:
+                try:
+                    cur.execute("""
+                        CREATE TABLE IF NOT EXISTS coop_seller_orders (
+                            id SERIAL PRIMARY KEY,
+                            seller_id INTEGER NOT NULL REFERENCES coop_users(id) ON DELETE CASCADE,
+                            user_id INTEGER DEFAULT NULL,
+                            full_name VARCHAR(255) NOT NULL,
+                            phone VARCHAR(50) NOT NULL,
+                            address TEXT DEFAULT '',
+                            comment TEXT DEFAULT '',
+                            items TEXT NOT NULL DEFAULT '[]',
+                            total NUMERIC(12,2) DEFAULT 0,
+                            status VARCHAR(30) DEFAULT 'new',
+                            created_at TIMESTAMPTZ DEFAULT NOW()
+                        )
+                    """)
+                except Exception:
+                    pass
+                for sid, sitems in seller_groups.items():
+                    s_total = sum(_item_subtotal(si) for si in sitems)
+                    try:
+                        cur.execute(
+                            """INSERT INTO coop_seller_orders
+                               (seller_id, user_id, full_name, phone, address, comment, items, total, status)
+                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'new') RETURNING *""",
+                            (sid, d.get("user_id"), d["full_name"], d["phone"], d["address"],
+                             d.get("comment", ""), json.dumps(sitems, ensure_ascii=False), s_total)
+                        )
+                        row = _row_to_dict(cur.fetchone())
+                        if row and row.get("id"):
+                            seller_order_rows.append((sid, row, sitems, s_total))
+                    except Exception:
+                        # Don't let a seller insert failure block the rest
+                        pass
+
+            # ── 6. Emails ─────────────────────────────────────────────
+            # Customer confirmation: only for the cooperative slice (kept consistent
+            # with existing user-facing expectations). Sellers email directly.
+            if created and d.get("user_id"):
+                try:
+                    cur.execute("SELECT email, full_name FROM coop_users WHERE id = %s LIMIT 1", (d["user_id"],))
+                    u = cur.fetchone()
+                    if u and u.get("email"):
+                        email_order_confirmation(
+                            u["full_name"], u["email"],
+                            created["id"], float(created.get("total", 0)), created.get("items", "[]")
+                        )
+                except Exception:
+                    pass
+
+            # Admin email: only when there's a cooperative order (admin doesn't
+            # handle pure marketplace orders — sellers do)
+            if created:
+                try:
+                    email_admin_new_order(
+                        created["id"], d["full_name"], d["phone"],
+                        float(created.get("total", 0)), created.get("items", "[]")
+                    )
+                except Exception:
+                    pass
+
+            # Per-seller email: the seller receives customer contact + items + their slice total
+            for sid, so_row, sitems, s_total in seller_order_rows:
+                try:
+                    cur.execute("SELECT email, full_name FROM coop_users WHERE id = %s LIMIT 1", (sid,))
+                    seller_row = cur.fetchone()
+                    if seller_row and seller_row.get("email"):
+                        email_seller_new_order(
+                            seller_row.get("full_name") or "",
+                            seller_row["email"],
+                            so_row["id"],
+                            d["full_name"], d["phone"],
+                            json.dumps(sitems, ensure_ascii=False),
+                            float(s_total)
+                        )
+                except Exception:
+                    pass
+
+        # ── 7. Response ─────────────────────────────────────────
+        # Prefer the cooperative order as the primary response; otherwise return
+        # the first seller order with an is_seller_order marker so the frontend
+        # can show "Заказ #N принят" using an existing display path.
+        if created:
+            return jsonify(created)
+        if seller_order_rows:
+            _sid, so_row, _sitems, _stotal = seller_order_rows[0]
+            resp = dict(so_row)
+            resp["is_seller_order"] = True
+            return jsonify(resp)
+        return jsonify({"error": "Пустой заказ"}), 400
+    except Exception:
         return jsonify({"error": "Ошибка создания заказа"}), 500
 
 
@@ -379,12 +621,30 @@ def api_user_orders(user_id):
             orders = _rows_to_list(cur.fetchall())
             for o in orders:
                 o["is_vip"] = False
+                o["is_seller_order"] = False
             # Also include VIP orders
             cur.execute("SELECT * FROM coop_vip_orders WHERE user_id = %s ORDER BY created_at DESC", (user_id,))
             vip_orders = _rows_to_list(cur.fetchall())
             for o in vip_orders:
                 o["is_vip"] = True
-            all_orders = orders + vip_orders
+                o["is_seller_order"] = False
+            # Include marketplace (seller) orders so the buyer sees them in history too
+            seller_orders: list = []
+            try:
+                cur.execute("""
+                    SELECT o.*, u.full_name AS seller_name
+                    FROM coop_seller_orders o
+                    LEFT JOIN coop_users u ON u.id = o.seller_id
+                    WHERE o.user_id = %s
+                    ORDER BY o.created_at DESC
+                """, (user_id,))
+                seller_orders = _rows_to_list(cur.fetchall())
+                for o in seller_orders:
+                    o["is_vip"] = False
+                    o["is_seller_order"] = True
+            except Exception:
+                seller_orders = []
+            all_orders = orders + vip_orders + seller_orders
             all_orders.sort(key=lambda x: x.get("created_at", ""), reverse=True)
         return jsonify(all_orders or [])
     except:
@@ -1202,3 +1462,53 @@ def api_quick_order_submit():
         return jsonify(created)
     except Exception as e:
         return jsonify({"error": "Ошибка создания заказа"}), 500
+
+
+# ── Public Chat (no auth required) ────────────────
+@bp.route("/api/public-chat", methods=["GET"])
+def get_public_chat():
+    if rate_limited():
+        return jsonify({"error": "rate limit"}), 429
+    limit = min(int(request.args.get("limit", 50)), 100)
+    try:
+        with get_db() as cur:
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS coop_public_chat ("
+                "id SERIAL PRIMARY KEY, nickname VARCHAR(30) NOT NULL, "
+                "text TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW())"
+            )
+            cur.execute(
+                "SELECT * FROM coop_public_chat ORDER BY created_at DESC LIMIT %s",
+                (limit,)
+            )
+            msgs = _rows_to_list(cur.fetchall())
+            msgs.reverse()
+            return jsonify(msgs)
+    except Exception:
+        return jsonify([])
+
+
+@bp.route("/api/public-chat", methods=["POST"])
+def post_public_chat():
+    if rate_limited():
+        return jsonify({"error": "rate limit"}), 429
+    data = request.get_json(force=True, silent=True) or {}
+    nickname = sanitize_string(data.get("nickname", ""))[:30]
+    text = sanitize_string(data.get("text", ""))[:500]
+    if not nickname or not text:
+        return jsonify({"error": "nickname and text required"}), 400
+    try:
+        with get_db() as cur:
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS coop_public_chat ("
+                "id SERIAL PRIMARY KEY, nickname VARCHAR(30) NOT NULL, "
+                "text TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW())"
+            )
+            cur.execute(
+                "INSERT INTO coop_public_chat (nickname, text) VALUES (%s, %s) RETURNING *",
+                (nickname, text)
+            )
+            msg = _row_to_dict(cur.fetchone())
+            return jsonify(msg), 201
+    except Exception:
+        return jsonify({"error": "Ошибка отправки"}), 500

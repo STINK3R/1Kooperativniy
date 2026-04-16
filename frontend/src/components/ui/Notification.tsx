@@ -14,7 +14,7 @@ export default function Notification() {
             initial={{ opacity: 0, y: 40, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            className="flex items-center gap-3 bg-[#1A2332] text-white px-4 py-3 rounded-lg text-sm font-medium shadow-xl"
+            className="flex items-center gap-3 bg-card border border-border text-text px-4 py-3 rounded-lg text-sm font-medium shadow-xl"
           >
             {n.type === 'success' ? (
               <CheckCircle className="w-5 h-5 text-success shrink-0" />

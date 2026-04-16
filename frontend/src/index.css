@@ -1,18 +1,19 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #2E7D32;
-  --color-primary-light: #43A047;
-  --color-primary-dark: #1B5E20;
-  --color-secondary: #1565C0;
-  --color-bg: #F4F6F8;
+  --color-primary: #6BA5D7;
+  --color-primary-light: #A3CEEF;
+  --color-primary-dark: #5993C5;
+  --color-secondary: #BBD2EC;
+  --color-bg: #F5F8FD;
   --color-card: #FFFFFF;
-  --color-text: #1A1A2E;
-  --color-muted: #6B7280;
-  --color-light: #9CA3AF;
-  --color-border: #E5E7EB;
-  --color-danger: #e74c3c;
-  --color-success: #2ecc71;
+  --color-surface: #EDF3FA;
+  --color-text: #1E293B;
+  --color-muted: #64748B;
+  --color-light: #94A3B8;
+  --color-border: #C5D4EB;
+  --color-danger: #EF4444;
+  --color-success: #22C55E;
   --font-sans: 'Inter', 'Segoe UI', sans-serif;
 }
 
@@ -34,6 +35,7 @@ body {
   min-height: 100vh;
 }
 
+
 a {
   text-decoration: none;
 }
@@ -46,11 +48,11 @@ a {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d1d5db;
+  background: #BBD2EC;
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #9ca3af;
+  background: #A3CEEF;
 }
 
 /* Loading bar animation */
@@ -111,7 +113,7 @@ button, a, [role="button"] {
   position: fixed;
   border-radius: 50%;
   filter: blur(80px);
-  opacity: 0.04;
+  opacity: 0.08;
   pointer-events: none;
   z-index: -1;
   animation: float-blob 20s ease-in-out infinite;
@@ -139,11 +141,11 @@ input, textarea, select {
   scroll-margin-top: 80px;
 }
 
-/* DaData address suggestions — green highlight instead of yellow */
+/* DaData address suggestions — blue highlight */
 .dadata-highlight,
 .react-dadata--highlighted {
-  background: rgba(46, 125, 50, 0.15);
-  color: #2E7D32;
+  background: rgba(107, 165, 215, 0.2);
+  color: #5993C5;
   border-radius: 2px;
   padding: 0 1px;
 }
@@ -151,8 +153,20 @@ input, textarea, select {
 /* Override default react-dadata mark styles */
 .react-dadata__suggestions mark,
 .react-dadata mark {
-  background: rgba(46, 125, 50, 0.15) !important;
-  color: #2E7D32 !important;
+  background: rgba(107, 165, 215, 0.2) !important;
+  color: #5993C5 !important;
+}
+
+/* react-dadata dropdown */
+.react-dadata__suggestions {
+  background: var(--color-card) !important;
+  border-color: var(--color-border) !important;
+}
+.react-dadata__suggestion {
+  color: var(--color-text) !important;
+}
+.react-dadata__suggestion:hover {
+  background: var(--color-surface) !important;
 }
 
 /* ── Enhanced Animations ── */
@@ -163,15 +177,15 @@ input, textarea, select {
   100% { background-position: 200% 0; }
 }
 .animate-shimmer {
-  background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.4) 50%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(107,165,215,0.2) 50%, transparent 100%);
   background-size: 200% 100%;
   animation: shimmer 3s ease-in-out infinite;
 }
 
 /* Pulse glow for active subscription badges */
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.3); }
-  50% { box-shadow: 0 0 16px 4px rgba(139, 92, 246, 0.15); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(107, 165, 215, 0.3); }
+  50% { box-shadow: 0 0 16px 4px rgba(107, 165, 215, 0.15); }
 }
 .animate-pulse-glow {
   animation: pulse-glow 2.5s ease-in-out infinite;
@@ -183,7 +197,7 @@ input, textarea, select {
   50% { background-position: 100% 50%; }
 }
 .animate-gradient-text {
-  background: linear-gradient(270deg, #2E7D32, #43A047, #1565C0, #2E7D32);
+  background: linear-gradient(270deg, #5993C5, #6BA5D7, #A3CEEF, #5993C5);
   background-size: 300% 300%;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -234,15 +248,15 @@ input, textarea, select {
 }
 .hover-lift:hover {
   transform: translateY(-4px);
-  box-shadow: 0 12px 32px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.04);
+  box-shadow: 0 12px 32px rgba(107,165,215,0.15), 0 4px 12px rgba(0,0,0,0.06);
 }
 
 /* Glass morphism effect */
 .glass {
-  background: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: 1px solid rgba(197, 212, 235, 0.5);
 }
 
 /* Promo code success pulse */
@@ -250,6 +264,12 @@ input, textarea, select {
   0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); }
   70% { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); }
   100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+}
+
+/* Input focus overrides */
+input:focus, textarea:focus, select:focus {
+  border-color: var(--color-primary) !important;
+  box-shadow: 0 0 0 3px rgba(107, 165, 215, 0.15) !important;
 }
 .animate-success-pulse {
   animation: success-pulse 1.5s ease-out;

@@ -16,7 +16,7 @@ export default function MusicPlayer() {
       </button>
       <button
         onClick={toggle}
-        className={`w-[30px] h-[30px] bg-gradient-to-br from-primary to-primary-light text-white rounded-full flex items-center justify-center text-[13px] border-none cursor-pointer hover:shadow-[0_4px_20px_rgba(46,125,50,0.25)] hover:scale-110 transition-all max-[600px]:w-[26px] max-[600px]:h-[26px] max-[480px]:w-6 max-[480px]:h-6 ${playing ? 'animate-pulse' : ''}`}
+        className={`w-[30px] h-[30px] bg-gradient-to-br from-primary to-primary-light text-white rounded-full flex items-center justify-center text-[13px] border-none cursor-pointer hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] hover:scale-110 transition-all max-[600px]:w-[26px] max-[600px]:h-[26px] max-[480px]:w-6 max-[480px]:h-6 ${playing ? 'animate-pulse' : ''}`}
       >
         {playing ? <Pause size={13} /> : <Music size={13} />}
       </button>

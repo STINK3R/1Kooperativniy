@@ -59,7 +59,7 @@ export default function CartSidebar() {
         )}
       </AnimatePresence>
 
-      <div className={`fixed top-0 right-0 w-[420px] max-sm:w-full h-full bg-white z-[2100] flex flex-col shadow-[-8px_0_40px_rgba(0,0,0,0.15)] transition-transform duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] ${sidebarOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+      <div className={`fixed top-0 right-0 w-[420px] max-sm:w-full h-full bg-card z-[2100] flex flex-col shadow-[-8px_0_40px_rgba(107,165,215,0.15)] border-l border-border transition-transform duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] ${sidebarOpen ? 'translate-x-0' : 'translate-x-full'}`}>
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-5 border-b border-border max-sm:px-4 max-sm:py-4">
           <div className="flex items-center gap-2.5 text-xl font-bold text-text">
@@ -76,16 +76,16 @@ export default function CartSidebar() {
         <div className="flex-1 overflow-y-auto px-6 py-4 max-sm:px-4">
           {items.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center">
-              <div className="w-[100px] h-[100px] bg-[#F8F9FA] rounded-full flex items-center justify-center mb-6">
-                <ShoppingCart size={44} className="text-[#B0B8C1]" />
+              <div className="w-[100px] h-[100px] bg-surface rounded-full flex items-center justify-center mb-6">
+                <ShoppingCart size={44} className="text-muted" />
               </div>
-              <h3 className="text-[22px] font-bold text-[#1A1A2E] mb-3">Корзина пуста</h3>
-              <p className="text-[15px] text-[#6B7280] leading-snug mb-8 max-w-[240px] mx-auto">
+              <h3 className="text-[22px] font-bold text-text mb-3">Корзина пуста</h3>
+              <p className="text-[15px] text-muted leading-snug mb-8 max-w-[240px] mx-auto">
                 Добавьте свежие фермерские продукты из каталога
               </p>
               <button 
                 onClick={closeSidebar} 
-                className="px-8 py-3.5 bg-[#E8F0EA] text-primary font-bold text-[16px] rounded-2xl hover:bg-[#DCE7E0] transition-colors cursor-pointer w-full max-w-[280px]"
+                className="px-8 py-3.5 bg-primary/15 text-primary font-bold text-[16px] rounded-2xl hover:bg-primary/25 transition-colors cursor-pointer w-full max-w-[280px]"
               >
                 Перейти к покупкам
               </button>
@@ -187,7 +187,7 @@ export default function CartSidebar() {
           </div>
           <button
             onClick={handleCheckout}
-            className="w-full py-3.5 bg-gradient-to-br from-primary to-primary-light text-white border-none rounded-lg text-[15px] font-bold cursor-pointer shadow-[0_4px_20px_rgba(46,125,50,0.25)] hover:-translate-y-0.5 hover:shadow-[0_6px_24px_rgba(46,125,50,0.35)] transition-all"
+            className="w-full py-3.5 bg-gradient-to-br from-primary to-primary-dark text-white border-none rounded-lg text-[15px] font-bold cursor-pointer shadow-[0_4px_20px_rgba(107,165,215,0.3)] hover:-translate-y-0.5 hover:shadow-[0_6px_24px_rgba(107,165,215,0.45)] transition-all"
           >
             Оформить заказ
           </button>
