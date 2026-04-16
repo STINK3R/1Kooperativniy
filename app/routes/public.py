@@ -79,27 +79,91 @@ def api_public_upload():
 # ── Main data endpoint ─────────────────────────
 @bp.route("/api/data")
 def api_data():
+    """
+    Public catalog data. Each sub-query is wrapped in its own try/except so
+    a missing optional table (e.g. coop_product_images after a partial
+    migration on prod) can't kill the whole catalog response and leave the
+    site looking empty while admin still works.
+    """
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
+
+    cats: list = []
+    subcats: list = []
+    prods: list = []
+    supps: list = []
+    music: list = []
+
     try:
         with get_db() as cur:
-            cur.execute("SELECT * FROM coop_categories ORDER BY created_at ASC")
-            cats = _rows_to_list(cur.fetchall())
-            cur.execute("SELECT * FROM coop_subcategories ORDER BY created_at ASC")
-            subcats = _rows_to_list(cur.fetchall())
-            cur.execute("SELECT * FROM coop_products ORDER BY created_at ASC")
-            prods = _rows_to_list(cur.fetchall())
-            cur.execute("SELECT * FROM coop_product_images ORDER BY sort_order ASC, id ASC")
-            imgs = _rows_to_list(cur.fetchall())
-            img_map: dict = {}
-            for img in imgs:
-                pid = img.get("product_id")
-                if pid not in img_map:
-                    img_map[pid] = []
-                img_map[pid].append(img)
-            for p in prods:
-                p["images"] = img_map.get(p["id"], [])
-            # Append approved seller products (marketplace items) so they appear in the catalog
+            # Defensive, non-destructive: make sure the optional tables used
+            # below exist. CREATE TABLE IF NOT EXISTS is a no-op if the table
+            # is already present and never touches any row.
+            try:
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS coop_subcategories (
+                        id SERIAL PRIMARY KEY,
+                        category_id INTEGER REFERENCES coop_categories(id) ON DELETE CASCADE,
+                        name VARCHAR(255) NOT NULL,
+                        description TEXT DEFAULT '',
+                        created_at TIMESTAMPTZ DEFAULT NOW()
+                    )
+                """)
+            except Exception:
+                pass
+            try:
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS coop_product_images (
+                        id SERIAL PRIMARY KEY,
+                        product_id INTEGER REFERENCES coop_products(id) ON DELETE CASCADE,
+                        url TEXT NOT NULL,
+                        is_main BOOLEAN DEFAULT FALSE,
+                        sort_order INTEGER DEFAULT 0,
+                        created_at TIMESTAMPTZ DEFAULT NOW()
+                    )
+                """)
+            except Exception:
+                pass
+
+            # Categories
+            try:
+                cur.execute("SELECT * FROM coop_categories ORDER BY created_at ASC")
+                cats = _rows_to_list(cur.fetchall())
+            except Exception as e:
+                print(f"[/api/data] categories failed: {e}")
+
+            # Subcategories
+            try:
+                cur.execute("SELECT * FROM coop_subcategories ORDER BY created_at ASC")
+                subcats = _rows_to_list(cur.fetchall())
+            except Exception as e:
+                print(f"[/api/data] subcategories failed: {e}")
+
+            # Products — the one that really matters for the storefront
+            try:
+                cur.execute("SELECT * FROM coop_products ORDER BY created_at ASC")
+                prods = _rows_to_list(cur.fetchall())
+            except Exception as e:
+                print(f"[/api/data] products failed: {e}")
+
+            # Attach gallery images (best-effort)
+            try:
+                cur.execute("SELECT * FROM coop_product_images ORDER BY sort_order ASC, id ASC")
+                imgs = _rows_to_list(cur.fetchall())
+                img_map: dict = {}
+                for img in imgs:
+                    pid = img.get("product_id")
+                    if pid not in img_map:
+                        img_map[pid] = []
+                    img_map[pid].append(img)
+                for p in prods:
+                    p["images"] = img_map.get(p["id"], [])
+            except Exception as e:
+                print(f"[/api/data] product_images failed: {e}")
+                for p in prods:
+                    p.setdefault("images", [])
+
+            # Append approved seller products (marketplace items)
             try:
                 cur.execute("""
                     SELECT sp.*, u.full_name AS seller_name, u.phone AS seller_phone
@@ -110,14 +174,12 @@ def api_data():
                     ORDER BY sp.created_at ASC
                 """)
                 seller_prods = _rows_to_list(cur.fetchall())
-                # Namespace IDs to avoid collisions with regular products (negative range)
                 for sp in seller_prods:
                     sp["original_id"] = sp["id"]
                     sp["id"] = -int(sp["id"])  # negative = seller product marker
                     sp["is_seller_product"] = True
                     sp["supplier_id"] = None
                     sp["product_type"] = sp.get("product_type") or "piece"
-                    # Build images list from gallery_urls + image_url
                     images = []
                     if sp.get("image_url"):
                         images.append({"id": 0, "image_url": sp["image_url"], "sort_order": 0})
@@ -133,16 +195,44 @@ def api_data():
                             pass
                     sp["images"] = images
                 prods.extend(seller_prods)
-            except Exception:
-                # Table may not exist yet on a fresh install
-                pass
-            cur.execute("SELECT * FROM coop_suppliers ORDER BY name ASC")
-            supps = _rows_to_list(cur.fetchall())
-            cur.execute("SELECT * FROM coop_music ORDER BY sort_order ASC")
-            music = _rows_to_list(cur.fetchall())
-        return jsonify({"categories": cats, "subcategories": subcats, "products": prods, "suppliers": supps, "music": music})
+            except Exception as e:
+                # Table may not exist on a fresh install — don't let that
+                # empty the catalog.
+                print(f"[/api/data] seller_products failed: {e}")
+
+            # Suppliers
+            try:
+                cur.execute("SELECT * FROM coop_suppliers ORDER BY name ASC")
+                supps = _rows_to_list(cur.fetchall())
+            except Exception as e:
+                print(f"[/api/data] suppliers failed: {e}")
+
+            # Music
+            try:
+                cur.execute("SELECT * FROM coop_music ORDER BY sort_order ASC")
+                music = _rows_to_list(cur.fetchall())
+            except Exception as e:
+                print(f"[/api/data] music failed: {e}")
+
+        return jsonify({
+            "categories": cats,
+            "subcategories": subcats,
+            "products": prods,
+            "suppliers": supps,
+            "music": music,
+        })
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        # Even if the DB connection itself fails, return a structurally-valid
+        # response so the SPA doesn't silently crash the catalog page.
+        print(f"[/api/data] fatal: {e}")
+        return jsonify({
+            "categories": [],
+            "subcategories": [],
+            "products": [],
+            "suppliers": [],
+            "music": [],
+            "error": str(e),
+        }), 200
 
 
 # ── Auth ───────────────────────────────────────

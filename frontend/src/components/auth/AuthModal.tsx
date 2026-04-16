@@ -337,7 +337,7 @@ export default function AuthModal() {
             <label className="block text-[13px] font-semibold text-text mb-1.5">Телефон</label>
             <div className="relative">
               <Phone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <div className="absolute left-9 top-0 bottom-0 flex items-center text-[16px] leading-none text-text pointer-events-none select-none font-[inherit]">+7</div>
+              <div className="absolute left-9 inset-y-0 flex items-center text-[16px] text-text pointer-events-none select-none font-[inherit]">+7</div>
               <input
                 type="tel"
                 value={formatPhoneDisplay(getPhoneDigits(loginPhone))}
@@ -402,7 +402,7 @@ export default function AuthModal() {
               <label className="block text-[13px] font-semibold text-text mb-1.5">Телефон</label>
               <div className="relative">
                 <Phone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                <div className="absolute left-9 top-0 bottom-0 flex items-center text-[16px] leading-none text-text pointer-events-none select-none font-[inherit]">+7</div>
+                <div className="absolute left-9 inset-y-0 flex items-center text-[16px] text-text pointer-events-none select-none font-[inherit]">+7</div>
                 <input
                   type="tel"
                   value={formatPhoneDisplay(getPhoneDigits(regPhone))}

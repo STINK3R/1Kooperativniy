@@ -94,7 +94,7 @@ export default function Products() {
   const activeSubs = useMemo(() => {
     if (activeCategory === '__aktual__') {
       // Auto-generate subcategory pills from categories that have available products
-      const availProducts = products.filter(p => p.is_available === true);
+      const availProducts = products.filter(p => p.is_available !== false);
       const subPills: { id: number; category_id: number; name: string }[] = [];
       // Подписки first (actual subscription plans)
       if (subscriptionPlans.length > 0) {
@@ -127,13 +127,13 @@ export default function Products() {
     if (activeCategory === '__aktual__') {
       if (activeSubcategory === -999) {
         // Подписки subcategory in Актуальное
-        list = products.filter(p => p.requires_subscription && p.is_available === true);
+        list = products.filter(p => p.requires_subscription && p.is_available !== false);
       } else if (activeSubcategory && activeSubcategory < 0) {
         // Category subcategory in Актуальное — show ALL products from that category
         const catId = String(-activeSubcategory);
         list = products.filter(p => String(p.category_id) === catId);
       } else {
-        list = products.filter(p => p.is_available === true);
+        list = products.filter(p => p.is_available !== false);
       }
     } else if (activeCategory === '__subscriptions__') {
       list = products.filter(p => p.requires_subscription);
@@ -148,7 +148,7 @@ export default function Products() {
     return [...list].sort((a, b) => getBadgePriority(a.badge) - getBadgePriority(b.badge));
   }, [products, activeCategory, activeSubcategory, searchQuery]);
 
-  const availCount = products.filter(p => p.is_available === true).length;
+  const availCount = products.filter(p => p.is_available !== false).length;
   const key = `cat_${activeCategory || 'all'}_sub_${activeSubcategory || ''}`;
   const shown = shownCount[key] || PRODUCTS_PER_LOAD;
   const visible = filtered.slice(0, shown);
