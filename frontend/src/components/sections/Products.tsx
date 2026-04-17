@@ -315,8 +315,8 @@ export default function Products() {
               onClick={() => { setActiveSubcategory(null); setShownCount({}); }}
               className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border-[1.5px] transition-all cursor-pointer shrink-0 ${
                 !activeSubcategory
-                  ? 'bg-secondary/15 text-secondary border-secondary/40'
-                  : 'bg-white text-muted border-border hover:border-secondary hover:text-secondary'
+                  ? 'bg-primary text-white border-primary shadow-[0_2px_8px_rgba(107,165,215,0.35)]'
+                  : 'bg-white text-muted border-border hover:border-primary hover:text-primary'
               }`}
             >
               Все
@@ -335,13 +335,13 @@ export default function Products() {
                   onClick={() => { setActiveSubcategory(sc.id); setShownCount({}); }}
                   className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border-[1.5px] transition-all cursor-pointer shrink-0 ${
                     activeSubcategory === sc.id
-                      ? 'bg-secondary/15 text-secondary border-secondary/40'
-                      : 'bg-white text-muted border-border hover:border-secondary hover:text-secondary'
+                      ? 'bg-primary text-white border-primary shadow-[0_2px_8px_rgba(107,165,215,0.35)]'
+                      : 'bg-white text-muted border-border hover:border-primary hover:text-primary'
                   }`}
                 >
                   {sc.name}
                   {pillCount > 0 && (
-                    <span className={`text-[10px] px-1.5 rounded-[10px] ${activeSubcategory === sc.id ? 'bg-secondary/20' : 'bg-gray-100'}`}>{pillCount}</span>
+                    <span className={`text-[10px] px-1.5 rounded-[10px] ${activeSubcategory === sc.id ? 'bg-white/25 text-white' : 'bg-gray-100'}`}>{pillCount}</span>
                   )}
                 </button>
               );
