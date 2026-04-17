@@ -16,6 +16,8 @@ import MusicPrompt from './components/music/MusicPrompt';
 import SupportWidget from './components/support/SupportWidget';
 import SupportChatModal from './components/support/SupportChatModal';
 import SupportSection from './components/sections/SupportSection';
+import InstallPrompt from './components/pwa/InstallPrompt';
+import SWUpdateToast from './components/pwa/SWUpdateToast';
 
 const AuthModal = lazy(() => import('./components/auth/AuthModal'));
 const ForgotPassword = lazy(() => import('./components/auth/ForgotPassword'));
@@ -119,6 +121,8 @@ function App() {
       <MusicPrompt />
       <SupportWidget />
       <SupportChatModal />
+      <InstallPrompt />
+      <SWUpdateToast />
     </>
   );
 }

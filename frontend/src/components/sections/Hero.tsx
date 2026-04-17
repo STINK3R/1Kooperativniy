@@ -4,6 +4,7 @@ import { useAppStore, useAuthStore } from '../../store';
 import { useNotificationStore } from '../../store';
 import { API_BASE } from '../../api/client';
 import { useEffect, useState, useCallback, useRef } from 'react';
+import HeroTopTiles from './HeroTopTiles';
 
 export default function Hero() {
   const { products, categories, turnover } = useAppStore();
@@ -288,6 +289,17 @@ export default function Hero() {
           </div>
         </motion.div>
       </div>
+
+      {/* Hero action tiles — sit inside the hero section, sharing its background
+          and flowing below the main hero row. */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6, delay: 0.25 }}
+        className="relative z-[1] max-w-[1200px] mx-auto px-5 max-sm:px-4 mt-14 max-md:mt-10 max-sm:mt-8"
+      >
+        <HeroTopTiles />
+      </motion.div>
     </section>
   );
 }

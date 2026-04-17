@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MessageCircle, X, Send, ChevronLeft, Plus } from 'lucide-react';
-import { useAuthStore } from '../../store';
+import { MessageCircle, X, Send, ChevronLeft, Plus, Package, Check } from 'lucide-react';
+import { useAuthStore, useAppStore } from '../../store';
 import { useSupportStore } from '../../store/support';
 import {
   createSupportTicket,
@@ -9,7 +9,7 @@ import {
   fetchTicketMessages,
   sendTicketMessage,
 } from '../../api/client';
-import type { SupportTicket, SupportMessage } from '../../types';
+import type { SupportTicket, SupportMessage, Product } from '../../types';
 
 /**
  * Unified support chat modal — single source of truth for both the main-page
@@ -19,7 +19,8 @@ import type { SupportTicket, SupportMessage } from '../../types';
  */
 export default function SupportChatModal() {
   const { user } = useAuthStore();
-  const { isOpen, startInNew, close } = useSupportStore();
+  const { isOpen, startInNew, close, prefillSubject, prefillText, prefillProductId, showProductPicker } = useSupportStore();
+  const products = useAppStore((s) => s.products);
 
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [activeTicket, setActiveTicket] = useState<SupportTicket | null>(null);
@@ -33,6 +34,10 @@ export default function SupportChatModal() {
   const [guestName, setGuestName] = useState(() => {
     try { return localStorage.getItem('support_guest_name') || ''; } catch { return ''; }
   });
+  // Product-topic picker
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState('');
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   // Message input
   const [msgText, setMsgText] = useState('');
@@ -45,8 +50,22 @@ export default function SupportChatModal() {
       setActiveTicket(null);
       setShowNew(false);
       setMessages([]);
+      setSelectedProduct(null);
+      setPickerOpen(false);
+      setPickerQuery('');
       return;
     }
+
+    // Apply prefill from store (subject / text / product)
+    if (prefillSubject) setSubject(prefillSubject);
+    if (prefillText) setText(prefillText);
+    if (prefillProductId != null) {
+      const p = products.find(pp => pp.id === prefillProductId) || null;
+      setSelectedProduct(p);
+      if (p && !prefillSubject) setSubject(`Вопрос по товару: ${p.name}`);
+    }
+    setPickerOpen(!!showProductPicker);
+
     if (!user) {
       setShowNew(true);
       return;
@@ -61,7 +80,8 @@ export default function SupportChatModal() {
       .then(t => { setTickets(t); })
       .catch(() => { /* ignore */ })
       .finally(() => setLoading(false));
-  }, [isOpen, user, startInNew]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, user, startInNew, prefillSubject, prefillText, prefillProductId, showProductPicker]);
 
   useEffect(() => {
     if (activeTicket) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -85,16 +105,29 @@ export default function SupportChatModal() {
         /* ignore */
       }
     }
+    // If user selected a product as topic, prepend structured info to the message
+    // so admin sees which product the question relates to.
+    const finalSubject = selectedProduct
+      ? (subject.trim().startsWith('Вопрос по товару')
+          ? subject.trim()
+          : `Вопрос по товару: ${selectedProduct.name}`)
+      : subject.trim();
+    const finalText = selectedProduct
+      ? `[Товар: ${selectedProduct.name}${selectedProduct.price ? `, ${selectedProduct.price}₽` : ''}]\n\n${text.trim()}`
+      : text.trim();
     setLoading(true);
     try {
       await createSupportTicket({
         user_id: user?.id || 0,
         user_name: senderName,
-        subject: subject.trim(),
-        text: text.trim(),
+        subject: finalSubject,
+        text: finalText,
       });
       setSubject('');
       setText('');
+      setSelectedProduct(null);
+      setPickerOpen(false);
+      setPickerQuery('');
       setShowNew(false);
       if (user) {
         const updated = await fetchUserTickets(user.id);
@@ -224,7 +257,103 @@ export default function SupportChatModal() {
                       </div>
                     )}
                     <div>
-                      <label className="text-[11px] font-semibold text-muted uppercase tracking-wider block mb-1">Тема</label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-semibold text-muted uppercase tracking-wider">Тема</label>
+                        {!selectedProduct && (
+                          <button
+                            type="button"
+                            onClick={() => setPickerOpen(v => !v)}
+                            className="text-[11px] font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Package size={12} /> {pickerOpen ? 'Скрыть товары' : 'Выбрать товар (необязательно)'}
+                          </button>
+                        )}
+                      </div>
+
+                      {selectedProduct ? (
+                        <div className="mb-2 flex items-center gap-2.5 p-2 pr-2.5 rounded-lg border border-primary/30 bg-primary/5">
+                          <div className="w-10 h-10 rounded-md overflow-hidden bg-white border border-border flex-shrink-0">
+                            {selectedProduct.image_url ? (
+                              <img src={selectedProduct.image_url} alt="" className="w-full h-full object-cover" />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-muted">
+                                <Package size={16} />
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-[12.5px] font-bold text-text truncate">{selectedProduct.name}</div>
+                            {selectedProduct.price != null && (
+                              <div className="text-[11px] text-muted">{selectedProduct.price}₽</div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => { setSelectedProduct(null); setSubject(''); }}
+                            aria-label="Убрать товар"
+                            className="w-6 h-6 rounded-full bg-white border border-border text-muted hover:text-danger hover:border-danger transition flex items-center justify-center cursor-pointer flex-shrink-0"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ) : pickerOpen && (
+                        <div className="mb-2 rounded-lg border border-border bg-surface/40 p-2.5">
+                          <input
+                            type="text"
+                            placeholder="Поиск товара..."
+                            value={pickerQuery}
+                            onChange={e => setPickerQuery(e.target.value)}
+                            className="w-full px-3 py-2 mb-2 border border-border rounded-md text-[13px] bg-white focus:outline-none focus:border-primary"
+                          />
+                          <div className="flex gap-2 overflow-x-auto pb-1 -mx-0.5 px-0.5 [scrollbar-width:thin]">
+                            {(products || [])
+                              .filter(p => {
+                                if (!pickerQuery.trim()) return true;
+                                const q = pickerQuery.toLowerCase();
+                                return p.name.toLowerCase().includes(q);
+                              })
+                              .slice(0, 30)
+                              .map(p => (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedProduct(p);
+                                    setSubject(`Вопрос по товару: ${p.name}`);
+                                    setPickerOpen(false);
+                                    setPickerQuery('');
+                                  }}
+                                  className="flex-shrink-0 w-[108px] bg-white rounded-lg border border-border hover:border-primary hover:shadow-md transition p-1.5 text-left cursor-pointer"
+                                >
+                                  <div className="w-full h-16 rounded-md overflow-hidden bg-surface mb-1">
+                                    {p.image_url ? (
+                                      <img src={p.image_url} alt="" className="w-full h-full object-cover" />
+                                    ) : (
+                                      <div className="w-full h-full flex items-center justify-center text-muted">
+                                        <Package size={20} />
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] font-bold text-text leading-tight line-clamp-2">{p.name}</div>
+                                  {p.price != null && (
+                                    <div className="text-[10px] text-primary font-semibold mt-0.5">{p.price}₽</div>
+                                  )}
+                                </button>
+                              ))}
+                            {(products || []).filter(p => {
+                              if (!pickerQuery.trim()) return true;
+                              const q = pickerQuery.toLowerCase();
+                              return p.name.toLowerCase().includes(q);
+                            }).length === 0 && (
+                              <div className="text-center text-muted text-[12px] py-3 w-full">Нет товаров</div>
+                            )}
+                          </div>
+                          <div className="mt-1.5 text-[10.5px] text-muted text-center inline-flex items-center gap-1 w-full justify-center">
+                            <Check size={11} /> или напишите без темы — тоже ответим
+                          </div>
+                        </div>
+                      )}
+
                       <input
                         type="text"
                         placeholder="Коротко: что у вас случилось"
