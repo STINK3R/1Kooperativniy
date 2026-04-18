@@ -283,6 +283,21 @@ def api_register():
                     ALTER TABLE coop_users ADD COLUMN referral_code VARCHAR(20) DEFAULT NULL;
                 EXCEPTION WHEN duplicate_column THEN NULL;
                 END $$;
+                -- v10: phone is now optional. Drop NOT NULL constraint and
+                -- replace the blanket UNIQUE(phone) with a *partial* unique
+                -- index so many users can coexist without a phone, but any
+                -- provided phone must still be unique.
+                DO $$ BEGIN
+                    ALTER TABLE coop_users ALTER COLUMN phone DROP NOT NULL;
+                EXCEPTION WHEN others THEN NULL;
+                END $$;
+                DO $$ BEGIN
+                    ALTER TABLE coop_users DROP CONSTRAINT coop_users_phone_key;
+                EXCEPTION WHEN undefined_object THEN NULL;
+                END $$;
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_coop_users_phone_unique
+                    ON coop_users(phone)
+                    WHERE phone IS NOT NULL AND phone <> '';
             """)
             # Resolve referral
             referred_by = None
@@ -291,10 +306,13 @@ def api_register():
                 referrer = cur.fetchone()
                 if referrer:
                     referred_by = referrer["id"]
+            # Store NULL (not empty string) when phone is missing so that the
+            # partial unique index above allows multiple phone-less users.
+            phone_for_db = phone if phone else None
             cur.execute(
                 """INSERT INTO coop_users (full_name, phone, address, password, telegram_username, email, is_approved, email_verified, referred_by)
                    VALUES (%s, %s, %s, %s, %s, %s, FALSE, %s, %s) RETURNING *""",
-                (full_name, phone, address, hash_password(password), telegram_username, email, True, referred_by)
+                (full_name, phone_for_db, address, hash_password(password), telegram_username, email, True, referred_by)
             )
             user = _row_to_dict(cur.fetchone())
             user.pop("password", None)

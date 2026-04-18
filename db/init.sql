@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS coop_product_images (
 CREATE TABLE IF NOT EXISTS coop_users (
     id SERIAL PRIMARY KEY,
     full_name VARCHAR(255) NOT NULL,
-    phone VARCHAR(50) NOT NULL UNIQUE,
+    phone VARCHAR(50) DEFAULT NULL,
     email VARCHAR(255) DEFAULT '',
     address TEXT DEFAULT '',
     password VARCHAR(255) NOT NULL,
@@ -68,6 +68,11 @@ CREATE TABLE IF NOT EXISTS coop_users (
     is_blocked BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
+-- Phone is optional. Uniqueness is enforced only when a value is provided,
+-- so multiple phone-less users can coexist.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_coop_users_phone_unique
+    ON coop_users(phone)
+    WHERE phone IS NOT NULL AND phone <> '';
 
 CREATE TABLE IF NOT EXISTS coop_orders (
     id SERIAL PRIMARY KEY,

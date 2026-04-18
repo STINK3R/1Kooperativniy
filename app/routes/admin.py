@@ -722,7 +722,7 @@ def api_admin_create_vip_user():
                 cur.execute("SELECT id FROM coop_users WHERE phone = %s LIMIT 1", (phone,))
                 if cur.fetchone():
                     return jsonify({"error": "Пользователь с таким номером уже существует"}), 409
-            # Make sure the v9 columns exist before we insert into them.
+            # Make sure the v9/v10 columns & constraints are in the shape we need.
             cur.execute("""
                 DO $$ BEGIN
                     ALTER TABLE coop_users ADD COLUMN email_verified BOOLEAN DEFAULT FALSE;
@@ -732,14 +732,27 @@ def api_admin_create_vip_user():
                     ALTER TABLE coop_users ADD COLUMN is_vip BOOLEAN DEFAULT FALSE;
                 EXCEPTION WHEN duplicate_column THEN NULL;
                 END $$;
+                -- v10: phone is optional. Same migration as api_register.
+                DO $$ BEGIN
+                    ALTER TABLE coop_users ALTER COLUMN phone DROP NOT NULL;
+                EXCEPTION WHEN others THEN NULL;
+                END $$;
+                DO $$ BEGIN
+                    ALTER TABLE coop_users DROP CONSTRAINT coop_users_phone_key;
+                EXCEPTION WHEN undefined_object THEN NULL;
+                END $$;
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_coop_users_phone_unique
+                    ON coop_users(phone)
+                    WHERE phone IS NOT NULL AND phone <> '';
             """)
+            phone_for_db = phone if phone else None
             cur.execute(
                 """INSERT INTO coop_users
                      (full_name, phone, address, password, telegram_username, email,
                       is_approved, email_verified, is_vip, is_blocked)
                    VALUES (%s, %s, %s, %s, %s, %s, TRUE, TRUE, TRUE, FALSE)
                    RETURNING *""",
-                (full_name, phone, address, hash_password(password), telegram_username, email)
+                (full_name, phone_for_db, address, hash_password(password), telegram_username, email)
             )
             user = _row_to_dict(cur.fetchone())
             if user:
