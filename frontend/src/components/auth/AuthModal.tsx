@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { LogIn, UserPlus, Loader2, Mail, Phone, Lock, User, Eye, EyeOff, CheckCircle2, Gift, ShieldCheck, ArrowLeft } from 'lucide-react';
+import { LogIn, UserPlus, Loader2, Mail, Lock, User, Eye, EyeOff, CheckCircle2, Gift, ShieldCheck, ArrowLeft } from 'lucide-react';
 import Modal from '../ui/Modal';
 import AddressFields from '../ui/AddressFields';
-import { formatPhoneDisplay, handlePhoneChange, getPhoneDigits } from '../../utils/phone';
 import { useAuthStore, useNotificationStore, useAppStore, useMusicStore } from '../../store';
 import { registerUser, loginUser, sendEmailVerificationCode, verifyEmailCode } from '../../api/client';
 
@@ -16,12 +15,11 @@ export default function AuthModal() {
   const [success, setSuccess] = useState('');
 
   // Login form
-  const [loginPhone, setLoginPhone] = useState('');
+  const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
   // Register form
   const [regName, setRegName] = useState('');
-  const [regPhone, setRegPhone] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regAddress, setRegAddress] = useState('');
   const [regPassword, setRegPassword] = useState('');
@@ -76,7 +74,7 @@ export default function AuthModal() {
     setEmailVerifyLoading(true);
     setEmailVerifyError('');
     const result = await registerUser(
-      savedFormData.fullName, savedFormData.phone, savedFormData.email,
+      savedFormData.fullName, '', savedFormData.email,
       savedFormData.address, savedFormData.password, savedFormData.telegram,
       true, savedFormData.referral
     );
@@ -88,10 +86,12 @@ export default function AuthModal() {
   };
 
   const handleLogin = async () => {
-    if (!loginPhone || !loginPassword) { setError('Заполните все поля'); return; }
+    const email = loginEmail.trim();
+    if (!email || !loginPassword) { setError('Заполните все поля'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setError('Введите корректный email'); return; }
     setError('');
     setLoading(true);
-    const result = await loginUser(loginPhone, loginPassword);
+    const result = await loginUser(email, loginPassword);
     setLoading(false);
     if (result.error) { setError(result.error); return; }
     if (result.user) {
@@ -104,16 +104,17 @@ export default function AuthModal() {
 
   const handleRegisterSubmit = async () => {
     const fullName = regName.trim();
-    if (!regName || (!regPhone && !regEmail)) {
-      setError('Укажите имя и email или телефон'); return;
-    }
+    const email = regEmail.trim();
+    if (!fullName) { setError('Укажите имя'); return; }
+    if (!email) { setError('Укажите email для входа и уведомлений'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setError('Введите корректный email'); return; }
     if (!regAddress) { setError('Укажите адрес доставки'); return; }
-    if (!regEmail) { setError('Укажите email для уведомлений'); return; }
     if (regPassword.length < 6) { setError('Пароль минимум 6 символов'); return; }
     setError('');
-    // Save form data and move to email verification step
+    // Save form data and move to email verification step. Phone is collected
+    // later at first order — empty string here is intentional.
     setSavedFormData({
-      fullName, phone: regPhone, email: regEmail.trim(),
+      fullName, phone: '', email,
       address: regAddress, password: regPassword, telegram: '', referral: regReferral,
     });
     setRegStep('verify_email');
@@ -140,9 +141,9 @@ export default function AuthModal() {
   };
 
   const resetForm = () => {
-    setLoginPhone(''); setLoginPassword('');
+    setLoginEmail(''); setLoginPassword('');
     setRegName('');
-    setRegPhone(''); setRegEmail(''); setRegAddress('');
+    setRegEmail(''); setRegAddress('');
     setRegPassword('');
     setRegReferral(''); setError(''); setSuccess('');
     setRegStep('form'); setEmailCode('');
@@ -334,16 +335,17 @@ export default function AuthModal() {
       {authTab === 'login' ? (
         <div className="pt-5">
           <div className="mb-4">
-            <label className="block text-[13px] font-semibold text-text mb-1.5">Телефон</label>
+            <label className="block text-[13px] font-semibold text-text mb-1.5">Email</label>
             <div className="relative">
-              <Phone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <div className="absolute left-9 inset-y-0 flex items-center text-[16px] text-text pointer-events-none select-none font-[inherit]">+7</div>
+              <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
               <input
-                type="tel"
-                value={formatPhoneDisplay(getPhoneDigits(loginPhone))}
-                onChange={e => handlePhoneChange(e.target.value, setLoginPhone)}
-                placeholder=" (999) 000-00-00"
-                className="w-full pl-14 pr-3 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={loginEmail}
+                onChange={e => setLoginEmail(e.target.value)}
+                placeholder="email@example.com"
+                className="w-full pl-9 pr-3 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
                 onKeyDown={e => { if (e.key === 'Enter') handleLogin(); }}
               />
             </div>
@@ -397,28 +399,21 @@ export default function AuthModal() {
               <input value={regName} onChange={e => setRegName(e.target.value)} placeholder="Ваше имя" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit]" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3 mb-4 max-sm:grid-cols-1">
-            <div>
-              <label className="block text-[13px] font-semibold text-text mb-1.5">Телефон</label>
-              <div className="relative">
-                <Phone size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                <div className="absolute left-9 inset-y-0 flex items-center text-[16px] text-text pointer-events-none select-none font-[inherit]">+7</div>
-                <input
-                  type="tel"
-                  value={formatPhoneDisplay(getPhoneDigits(regPhone))}
-                  onChange={e => handlePhoneChange(e.target.value, setRegPhone)}
-                  placeholder=" (999) 000-00-00"
-                  className="w-full pl-14 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit]"
-                />
-              </div>
+          <div className="mb-4">
+            <label className="block text-[13px] font-semibold text-text mb-1.5">Email * <span className="text-muted font-normal">(для входа и уведомлений)</span></label>
+            <div className="relative">
+              <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <input
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={regEmail}
+                onChange={e => setRegEmail(e.target.value)}
+                placeholder="email@example.com"
+                className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit]"
+              />
             </div>
-            <div>
-              <label className="block text-[13px] font-semibold text-text mb-1.5">Email *</label>
-              <div className="relative">
-                <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                <input type="email" value={regEmail} onChange={e => setRegEmail(e.target.value)} placeholder="email@example.com" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit]" />
-              </div>
-            </div>
+            <p className="text-[11px] text-muted mt-1">Номер телефона попросим на этапе оформления первого заказа.</p>
           </div>
           <div className="mb-4">
             <label className="block text-[13px] font-semibold text-text mb-1.5">Адрес доставки * <span className="text-muted font-normal">(город, улица, дом)</span></label>

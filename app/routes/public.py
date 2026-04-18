@@ -242,6 +242,7 @@ def api_register():
         return jsonify({"error": "rate limit"}), 429
     d = request.json or {}
     full_name = sanitize_string(d.get("full_name") or "", 200)
+    # Phone is no longer required at registration — collected later during first order.
     phone = sanitize_string(d.get("phone") or "", 30)
     address = sanitize_string(d.get("address") or "", 500)
     password = (d.get("password") or "").strip()
@@ -249,19 +250,22 @@ def api_register():
     email = sanitize_string(d.get("email") or "", 255)
     referral_code_input = sanitize_string(d.get("referral_code") or "", 20).upper()
     email_verified = d.get("email_verified", False)
-    if not full_name or not phone or not address or not password:
+    if not full_name or not address or not password:
         return jsonify({"error": "Заполните все обязательные поля"}), 400
     if not email:
-        return jsonify({"error": "Укажите email для уведомлений"}), 400
+        return jsonify({"error": "Укажите email для входа и уведомлений"}), 400
     if len(password) < 6:
         return jsonify({"error": "Пароль минимум 6 символов"}), 400
     if not email_verified:
         return jsonify({"error": "Подтвердите email перед регистрацией"}), 400
     try:
         with get_db() as cur:
-            cur.execute("SELECT id FROM coop_users WHERE phone = %s LIMIT 1", (phone,))
-            if cur.fetchone():
-                return jsonify({"error": "Пользователь с таким номером уже существует"}), 409
+            # Email is now the primary unique identifier. Phone uniqueness only
+            # checked when phone is actually provided (many users register without it).
+            if phone:
+                cur.execute("SELECT id FROM coop_users WHERE phone = %s LIMIT 1", (phone,))
+                if cur.fetchone():
+                    return jsonify({"error": "Пользователь с таким номером уже существует"}), 409
             cur.execute("SELECT id FROM coop_users WHERE email = %s LIMIT 1", (email,))
             if cur.fetchone():
                 return jsonify({"error": "Пользователь с таким email уже существует"}), 409
@@ -315,21 +319,31 @@ def api_login():
     if check_brute_force():
         return jsonify({"error": "IP заблокирован на 5 минут из-за множества неудачных попыток входа."}), 429
     d = request.json or {}
-    phone = sanitize_string(d.get("phone") or "", 50)
+    # Email is the primary identifier. Legacy "phone" key is accepted as a
+    # fallback so cached clients that still send phone keep working until the
+    # next page refresh.
+    email = sanitize_string(d.get("email") or "", 255).lower().strip()
+    legacy_phone = sanitize_string(d.get("phone") or "", 50)
     password = (d.get("password") or "").strip()
-    if not phone or not password:
+    if (not email and not legacy_phone) or not password:
         return jsonify({"error": "Заполните все поля"}), 400
     try:
         with get_db() as cur:
-            cur.execute("SELECT * FROM coop_users WHERE phone = %s LIMIT 1", (phone,))
-            user = cur.fetchone()
+            user = None
+            if email:
+                cur.execute("SELECT * FROM coop_users WHERE LOWER(email) = %s LIMIT 1", (email,))
+                user = cur.fetchone()
+            if not user and legacy_phone:
+                # Legacy fallback: allow phone-based login for one release cycle.
+                cur.execute("SELECT * FROM coop_users WHERE phone = %s LIMIT 1", (legacy_phone,))
+                user = cur.fetchone()
             if not user:
                 record_login_fail()
-                return jsonify({"error": "Неверный номер или пароль"}), 401
+                return jsonify({"error": "Неверный email или пароль"}), 401
             stored_pw = user.get("password", "")
             if not verify_password(password, stored_pw):
                 record_login_fail()
-                return jsonify({"error": "Неверный номер или пароль"}), 401
+                return jsonify({"error": "Неверный email или пароль"}), 401
             # Auto-upgrade legacy SHA-256 hash to bcrypt
             if not stored_pw.startswith('$2b$') and not stored_pw.startswith('$2a$'):
                 cur.execute("UPDATE coop_users SET password = %s WHERE id = %s", (hash_password(password), user['id']))
@@ -664,6 +678,19 @@ def api_create_order():
                     email_admin_new_order(
                         created["id"], d["full_name"], d["phone"],
                         float(created.get("total", 0)), created.get("items", "[]")
+                    )
+                except Exception:
+                    pass
+
+            # Back-fill the user's phone on their profile if they registered
+            # without one. We only overwrite empty/NULL — existing phones are kept.
+            if d.get("user_id") and d.get("phone"):
+                try:
+                    cur.execute(
+                        """UPDATE coop_users
+                           SET phone = %s
+                           WHERE id = %s AND (phone IS NULL OR phone = '')""",
+                        (d["phone"], d["user_id"])
                     )
                 except Exception:
                     pass

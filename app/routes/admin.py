@@ -693,6 +693,63 @@ def api_pending_count():
         return jsonify({"count": 0})
 
 
+@bp.route("/api/admin/users/create-vip", methods=["POST"])
+def api_admin_create_vip_user():
+    """Admin-only: create a fully-provisioned VIP account.
+
+    The admin vouches for the user so we skip the usual approval / email-verification
+    steps: the created user can log in immediately with email+password and already
+    has VIP access. Phone is optional and gets collected at first order if empty.
+    """
+    d = request.json or {}
+    full_name = sanitize_string(d.get("full_name") or "", 200)
+    email = sanitize_string(d.get("email") or "", 255).lower().strip()
+    password = (d.get("password") or "").strip()
+    phone = sanitize_string(d.get("phone") or "", 30)
+    address = sanitize_string(d.get("address") or "", 500)
+    telegram_username = sanitize_string(d.get("telegram_username") or "", 100)
+    if not full_name or not email or not password:
+        return jsonify({"error": "Укажите имя, email и пароль"}), 400
+    if len(password) < 6:
+        return jsonify({"error": "Пароль минимум 6 символов"}), 400
+    try:
+        with get_db() as cur:
+            # Uniqueness checks
+            cur.execute("SELECT id FROM coop_users WHERE LOWER(email) = %s LIMIT 1", (email,))
+            if cur.fetchone():
+                return jsonify({"error": "Пользователь с таким email уже существует"}), 409
+            if phone:
+                cur.execute("SELECT id FROM coop_users WHERE phone = %s LIMIT 1", (phone,))
+                if cur.fetchone():
+                    return jsonify({"error": "Пользователь с таким номером уже существует"}), 409
+            # Make sure the v9 columns exist before we insert into them.
+            cur.execute("""
+                DO $$ BEGIN
+                    ALTER TABLE coop_users ADD COLUMN email_verified BOOLEAN DEFAULT FALSE;
+                EXCEPTION WHEN duplicate_column THEN NULL;
+                END $$;
+                DO $$ BEGIN
+                    ALTER TABLE coop_users ADD COLUMN is_vip BOOLEAN DEFAULT FALSE;
+                EXCEPTION WHEN duplicate_column THEN NULL;
+                END $$;
+            """)
+            cur.execute(
+                """INSERT INTO coop_users
+                     (full_name, phone, address, password, telegram_username, email,
+                      is_approved, email_verified, is_vip, is_blocked)
+                   VALUES (%s, %s, %s, %s, %s, %s, TRUE, TRUE, TRUE, FALSE)
+                   RETURNING *""",
+                (full_name, phone, address, hash_password(password), telegram_username, email)
+            )
+            user = _row_to_dict(cur.fetchone())
+            if user:
+                user.pop("password", None)
+        return jsonify({"user": user})
+    except Exception as e:
+        print(f"⚠️ Admin VIP create error: {e}")
+        return jsonify({"error": "Ошибка создания VIP аккаунта"}), 500
+
+
 # ── Reviews ────────────────────────────────────
 @bp.route("/api/admin/reviews/<int:rid>", methods=["DELETE"])
 def api_delete_review(rid):

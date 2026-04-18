@@ -72,9 +72,9 @@ export async function registerUser(
   }
 }
 
-export async function loginUser(phone: string, password: string): Promise<{ user?: User; error?: string }> {
+export async function loginUser(email: string, password: string): Promise<{ user?: User; error?: string }> {
   try {
-    return await _post('/api/login', { phone, password });
+    return await _post('/api/login', { email, password });
   } catch (e: unknown) {
     return { error: (e as Error).message };
   }
