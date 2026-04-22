@@ -17,10 +17,22 @@ bp = Blueprint('vip', __name__)
 
 
 # ── Public VIP ─────────────────────────────────
+def _ensure_vip_products_requires_variant(cur):
+    """Idempotent migration for the separate variant-specification flag."""
+    try:
+        cur.execute(
+            "DO $$ BEGIN ALTER TABLE coop_vip_products ADD COLUMN requires_variant BOOLEAN DEFAULT FALSE; "
+            "EXCEPTION WHEN duplicate_column THEN NULL; END $$;"
+        )
+    except Exception:
+        pass
+
+
 @bp.route("/api/vip/products")
 def api_vip_products():
     try:
         with get_db() as cur:
+            _ensure_vip_products_requires_variant(cur)
             cur.execute("SELECT * FROM coop_vip_products ORDER BY created_at ASC")
             prods = _rows_to_list(cur.fetchall()) or []
             # Append approved + available products from VIP sellers flagged
@@ -318,7 +330,7 @@ def api_admin_add_vip_product():
     _VIP_PRODUCT_COLS = {'name','price','description','category_id','subcategory_id','supplier_id',
                          'badge','image_url','is_available','product_type','box_size',
                          'requires_subscription','subscription_id','is_adult',
-                         'pack_quantity','pack_weight_kg'}
+                         'pack_quantity','pack_weight_kg','requires_variant'}
     safe = {}
     for k, v in d.items():
         col = field_map.get(k, k)
@@ -328,6 +340,7 @@ def api_admin_add_vip_product():
         return jsonify({"error": "Название обязательно"}), 400
     try:
         with get_db() as cur:
+            _ensure_vip_products_requires_variant(cur)
             cols = list(safe.keys())
             placeholders = ', '.join(['%s'] * len(cols))
             col_names = ', '.join(cols)
@@ -341,7 +354,7 @@ def api_admin_add_vip_product():
 _VIP_PRODUCT_COLS = {'name','price','description','category_id','subcategory_id','supplier_id',
                      'badge','image_url','is_available','product_type','box_size',
                      'requires_subscription','subscription_id','is_adult',
-                     'pack_quantity','pack_weight_kg'}
+                     'pack_quantity','pack_weight_kg','requires_variant'}
 
 @bp.route("/api/admin/vip/products/<int:pid>", methods=["PATCH"])
 def api_admin_update_vip_product(pid):
@@ -350,6 +363,7 @@ def api_admin_update_vip_product(pid):
     mapped = {_map.get(k,k): v for k,v in d.items()}
     try:
         with get_db() as cur:
+            _ensure_vip_products_requires_variant(cur)
             row = safe_update(cur, 'coop_vip_products', _VIP_PRODUCT_COLS, mapped, 'id', pid)
             result = _row_to_dict(row)
         return jsonify(result)
@@ -448,6 +462,7 @@ def api_vip_subscriptions():
 def api_admin_vip_data():
     try:
         with get_db() as cur:
+            _ensure_vip_products_requires_variant(cur)
             cur.execute("SELECT * FROM coop_vip_products ORDER BY created_at ASC")
             prods = _rows_to_list(cur.fetchall())
             cur.execute("SELECT * FROM coop_vip_orders ORDER BY created_at DESC")
@@ -619,7 +634,7 @@ _SELLER_PRODUCT_COLS = {
     'name', 'price', 'description', 'category_id', 'subcategory_id',
     'badge', 'image_url', 'gallery_urls', 'is_available', 'is_adult',
     'pack_quantity', 'pack_weight_kg', 'stock_quantity',
-    'approval_status', 'moderation_note', 'is_vip'
+    'approval_status', 'moderation_note', 'is_vip', 'requires_variant'
 }
 
 
@@ -654,6 +669,9 @@ def _ensure_seller_schema(cur):
         # v11: VIP-seller flow. Product-level flag + seller-level flag.
         "ALTER TABLE coop_seller_products ADD COLUMN is_vip BOOLEAN DEFAULT FALSE",
         "ALTER TABLE coop_users ADD COLUMN is_vip_seller BOOLEAN DEFAULT FALSE",
+        # v12: separate product type flag for variant-specification items
+        # (e.g. 'парфюм — укажите, какой'). Not a badge.
+        "ALTER TABLE coop_seller_products ADD COLUMN requires_variant BOOLEAN DEFAULT FALSE",
     ]
     for sql in migrations:
         try:
@@ -695,7 +713,7 @@ def _filter_seller_fields(d):
                     safe[k] = int(v) if v not in (None, '') else None
                 except (TypeError, ValueError):
                     pass
-            elif k in ('is_available', 'is_adult', 'is_vip'):
+            elif k in ('is_available', 'is_adult', 'is_vip', 'requires_variant'):
                 safe[k] = bool(v)
             else:
                 safe[k] = v

@@ -28,6 +28,7 @@ export interface Product {
   product_type?: 'piece' | 'box' | 'subscription';
   box_size?: number | null;
   requires_subscription?: boolean;
+  requires_variant?: boolean;
   is_adult?: boolean;
   pack_quantity?: number | null;
   pack_weight_kg?: number | null;

@@ -4,7 +4,7 @@ import { Search, Star, ChevronDown, ChevronRight, Lock, UserPlus, ShoppingCart, 
 import SubscriptionDetailModal from './SubscriptionDetail';
 import { useAppStore, useAuthStore, useCartStore, useNotificationStore, useQuickOrderStore } from '../../store';
 import { formatPrice, getBadgePriority } from '../../utils/format';
-import { API_BASE, fetchUserSubscriptions } from '../../api/client';
+import { API_BASE, fetchUserSubscriptions, uploadFile } from '../../api/client';
 import type { ProductSubscription } from '../../api/client';
 import type { Product, Supplier, UserSubscription } from '../../types';
 
@@ -37,13 +37,15 @@ export default function Products() {
   const [adultPromptProduct, setAdultPromptProduct] = useState<Product | null>(null);
 
   // "Specify details" modal state — used for both the legacy "под заказ"
-  // (badge='custom') flow and the new "нужно уточнить вариант" (badge='variant')
-  // flow. The kind drives wording, placeholder and validation requirements.
+  // (badge='custom') flow and the new "уточнить вариант" flow which is now a dedicated
+  // product-type flag (product.requires_variant). The `kind` drives wording,
+  // placeholder and validation requirements for the same modal.
   const [customOrderProduct, setCustomOrderProduct] = useState<Product | null>(null);
   const [customOrderKind, setCustomOrderKind] = useState<'custom' | 'variant'>('custom');
   const [customOrderDesc, setCustomOrderDesc] = useState('');
   const [customOrderPhoto, setCustomOrderPhoto] = useState<File | null>(null);
   const [customOrderPhotoPreview, setCustomOrderPhotoPreview] = useState<string | null>(null);
+  const [customOrderUploading, setCustomOrderUploading] = useState(false);
 
   // Subscription plans from coop_subscriptions
   interface SubscriptionPlan { id: number; name: string; price: number; duration_days: number; description?: string; is_active?: boolean; }
@@ -498,8 +500,8 @@ export default function Products() {
                       show('Купите подписку для этих товаров — они хранятся на нашем складе', 'error');
                       return;
                     }
-                    if (product.badge === 'custom' || product.badge === 'variant') {
-                      setCustomOrderKind(product.badge === 'variant' ? 'variant' : 'custom');
+                    if (product.requires_variant || product.badge === 'custom') {
+                      setCustomOrderKind(product.requires_variant ? 'variant' : 'custom');
                       setCustomOrderProduct(product);
                       setCustomOrderDesc('');
                       setCustomOrderPhoto(null);
@@ -601,8 +603,8 @@ export default function Products() {
                   show('Купите подписку для этих товаров — они хранятся на нашем складе', 'error');
                   return;
                 }
-                if (selectedProduct.badge === 'custom' || selectedProduct.badge === 'variant') {
-                  setCustomOrderKind(selectedProduct.badge === 'variant' ? 'variant' : 'custom');
+                if (selectedProduct.requires_variant || selectedProduct.badge === 'custom') {
+                  setCustomOrderKind(selectedProduct.requires_variant ? 'variant' : 'custom');
                   setCustomOrderProduct(selectedProduct);
                   setCustomOrderDesc('');
                   setCustomOrderPhoto(null);
@@ -686,7 +688,8 @@ export default function Products() {
                   )}
                 </div>
                 <button
-                  onClick={() => {
+                  disabled={customOrderUploading}
+                  onClick={async () => {
                     if (customOrderKind === 'variant') {
                       if (!customOrderDesc.trim()) {
                         show('Обязательно укажите вариант (например, какой именно парфюм)', 'error');
@@ -696,19 +699,46 @@ export default function Products() {
                       show('Опишите заказ или прикрепите фото', 'error');
                       return;
                     }
+                    // Upload the reference photo so admin can actually see it
+                    // in the order details (previously it was only used as a
+                    // "[+ фото]" marker in description and lost).
+                    let photoUrl: string | null = null;
+                    if (customOrderPhoto) {
+                      if (!user?.id) {
+                        show('Войдите, чтобы прикрепить изображение', 'error');
+                        return;
+                      }
+                      setCustomOrderUploading(true);
+                      photoUrl = await uploadFile(customOrderPhoto, 'variant', user.id);
+                      setCustomOrderUploading(false);
+                      if (!photoUrl) {
+                        show('Не удалось загрузить изображение', 'error');
+                        return;
+                      }
+                    }
                     const tag = customOrderKind === 'variant' ? '[УТОЧНЕНО]' : '[ПОД ЗАКАЗ]';
+                    const desc = customOrderDesc.trim();
                     addItem({
                       ...customOrderProduct,
-                      description: `${tag} ${customOrderDesc.trim()}${customOrderPhoto ? ' [+ фото]' : ''}`,
+                      description: `${tag} ${desc}${photoUrl ? ' [+ референс]' : ''}`,
+                      // Structured fields preserved through the whole order flow
+                      // so admin sees them cleanly in order details:
+                      variant_comment: desc,
+                      variant_photo_url: photoUrl || undefined,
+                      variant_kind: customOrderKind,
                     } as any);
                     const toastSuffix = customOrderKind === 'variant' ? ' (уточнено)' : ' (под заказ)';
                     show(`"${customOrderProduct.name}" добавлен в корзину${toastSuffix}`, 'success');
                     window.dispatchEvent(new CustomEvent('cart-item-added', { detail: {} }));
                     setCustomOrderProduct(null);
                   }}
-                  className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-dark text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.3)] transition-all"
+                  className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-dark text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.3)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <ShoppingCart size={18} /> Добавить в корзину
+                  {customOrderUploading ? (
+                    <>Загружаем изображение…</>
+                  ) : (
+                    <><ShoppingCart size={18} /> Добавить в корзину</>
+                  )}
                 </button>
               </motion.div>
             </motion.div>
@@ -968,7 +998,6 @@ const ProductCard = memo(function ProductCard({ product, index, user, isQuickSes
     healthy: 'bg-teal-500',
     rare: 'bg-indigo-500',
     custom: 'bg-gradient-to-br from-primary to-primary-dark',
-    variant: 'bg-gradient-to-br from-fuchsia-500 to-pink-600',
   };
 
   const badgeLabels: Record<string, string> = {
@@ -981,7 +1010,6 @@ const ProductCard = memo(function ProductCard({ product, index, user, isQuickSes
     healthy: 'Полезно',
     rare: 'Редкое',
     custom: 'Под заказ',
-    variant: 'Уточнить',
   };
 
   const handleCardClick = (e: React.MouseEvent) => {
@@ -1013,6 +1041,14 @@ const ProductCard = memo(function ProductCard({ product, index, user, isQuickSes
         )}
         {product.product_type === 'box' && (
           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500 text-white leading-tight">📦 Коробка</span>
+        )}
+        {product.requires_variant && (
+          <span
+            className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white leading-tight bg-gradient-to-br from-fuchsia-500 to-pink-600"
+            title="При заказе нужно указать конкретный вариант"
+          >
+            🎯 С уточнением
+          </span>
         )}
       </div>
 

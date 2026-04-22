@@ -246,13 +246,27 @@ def api_delete_subcategory(sid):
 _PRODUCT_COLS = {'name','price','description','category_id','subcategory_id','supplier_id',
                  'badge','image_url','is_available','product_type','box_size',
                  'counter_reset_at','requires_subscription','is_adult',
-                 'pack_quantity','pack_weight_kg'}
+                 'pack_quantity','pack_weight_kg','requires_variant'}
+
+
+def _ensure_products_requires_variant(cur):
+    """Idempotent migration: separate product-type flag for 'variant-specification'
+    products (e.g. 'парфюм — укажите, какой именно'). Not a badge."""
+    try:
+        cur.execute(
+            "DO $$ BEGIN ALTER TABLE coop_products ADD COLUMN requires_variant BOOLEAN DEFAULT FALSE; "
+            "EXCEPTION WHEN duplicate_column THEN NULL; END $$;"
+        )
+    except Exception:
+        pass
+
 
 @bp.route("/api/admin/products", methods=["POST"])
 def api_add_product():
     d = request.json or {}
     try:
         with get_db() as cur:
+            _ensure_products_requires_variant(cur)
             row = safe_insert(cur, 'coop_products', _PRODUCT_COLS, d)
             result = _row_to_dict(row)
         return jsonify(result)
@@ -265,6 +279,7 @@ def api_update_product(pid):
     d = request.json or {}
     try:
         with get_db() as cur:
+            _ensure_products_requires_variant(cur)
             if 'is_available' in d and not d['is_available']:
                 cur.execute("SELECT product_type, box_size, counter_reset_at FROM coop_products WHERE id = %s", (pid,))
                 row = cur.fetchone()

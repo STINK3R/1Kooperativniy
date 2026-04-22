@@ -312,7 +312,7 @@
             <div class="form-group"><label>Подкатегория</label><select id="pSubcategory"><option value="">Без подкатегории</option></select></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>Значок</label><select id="pBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option><option value="custom">Под заказ</option><option value="variant">С уточнением (напр. парфюм)</option></select></div>
+            <div class="form-group"><label>Значок</label><select id="pBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option><option value="custom">Под заказ</option></select></div>
             <div class="form-group"><label>Поставщик</label><select id="pSupplier"><option value="">Не указан</option></select></div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:16px;padding:12px 16px;background:#FAFAFA;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:14px">
@@ -327,6 +327,15 @@
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
                 <input type="checkbox" id="pIsAdult" style="width:18px;height:18px;accent-color:#e74c3c;">
                 🔞 18+
+            </label>
+        </div>
+        <div style="padding:12px 14px;background:#FDF4FF;border:1px solid #E9D5FF;border-radius:10px;margin-bottom:14px">
+            <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;">
+                <input type="checkbox" id="pRequiresVariant" style="width:18px;height:18px;accent-color:#A21CAF;margin-top:2px">
+                <span style="flex:1">
+                    <span style="display:block;font-weight:700;font-size:13px;color:#86198F">🎯 Товар с уточнением варианта</span>
+                    <span style="display:block;font-size:11px;color:#A21CAF;margin-top:3px;line-height:1.4">Отдельный тип товара. При оформлении заказа покупатель <b>обязательно</b> напишет, какой именно вариант ему нужен (парфюм, модель, цвет и т.п.), и может прикрепить фото/референс. Всё это видно в деталях заказа.</span>
+                </span>
             </label>
         </div>
         <div id="pSubSelect" style="display:none;margin-bottom:14px">
@@ -360,7 +369,6 @@
             <select id="filterProdBadge" onchange="filterProducts()" class="filter-select">
                 <option value="">Все значки</option>
                 <option value="custom">Под заказ</option>
-                <option value="variant">С уточнением</option>
                 <option value="new">Новинка</option>
                 <option value="hit">Хит</option>
                 <option value="sale">Скидка</option>
@@ -659,7 +667,7 @@
             <div class="form-group"><label>VIP Подкатегория</label><select id="vipPSubcategory"><option value="">Без подкатегории</option></select></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>Значок</label><select id="vipPBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option><option value="custom">Под заказ</option><option value="variant">С уточнением</option></select></div>
+            <div class="form-group"><label>Значок</label><select id="vipPBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option><option value="custom">Под заказ</option></select></div>
             <div class="form-group"><label>VIP Поставщик</label><select id="vipPSupplier"><option value="">Без поставщика</option></select></div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:16px;padding:12px 16px;background:#FEF9E7;border:1px solid #F9E79F;border-radius:10px;margin-bottom:14px">
@@ -674,6 +682,15 @@
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
                 <input type="checkbox" id="vipPIsAdult" style="width:18px;height:18px;accent-color:#e74c3c;">
                 🔞 18+
+            </label>
+        </div>
+        <div style="padding:12px 14px;background:#FDF4FF;border:1px solid #E9D5FF;border-radius:10px;margin-bottom:14px">
+            <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;">
+                <input type="checkbox" id="vipPRequiresVariant" style="width:18px;height:18px;accent-color:#A21CAF;margin-top:2px">
+                <span style="flex:1">
+                    <span style="display:block;font-weight:700;font-size:13px;color:#86198F">🎯 Товар с уточнением варианта</span>
+                    <span style="display:block;font-size:11px;color:#A21CAF;margin-top:3px;line-height:1.4">Отдельный тип товара. При оформлении заказа VIP-покупатель обязательно указывает вариант и может прикрепить референс.</span>
+                </span>
             </label>
         </div>
         <div id="vipPSubSelect" style="display:none;margin-bottom:14px">
@@ -726,6 +743,15 @@
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
                 <input type="checkbox" id="editVipPIsAdult" style="width:18px;height:18px;accent-color:#e74c3c;">
                 🔞 18+
+            </label>
+        </div>
+        <div style="padding:12px 14px;background:#FDF4FF;border:1px solid #E9D5FF;border-radius:10px;margin-bottom:14px">
+            <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;">
+                <input type="checkbox" id="editVipPRequiresVariant" style="width:18px;height:18px;accent-color:#A21CAF;margin-top:2px">
+                <span style="flex:1">
+                    <span style="display:block;font-weight:700;font-size:13px;color:#86198F">🎯 Товар с уточнением варианта</span>
+                    <span style="display:block;font-size:11px;color:#A21CAF;margin-top:3px;line-height:1.4">Отдельный тип товара: при заказе VIP-покупатель обязательно указывает вариант и может прикрепить референс.</span>
+                </span>
             </label>
         </div>
         <div id="editVipPSubSelect" style="display:none;margin-bottom:14px">
@@ -1326,6 +1352,15 @@
                 🔞 18+
             </label>
         </div>
+        <div style="padding:12px 14px;background:#FDF4FF;border:1px solid #E9D5FF;border-radius:10px;margin-bottom:14px">
+            <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;">
+                <input type="checkbox" id="editPRequiresVariant" style="width:18px;height:18px;accent-color:#A21CAF;margin-top:2px">
+                <span style="flex:1">
+                    <span style="display:block;font-weight:700;font-size:13px;color:#86198F">🎯 Товар с уточнением варианта</span>
+                    <span style="display:block;font-size:11px;color:#A21CAF;margin-top:3px;line-height:1.4">Отдельный тип товара: при заказе покупатель обязательно указывает вариант и может прикрепить референс.</span>
+                </span>
+            </label>
+        </div>
         <div id="editPSubSelect" style="display:none;margin-bottom:14px">
             <div class="form-group"><label>Привязать к подписке</label><select id="editPSubscriptionId"><option value="">Любая подписка</option></select></div>
         </div>
@@ -1899,7 +1934,8 @@ async function addProductHandler(){
         const is_adult=document.getElementById('pIsAdult')?.checked||false;
         const pack_quantity=document.getElementById('pPackQty')?.value?Number(document.getElementById('pPackQty').value):null;
         const pack_weight_kg=document.getElementById('pPackWeight')?.value?Number(document.getElementById('pPackWeight').value):null;
-        const product={name,price:price?Number(price):null,description:desc,category_id:category_id||null,subcategory_id:subcategory_id?Number(subcategory_id):null,badge:badge||null,image_url:image_url||null,supplier_id,is_available,product_type,box_size,requires_subscription,subscription_id,is_adult,pack_quantity,pack_weight_kg};
+        const requires_variant=document.getElementById('pRequiresVariant')?.checked||false;
+        const product={name,price:price?Number(price):null,description:desc,category_id:category_id||null,subcategory_id:subcategory_id?Number(subcategory_id):null,badge:badge||null,image_url:image_url||null,supplier_id,is_available,product_type,box_size,requires_subscription,subscription_id,is_adult,pack_quantity,pack_weight_kg,requires_variant};
         const result=await addProduct(product);
         if(result){
             // Upload all photos to gallery
@@ -1917,6 +1953,7 @@ async function addProductHandler(){
             ['pName','pPrice','pDesc'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
             document.getElementById('pCategory').value='';
             document.getElementById('pBadge').value='';
+            const pRvEl=document.getElementById('pRequiresVariant');if(pRvEl)pRvEl.checked=false;
             _createProductFiles=[];_createProductDataUrls=[];_createProductMainIdx=0;
             const pPreview=document.getElementById('pImagePreview');if(pPreview)pPreview.innerHTML='';
             showAlert('Товар добавлен!');
@@ -1994,6 +2031,7 @@ function openEditProduct(id){
     toggleSubSelect('editPSubSelect',!!p.requires_subscription);
     const subIdSel=document.getElementById('editPSubscriptionId');if(subIdSel&&p.subscription_id)subIdSel.value=p.subscription_id;
     const adultEl=document.getElementById('editPIsAdult');if(adultEl)adultEl.checked=!!p.is_adult;
+    const rvEl=document.getElementById('editPRequiresVariant');if(rvEl)rvEl.checked=!!p.requires_variant;
     // Reset file inputs
     resetFileInput('editPGalleryFile','editPGalleryFileWrap');
     const catSel=document.getElementById('editPCategory');
@@ -2106,7 +2144,8 @@ async function saveProductEdit(){
             product_type:document.getElementById('editPType')?.value||'piece',
             box_size:(document.getElementById('editPType')?.value==='box')?parseInt(document.getElementById('editPBoxSize')?.value)||10:null,
             pack_quantity:document.getElementById('editPPackQty')?.value?Number(document.getElementById('editPPackQty').value):null,
-            pack_weight_kg:document.getElementById('editPPackWeight')?.value?Number(document.getElementById('editPPackWeight').value):null
+            pack_weight_kg:document.getElementById('editPPackWeight')?.value?Number(document.getElementById('editPPackWeight').value):null,
+            requires_variant:document.getElementById('editPRequiresVariant')?.checked||false
         };
         const result=await updateProduct(id,updates);
         if(result){
@@ -3186,11 +3225,35 @@ function showOrderDetailsModal(order, kind){
     const itemsRows = items.length ? items.map(i=>{
         const qty = Number(i.qty||i.quantity||1);
         const price = Number(i.price||0);
+        // Variant specification block — shown when the buyer ordered a
+        // "requires_variant" product and provided a comment / reference image.
+        const vComment = (i.variant_comment||'').trim();
+        const vPhoto = i.variant_photo_url||'';
+        const vKind = i.variant_kind || (i.description && /^\[УТОЧНЕНО\]/.test(i.description) ? 'variant' : (i.description && /^\[ПОД ЗАКАЗ\]/.test(i.description) ? 'custom' : ''));
+        let variantBlock = '';
+        if (vComment || vPhoto) {
+            const tagLabel = vKind === 'variant' ? '🎯 Уточнение варианта от покупателя' : (vKind === 'custom' ? '📝 Под заказ — пожелание покупателя' : '📝 Пожелание покупателя');
+            const tagColor = vKind === 'variant' ? '#86198F' : '#1565C0';
+            const tagBg = vKind === 'variant' ? '#FDF4FF' : '#E3F2FD';
+            const tagBorder = vKind === 'variant' ? '#E9D5FF' : '#BBDEFB';
+            variantBlock = `<tr><td colspan="3" style="padding:8px 10px;border-bottom:1px solid var(--bd);background:${tagBg}">
+                <div style="padding:10px 12px;border-left:3px solid ${tagColor};background:white;border-radius:4px">
+                    <div style="font-size:11px;font-weight:700;color:${tagColor};text-transform:uppercase;letter-spacing:.3px;margin-bottom:6px">${tagLabel}</div>
+                    ${vComment?`<div style="font-size:13px;color:#1F2937;line-height:1.45;white-space:pre-wrap;word-break:break-word">${vComment.replace(/</g,'&lt;')}</div>`:'<div style="font-size:12px;color:#9CA3AF;font-style:italic">Без текста — только референс ниже</div>'}
+                    ${vPhoto?`<div style="margin-top:8px"><a href="${vPhoto}" target="_blank" rel="noopener" style="display:inline-block;border:2px solid ${tagBorder};border-radius:8px;overflow:hidden;line-height:0" title="Открыть оригинал в новой вкладке"><img src="${vPhoto}" alt="reference" style="display:block;width:140px;height:140px;object-fit:cover"></a><div style="margin-top:4px;font-size:11px;color:#6B7280">📎 <a href="${vPhoto}" target="_blank" rel="noopener" style="color:${tagColor};text-decoration:underline">Открыть референс в новой вкладке</a></div></div>`:''}
+                </div>
+            </td></tr>`;
+        } else if (i.description && (/^\[УТОЧНЕНО\]/.test(i.description) || /^\[ПОД ЗАКАЗ\]/.test(i.description))) {
+            // Fallback for legacy orders stored before variant_comment/photo was introduced.
+            variantBlock = `<tr><td colspan="3" style="padding:6px 10px;border-bottom:1px solid var(--bd);font-size:12px;color:#6B7280;background:#F9FAFB;font-style:italic">
+                ${String(i.description).replace(/</g,'&lt;')}
+            </td></tr>`;
+        }
         return `<tr>
             <td style="padding:8px 10px;border-bottom:1px solid var(--bd);font-size:13px;color:#1F2937">${(i.name||'—').replace(/</g,'&lt;')}</td>
             <td style="padding:8px 10px;border-bottom:1px solid var(--bd);text-align:center;font-size:13px;color:#6B7280">${qty}</td>
             <td style="padding:8px 10px;border-bottom:1px solid var(--bd);text-align:right;font-size:13px;color:#1F2937;font-weight:600">${fmtMoneyRu(price*qty)}</td>
-        </tr>`;
+        </tr>${variantBlock}`;
     }).join('') : `<tr><td colspan="3" style="padding:16px;text-align:center;color:#9CA3AF;font-size:13px">Товаров нет</td></tr>`;
     const sellerBlock = (kind==='seller' && order.seller_name) ? `
         <div style="display:flex;gap:8px;align-items:center;padding:10px 12px;background:linear-gradient(135deg,rgba(168,85,247,.10),rgba(168,85,247,.02));border:1px solid rgba(168,85,247,.25);border-radius:10px;margin-bottom:10px">
@@ -3615,6 +3678,7 @@ async function addVipProductHandler(){
     const subscription_id=(requires_subscription&&document.getElementById('vipPSubscriptionId')?.value)?Number(document.getElementById('vipPSubscriptionId').value):null;
     const pack_quantity=document.getElementById('vipPPackQty')?.value?Number(document.getElementById('vipPPackQty').value):null;
     const pack_weight_kg=document.getElementById('vipPPackWeight')?.value?Number(document.getElementById('vipPPackWeight').value):null;
+    const requires_variant=document.getElementById('vipPRequiresVariant')?.checked||false;
     // Upload photos
     let image_url=null;
     let gallery_urls=[];
@@ -3626,7 +3690,7 @@ async function addVipProductHandler(){
     }
     if(gallery_urls.length>0) image_url=gallery_urls[0];
     try{
-        const result=await _post('/api/admin/vip/products',{name,price,description,vip_category_id:vip_category_id?Number(vip_category_id):null,vip_subcategory_id:vip_subcategory_id?Number(vip_subcategory_id):null,vip_supplier_id:vip_supplier_id?Number(vip_supplier_id):null,image_url,badge,is_available,is_adult,requires_subscription,subscription_id,pack_quantity,pack_weight_kg,gallery_urls:JSON.stringify(gallery_urls)});
+        const result=await _post('/api/admin/vip/products',{name,price,description,vip_category_id:vip_category_id?Number(vip_category_id):null,vip_subcategory_id:vip_subcategory_id?Number(vip_subcategory_id):null,vip_supplier_id:vip_supplier_id?Number(vip_supplier_id):null,image_url,badge,is_available,is_adult,requires_subscription,subscription_id,pack_quantity,pack_weight_kg,requires_variant,gallery_urls:JSON.stringify(gallery_urls)});
         if(result){
             vipProducts.push(result);
             renderVipProductsTable();
@@ -3635,6 +3699,7 @@ async function addVipProductHandler(){
             document.getElementById('vipPAvailable').checked=true;
             document.getElementById('vipPIsAdult').checked=false;
             if(document.getElementById('vipPRequiresSub'))document.getElementById('vipPRequiresSub').checked=false;
+            if(document.getElementById('vipPRequiresVariant'))document.getElementById('vipPRequiresVariant').checked=false;
             toggleVipSubSelect('vipPSubSelect',false);
             _vipCreatePhotos=[];renderVipPhotoPreview('create');
             showAlert('VIP товар добавлен!');
@@ -3663,6 +3728,7 @@ function openEditVipProduct(id){
     // Checkboxes
     document.getElementById('editVipPAvailable').checked=p.is_available!==false;
     document.getElementById('editVipPIsAdult').checked=!!p.is_adult;
+    const vipRvEl=document.getElementById('editVipPRequiresVariant');if(vipRvEl)vipRvEl.checked=!!p.requires_variant;
     const reqSubEl=document.getElementById('editVipPRequiresSub');if(reqSubEl)reqSubEl.checked=!!p.requires_subscription;
     toggleVipSubSelect('editVipPSubSelect',!!p.requires_subscription);
     const subIdSel=document.getElementById('editVipPSubscriptionId');if(subIdSel&&p.subscription_id)subIdSel.value=p.subscription_id;
@@ -3705,6 +3771,7 @@ async function saveVipProductEdit(){
         subscription_id:(document.getElementById('editVipPRequiresSub')?.checked&&document.getElementById('editVipPSubscriptionId')?.value)?Number(document.getElementById('editVipPSubscriptionId').value):null,
         pack_quantity:document.getElementById('editVipPPackQty')?.value?Number(document.getElementById('editVipPPackQty').value):null,
         pack_weight_kg:document.getElementById('editVipPPackWeight')?.value?Number(document.getElementById('editVipPPackWeight').value):null,
+        requires_variant:document.getElementById('editVipPRequiresVariant')?.checked||false,
         image_url,
         gallery_urls:JSON.stringify(gallery_urls)
     };

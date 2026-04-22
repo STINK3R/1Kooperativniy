@@ -141,6 +141,14 @@ def api_data():
 
             # Products — the one that really matters for the storefront
             try:
+                # Defensive: ensure separate product-type flag column exists.
+                try:
+                    cur.execute(
+                        "DO $$ BEGIN ALTER TABLE coop_products ADD COLUMN requires_variant BOOLEAN DEFAULT FALSE; "
+                        "EXCEPTION WHEN duplicate_column THEN NULL; END $$;"
+                    )
+                except Exception:
+                    pass
                 cur.execute("SELECT * FROM coop_products ORDER BY created_at ASC")
                 prods = _rows_to_list(cur.fetchall())
             except Exception as e:

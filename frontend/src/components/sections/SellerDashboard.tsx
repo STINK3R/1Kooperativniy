@@ -24,6 +24,7 @@ interface SellerProduct {
   gallery_urls?: string;
   is_available: boolean;
   is_adult?: boolean;
+  requires_variant?: boolean;
   pack_quantity?: number | null;
   pack_weight_kg?: number | null;
   stock_quantity?: number | null;
@@ -75,7 +76,6 @@ const BADGE_OPTIONS = [
   { v: 'healthy', l: 'Полезно' },
   { v: 'rare', l: 'Редкое' },
   { v: 'custom', l: 'Под заказ' },
-  { v: 'variant', l: 'С уточнением (напр. парфюм)' },
 ];
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
@@ -108,14 +108,14 @@ export default function SellerDashboard() {
     name: string; price: string; description: string;
     category_id: string; subcategory_id: string;
     badge: string;
-    is_available: boolean; is_adult: boolean; is_vip: boolean;
+    is_available: boolean; is_adult: boolean; is_vip: boolean; requires_variant: boolean;
     pack_quantity: string; pack_weight_kg: string; stock_quantity: string;
     image_url: string; gallery_urls: string[];
   }>({
     name: '', price: '', description: '',
     category_id: '', subcategory_id: '',
     badge: '',
-    is_available: true, is_adult: false, is_vip: false,
+    is_available: true, is_adult: false, is_vip: false, requires_variant: false,
     pack_quantity: '', pack_weight_kg: '', stock_quantity: '',
     image_url: '', gallery_urls: [],
   });
@@ -175,7 +175,7 @@ export default function SellerDashboard() {
       name: '', price: '', description: '',
       category_id: '', subcategory_id: '',
       badge: '',
-      is_available: true, is_adult: false, is_vip: false,
+      is_available: true, is_adult: false, is_vip: false, requires_variant: false,
       pack_quantity: '', pack_weight_kg: '', stock_quantity: '',
       image_url: '', gallery_urls: [],
     });
@@ -203,6 +203,7 @@ export default function SellerDashboard() {
       is_available: p.is_available !== false,
       is_adult: !!p.is_adult,
       is_vip: !!p.is_vip,
+      requires_variant: !!p.requires_variant,
       pack_quantity: p.pack_quantity ? String(p.pack_quantity) : '',
       pack_weight_kg: p.pack_weight_kg ? String(p.pack_weight_kg) : '',
       stock_quantity: p.stock_quantity ? String(p.stock_quantity) : '',
@@ -243,6 +244,7 @@ export default function SellerDashboard() {
       is_available: form.is_available,
       is_adult: form.is_adult,
       is_vip: !!(user?.is_vip_seller && form.is_vip),
+      requires_variant: !!form.requires_variant,
       pack_quantity: form.pack_quantity || null,
       pack_weight_kg: form.pack_weight_kg || null,
       stock_quantity: form.stock_quantity || null,
@@ -867,14 +869,14 @@ function ProductFormModal({
   form: {
     name: string; price: string; description: string;
     category_id: string; subcategory_id: string; badge: string;
-    is_available: boolean; is_adult: boolean; is_vip: boolean;
+    is_available: boolean; is_adult: boolean; is_vip: boolean; requires_variant: boolean;
     pack_quantity: string; pack_weight_kg: string; stock_quantity: string;
     image_url: string; gallery_urls: string[];
   };
   setForm: React.Dispatch<React.SetStateAction<{
     name: string; price: string; description: string;
     category_id: string; subcategory_id: string; badge: string;
-    is_available: boolean; is_adult: boolean; is_vip: boolean;
+    is_available: boolean; is_adult: boolean; is_vip: boolean; requires_variant: boolean;
     pack_quantity: string; pack_weight_kg: string; stock_quantity: string;
     image_url: string; gallery_urls: string[];
   }>>;
@@ -980,6 +982,25 @@ function ProductFormModal({
           {isVipSeller && form.is_vip && (
             <p className="text-[11px] text-amber-700 mt-1 ml-1">Этот товар появится только в VIP-каталоге и НЕ будет виден на главной.</p>
           )}
+
+          {/* Product type: variant-specification — NOT a badge */}
+          <div className="mt-3 p-3.5 bg-fuchsia-50/40 border border-fuchsia-200 rounded-lg">
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.requires_variant}
+                onChange={e => setForm(p => ({ ...p, requires_variant: e.target.checked }))}
+                className={checkboxCls + ' mt-0.5'}
+              />
+              <span className="flex-1">
+                <span className="block text-sm font-bold text-fuchsia-800">🎯 Товар с уточнением варианта</span>
+                <span className="block text-[11px] text-fuchsia-700 mt-0.5 leading-snug">
+                  Отдельный тип товара. При заказе покупатель <b>обязательно</b> пишет, какой именно вариант ему нужен (например: какой аромат парфюма, какая модель, какой цвет), и может прикрепить фото/референс. Админ увидит это в деталях заказа.
+                </span>
+              </span>
+            </label>
+          </div>
+
 
           {/* Images */}
           <div>
