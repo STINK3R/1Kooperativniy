@@ -37,7 +37,7 @@ export default function ForgotPassword() {
     const result = await forgotPassword(email.trim());
     setLoading(false);
     if (result.error) { setError(result.error); return; }
-    setSuccess('Ссылка для сброса пароля отправлена на ваш email.');
+    setSuccess('Если такой email зарегистрирован, мы отправили на него ссылку для сброса пароля.');
   };
 
   const handleResetPassword = async () => {

@@ -36,8 +36,11 @@ export default function Products() {
   const [adultConfirmed, setAdultConfirmed] = useState(false);
   const [adultPromptProduct, setAdultPromptProduct] = useState<Product | null>(null);
 
-  // Custom order ("под заказ") state
+  // "Specify details" modal state — used for both the legacy "под заказ"
+  // (badge='custom') flow and the new "нужно уточнить вариант" (badge='variant')
+  // flow. The kind drives wording, placeholder and validation requirements.
   const [customOrderProduct, setCustomOrderProduct] = useState<Product | null>(null);
+  const [customOrderKind, setCustomOrderKind] = useState<'custom' | 'variant'>('custom');
   const [customOrderDesc, setCustomOrderDesc] = useState('');
   const [customOrderPhoto, setCustomOrderPhoto] = useState<File | null>(null);
   const [customOrderPhotoPreview, setCustomOrderPhotoPreview] = useState<string | null>(null);
@@ -495,7 +498,8 @@ export default function Products() {
                       show('Купите подписку для этих товаров — они хранятся на нашем складе', 'error');
                       return;
                     }
-                    if (product.badge === 'custom') {
+                    if (product.badge === 'custom' || product.badge === 'variant') {
+                      setCustomOrderKind(product.badge === 'variant' ? 'variant' : 'custom');
                       setCustomOrderProduct(product);
                       setCustomOrderDesc('');
                       setCustomOrderPhoto(null);
@@ -597,7 +601,8 @@ export default function Products() {
                   show('Купите подписку для этих товаров — они хранятся на нашем складе', 'error');
                   return;
                 }
-                if (selectedProduct.badge === 'custom') {
+                if (selectedProduct.badge === 'custom' || selectedProduct.badge === 'variant') {
+                  setCustomOrderKind(selectedProduct.badge === 'variant' ? 'variant' : 'custom');
                   setCustomOrderProduct(selectedProduct);
                   setCustomOrderDesc('');
                   setCustomOrderPhoto(null);
@@ -635,14 +640,24 @@ export default function Products() {
                 <button onClick={() => setCustomOrderProduct(null)} className="absolute top-4 right-4 w-8 h-8 bg-bg rounded-full flex items-center justify-center text-muted hover:bg-red-50 hover:text-danger transition-colors cursor-pointer">
                   <X size={16} />
                 </button>
-                <h3 className="text-lg font-extrabold text-text mb-1">Заказ: {customOrderProduct.name}</h3>
-                <p className="text-sm text-muted mb-5">Опишите, что именно вы хотите, или прикрепите фото/референс</p>
+                <h3 className="text-lg font-extrabold text-text mb-1">
+                  {customOrderKind === 'variant' ? 'Уточните вариант' : 'Заказ'}: {customOrderProduct.name}
+                </h3>
+                <p className="text-sm text-muted mb-5">
+                  {customOrderKind === 'variant'
+                    ? 'Укажите, какой именно вариант вам нужен — например, аромат, объём, модель. Без этого мы не сможем принять заказ.'
+                    : 'Опишите, что именно вы хотите, или прикрепите фото/референс'}
+                </p>
                 <div className="mb-4">
-                  <label className="block text-[13px] font-semibold text-text mb-1.5">Описание заказа *</label>
+                  <label className="block text-[13px] font-semibold text-text mb-1.5">
+                    {customOrderKind === 'variant' ? 'Ваш вариант *' : 'Описание заказа *'}
+                  </label>
                   <textarea
                     value={customOrderDesc}
                     onChange={e => setCustomOrderDesc(e.target.value)}
-                    placeholder="Опишите ваши пожелания: размер, цвет, материал, количество..."
+                    placeholder={customOrderKind === 'variant'
+                      ? 'Например: Chanel №5, 100 мл'
+                      : 'Опишите ваши пожелания: размер, цвет, материал, количество...'}
                     className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm resize-y min-h-[80px] focus:outline-none focus:border-primary transition-all font-[inherit]"
                   />
                 </div>
@@ -672,15 +687,22 @@ export default function Products() {
                 </div>
                 <button
                   onClick={() => {
-                    if (!customOrderDesc.trim() && !customOrderPhoto) {
+                    if (customOrderKind === 'variant') {
+                      if (!customOrderDesc.trim()) {
+                        show('Обязательно укажите вариант (например, какой именно парфюм)', 'error');
+                        return;
+                      }
+                    } else if (!customOrderDesc.trim() && !customOrderPhoto) {
                       show('Опишите заказ или прикрепите фото', 'error');
                       return;
                     }
+                    const tag = customOrderKind === 'variant' ? '[УТОЧНЕНО]' : '[ПОД ЗАКАЗ]';
                     addItem({
                       ...customOrderProduct,
-                      description: `[ПОД ЗАКАЗ] ${customOrderDesc.trim()}${customOrderPhoto ? ' [+ фото]' : ''}`,
+                      description: `${tag} ${customOrderDesc.trim()}${customOrderPhoto ? ' [+ фото]' : ''}`,
                     } as any);
-                    show(`"${customOrderProduct.name}" добавлен в корзину (под заказ)`, 'success');
+                    const toastSuffix = customOrderKind === 'variant' ? ' (уточнено)' : ' (под заказ)';
+                    show(`"${customOrderProduct.name}" добавлен в корзину${toastSuffix}`, 'success');
                     window.dispatchEvent(new CustomEvent('cart-item-added', { detail: {} }));
                     setCustomOrderProduct(null);
                   }}
@@ -946,6 +968,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, isQuickSes
     healthy: 'bg-teal-500',
     rare: 'bg-indigo-500',
     custom: 'bg-gradient-to-br from-primary to-primary-dark',
+    variant: 'bg-gradient-to-br from-fuchsia-500 to-pink-600',
   };
 
   const badgeLabels: Record<string, string> = {
@@ -958,6 +981,7 @@ const ProductCard = memo(function ProductCard({ product, index, user, isQuickSes
     healthy: 'Полезно',
     rare: 'Редкое',
     custom: 'Под заказ',
+    variant: 'Уточнить',
   };
 
   const handleCardClick = (e: React.MouseEvent) => {

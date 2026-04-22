@@ -103,7 +103,10 @@ export default function VipCatalog() {
 
   const cartTotal = Object.entries(cart).reduce((sum, [id, qty]) => {
     const numId = Number(id);
-    const p = numId > 0 ? products.find(x => x.id === numId) : null;
+    // Products array can now contain negative IDs (VIP-seller items) as well,
+    // so we look it up unconditionally and only fall back to the subscription
+    // meta map if we can't find a matching product.
+    const p = products.find(x => x.id === numId);
     const price = p?.price || subMetaMap[numId]?.price || 0;
     return sum + price * qty;
   }, 0);
@@ -112,7 +115,7 @@ export default function VipCatalog() {
 
   const cartItems = Object.entries(cart).map(([id, qty]) => {
     const numId = Number(id);
-    const p = numId > 0 ? products.find(x => x.id === numId) : null;
+    const p = products.find(x => x.id === numId);
     const sub = subMetaMap[numId];
     return { id: numId, name: p?.name || sub?.name || '', price: p?.price || sub?.price || 0, qty, image_url: p?.image_url || sub?.image_url };
   });

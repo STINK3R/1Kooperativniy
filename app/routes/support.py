@@ -129,3 +129,14 @@ def api_admin_update_ticket_status(tid):
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/support/messages/<int:mid>", methods=["DELETE"])
+def api_admin_delete_support_message(mid):
+    """Admin-only: delete any support chat message (from user or admin)."""
+    try:
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_support_messages WHERE id = %s", (mid,))
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500

@@ -621,15 +621,53 @@ def api_delete_admin(aid):
 
 
 # ── CRUD: users ────────────────────────────────
+def _ensure_user_notes_schema(cur):
+    """Idempotently add user-notes columns.
+
+    - about_me: user-owned description; VIP users can post this so the admin
+      knows who they are. Visible to admin in the users tab.
+    - admin_note: admin-only private note about a user.
+    """
+    for sql in (
+        "ALTER TABLE coop_users ADD COLUMN about_me TEXT DEFAULT ''",
+        "ALTER TABLE coop_users ADD COLUMN admin_note TEXT DEFAULT ''",
+    ):
+        try:
+            cur.execute(f"DO $$ BEGIN {sql}; EXCEPTION WHEN duplicate_column THEN NULL; END $$;")
+        except Exception:
+            pass
+
+
 @bp.route("/api/admin/users")
 def api_get_users():
     try:
         with get_db() as cur:
+            _ensure_user_notes_schema(cur)
             cur.execute("SELECT * FROM coop_users ORDER BY created_at DESC")
             users = _rows_to_list(cur.fetchall())
             for u in users:
                 u.pop("password", None)
         return jsonify(users)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/users/<int:uid>/admin-note", methods=["PATCH"])
+def api_update_admin_note(uid):
+    """Admin-only: set or clear the private admin_note for this user."""
+    d = request.json or {}
+    note = (d.get("admin_note") or "").strip()
+    try:
+        with get_db() as cur:
+            _ensure_user_notes_schema(cur)
+            cur.execute(
+                "UPDATE coop_users SET admin_note = %s WHERE id = %s RETURNING *",
+                (note, uid)
+            )
+            user = _row_to_dict(cur.fetchone())
+            if user:
+                user.pop("password", None)
+        return jsonify({"user": user})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 

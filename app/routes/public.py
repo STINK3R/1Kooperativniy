@@ -163,7 +163,8 @@ def api_data():
                 for p in prods:
                     p.setdefault("images", [])
 
-            # Append approved seller products (marketplace items)
+            # Append approved seller products (marketplace items). Exclude
+            # those marked is_vip=TRUE — those are VIP-catalog-only.
             try:
                 cur.execute("""
                     SELECT sp.*, u.full_name AS seller_name, u.phone AS seller_phone
@@ -171,6 +172,7 @@ def api_data():
                     LEFT JOIN coop_users u ON sp.seller_id = u.id
                     WHERE COALESCE(sp.approval_status, 'approved') = 'approved'
                       AND COALESCE(sp.is_available, TRUE) = TRUE
+                      AND COALESCE(sp.is_vip, FALSE) = FALSE
                     ORDER BY sp.created_at ASC
                 """)
                 seller_prods = _rows_to_list(cur.fetchall())
@@ -399,7 +401,7 @@ def api_update_user(user_id):
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     d = request.json or {}
-    allowed = {"full_name", "phone", "address", "telegram_username", "password", "email"}
+    allowed = {"full_name", "phone", "address", "telegram_username", "password", "email", "about_me"}
     updates = {}
     for k in allowed:
         if k in d:
@@ -413,6 +415,14 @@ def api_update_user(user_id):
         return jsonify({"error": "Нечего обновлять"}), 400
     try:
         with get_db() as cur:
+            if "about_me" in updates:
+                try:
+                    cur.execute(
+                        "DO $$ BEGIN ALTER TABLE coop_users ADD COLUMN about_me TEXT DEFAULT ''; "
+                        "EXCEPTION WHEN duplicate_column THEN NULL; END $$;"
+                    )
+                except Exception:
+                    pass
             from ..utils import safe_update
             row = safe_update(cur, 'coop_users', allowed, updates, 'id', user_id)
             user = _row_to_dict(row)
@@ -431,27 +441,43 @@ def api_forgot_password():
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     d = request.json or {}
-    email = (d.get("email") or "").strip()
+    email = (d.get("email") or "").strip().lower()
     if not email:
         return jsonify({"error": "Укажите email"}), 400
+    # Always respond with the same success message regardless of whether the
+    # email is registered — this avoids user enumeration and matches what
+    # users report as "не работало": they'd see a 404 for typos / case
+    # mismatches and assume the feature is broken.
+    generic_ok = jsonify({
+        "success": True,
+        "message": "Если такой email зарегистрирован, мы отправили на него ссылку для сброса пароля."
+    })
     try:
         with get_db() as cur:
-            cur.execute("SELECT id, full_name FROM coop_users WHERE email = %s LIMIT 1", (email,))
+            cur.execute(
+                "SELECT id, full_name, email FROM coop_users WHERE LOWER(email) = %s LIMIT 1",
+                (email,)
+            )
             user = cur.fetchone()
             if not user:
-                return jsonify({"error": "Пользователь с таким email не найден"}), 404
+                return generic_ok
             token = secrets.token_urlsafe(48)
             cur.execute(
                 "INSERT INTO coop_password_reset_tokens (user_id, token, expires_at) VALUES (%s, %s, NOW() + INTERVAL '1 hour')",
                 (user['id'], token)
             )
-        # Build reset link — use configured domain to prevent host header injection
         from ..config import SITE_DOMAIN
         reset_url = f"{SITE_DOMAIN}/?reset_token={token}"
-        email_forgot_password(user.get("full_name", ""), email, reset_url)
-        return jsonify({"success": True, "message": "Ссылка для сброса пароля отправлена на email"})
+        try:
+            email_forgot_password(user.get("full_name", "") or "", user.get("email") or email, reset_url)
+        except Exception as mail_err:
+            # Make the real reason visible in the server logs instead of the
+            # silent "Ошибка сервера" 500 the user sees in the browser.
+            print(f"[/api/forgot-password] email send failed for {email}: {mail_err}")
+        return generic_ok
     except Exception as e:
-        return jsonify({"error": "Ошибка сервера"}), 500
+        print(f"[/api/forgot-password] db error: {e}")
+        return generic_ok
 
 
 @bp.route("/api/reset-password", methods=["POST"])
@@ -478,6 +504,7 @@ def api_reset_password():
             cur.execute("UPDATE coop_password_reset_tokens SET used = TRUE WHERE id = %s", (reset['id'],))
         return jsonify({"success": True, "message": "Пароль успешно изменён"})
     except Exception as e:
+        print(f"[/api/reset-password] error: {e}")
         return jsonify({"error": "Ошибка сервера"}), 500
 
 
@@ -1647,3 +1674,35 @@ def post_public_chat():
             return jsonify(msg), 201
     except Exception:
         return jsonify({"error": "Ошибка отправки"}), 500
+
+
+# ── Admin: public chat moderation ──────────────────
+@bp.route("/api/admin/public-chat")
+def admin_list_public_chat():
+    """Admin view of public chat — newest first for moderation."""
+    limit = min(int(request.args.get("limit", 200)), 500)
+    try:
+        with get_db() as cur:
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS coop_public_chat ("
+                "id SERIAL PRIMARY KEY, nickname VARCHAR(30) NOT NULL, "
+                "text TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW())"
+            )
+            cur.execute(
+                "SELECT * FROM coop_public_chat ORDER BY created_at DESC LIMIT %s",
+                (limit,)
+            )
+            msgs = _rows_to_list(cur.fetchall())
+        return jsonify(msgs or [])
+    except Exception:
+        return jsonify([])
+
+
+@bp.route("/api/admin/public-chat/<int:mid>", methods=["DELETE"])
+def admin_delete_public_chat(mid):
+    try:
+        with get_db() as cur:
+            cur.execute("DELETE FROM coop_public_chat WHERE id = %s", (mid,))
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500

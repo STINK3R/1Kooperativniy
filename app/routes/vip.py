@@ -8,7 +8,10 @@ from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
 from ..utils import rate_limited, safe_update, safe_insert
-from ..email_service import email_vip_order_confirmation, email_vip_order_status_change, email_admin_new_vip_order
+from ..email_service import (
+    email_vip_order_confirmation, email_vip_order_status_change,
+    email_admin_new_vip_order, email_seller_new_order,
+)
 
 bp = Blueprint('vip', __name__)
 
@@ -19,14 +22,51 @@ def api_vip_products():
     try:
         with get_db() as cur:
             cur.execute("SELECT * FROM coop_vip_products ORDER BY created_at ASC")
-            prods = _rows_to_list(cur.fetchall())
-        return jsonify(prods or [])
+            prods = _rows_to_list(cur.fetchall()) or []
+            # Append approved + available products from VIP sellers flagged
+            # with is_vip=true. These carry negative IDs so the frontend cart
+            # / checkout code recognizes them as seller-originated (same
+            # convention as /api/data on the regular catalog).
+            try:
+                cur.execute("""
+                    SELECT sp.*, u.full_name AS seller_name
+                    FROM coop_seller_products sp
+                    JOIN coop_users u ON u.id = sp.seller_id
+                    WHERE sp.is_vip = TRUE
+                      AND COALESCE(sp.is_available, TRUE) = TRUE
+                      AND COALESCE(sp.approval_status, 'approved') = 'approved'
+                      AND COALESCE(u.is_vip_seller, FALSE) = TRUE
+                    ORDER BY sp.created_at DESC
+                """)
+                seller_vip = _rows_to_list(cur.fetchall()) or []
+                for sp in seller_vip:
+                    sp["original_id"] = sp["id"]
+                    sp["id"] = -int(sp["id"])  # negative id = seller product
+                    sp["is_seller_product"] = True
+                    # The frontend VipCatalog reads image_url directly; no need
+                    # to build an `images` array, but keep gallery_urls as-is.
+                prods.extend(seller_vip)
+            except Exception as e:
+                # Schema might be missing on a fresh install — don't let this
+                # blank out the admin VIP catalog.
+                print(f"[/api/vip/products] seller merge failed: {e}")
+        return jsonify(prods)
     except:
         return jsonify([])
 
 
 @bp.route("/api/vip/orders", methods=["POST"])
 def api_create_vip_order():
+    """Create a VIP-catalog order.
+
+    Like /api/orders, cart items are split:
+      • VIP-admin products (positive IDs) → coop_vip_orders (single row).
+      • VIP-seller products (negative IDs) → coop_seller_orders (one per seller).
+
+    If the cart contains only seller items, coop_vip_orders is skipped and the
+    first seller-order is returned as the primary response with an
+    is_seller_order=True marker.
+    """
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     d = request.json or {}
@@ -36,39 +76,153 @@ def api_create_vip_order():
             return jsonify({"error": f"Поле {f} обязательно"}), 400
     items_raw = d["items"]
     if isinstance(items_raw, str):
-        items_list = json.loads(items_raw)
+        try:
+            items_list = json.loads(items_raw)
+        except Exception:
+            items_list = []
     else:
-        items_list = items_raw
-    items_json = json.dumps(items_list, ensure_ascii=False)
+        items_list = items_raw or []
+    if not isinstance(items_list, list) or not items_list:
+        return jsonify({"error": "Пустой заказ"}), 400
+
+    def _item_subtotal(it):
+        try:
+            return float(it.get("price") or 0) * int(it.get("qty") or it.get("quantity") or 1)
+        except Exception:
+            return 0.0
+
     try:
         with get_db() as cur:
-            cur.execute(
-                """INSERT INTO coop_vip_orders (full_name, phone, address, comment, items, total, status, user_id)
-                   VALUES (%s, %s, %s, %s, %s, %s, 'new', %s) RETURNING *""",
-                (d["full_name"], d["phone"], d["address"], d.get("comment", ""),
-                 items_json, float(d["total"]), d.get("user_id"))
-            )
-            created = _row_to_dict(cur.fetchone())
-            # Send VIP order confirmation email to user
-            user_id = d.get("user_id")
-            if user_id:
-                cur.execute("SELECT email FROM coop_users WHERE id = %s", (user_id,))
-                u = cur.fetchone()
-                if u and u.get("email"):
+            # ── Classify items ──────────────────────────────────────
+            regular_items = []
+            seller_groups: dict = {}
+            for it in items_list:
+                if not isinstance(it, dict):
+                    continue
+                try:
+                    iid = int(it.get("id") or 0)
+                except (TypeError, ValueError):
+                    iid = 0
+                if iid < 0:
+                    orig_id = -iid
+                    sp_row = None
                     try:
-                        email_vip_order_confirmation(d["full_name"], u["email"], created["id"], float(d["total"]), items_list)
-                    except:
-                        pass
-            # Send VIP order notification email to admin
-            try:
-                email_admin_new_vip_order(
-                    created["id"], d["full_name"], d["phone"],
-                    float(created.get("total", 0)), created.get("items", "[]")
+                        cur.execute(
+                            "SELECT seller_id FROM coop_seller_products WHERE id = %s LIMIT 1",
+                            (orig_id,)
+                        )
+                        sp_row = cur.fetchone()
+                    except Exception:
+                        sp_row = None
+                    if sp_row and sp_row.get("seller_id"):
+                        sid = int(sp_row["seller_id"])
+                        seller_groups.setdefault(sid, []).append(it)
+                        continue
+                    continue
+                regular_items.append(it)
+
+            has_regular = len(regular_items) > 0
+            has_sellers = len(seller_groups) > 0
+            if not has_regular and not has_sellers:
+                return jsonify({"error": "Пустой заказ"}), 400
+
+            # ── Main VIP order ──────────────────────────────────────
+            created = None
+            if has_regular:
+                regular_total = sum(_item_subtotal(it) for it in regular_items)
+                cur.execute(
+                    """INSERT INTO coop_vip_orders (full_name, phone, address, comment, items, total, status, user_id)
+                       VALUES (%s, %s, %s, %s, %s, %s, 'new', %s) RETURNING *""",
+                    (d["full_name"], d["phone"], d["address"], d.get("comment", ""),
+                     json.dumps(regular_items, ensure_ascii=False), float(regular_total),
+                     d.get("user_id"))
                 )
-            except:
-                pass
-        return jsonify(created)
+                created = _row_to_dict(cur.fetchone())
+
+            # ── Seller orders (per seller) ──────────────────────────
+            seller_order_rows = []
+            if has_sellers:
+                try:
+                    cur.execute("""
+                        CREATE TABLE IF NOT EXISTS coop_seller_orders (
+                            id SERIAL PRIMARY KEY,
+                            seller_id INTEGER NOT NULL REFERENCES coop_users(id) ON DELETE CASCADE,
+                            user_id INTEGER DEFAULT NULL,
+                            full_name VARCHAR(255) NOT NULL,
+                            phone VARCHAR(50) NOT NULL,
+                            address TEXT DEFAULT '',
+                            comment TEXT DEFAULT '',
+                            items TEXT NOT NULL DEFAULT '[]',
+                            total NUMERIC(12,2) DEFAULT 0,
+                            status VARCHAR(30) DEFAULT 'new',
+                            created_at TIMESTAMPTZ DEFAULT NOW()
+                        )
+                    """)
+                except Exception:
+                    pass
+                for sid, sitems in seller_groups.items():
+                    s_total = sum(_item_subtotal(si) for si in sitems)
+                    try:
+                        cur.execute(
+                            """INSERT INTO coop_seller_orders
+                               (seller_id, user_id, full_name, phone, address, comment, items, total, status)
+                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'new') RETURNING *""",
+                            (sid, d.get("user_id"), d["full_name"], d["phone"], d["address"],
+                             d.get("comment", ""), json.dumps(sitems, ensure_ascii=False), s_total)
+                        )
+                        row = _row_to_dict(cur.fetchone())
+                        if row and row.get("id"):
+                            seller_order_rows.append((sid, row, sitems, s_total))
+                    except Exception:
+                        pass
+
+            # ── Emails ──────────────────────────────────────────────
+            user_id = d.get("user_id")
+            if created and user_id:
+                try:
+                    cur.execute("SELECT email FROM coop_users WHERE id = %s", (user_id,))
+                    u = cur.fetchone()
+                    if u and u.get("email"):
+                        email_vip_order_confirmation(
+                            d["full_name"], u["email"], created["id"],
+                            float(created.get("total", 0)), regular_items
+                        )
+                except Exception:
+                    pass
+            if created:
+                try:
+                    email_admin_new_vip_order(
+                        created["id"], d["full_name"], d["phone"],
+                        float(created.get("total", 0)), created.get("items", "[]")
+                    )
+                except Exception:
+                    pass
+            for sid, so_row, sitems, s_total in seller_order_rows:
+                try:
+                    cur.execute("SELECT email, full_name FROM coop_users WHERE id = %s LIMIT 1", (sid,))
+                    seller_row = cur.fetchone()
+                    if seller_row and seller_row.get("email"):
+                        email_seller_new_order(
+                            seller_row.get("full_name") or "",
+                            seller_row["email"],
+                            so_row["id"],
+                            d["full_name"], d["phone"],
+                            json.dumps(sitems, ensure_ascii=False),
+                            float(s_total)
+                        )
+                except Exception:
+                    pass
+
+        if created:
+            return jsonify(created)
+        if seller_order_rows:
+            _sid, so_row, _sitems, _stotal = seller_order_rows[0]
+            resp = dict(so_row)
+            resp["is_seller_order"] = True
+            return jsonify(resp)
+        return jsonify({"error": "Пустой заказ"}), 400
     except Exception as e:
+        print(f"[/api/vip/orders] error: {e}")
         return jsonify({"error": "Ошибка создания заказа"}), 500
 
 
@@ -101,6 +255,49 @@ def api_toggle_seller(uid):
                 END $$;
             """)
             cur.execute("UPDATE coop_users SET is_seller = %s WHERE id = %s RETURNING *", (is_seller, uid))
+            user = _row_to_dict(cur.fetchone())
+            if user:
+                user.pop("password", None)
+        return jsonify({"user": user})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@bp.route("/api/admin/users/<int:uid>/vip-seller", methods=["PATCH"])
+def api_toggle_vip_seller(uid):
+    """Admin-only: promote a seller to VIP-seller so their VIP-marked products
+    appear in the VIP catalog. If they aren't yet flagged as a seller, we also
+    flip that flag on so the promotion is self-contained."""
+    d = request.json or {}
+    is_vip_seller = bool(d.get("is_vip_seller", False))
+    try:
+        with get_db() as cur:
+            cur.execute("""
+                DO $$ BEGIN
+                    ALTER TABLE coop_users ADD COLUMN is_seller BOOLEAN DEFAULT FALSE;
+                EXCEPTION WHEN duplicate_column THEN NULL;
+                END $$;
+                DO $$ BEGIN
+                    ALTER TABLE coop_users ADD COLUMN is_vip_seller BOOLEAN DEFAULT FALSE;
+                EXCEPTION WHEN duplicate_column THEN NULL;
+                END $$;
+            """)
+            if is_vip_seller:
+                cur.execute(
+                    "UPDATE coop_users SET is_vip_seller = TRUE, is_seller = TRUE WHERE id = %s RETURNING *",
+                    (uid,)
+                )
+            else:
+                cur.execute(
+                    "UPDATE coop_users SET is_vip_seller = FALSE WHERE id = %s RETURNING *",
+                    (uid,)
+                )
+                # Also drop VIP flag from their existing products so nothing
+                # leaks into the VIP catalog after a demotion.
+                cur.execute(
+                    "UPDATE coop_seller_products SET is_vip = FALSE WHERE seller_id = %s",
+                    (uid,)
+                )
             user = _row_to_dict(cur.fetchone())
             if user:
                 user.pop("password", None)
@@ -422,7 +619,7 @@ _SELLER_PRODUCT_COLS = {
     'name', 'price', 'description', 'category_id', 'subcategory_id',
     'badge', 'image_url', 'gallery_urls', 'is_available', 'is_adult',
     'pack_quantity', 'pack_weight_kg', 'stock_quantity',
-    'approval_status', 'moderation_note'
+    'approval_status', 'moderation_note', 'is_vip'
 }
 
 
@@ -454,6 +651,9 @@ def _ensure_seller_schema(cur):
         "ALTER TABLE coop_seller_products ADD COLUMN approval_status VARCHAR(20) DEFAULT 'approved'",
         "ALTER TABLE coop_seller_products ADD COLUMN moderation_note TEXT DEFAULT ''",
         "ALTER TABLE coop_seller_products ADD COLUMN views_count INTEGER DEFAULT 0",
+        # v11: VIP-seller flow. Product-level flag + seller-level flag.
+        "ALTER TABLE coop_seller_products ADD COLUMN is_vip BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE coop_users ADD COLUMN is_vip_seller BOOLEAN DEFAULT FALSE",
     ]
     for sql in migrations:
         try:
@@ -495,7 +695,7 @@ def _filter_seller_fields(d):
                     safe[k] = int(v) if v not in (None, '') else None
                 except (TypeError, ValueError):
                     pass
-            elif k in ('is_available', 'is_adult'):
+            elif k in ('is_available', 'is_adult', 'is_vip'):
                 safe[k] = bool(v)
             else:
                 safe[k] = v
@@ -552,6 +752,16 @@ def api_seller_products():
         return jsonify([])
 
 
+def _is_vip_seller(cur, user_id):
+    """Return True if the user is flagged as VIP seller."""
+    try:
+        cur.execute("SELECT is_vip_seller FROM coop_users WHERE id = %s LIMIT 1", (user_id,))
+        row = cur.fetchone()
+        return bool(row and row.get('is_vip_seller'))
+    except Exception:
+        return False
+
+
 @bp.route("/api/seller/products", methods=["POST"])
 def api_seller_create_product():
     d = request.json or {}
@@ -564,6 +774,11 @@ def api_seller_create_product():
     try:
         with get_db() as cur:
             _ensure_seller_schema(cur)
+            # Only VIP sellers can create VIP products. Silently strip the flag
+            # for regular sellers so a tampered request can't leak into the
+            # VIP catalog.
+            if safe.get('is_vip') and not _is_vip_seller(cur, user_id):
+                safe['is_vip'] = False
             cols = ['seller_id'] + list(safe.keys())
             placeholders = ', '.join(['%s'] * len(cols))
             params = [user_id] + list(safe.values())
@@ -592,6 +807,8 @@ def api_seller_update_product(pid):
     try:
         with get_db() as cur:
             _ensure_seller_schema(cur)
+            if 'is_vip' in safe and safe['is_vip'] and not _is_vip_seller(cur, user_id):
+                safe['is_vip'] = False
             updates = ', '.join([f"{k} = %s" for k in safe.keys()])
             params = list(safe.values()) + [pid, user_id]
             cur.execute(
@@ -740,7 +957,9 @@ def api_admin_list_sellers():
         with get_db() as cur:
             _ensure_seller_schema(cur)
             cur.execute("""
-                SELECT u.id, u.full_name, u.phone, u.email, u.is_seller, u.is_approved, u.is_blocked, u.created_at,
+                SELECT u.id, u.full_name, u.phone, u.email,
+                    u.is_seller, COALESCE(u.is_vip_seller, FALSE) AS is_vip_seller,
+                    u.is_approved, u.is_blocked, u.created_at,
                     COALESCE(pc.cnt, 0)::int AS products_count,
                     COALESCE(pc.active, 0)::int AS products_active,
                     COALESCE(oc.cnt, 0)::int AS orders_count,

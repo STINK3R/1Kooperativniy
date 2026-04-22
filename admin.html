@@ -289,6 +289,7 @@
 <!-- Forums section tabs -->
 <div class="tabs section-tabs" data-section="forums" style="display:none">
     <button class="tab-btn active" data-tab="forum-mod"><i class="fas fa-comments"></i> Модерация форумов</button>
+    <button class="tab-btn" data-tab="public-chat"><i class="fas fa-hashtag"></i> Общий чат</button>
 </div>
 <!-- Sellers section tabs -->
 <div class="tabs section-tabs" data-section="sellers" style="display:none">
@@ -311,7 +312,7 @@
             <div class="form-group"><label>Подкатегория</label><select id="pSubcategory"><option value="">Без подкатегории</option></select></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>Значок</label><select id="pBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option></select></div>
+            <div class="form-group"><label>Значок</label><select id="pBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option><option value="custom">Под заказ</option><option value="variant">С уточнением (напр. парфюм)</option></select></div>
             <div class="form-group"><label>Поставщик</label><select id="pSupplier"><option value="">Не указан</option></select></div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:16px;padding:12px 16px;background:#FAFAFA;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:14px">
@@ -358,6 +359,8 @@
             </select>
             <select id="filterProdBadge" onchange="filterProducts()" class="filter-select">
                 <option value="">Все значки</option>
+                <option value="custom">Под заказ</option>
+                <option value="variant">С уточнением</option>
                 <option value="new">Новинка</option>
                 <option value="hit">Хит</option>
                 <option value="sale">Скидка</option>
@@ -656,7 +659,7 @@
             <div class="form-group"><label>VIP Подкатегория</label><select id="vipPSubcategory"><option value="">Без подкатегории</option></select></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>Значок</label><select id="vipPBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option></select></div>
+            <div class="form-group"><label>Значок</label><select id="vipPBadge"><option value="">Без значка</option><option value="new">Новинка</option><option value="hit">Хит</option><option value="sale">Скидка</option><option value="tasty">Вкусно</option><option value="profitable">Выгодно</option><option value="healthy">Полезно</option><option value="rare">Редкое</option><option value="custom">Под заказ</option><option value="variant">С уточнением</option></select></div>
             <div class="form-group"><label>VIP Поставщик</label><select id="vipPSupplier"><option value="">Без поставщика</option></select></div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:16px;padding:12px 16px;background:#FEF9E7;border:1px solid #F9E79F;border-radius:10px;margin-bottom:14px">
@@ -876,6 +879,18 @@
     <div class="card" style="padding:0;overflow:hidden">
         <div id="modForumChat" style="height:500px;overflow-y:auto;padding:16px;background:#FAFAFA;display:flex;flex-direction:column;gap:8px">
             <div style="text-align:center;color:#9CA3AF;padding:40px;font-size:14px">Выберите форум</div>
+        </div>
+    </div>
+</div>
+<!-- PUBLIC CHAT MODERATION TAB -->
+<div id="tab-public-chat" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-hashtag"></i> Общий чат
+            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="loadAdminPublicChat()"><i class="fas fa-sync-alt"></i> Обновить</button>
+        </div>
+        <p style="font-size:12px;color:#6B7280;margin-bottom:12px">Сообщения от всех посетителей сайта. Можно удалить любое сообщение, нажав на корзину справа.</p>
+        <div id="adminPublicChatList" style="max-height:560px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px">
+            <div style="text-align:center;color:#9CA3AF;padding:30px;font-size:13px">Нажмите «Обновить», чтобы загрузить сообщения</div>
         </div>
     </div>
 </div>
@@ -2391,11 +2406,14 @@ function renderUsersTable(filtered){
         if(!blocked) actions+=`<button class="btn btn-sm" style="background:#f59e0b;color:white;" onclick="blockUserHandler(${u.id})" title="Заблокировать"><i class="fas fa-ban"></i></button>`;
         else actions+=`<button class="btn btn-sm" style="background:#10b981;color:white;" onclick="unblockUserHandler(${u.id})" title="Разблокировать"><i class="fas fa-unlock"></i></button>`;
         actions+=`<button class="btn btn-sm" style="background:${isSeller?'#e74c3c':'#3B82F6'};color:white;" onclick="toggleSellerStatus(${u.id},${!isSeller})" title="${isSeller?'Убрать продавца':'Сделать продавцом'}"><i class="fas fa-${isSeller?'times':'store'}"></i></button>`;
+        actions+=`<button class="btn btn-secondary btn-sm" onclick="editUserAdminNote(${u.id})" title="Личная заметка администратора"><i class="fas fa-sticky-note"></i></button>`;
         actions+=`<button class="btn btn-danger btn-sm" onclick="deleteUserHandler(${u.id})" title="Удалить"><i class="fas fa-trash"></i></button>`;
         actions+='</div>';
+        const aboutHtml=u.about_me?`<div style="margin-top:4px;padding:4px 8px;background:#FFF8E1;border-left:3px solid #F59E0B;border-radius:4px;font-size:11px;color:#7C4700;max-width:260px;white-space:normal"><strong style="color:#B48200">О себе (от VIP):</strong> ${(u.about_me||'').replace(/</g,'&lt;')}</div>`:'';
+        const adminNoteHtml=u.admin_note?`<div style="margin-top:4px;padding:4px 8px;background:#E3F2FD;border-left:3px solid #1976D2;border-radius:4px;font-size:11px;color:#0D47A1;max-width:260px;white-space:normal"><strong style="color:#1565C0">Заметка админа:</strong> ${(u.admin_note||'').replace(/</g,'&lt;')}</div>`:'';
         return `<tr${blocked?' style="opacity:.6"':''}>
             <td style="color:#9CA3AF;font-size:12px">#${u.id}</td>
-            <td><strong>${u.full_name||'—'}</strong></td>
+            <td><strong>${u.full_name||'—'}</strong>${aboutHtml}${adminNoteHtml}</td>
             <td style="white-space:nowrap">${u.phone||'—'}</td>
             <td>${u.email||'—'}</td>
             <td>${tgLink}</td>
@@ -2519,6 +2537,27 @@ async function deleteUserHandler(id){
         updatePendingBadge();
         showAlert('Пользователь удалён!');
     }catch(e){showAlert('Ошибка удаления','error');}
+}
+
+async function editUserAdminNote(id){
+    const u=adminUsers.find(x=>x.id===id);
+    if(!u) return;
+    const current=u.admin_note||'';
+    const hint=u.about_me?('\n\nО себе (от пользователя):\n'+u.about_me+'\n—'):'';
+    const next=prompt('Личная заметка администратора о пользователе «'+(u.full_name||'')+'»'+hint+'\n\n(Видна только вам. Оставьте пустым, чтобы удалить.)', current);
+    if(next===null) return; // отмена
+    try{
+        const res=await _patch('/api/admin/users/'+id+'/admin-note',{admin_note:next});
+        if(res&&res.user){
+            const idx=adminUsers.findIndex(x=>x.id===id);
+            if(idx>=0) adminUsers[idx]=Object.assign(adminUsers[idx],res.user);
+        }else{
+            const idx=adminUsers.findIndex(x=>x.id===id);
+            if(idx>=0) adminUsers[idx].admin_note=next;
+        }
+        renderUsersTable();
+        showAlert(next?'Заметка сохранена':'Заметка удалена');
+    }catch(e){showAlert('Ошибка сохранения заметки','error');}
 }
 
 // ---- REVIEWS MODERATION ----
@@ -4071,12 +4110,16 @@ async function openSupportTicket(id){
         if(!msgs.length){msgDiv.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:20px">Нет сообщений</div>';return;}
         msgDiv.innerHTML=msgs.map(m=>{
             const isAdmin=m.sender_type==='admin';
-            return `<div style="display:flex;${isAdmin?'justify-content:flex-end':'justify-content:flex-start'};margin-bottom:8px">
-                <div style="max-width:80%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.5;${isAdmin?'background:var(--p);color:white;border-bottom-right-radius:4px':'background:#E5E7EB;color:#374151;border-bottom-left-radius:4px'}">
-                    ${!isAdmin?'<div style="font-size:10px;font-weight:700;opacity:0.7;margin-bottom:2px">'+m.sender_name+'</div>':''}
-                    ${m.text}
+            const safeText=(m.text||'').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+            const senderLabel=!isAdmin?'<div style="font-size:10px;font-weight:700;opacity:0.7;margin-bottom:2px">'+(m.sender_name||'').replace(/</g,'&lt;')+'</div>':'';
+            return `<div class="sm-row" style="display:flex;align-items:center;gap:6px;${isAdmin?'justify-content:flex-end':'justify-content:flex-start'};margin-bottom:8px">
+                ${isAdmin?`<button onclick="deleteSupportMessage(${m.id})" title="Удалить сообщение" style="order:1;background:none;border:none;color:#e74c3c;cursor:pointer;opacity:.35;padding:4px;border-radius:6px;transition:all .15s" onmouseenter="this.style.opacity='1';this.style.background='#fee2e2'" onmouseleave="this.style.opacity='.35';this.style.background='none'"><i class="fas fa-trash" style="font-size:11px"></i></button>`:''}
+                <div style="order:${isAdmin?2:1};max-width:80%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.5;${isAdmin?'background:var(--p);color:white;border-bottom-right-radius:4px':'background:#E5E7EB;color:#374151;border-bottom-left-radius:4px'}">
+                    ${senderLabel}
+                    ${safeText}
                     <div style="font-size:9px;opacity:0.6;margin-top:4px;text-align:right">${new Date(m.created_at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div>
                 </div>
+                ${!isAdmin?`<button onclick="deleteSupportMessage(${m.id})" title="Удалить сообщение" style="order:2;background:none;border:none;color:#e74c3c;cursor:pointer;opacity:.35;padding:4px;border-radius:6px;transition:all .15s" onmouseenter="this.style.opacity='1';this.style.background='#fee2e2'" onmouseleave="this.style.opacity='.35';this.style.background='none'"><i class="fas fa-trash" style="font-size:11px"></i></button>`:''}
             </div>`;
         }).join('');
         msgDiv.scrollTop=msgDiv.scrollHeight;
@@ -4084,6 +4127,15 @@ async function openSupportTicket(id){
     // Hide reply if closed
     const replyArea=document.getElementById('supportReplyArea');
     if(replyArea) replyArea.style.display=t.status==='closed'?'none':'flex';
+}
+async function deleteSupportMessage(mid){
+    if(!_currentSupportTicketId) return;
+    if(!confirm('Удалить это сообщение из переписки?')) return;
+    try{
+        await _del('/api/admin/support/messages/'+mid);
+        openSupportTicket(_currentSupportTicketId);
+        showAlert('Сообщение удалено');
+    }catch(e){showAlert('Ошибка удаления','error');}
 }
 async function sendAdminReply(){
     const text=document.getElementById('supportReplyText')?.value?.trim();
@@ -4308,6 +4360,48 @@ async function deleteModForumPost(pid){
         showAlert('Сообщение удалено');
         loadModForumMessages();
     }catch(e){showAlert('Ошибка','error');}
+}
+
+// ══════════════════════════════════════════════════
+// PUBLIC CHAT MODERATION (Общий чат)
+// ══════════════════════════════════════════════════
+async function loadAdminPublicChat(){
+    const list=document.getElementById('adminPublicChatList');
+    if(!list) return;
+    list.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:30px;font-size:13px">Загрузка...</div>';
+    try{
+        const msgs=await _api('/api/admin/public-chat?limit=300');
+        if(!msgs||!msgs.length){
+            list.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:30px;font-size:13px">Сообщений пока нет</div>';
+            return;
+        }
+        list.innerHTML=msgs.map(m=>{
+            const time=new Date(m.created_at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+            const nick=(m.nickname||'—').replace(/</g,'&lt;');
+            const text=(m.text||'').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+            return `<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;background:#FAFAFA;border:1px solid #F1F5F9;border-radius:10px">
+                <div style="flex:1;min-width:0">
+                    <div style="display:flex;gap:8px;align-items:baseline;margin-bottom:3px">
+                        <strong style="font-size:13px;color:#1F2937">${nick}</strong>
+                        <span style="font-size:11px;color:#9CA3AF">${time}</span>
+                    </div>
+                    <div style="font-size:13px;color:#374151;line-height:1.5;word-break:break-word">${text}</div>
+                </div>
+                <button onclick="deletePublicChatMessage(${m.id})" title="Удалить сообщение" style="background:none;border:none;color:#e74c3c;cursor:pointer;opacity:.5;padding:6px;border-radius:6px;transition:all .15s;flex-shrink:0" onmouseenter="this.style.opacity='1';this.style.background='#fee2e2'" onmouseleave="this.style.opacity='.5';this.style.background='none'"><i class="fas fa-trash" style="font-size:12px"></i></button>
+            </div>`;
+        }).join('');
+    }catch(e){
+        list.innerHTML='<div style="text-align:center;color:#e74c3c;padding:30px;font-size:13px">Ошибка загрузки</div>';
+    }
+}
+
+async function deletePublicChatMessage(mid){
+    if(!confirm('Удалить это сообщение из общего чата?')) return;
+    try{
+        await _del('/api/admin/public-chat/'+mid);
+        showAlert('Сообщение удалено');
+        loadAdminPublicChat();
+    }catch(e){showAlert('Ошибка удаления','error');}
 }
 
 // ══════════════════════════════════════════════════
@@ -4547,6 +4641,7 @@ function initSectionTabs(){
             if(tabEl) tabEl.classList.add('active');
             // Load data for specific tabs on activation
             if(this.dataset.tab==='forum-mod') loadAdminForums();
+            if(this.dataset.tab==='public-chat') loadAdminPublicChat();
             if(this.dataset.tab==='orders') loadPaymentTemplates();
             if(this.dataset.tab==='vip-orders'){loadVipOrders();loadVipPaymentTemplates();}
             if(this.dataset.tab==='vip-categories'){renderVipCategoriesTable();renderVipSubcategoriesTable();}
@@ -4810,9 +4905,13 @@ function renderSellersTable(){
     if(!list.length){ tbody.innerHTML='<tr><td colspan="9" style="text-align:center;color:#9CA3AF;padding:20px">Нет продавцов</td></tr>'; return; }
     tbody.innerHTML=list.map(s=>{
         const date=s.created_at?new Date(s.created_at).toLocaleDateString('ru-RU'):'—';
+        const vipBadge=s.is_vip_seller?'<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:10px;background:#FFF3E0;color:#B48200;font-size:10px;font-weight:700;vertical-align:middle"><i class="fas fa-crown" style="font-size:9px;margin-right:3px"></i>VIP</span>':'';
+        const vipBtn=s.is_vip_seller
+            ? `<button class="btn btn-sm" style="background:#FFF3E0;color:#B48200;border:1px solid #F9E79F" onclick="toggleVipSeller(${s.id},false)" title="Снять статус VIP продавца"><i class="fas fa-crown"></i></button>`
+            : `<button class="btn btn-secondary btn-sm" onclick="toggleVipSeller(${s.id},true)" title="Сделать VIP продавцом"><i class="far fa-star"></i></button>`;
         return `<tr>
             <td style="color:#9CA3AF;font-size:12px">#${s.id}</td>
-            <td><strong>${s.full_name||'—'}</strong></td>
+            <td><strong>${s.full_name||'—'}</strong>${vipBadge}</td>
             <td style="font-size:12px">${s.phone||'—'}${s.email?'<br><span style="color:#9CA3AF">'+s.email+'</span>':''}</td>
             <td style="text-align:center;font-weight:600">${s.products_count||0}</td>
             <td style="text-align:center;color:#10b981;font-weight:600">${s.products_active||0}</td>
@@ -4821,6 +4920,7 @@ function renderSellersTable(){
             <td style="font-size:12px">${date}</td>
             <td><div class="actions">
                 <button class="btn btn-secondary btn-sm" onclick="viewSellerProducts(${s.id})" title="Товары продавца"><i class="fas fa-box"></i></button>
+                ${vipBtn}
                 <button class="btn btn-danger btn-sm" onclick="revokeSeller(${s.id})" title="Снять статус"><i class="fas fa-times"></i></button>
             </div></td>
         </tr>`;
@@ -4845,6 +4945,20 @@ async function revokeSeller(uid){
         adminSellers=adminSellers.filter(s=>s.id!==uid);
         renderSellersTable(); updateSellersKpi();
         showAlert('Статус продавца снят');
+    }catch(e){ showAlert('Ошибка','error'); }
+}
+
+async function toggleVipSeller(uid, makeVip){
+    const msg=makeVip
+        ?'Сделать этого продавца VIP? Он сможет постить товары в VIP-каталог.'
+        :'Снять статус VIP-продавца? Все его VIP-товары будут скрыты из VIP-каталога.';
+    if(!confirm(msg)) return;
+    try{
+        await _patch('/api/admin/users/'+uid+'/vip-seller',{is_vip_seller:!!makeVip});
+        const idx=adminSellers.findIndex(s=>s.id===uid);
+        if(idx>=0) adminSellers[idx].is_vip_seller=!!makeVip;
+        renderSellersTable();
+        showAlert(makeVip?'Продавец назначен VIP':'Статус VIP-продавца снят');
     }catch(e){ showAlert('Ошибка','error'); }
 }
 

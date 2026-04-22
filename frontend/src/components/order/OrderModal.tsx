@@ -55,7 +55,6 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [address, setAddress] = useState(user?.address || '');
-  const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -98,7 +97,6 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
       full_name: fullName.trim(),
       phone: phone.trim(),
       address: address.trim(),
-      comment: comment.trim(),
       items: JSON.stringify(items.map(i => {
         const item: Record<string, unknown> = { id: i.id, name: i.name, qty: i.qty, price: i.price };
         if (i.subscription_id) item.subscription_id = i.subscription_id;
@@ -127,7 +125,6 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
     setTimeout(() => {
       closeOrderModal();
       setSuccess('');
-      setComment('');
       setShowTgLink(false);
     }, 3500);
   };
@@ -229,11 +226,6 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
             <label className="block text-[13px] font-semibold text-text mb-1.5">Адрес доставки *</label>
             <AddressFields value={address} onChange={setAddress} />
           </div>
-          <div className="mb-4">
-            <label className="block text-[13px] font-semibold text-text mb-1.5">Комментарий</label>
-            <textarea value={comment} onChange={e => setComment(e.target.value)} placeholder="Пожелания к заказу..." className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white resize-y min-h-[60px] focus:outline-none focus:border-primary transition-all font-[inherit]" />
-          </div>
-
           {/* Promo Code */}
           <div className="mb-4">
             <label className="block text-[13px] font-semibold text-text mb-1.5">Промокод</label>

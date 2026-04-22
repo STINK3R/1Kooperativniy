@@ -13,6 +13,7 @@ import { uploadFile } from '../../api/client';
 interface SellerProduct {
   id: number;
   seller_id?: number;
+  is_vip?: boolean;
   name: string;
   price: number | null;
   description?: string;
@@ -73,6 +74,8 @@ const BADGE_OPTIONS = [
   { v: 'profitable', l: 'Выгодно' },
   { v: 'healthy', l: 'Полезно' },
   { v: 'rare', l: 'Редкое' },
+  { v: 'custom', l: 'Под заказ' },
+  { v: 'variant', l: 'С уточнением (напр. парфюм)' },
 ];
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
@@ -105,14 +108,14 @@ export default function SellerDashboard() {
     name: string; price: string; description: string;
     category_id: string; subcategory_id: string;
     badge: string;
-    is_available: boolean; is_adult: boolean;
+    is_available: boolean; is_adult: boolean; is_vip: boolean;
     pack_quantity: string; pack_weight_kg: string; stock_quantity: string;
     image_url: string; gallery_urls: string[];
   }>({
     name: '', price: '', description: '',
     category_id: '', subcategory_id: '',
     badge: '',
-    is_available: true, is_adult: false,
+    is_available: true, is_adult: false, is_vip: false,
     pack_quantity: '', pack_weight_kg: '', stock_quantity: '',
     image_url: '', gallery_urls: [],
   });
@@ -172,7 +175,7 @@ export default function SellerDashboard() {
       name: '', price: '', description: '',
       category_id: '', subcategory_id: '',
       badge: '',
-      is_available: true, is_adult: false,
+      is_available: true, is_adult: false, is_vip: false,
       pack_quantity: '', pack_weight_kg: '', stock_quantity: '',
       image_url: '', gallery_urls: [],
     });
@@ -199,6 +202,7 @@ export default function SellerDashboard() {
       badge: p.badge || '',
       is_available: p.is_available !== false,
       is_adult: !!p.is_adult,
+      is_vip: !!p.is_vip,
       pack_quantity: p.pack_quantity ? String(p.pack_quantity) : '',
       pack_weight_kg: p.pack_weight_kg ? String(p.pack_weight_kg) : '',
       stock_quantity: p.stock_quantity ? String(p.stock_quantity) : '',
@@ -238,6 +242,7 @@ export default function SellerDashboard() {
       badge: form.badge || null,
       is_available: form.is_available,
       is_adult: form.is_adult,
+      is_vip: !!(user?.is_vip_seller && form.is_vip),
       pack_quantity: form.pack_quantity || null,
       pack_weight_kg: form.pack_weight_kg || null,
       stock_quantity: form.stock_quantity || null,
@@ -424,6 +429,7 @@ export default function SellerDashboard() {
             editingProduct={editingProduct}
             saving={saving}
             uploading={uploading}
+            isVipSeller={!!user?.is_vip_seller}
             onSave={handleSave}
             onClose={() => { setShowForm(false); resetForm(); }}
             onImageUpload={handleImageUpload}
@@ -856,22 +862,23 @@ function MiniStat({ icon, label, value, color }: { icon: React.ReactNode; label:
 // ═══════════════════ Product form modal ═══════════════════
 function ProductFormModal({
   form, setForm, categories, filteredSubcategories, editingProduct,
-  saving, uploading, onSave, onClose, onImageUpload, onRemoveGalleryImage,
+  saving, uploading, isVipSeller, onSave, onClose, onImageUpload, onRemoveGalleryImage,
 }: {
   form: {
     name: string; price: string; description: string;
     category_id: string; subcategory_id: string; badge: string;
-    is_available: boolean; is_adult: boolean;
+    is_available: boolean; is_adult: boolean; is_vip: boolean;
     pack_quantity: string; pack_weight_kg: string; stock_quantity: string;
     image_url: string; gallery_urls: string[];
   };
   setForm: React.Dispatch<React.SetStateAction<{
     name: string; price: string; description: string;
     category_id: string; subcategory_id: string; badge: string;
-    is_available: boolean; is_adult: boolean;
+    is_available: boolean; is_adult: boolean; is_vip: boolean;
     pack_quantity: string; pack_weight_kg: string; stock_quantity: string;
     image_url: string; gallery_urls: string[];
   }>>;
+  isVipSeller: boolean;
   categories: Category[];
   filteredSubcategories: Subcategory[];
   editingProduct: SellerProduct | null;
@@ -955,7 +962,24 @@ function ProductFormModal({
               <input type="checkbox" checked={form.is_adult} onChange={e => setForm(p => ({ ...p, is_adult: e.target.checked }))} className={checkboxAdultCls} />
               <span className="text-red-600">🔞 18+</span>
             </label>
+            {isVipSeller && (
+              <label
+                className="flex items-center gap-2.5 text-sm font-semibold cursor-pointer px-3 py-2 rounded-md hover:bg-amber-50 transition-colors border border-amber-200 bg-amber-50/40"
+                title="Товар появится в VIP-каталоге и будет виден только участникам с VIP-доступом."
+              >
+                <input
+                  type="checkbox"
+                  checked={form.is_vip}
+                  onChange={e => setForm(p => ({ ...p, is_vip: e.target.checked }))}
+                  className={checkboxCls}
+                />
+                <span className="text-amber-700">👑 В VIP-каталог</span>
+              </label>
+            )}
           </div>
+          {isVipSeller && form.is_vip && (
+            <p className="text-[11px] text-amber-700 mt-1 ml-1">Этот товар появится только в VIP-каталоге и НЕ будет виден на главной.</p>
+          )}
 
           {/* Images */}
           <div>
