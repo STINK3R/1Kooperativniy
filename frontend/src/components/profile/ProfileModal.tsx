@@ -41,7 +41,6 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
   const [address, setAddress] = useState(user.address || '');
   const [editingAddress, setEditingAddress] = useState(false);
   const [telegram, setTelegram] = useState(user.telegram_username || '');
-  const [aboutMe, setAboutMe] = useState(user.about_me || '');
   const [newPass, setNewPass] = useState('');
   const [newPass2, setNewPass2] = useState('');
   const [loading, setLoading] = useState(false);
@@ -101,7 +100,6 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
     const updates: Record<string, string> = { full_name: fullName, phone, address, telegram_username: telegram };
     if (email) updates.email = email;
     if (newPass) updates.password = newPass;
-    if (user.is_vip) updates.about_me = aboutMe;
 
     const result = await updateUser(user.id, updates);
     setLoading(false);
@@ -226,20 +224,6 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
             <label className="block text-[13px] font-semibold text-text mb-1.5">Telegram username</label>
             <input value={telegram} onChange={e => setTelegram(e.target.value)} className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit]" />
           </div>
-          {user.is_vip && (
-            <div className="mb-4 p-3 rounded-lg border border-amber-200 bg-amber-50/40">
-              <label className="block text-[13px] font-semibold text-amber-800 mb-1.5">
-                👑 О себе — заметка для администратора
-              </label>
-              <textarea
-                value={aboutMe}
-                onChange={e => setAboutMe(e.target.value)}
-                placeholder="Напишите коротко о себе: кто вы, чем занимаетесь, чем можете быть полезны для нашего кооператива..."
-                className="w-full px-3.5 py-2.5 border-[1.5px] border-amber-200 rounded-lg text-sm text-text bg-white resize-y min-h-[80px] focus:outline-none focus:border-amber-500 transition-all font-[inherit]"
-              />
-              <p className="text-[11px] text-amber-700 mt-1.5">Эту заметку видит только администратор. Она не отображается другим участникам.</p>
-            </div>
-          )}
           <div className="grid grid-cols-2 gap-3 mb-4 max-sm:grid-cols-1">
             <div>
               <label className="block text-[13px] font-semibold text-text mb-1.5">Новый пароль</label>

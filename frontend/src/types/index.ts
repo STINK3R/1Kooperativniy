@@ -75,7 +75,6 @@ export interface User {
   is_vip?: boolean;
   is_seller?: boolean;
   is_vip_seller?: boolean;
-  about_me?: string;
   admin_note?: string;
   created_at?: string;
 }

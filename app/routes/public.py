@@ -401,7 +401,7 @@ def api_update_user(user_id):
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     d = request.json or {}
-    allowed = {"full_name", "phone", "address", "telegram_username", "password", "email", "about_me"}
+    allowed = {"full_name", "phone", "address", "telegram_username", "password", "email"}
     updates = {}
     for k in allowed:
         if k in d:
@@ -415,14 +415,6 @@ def api_update_user(user_id):
         return jsonify({"error": "Нечего обновлять"}), 400
     try:
         with get_db() as cur:
-            if "about_me" in updates:
-                try:
-                    cur.execute(
-                        "DO $$ BEGIN ALTER TABLE coop_users ADD COLUMN about_me TEXT DEFAULT ''; "
-                        "EXCEPTION WHEN duplicate_column THEN NULL; END $$;"
-                    )
-                except Exception:
-                    pass
             from ..utils import safe_update
             row = safe_update(cur, 'coop_users', allowed, updates, 'id', user_id)
             user = _row_to_dict(row)

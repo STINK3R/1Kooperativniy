@@ -622,20 +622,14 @@ def api_delete_admin(aid):
 
 # ── CRUD: users ────────────────────────────────
 def _ensure_user_notes_schema(cur):
-    """Idempotently add user-notes columns.
-
-    - about_me: user-owned description; VIP users can post this so the admin
-      knows who they are. Visible to admin in the users tab.
-    - admin_note: admin-only private note about a user.
-    """
-    for sql in (
-        "ALTER TABLE coop_users ADD COLUMN about_me TEXT DEFAULT ''",
-        "ALTER TABLE coop_users ADD COLUMN admin_note TEXT DEFAULT ''",
-    ):
-        try:
-            cur.execute(f"DO $$ BEGIN {sql}; EXCEPTION WHEN duplicate_column THEN NULL; END $$;")
-        except Exception:
-            pass
+    """Idempotently add admin-only private note column on coop_users."""
+    try:
+        cur.execute(
+            "DO $$ BEGIN ALTER TABLE coop_users ADD COLUMN admin_note TEXT DEFAULT ''; "
+            "EXCEPTION WHEN duplicate_column THEN NULL; END $$;"
+        )
+    except Exception:
+        pass
 
 
 @bp.route("/api/admin/users")
@@ -654,12 +648,20 @@ def api_get_users():
 
 @bp.route("/api/admin/users/<int:uid>/admin-note", methods=["PATCH"])
 def api_update_admin_note(uid):
-    """Admin-only: set or clear the private admin_note for this user."""
+    """Admin-only private note. Feature is VIP-only: updates are rejected
+    for non-VIP users so the note cannot exist outside the VIP section."""
     d = request.json or {}
     note = (d.get("admin_note") or "").strip()
     try:
         with get_db() as cur:
             _ensure_user_notes_schema(cur)
+            cur.execute("SELECT is_vip FROM coop_users WHERE id = %s", (uid,))
+            row = cur.fetchone()
+            if not row:
+                return jsonify({"error": "Пользователь не найден"}), 404
+            is_vip = row[0] if not isinstance(row, dict) else row.get("is_vip")
+            if not is_vip:
+                return jsonify({"error": "Заметки доступны только для VIP-пользователей"}), 403
             cur.execute(
                 "UPDATE coop_users SET admin_note = %s WHERE id = %s RETURNING *",
                 (note, uid)
