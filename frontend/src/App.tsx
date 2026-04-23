@@ -3,11 +3,8 @@ import { Routes, Route, useLocation } from 'react-router-dom';
 import { useAppStore, useAuthStore, useMusicStore } from './store';
 import Header from './components/layout/Header';
 import Footer from './components/layout/Footer';
-import JoinBar from './components/layout/JoinBar';
 import Hero from './components/sections/Hero';
-import ForumsTeaser from './components/sections/ForumsTeaser';
 import Products from './components/sections/Products';
-import Features from './components/sections/Features';
 import Reviews from './components/sections/Reviews';
 import LoadingOverlay from './components/ui/LoadingOverlay';
 import Notification from './components/ui/Notification';
@@ -15,7 +12,6 @@ import CartFAB from './components/cart/CartFAB';
 import MusicPrompt from './components/music/MusicPrompt';
 import SupportWidget from './components/support/SupportWidget';
 import SupportChatModal from './components/support/SupportChatModal';
-import SupportSection from './components/sections/SupportSection';
 import InstallPrompt from './components/pwa/InstallPrompt';
 import SWUpdateToast from './components/pwa/SWUpdateToast';
 
@@ -67,10 +63,7 @@ function App() {
         <Route path="/" element={
           <main className="w-full pt-[68px] max-sm:pt-14">
             <Hero />
-            <ForumsTeaser />
             <Products />
-            <Features />
-            <SupportSection />
             <Reviews />
           </main>
         } />
@@ -107,7 +100,6 @@ function App() {
         } />
       </Routes>
       <Footer />
-      <JoinBar />
       <Suspense fallback={null}>
         <AuthModal />
         <ForgotPassword />

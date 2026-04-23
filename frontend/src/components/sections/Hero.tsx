@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Users, ShieldCheck, ArrowRight, Play, Pause } from 'lucide-react';
+import { Users, ArrowRight, Play, Pause } from 'lucide-react';
 import { useAppStore, useAuthStore } from '../../store';
 import { useNotificationStore } from '../../store';
 import { API_BASE } from '../../api/client';
@@ -96,9 +96,25 @@ export default function Hero() {
           transition={{ duration: 0.6 }}
           className="flex-1 min-w-0 relative z-[1] max-w-[640px] max-[900px]:max-w-full"
         >
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-primary/15 border border-primary/30 rounded-full text-primary text-[13px] font-medium mb-5">
-            <ShieldCheck size={14} />
-            <span>1-й альтернативный кооператив</span>
+          {/* Stats row moved above the heading (replaces the old badge). */}
+          <div className="flex gap-8 mb-6 flex-wrap max-md:grid max-md:grid-cols-3 max-md:gap-0 max-md:mb-5">
+            <div className="relative pr-8 max-md:pr-0 max-md:text-center">
+              <div className="text-[28px] font-extrabold text-text max-md:text-2xl max-sm:text-[22px]">{products.length}</div>
+              <div className="text-[13px] text-muted mt-1 max-sm:text-xs">Товаров</div>
+              <div className="absolute right-0 top-1/2 -translate-y-1/2 w-px h-8 bg-border max-md:hidden" />
+            </div>
+            <div className="relative pr-8 max-md:pr-0 max-md:text-center">
+              <div className="text-[28px] font-extrabold text-text max-md:text-2xl max-sm:text-[22px]">{categories.length}</div>
+              <div className="text-[13px] text-muted mt-1 max-sm:text-xs">Категорий</div>
+              <div className="absolute right-0 top-1/2 -translate-y-1/2 w-px h-8 bg-border max-md:hidden" />
+            </div>
+            <div className="max-md:text-center">
+              <div className="text-[28px] font-extrabold text-text max-md:text-2xl max-sm:text-[22px] flex items-center gap-1 max-md:justify-center">
+                <Users size={20} className="opacity-70" />
+                {turnover > 0 ? `${Math.round(turnover / 1000)}K` : '—'}
+              </div>
+              <div className="text-[13px] text-muted mt-1 max-sm:text-xs">Оборот ₽</div>
+            </div>
           </div>
 
           <h2 className="text-[44px] font-extrabold text-text leading-[1.2] mb-4 tracking-tight max-md:text-[34px] max-sm:text-[26px] max-[480px]:text-[22px]">
@@ -195,32 +211,13 @@ export default function Hero() {
               </motion.button>
             )}
             <a
-              href="#features"
+              href="#products"
               className="px-7 py-3.5 bg-white/60 text-text border-[1.5px] border-border rounded-full text-[15px] font-semibold hover:bg-white/80 transition-all max-md:w-full text-center"
             >
               Узнать больше
             </a>
           </div>
 
-          <div className="flex gap-8 mt-12 flex-wrap max-md:mt-8 max-md:grid max-md:grid-cols-3 max-md:gap-0">
-            <div className="relative pr-8 max-md:pr-0 max-md:text-center">
-              <div className="text-[28px] font-extrabold text-text max-md:text-2xl max-sm:text-[22px]">{products.length}</div>
-              <div className="text-[13px] text-muted mt-1 max-sm:text-xs">Товаров</div>
-              <div className="absolute right-0 top-1/2 -translate-y-1/2 w-px h-8 bg-border max-md:hidden" />
-            </div>
-            <div className="relative pr-8 max-md:pr-0 max-md:text-center">
-              <div className="text-[28px] font-extrabold text-text max-md:text-2xl max-sm:text-[22px]">{categories.length}</div>
-              <div className="text-[13px] text-muted mt-1 max-sm:text-xs">Категорий</div>
-              <div className="absolute right-0 top-1/2 -translate-y-1/2 w-px h-8 bg-border max-md:hidden" />
-            </div>
-            <div className="max-md:text-center">
-              <div className="text-[28px] font-extrabold text-text max-md:text-2xl max-sm:text-[22px] flex items-center gap-1 max-md:justify-center">
-                <Users size={20} className="opacity-70" />
-                {turnover > 0 ? `${Math.round(turnover / 1000)}K` : '—'}
-              </div>
-              <div className="text-[13px] text-muted mt-1 max-sm:text-xs">Оборот ₽</div>
-            </div>
-          </div>
         </motion.div>
 
         {/* Video with play button — desktop only (mobile version is above between title and text) */}
