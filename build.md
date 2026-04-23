@@ -62,7 +62,7 @@ sudo usermod -aG docker $USER
 sudo apt update && sudo apt install -y certbot
 
 # Получить SSL-сертификат для НОВОГО домена
-sudo certbot certonly --standalone -d 1koop.ru -d www.1koop.ru
+sudo certbot certonly --standalone -d kokonkoop.ru -d www.kokonkoop.ru
 ```
 
 ---
@@ -103,7 +103,7 @@ nano .env
 | `TELEGRAM_BOT_TOKEN` | Токен Telegram бота |
 | `TELEGRAM_ADMIN_CHAT_IDS` | Chat ID администратора |
 | `SERVER_SECRET` | Секретный ключ (`openssl rand -hex 32`) |
-| `WEBSITE_URL` | **`https://1koop.ru`** |
+| `WEBSITE_URL` | **`https://kokonkoop.ru`** |
 | `VITE_DADATA_TOKEN` | Токен DaData для подсказок адресов |
 
 ---
@@ -185,16 +185,27 @@ docker compose exec -T db psql -U coop -d coop < db/migrate_v9.sql
 
 ---
 
-## 7. Миграция домена: onecooperative.ru → 1koop.ru
+## 7. Миграция домена: 1koop.ru / onecooperative.ru → kokonkoop.ru
+
+> Оба старых домена должны 301-редиректить на новый. SSL-серты старых доменов остаются на сервере и продлеваются, иначе nginx не сможет выдать HTTPS-ответ и выполнить редирект.
 
 ### Шаг 1: DNS
 
-У регистратора **1koop.ru** создайте A-записи:
+У регистратора **kokonkoop.ru** создайте A-записи (уже сделано):
 
 ```
-1koop.ru      → <IP вашего сервера>
-www.1koop.ru  → <IP вашего сервера>
+kokonkoop.ru      → <IP вашего сервера>
+www.kokonkoop.ru  → <IP вашего сервера>
 ```
+
+Проверьте распространение:
+
+```bash
+dig +short kokonkoop.ru
+dig +short www.kokonkoop.ru
+```
+
+A-записи старых доменов (**1koop.ru**, **onecooperative.ru**) ОСТАВЬТЕ указывать на тот же IP — иначе редирект не сработает.
 
 ### Шаг 2: SSL-сертификат
 
@@ -203,7 +214,11 @@ www.1koop.ru  → <IP вашего сервера>
 docker compose stop frontend
 
 # Получить сертификат для нового домена
-sudo certbot certonly --standalone -d 1koop.ru -d www.1koop.ru
+sudo certbot certonly --standalone -d kokonkoop.ru -d www.kokonkoop.ru
+
+# Если www-запись ещё не пропагировалась — выпустите без www и добавьте позже:
+# sudo certbot certonly --standalone -d kokonkoop.ru
+# sudo certbot certonly --standalone --expand -d kokonkoop.ru -d www.kokonkoop.ru
 
 # Запустить nginx обратно
 docker compose start frontend
@@ -214,24 +229,35 @@ docker compose start frontend
 Замените содержимое `nginx-ssl.conf` — измените пути к сертификатам и добавьте редирект со старого домена:
 
 ```nginx
-# Редирект HTTP → HTTPS
+# Редирект HTTP → HTTPS (новый + легаси)
 server {
     listen 80;
-    server_name 1koop.ru www.1koop.ru onecooperative.ru www.onecooperative.ru;
-    return 301 https://1koop.ru$request_uri;
+    server_name kokonkoop.ru www.kokonkoop.ru 1koop.ru www.1koop.ru onecooperative.ru www.onecooperative.ru;
+    return 301 https://$host$request_uri;
 }
 
 # Основной сайт
+server {
+    listen 443 ssl;
+    server_name kokonkoop.ru www.kokonkoop.ru;
+
+    ssl_certificate /etc/letsencrypt/live/kokonkoop.ru/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/kokonkoop.ru/privkey.pem;
+    # ... остальная конфигурация без изменений ...
+}
+
+# 301 редирект со старого домена 1koop.ru
 server {
     listen 443 ssl;
     server_name 1koop.ru www.1koop.ru;
 
     ssl_certificate /etc/letsencrypt/live/1koop.ru/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/1koop.ru/privkey.pem;
-    # ... остальная конфигурация без изменений ...
+
+    return 301 https://kokonkoop.ru$request_uri;
 }
 
-# 301 редирект со старого домена
+# 301 редирект со старого домена onecooperative.ru
 server {
     listen 443 ssl;
     server_name onecooperative.ru www.onecooperative.ru;
@@ -239,14 +265,17 @@ server {
     ssl_certificate /etc/letsencrypt/live/onecooperative.ru/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/onecooperative.ru/privkey.pem;
 
-    return 301 https://1koop.ru$request_uri;
+    return 301 https://kokonkoop.ru$request_uri;
 }
 ```
 
 ### Шаг 4: Обновить .env
 
 ```bash
-WEBSITE_URL=https://1koop.ru
+WEBSITE_URL=https://kokonkoop.ru
+SITE_DOMAIN=https://kokonkoop.ru
+# CORS_ORIGINS — если у вас был явный список, замените 1koop.ru на kokonkoop.ru
+# CORS_ORIGINS=https://kokonkoop.ru,https://www.kokonkoop.ru
 ```
 
 ### Шаг 5: Перезапуск
@@ -258,9 +287,19 @@ docker compose up -d --build frontend backend
 
 ### Шаг 6: Проверка
 
-- `https://1koop.ru` — работает
-- `https://onecooperative.ru` → 301 на `https://1koop.ru`
-- Обновить сайт в Яндекс.Вебмастере / Google Search Console
+```bash
+curl -I https://kokonkoop.ru            # 200 OK
+curl -I https://www.kokonkoop.ru        # 301 → https://kokonkoop.ru (или 200, если обрабатывается как основной)
+curl -I https://1koop.ru                # 301 → https://kokonkoop.ru
+curl -I https://www.1koop.ru            # 301 → https://kokonkoop.ru
+curl -I https://onecooperative.ru       # 301 → https://kokonkoop.ru
+curl -I http://kokonkoop.ru             # 301 → https://kokonkoop.ru
+```
+
+- `https://kokonkoop.ru` — основной сайт
+- `https://1koop.ru`, `https://onecooperative.ru` — 301-редирект на kokonkoop.ru
+- Добавить `kokonkoop.ru` в Яндекс.Вебмастер / Google Search Console (новый сайт)
+- Для `1koop.ru` в Webmaster/Search Console указать **главное зеркало → kokonkoop.ru** или сделать переезд сайта
 
 ---
 
