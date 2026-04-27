@@ -270,26 +270,6 @@ export default function SupportChatModal() {
                         )}
                       </div>
 
-                      {/* "Иная тема" quick-pick — always visible when picker is open and no product selected */}
-                      {pickerOpen && !selectedProduct && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSubject('Иная тема');
-                            setPickerOpen(false);
-                          }}
-                          className="w-full mb-2 flex items-center gap-3 p-3 rounded-xl border-2 border-primary/25 bg-primary/5 hover:bg-primary/10 hover:border-primary/40 transition cursor-pointer text-left"
-                        >
-                          <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center text-primary shrink-0">
-                            <HelpCircle size={20} />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="text-[13px] font-bold text-text">Иная тема</div>
-                            <div className="text-[11px] text-muted">Написать без привязки к товару</div>
-                          </div>
-                        </button>
-                      )}
-
                       {selectedProduct ? (
                         <div className="mb-2 flex items-center gap-2.5 p-2 pr-2.5 rounded-lg border border-primary/30 bg-primary/5">
                           <div className="w-10 h-10 rounded-md overflow-hidden bg-white border border-border flex-shrink-0">
@@ -326,6 +306,21 @@ export default function SupportChatModal() {
                             className="w-full px-3 py-2 mb-2 border border-border rounded-md text-[13px] bg-white focus:outline-none focus:border-primary"
                           />
                           <div className="flex gap-2 overflow-x-auto pb-1 -mx-0.5 px-0.5 [scrollbar-width:thin]">
+                            {/* "Иная тема" as first card in product list */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSubject('Иная тема');
+                                setPickerOpen(false);
+                              }}
+                              className="flex-shrink-0 w-[108px] bg-primary/5 rounded-lg border-2 border-primary/25 hover:border-primary/50 hover:shadow-md transition p-1.5 text-left cursor-pointer"
+                            >
+                              <div className="w-full h-16 rounded-md bg-primary/10 flex items-center justify-center mb-1">
+                                <HelpCircle size={24} className="text-primary" />
+                              </div>
+                              <div className="text-[11px] font-bold text-text leading-tight line-clamp-2">Иная тема</div>
+                              <div className="text-[10px] text-muted mt-0.5">без привязки</div>
+                            </button>
                             {(products || [])
                               .filter(p => {
                                 if (!pickerQuery.trim()) return true;

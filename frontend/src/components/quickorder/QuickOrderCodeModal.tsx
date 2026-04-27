@@ -88,7 +88,7 @@ export default function QuickOrderCodeModal() {
             <button
               onClick={handleSubmit}
               disabled={loading || !code.trim()}
-              className="w-full py-3 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold cursor-pointer hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full py-3 bg-gradient-to-r from-orange-500 to-amber-500 text-white rounded-xl text-[15px] font-bold cursor-pointer hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-[0_4px_16px_rgba(249,115,22,0.4)]"
             >
               {loading ? <Loader2 size={18} className="animate-spin" /> : <Zap size={18} />}
               {loading ? 'Проверка...' : 'Активировать'}
