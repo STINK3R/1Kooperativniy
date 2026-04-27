@@ -8,9 +8,9 @@ export default function Footer() {
       <div className="max-w-[1200px] mx-auto px-5">
         <div className="grid grid-cols-[1.5fr_1fr_1fr] gap-10 mb-10 max-md:grid-cols-2 max-sm:grid-cols-1 max-sm:gap-6">
           <div>
-            <div className="text-[22px] font-extrabold mb-2"><span className="text-primary">1-й</span> Альтернативный</div>
+            <div className="text-[22px] font-extrabold mb-2"><span className="text-primary">Кооператив</span> Кокон</div>
             <p className="text-[13px] text-muted leading-relaxed max-w-[260px]">
-              Альтернативный кооператив. Совместные закупки качественных продуктов по выгодным ценам для участников.
+              Кооператив Кокон. Совместные закупки качественных продуктов по выгодным ценам для участников.
             </p>
             <div className="flex gap-2.5 mt-4">
               <a href="https://t.me/coop1" target="_blank" rel="noreferrer" className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary hover:bg-[#2CA5E0] hover:text-white transition-all">
@@ -44,8 +44,8 @@ export default function Footer() {
           </div>
         </div>
         <div className="flex items-center justify-between pt-6 border-t border-border max-sm:flex-col max-sm:gap-2 max-sm:text-center">
-          <span className="text-[13px] text-light">© 2026 1-й альтернативный кооператив. Все права защищены.</span>
-          <span className="text-[13px] text-light">Альтернативный кооператив</span>
+          <span className="text-[13px] text-light">© 2026 Кооператив Кокон. Все права защищены.</span>
+          <span className="text-[13px] text-light">Кооператив Кокон</span>
         </div>
       </div>
     </footer>

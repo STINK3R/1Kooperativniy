@@ -20,7 +20,7 @@ export default function LoadingOverlay({ visible }: Props) {
               alt="logo"
               className="w-10 h-10 animate-pulse"
             />
-            <span className="text-2xl font-extrabold text-primary">1-й Альтернативный</span>
+            <span className="text-2xl font-extrabold text-primary">Кооператив Кокон</span>
           </div>
           <div className="w-56 h-1 bg-border rounded overflow-hidden">
             <div className="h-full bg-gradient-to-r from-primary to-primary-light rounded animate-loading-bar" />

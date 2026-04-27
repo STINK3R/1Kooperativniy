@@ -143,7 +143,7 @@ export default function Hero() {
                     </div>
                   )}
                   {videoError ? (
-                    <img src="/logo.png" alt="1-й Альтернативный" className="w-full h-full object-contain p-8 bg-primary/5" />
+                    <img src="/logo.png" alt="Кооператив Кокон" className="w-full h-full object-contain p-8 bg-primary/5" />
                   ) : (
                     <>
                       <video
@@ -239,7 +239,7 @@ export default function Hero() {
                   </div>
                 )}
                 {videoError ? (
-                  <img src="/logo.png" alt="1-й Альтернативный" className="w-full h-full object-contain p-8 bg-primary/5" />
+                  <img src="/logo.png" alt="Кооператив Кокон" className="w-full h-full object-contain p-8 bg-primary/5" />
                 ) : (
                   <>
                     <video

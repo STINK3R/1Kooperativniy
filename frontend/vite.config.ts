@@ -16,8 +16,8 @@ export default defineConfig({
       includeAssets: ['favicon.ico', 'logo.png', 'logo-vip.png'],
       manifest: {
         id: '/',
-        name: '1Кооперативный — Закрытый потребительский кооператив',
-        short_name: '1Кооператив',
+        name: 'Кооператив Кокон — Закрытый потребительский кооператив',
+        short_name: 'Кооператив Кокон',
         description:
           'Закрытый потребительский кооператив. Честные цены, качественные продукты, прямые поставки.',
         start_url: '/',

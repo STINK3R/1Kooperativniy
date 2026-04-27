@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Админ-панель — 1-й Альтернативный</title>
+    <title>Админ-панель — Кооператив Кокон</title>
     <link rel="icon" type="image/png" href="logo.png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -177,7 +177,7 @@
 <body>
 <div class="pass-gate" id="passGate">
     <div class="pass-box">
-        <div class="pass-logo-wrap"><img src="logo.png" class="pass-logo-img" alt=""><span class="pass-logo-text">1Кооперативный</span></div>
+        <div class="pass-logo-wrap"><img src="logo.png" class="pass-logo-img" alt=""><span class="pass-logo-text">Кооператив Кокон</span></div>
         <div class="pass-icon"><i class="fas fa-shield-halved"></i></div>
         <div class="pass-title">Войти в панель</div>
         <div class="pass-sub">Введите логин и пароль администратора</div>
@@ -187,12 +187,12 @@
         <div class="pass-error" id="passError"><i class="fas fa-exclamation-circle"></i> Неверный логин или пароль</div>
     </div>
 </div>
-<div class="al-overlay hidden" id="alOverlay"><div class="al-logo"><img src="logo.png" class="al-logo-img" alt=""> 1Кооперативный</div><div class="al-bar"></div></div>
+<div class="al-overlay hidden" id="alOverlay"><div class="al-logo"><img src="logo.png" class="al-logo-img" alt=""> Кооператив Кокон</div><div class="al-bar"></div></div>
 <div id="adminToast" class="admin-toast"></div>
 <!-- Section Chooser (shown after login) -->
 <div id="sectionChooser" style="display:none;min-height:100vh;background:#F4F6F8;padding:40px 20px">
     <div style="max-width:700px;margin:0 auto;text-align:center">
-        <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px"><img src="logo.png" style="width:44px;height:44px;border-radius:10px;object-fit:cover"> <span style="font-size:20px;font-weight:700;color:var(--p)">1Кооперативный</span></div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px"><img src="logo.png" style="width:44px;height:44px;border-radius:10px;object-fit:cover"> <span style="font-size:20px;font-weight:700;color:var(--p)">Кооператив Кокон</span></div>
         <div style="font-size:14px;color:#6B7280;margin-bottom:40px">Выберите раздел для управления</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:520px;margin:0 auto">
             <button onclick="enterSection('basic')" class="section-card">
@@ -3113,7 +3113,7 @@ async function exportOrdersPDF(){
             {value:formatPrice(total),label:'Общая сумма'},
             {value:String(doneCount),label:'Выполнено'},
         ];
-        const {doc,startY,fontName,boldName}=await getPDF('Заказы — 1Кооперативный',sub,cards);
+        const {doc,startY,fontName,boldName}=await getPDF('Заказы — Кооператив Кокон',sub,cards);
         const rows=list.map(o=>{
             let itemsStr='';
             try{const arr=JSON.parse(o.items||'[]');itemsStr=arr.map(i=>{const sum=Math.round((Number(i.price)||0)*(i.qty||1));return i.name+' x'+(i.qty||1)+' — '+formatPrice(sum);}).join('\n');}catch(e){}
@@ -3147,7 +3147,7 @@ async function exportUsersPDF(){
             {value:String(list.length),label:'Участников'},
             {value:String(tgCount),label:'С Telegram'},
         ];
-        const {doc,startY,fontName,boldName}=await getPDF('Участники — 1Кооперативный',sub,cards);
+        const {doc,startY,fontName,boldName}=await getPDF('Участники — Кооператив Кокон',sub,cards);
         const rows=list.map(u=>[`#${u.id}`,u.full_name||'',u.phone||'',u.telegram_username?'@'+u.telegram_username.replace('@',''):'—',u.address||'',u.created_at?new Date(u.created_at).toLocaleDateString('ru-RU'):'']);
         const opts=getAutoTableOpts(startY,['ID','ФИО','Телефон','Telegram','Адрес','Дата рег.'],rows,fontName,boldName);
         opts.columnStyles={0:{font:boldName,cellWidth:12},4:{cellWidth:45,fontSize:7.5}};
@@ -3184,7 +3184,7 @@ async function exportAggregatePDF(){
             {value:totalQty+' шт.',label:'Общее кол-во'},
             {value:formatPrice(totalSum),label:'Сумма'},
         ];
-        const {doc,startY,fontName,boldName}=await getPDF('Сводка закупок — 1Кооперативный',sub,cards);
+        const {doc,startY,fontName,boldName}=await getPDF('Сводка закупок — Кооператив Кокон',sub,cards);
         const opts=getAutoTableOpts(startY,['Товар','Поставщик','Кол-во','Сумма'],rows,fontName,boldName);
         doc.autoTable(opts);
         const finalY=doc.lastAutoTable.finalY+6;

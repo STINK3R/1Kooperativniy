@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MessageCircle, X, Send, ChevronLeft, Plus, Package, Check } from 'lucide-react';
+import { MessageCircle, X, Send, ChevronLeft, Plus, Package, Check, HelpCircle } from 'lucide-react';
 import { useAuthStore, useAppStore } from '../../store';
 import { useSupportStore } from '../../store/support';
 import {
@@ -177,11 +177,11 @@ export default function SupportChatModal() {
             // Centered, auto-height modal — caps at 640px or 85vh so tall content
             // still scrolls, but short content (like the new-ticket form) doesn't
             // leave empty space below the Send button.
-            className="fixed inset-0 z-[3100] flex items-center justify-center p-4 pointer-events-none"
+            className="fixed inset-0 z-[3100] flex items-end sm:items-center justify-center sm:p-4 pointer-events-none"
           >
             <div
-              className="pointer-events-auto w-full max-w-lg bg-card rounded-2xl shadow-2xl overflow-hidden flex flex-col border border-border"
-              style={{ maxHeight: 'min(640px, 85vh)' }}
+              className="pointer-events-auto w-full max-w-lg bg-card rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col border border-border"
+              style={{ height: '100dvh', maxHeight: 'min(640px, 100dvh)' }}
               onClick={e => e.stopPropagation()}
             >
               {/* Header */}
@@ -269,6 +269,26 @@ export default function SupportChatModal() {
                           </button>
                         )}
                       </div>
+
+                      {/* "Иная тема" quick-pick — always visible when picker is open and no product selected */}
+                      {pickerOpen && !selectedProduct && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSubject('Иная тема');
+                            setPickerOpen(false);
+                          }}
+                          className="w-full mb-2 flex items-center gap-3 p-3 rounded-xl border-2 border-primary/25 bg-primary/5 hover:bg-primary/10 hover:border-primary/40 transition cursor-pointer text-left"
+                        >
+                          <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center text-primary shrink-0">
+                            <HelpCircle size={20} />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-[13px] font-bold text-text">Иная тема</div>
+                            <div className="text-[11px] text-muted">Написать без привязки к товару</div>
+                          </div>
+                        </button>
+                      )}
 
                       {selectedProduct ? (
                         <div className="mb-2 flex items-center gap-2.5 p-2 pr-2.5 rounded-lg border border-primary/30 bg-primary/5">

@@ -121,7 +121,7 @@ export default function InstallPrompt() {
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-[14px] font-semibold text-text leading-tight">
-                Установить 1Кооперативный
+                Установить Кооператив Кокон
               </div>
               {iosHint ? (
                 <div className="mt-1 text-[12.5px] text-text-secondary leading-snug">

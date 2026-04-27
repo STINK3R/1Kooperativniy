@@ -81,7 +81,7 @@ export default function Header() {
                 </Link>
                 <img src="/logo-vip.png" alt="VIP" className="w-9 h-9 shrink-0" />
                 <div className="min-w-0">
-                  <h1 className="text-[17px] font-extrabold leading-none max-sm:text-[13px] truncate" style={{ background: 'linear-gradient(135deg, #B8860B, #D4A017, #F5C842, #D4A017)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>1-й Альтернативный</h1>
+                  <h1 className="text-[17px] font-extrabold leading-none max-sm:text-[13px] truncate" style={{ background: 'linear-gradient(135deg, #B8860B, #D4A017, #F5C842, #D4A017)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Кооператив Кокон</h1>
                   <p className="text-[10px] text-amber-700/70 font-medium tracking-wide uppercase max-sm:text-[9px] max-sm:hidden">Премиальный закрытый кооператив</p>
                 </div>
               </div>
@@ -89,8 +89,7 @@ export default function Header() {
               <Link to="/" className="flex items-center gap-2 shrink min-w-0">
                 <img src="/logo.png" alt="logo" className="w-9 h-9 shrink-0" />
                 <div className="min-w-0">
-                  <h1 className="text-[17px] font-extrabold text-primary leading-none max-sm:text-[14px] truncate">1-й Альтернативный</h1>
-                  <p className="text-[10px] text-muted tracking-wide uppercase max-sm:hidden">кооператив</p>
+                  <h1 className="text-[17px] font-extrabold text-primary leading-none max-sm:text-[14px] truncate">Кооператив Кокон</h1>
                 </div>
               </Link>
             )}
