@@ -16,7 +16,17 @@ export default function HeroTopTiles() {
 
   return (
     <div className="relative w-full">
-      <div className="flex flex-col gap-5 max-sm:gap-4">
+      {/* ── Group wrapper ── */}
+      <div className="relative rounded-[24px] bg-gradient-to-b from-white/70 via-[#f6f9fd]/60 to-white/50 backdrop-blur-sm border-2 border-orange-300/50 shadow-[0_8px_40px_-12px_rgba(249,115,22,0.12)] p-4 max-sm:p-3">
+        {/* Floating group label */}
+        <div className="absolute -top-3 left-6 max-sm:left-4 z-10">
+          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white border border-primary/20 text-[11px] font-bold text-primary uppercase tracking-wider shadow-sm">
+            <Sparkles size={11} strokeWidth={2.5} />
+            Сервисы
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-3.5 max-sm:gap-3 pt-2">
 
         {/* ─────────────────── Tile 1 — Messenger-style chat bubble (blue) ─────────────────── */}
         <motion.button
@@ -151,6 +161,7 @@ export default function HeroTopTiles() {
           </div>
         </motion.button>
 
+        </div>
       </div>
     </div>
   );

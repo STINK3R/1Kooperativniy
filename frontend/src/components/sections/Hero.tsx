@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Users, ArrowRight, Play, Pause } from 'lucide-react';
+import { Users, ArrowRight, Play, Pause, Phone } from 'lucide-react';
 import { useAppStore, useAuthStore } from '../../store';
 import { useNotificationStore } from '../../store';
 import { API_BASE } from '../../api/client';
@@ -96,6 +96,15 @@ export default function Hero() {
           transition={{ duration: 0.6 }}
           className="flex-1 min-w-0 relative z-[1] max-w-[640px] max-[900px]:max-w-full"
         >
+          {/* Phone number badge */}
+          <a
+            href="tel:+79361231230"
+            className="inline-flex items-center gap-2 mb-4 px-4 py-2 rounded-full bg-gradient-to-r from-orange-500 to-amber-500 text-white text-[14px] max-sm:text-[13px] font-bold shadow-[0_4px_16px_rgba(249,115,22,0.35)] hover:shadow-[0_6px_20px_rgba(249,115,22,0.5)] hover:-translate-y-0.5 transition-all w-fit"
+          >
+            <Phone size={16} strokeWidth={2.5} />
+            +7 936 123-123-0
+          </a>
+
           {/* Stats row moved above the heading (replaces the old badge). */}
           <div className="flex gap-8 mb-6 flex-wrap max-md:grid max-md:grid-cols-3 max-md:gap-0 max-md:mb-5">
             <div className="relative pr-8 max-md:pr-0 max-md:text-center">
@@ -123,6 +132,19 @@ export default function Hero() {
               выгодным ценам
             </span>
           </h2>
+
+          {/* Mobile-only join button — between heading and video */}
+          {!user && (
+            <motion.button
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={handleJoin}
+              className="hidden max-[900px]:flex px-7 py-3.5 mb-4 bg-gradient-to-r from-primary to-primary-dark text-white border-none rounded-full text-[15px] font-bold cursor-pointer shadow-[0_4px_20px_rgba(107,165,215,0.35)] w-full text-center items-center justify-center gap-2"
+            >
+              Вступить в кооператив
+              <ArrowRight size={18} />
+            </motion.button>
+          )}
 
           {/* Video for mobile (moved here for DOM order, hidden on desktop) */}
           <motion.div
@@ -204,7 +226,7 @@ export default function Hero() {
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.97 }}
                 onClick={handleJoin}
-                className="px-7 py-3.5 bg-gradient-to-r from-primary to-primary-dark text-white border-none rounded-full text-[15px] font-bold cursor-pointer shadow-[0_4px_20px_rgba(107,165,215,0.35)] max-md:w-full max-md:text-center flex items-center justify-center gap-2"
+                className="px-7 py-3.5 bg-gradient-to-r from-primary to-primary-dark text-white border-none rounded-full text-[15px] font-bold cursor-pointer shadow-[0_4px_20px_rgba(107,165,215,0.35)] max-md:w-full max-md:text-center flex items-center justify-center gap-2 max-[900px]:hidden"
               >
                 Вступить в кооператив
                 <ArrowRight size={18} />
@@ -214,7 +236,7 @@ export default function Hero() {
               href="#products"
               className="px-7 py-3.5 bg-white/60 text-text border-[1.5px] border-border rounded-full text-[15px] font-semibold hover:bg-white/80 transition-all max-md:w-full text-center"
             >
-              Узнать больше
+              Посмотреть товары
             </a>
           </div>
 
