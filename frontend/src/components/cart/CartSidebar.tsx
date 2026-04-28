@@ -2,7 +2,7 @@ import { API_BASE } from '../../api/client';
 import { useState, useEffect } from 'react';
 import { X, ShoppingCart, Minus, Plus, Trash2, AlertTriangle, CreditCard, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useCartStore, useOrderStore, useNotificationStore, useAuthStore, useQuickOrderStore } from '../../store';
+import { useCartStore, useOrderStore, useNotificationStore, useAuthStore, useQuickOrderStore, useAppStore } from '../../store';
 import { formatPrice } from '../../utils/format';
 
 export default function CartSidebar() {
@@ -21,7 +21,11 @@ export default function CartSidebar() {
   const { user, openAuth } = useAuthStore();
   const show = useNotificationStore((s) => s.show);
   const { isQuickSession, openQuickCheckout } = useQuickOrderStore();
+  const settings = useAppStore((s) => s.settings);
+  const commissionEnabled = settings.commission_enabled === 'true';
+  const commissionPercent = parseFloat(settings.commission_percent || '0');
   const cartTotal = total();
+  const commissionAmount = commissionEnabled && commissionPercent > 0 ? Math.round(cartTotal * commissionPercent / 100) : 0;
   const [orderCounts, setOrderCounts] = useState<Record<number, number>>({});
 
   useEffect(() => {
@@ -181,9 +185,15 @@ export default function CartSidebar() {
               <span className="whitespace-nowrap shrink-0">{`200\u00A0₽`}</span>
             </div>
           )}
+          {items.length > 0 && commissionAmount > 0 && (
+            <div className="flex justify-between items-center mb-1.5 text-[12px] text-muted gap-3">
+              <span className="italic">Комиссия ({commissionPercent}%)</span>
+              <span className="whitespace-nowrap shrink-0">{formatPrice(commissionAmount)}</span>
+            </div>
+          )}
           <div className="flex justify-between items-center mb-4">
             <span className="text-[15px] font-semibold text-muted">Итого:</span>
-            <span className="text-[22px] font-extrabold text-text whitespace-nowrap">{formatPrice(items.length > 0 ? cartTotal + 200 : 0)}</span>
+            <span className="text-[22px] font-extrabold text-text whitespace-nowrap">{formatPrice(items.length > 0 ? cartTotal + 200 + commissionAmount : 0)}</span>
           </div>
           <button
             onClick={handleCheckout}

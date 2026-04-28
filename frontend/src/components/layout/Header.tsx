@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown, CreditCard, Zap, Store } from 'lucide-react';
+import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown, CreditCard, Zap, Store, Download, Phone } from 'lucide-react';
 import { useAppStore, useAuthStore, useNotificationStore, useQuickOrderStore } from '../../store';
 import { getInitials, getFirstName } from '../../utils/format';
 import { fetchUserSubscriptions, fetchSubscriptions } from '../../api/client';
@@ -21,6 +21,15 @@ export default function Header() {
   const [subDetailOpen, setSubDetailOpen] = useState(false);
   const [subDetailData, setSubDetailData] = useState<Subscription | null>(null);
   const [allSubPlans, setAllSubPlans] = useState<Subscription[]>([]);
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+
+  // Capture PWA install prompt for burger menu button
+  useEffect(() => {
+    const handler = (e: Event) => { e.preventDefault(); setInstallPrompt(e); };
+    window.addEventListener('beforeinstallprompt', handler);
+    window.addEventListener('appinstalled', () => setInstallPrompt(null));
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
 
   useEffect(() => {
     fetchSubscriptions().then(setAllSubPlans).catch(() => {});
@@ -90,6 +99,10 @@ export default function Header() {
                 <img src="/logo.png" alt="logo" className="w-9 h-9 shrink-0" />
                 <div className="min-w-0">
                   <h1 className="text-[17px] font-extrabold text-primary leading-none max-sm:text-[14px] truncate">Кооператив Кокон</h1>
+                  <a href="tel:+79361231230" onClick={(e) => e.stopPropagation()} className="flex items-center gap-1 mt-0.5 text-[11px] max-sm:text-[10px] font-semibold text-orange-500 hover:text-orange-600 transition-colors">
+                    <Phone size={10} strokeWidth={2.5} />
+                    +7 936 123-123-0
+                  </a>
                 </div>
               </Link>
             )}
@@ -280,6 +293,21 @@ export default function Header() {
             <Link to="/seller" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-4 py-3 text-[15px] font-bold rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all"><Store size={16} /> Кабинет продавца</Link>
           )}
           <button onClick={() => { setMenuOpen(false); scrollToSection('#reviews'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">Отзывы</button>
+          {installPrompt && (
+            <button
+              onClick={async () => {
+                setMenuOpen(false);
+                try {
+                  await installPrompt.prompt();
+                  const choice = await installPrompt.userChoice;
+                  if (choice.outcome === 'accepted') setInstallPrompt(null);
+                } catch {}
+              }}
+              className="flex items-center gap-2 px-4 py-3 text-[15px] font-semibold rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all cursor-pointer w-full"
+            >
+              <Download size={16} /> Установить приложение
+            </button>
+          )}
           {user && (
             <button
               onClick={() => { setMenuOpen(false); handleInvite(); }}

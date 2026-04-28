@@ -209,10 +209,10 @@ export default function ForumsPage() {
     setSending(false);
   };
 
-  // Chat view
+  // Chat view — fixed to viewport so the input is always visible on mobile
   if (activeForum) {
     return (
-      <section className="h-[calc(100vh-68px)] max-sm:h-[calc(100vh-56px)] flex flex-col overflow-hidden">
+      <section className="fixed inset-0 top-[68px] max-sm:top-14 z-[50] bg-gradient-to-br from-[#E8F0FA] via-[#DFE9F5] to-[#F0F5FB] flex flex-col overflow-hidden">
         <div className="max-w-[800px] mx-auto px-5 w-full flex-1 flex flex-col py-4 min-h-0">
           {/* Header */}
           <div className="flex items-center gap-3 mb-4 shrink-0">

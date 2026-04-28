@@ -215,7 +215,7 @@ export default function VipForumsPage() {
   // Chat view
   if (activeForum) {
     return (
-      <section className="h-[calc(100vh-68px)] max-sm:h-[calc(100vh-56px)] flex flex-col overflow-hidden">
+      <section className="fixed inset-0 top-[68px] max-sm:top-14 z-[50] bg-gradient-to-br from-amber-50 via-white to-amber-50/50 flex flex-col overflow-hidden">
         <div className="max-w-[800px] mx-auto px-5 w-full flex-1 flex flex-col py-4 min-h-0">
           <div className="flex items-center gap-3 mb-4 shrink-0">
             <button onClick={closeForum} className="w-9 h-9 bg-yellow-100 rounded-full flex items-center justify-center text-yellow-700 hover:bg-yellow-200 transition-colors cursor-pointer shrink-0">

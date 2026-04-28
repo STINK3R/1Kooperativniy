@@ -434,6 +434,27 @@
 <!-- ORDERS TAB -->
 <div id="tab-orders" class="tab-content">
     <div class="card">
+        <div class="card-title"><i class="fas fa-percent"></i> Комиссия на покупки</div>
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+            <label style="position:relative;display:inline-block;width:50px;height:26px;margin:0">
+                <input type="checkbox" id="commissionEnabledToggle" onchange="toggleCommission()" style="opacity:0;width:0;height:0">
+                <span style="position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:#ccc;border-radius:26px;transition:.3s"></span>
+                <span id="commissionToggleKnob" style="position:absolute;content:'';height:20px;width:20px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.3s"></span>
+            </label>
+            <span id="commissionStatusText" style="font-weight:600;font-size:14px">Загрузка...</span>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Процент комиссии (%)</label>
+                <input type="number" id="commissionPercent" placeholder="5" min="0" max="100" step="0.1">
+            </div>
+            <div class="form-group" style="display:flex;align-items:flex-end">
+                <button class="btn btn-primary" onclick="saveCommissionPercent()"><i class="fas fa-save"></i> Сохранить %</button>
+            </div>
+        </div>
+        <p style="font-size:12px;color:#6B7280;margin-top:4px">Когда включено — к стоимости каждого заказа автоматически добавляется указанный процент комиссии. Отображается в корзине.</p>
+    </div>
+    <div class="card">
         <div class="card-title"><i class="fas fa-shopping-bag"></i> Заказы
             <div style="margin-left:auto;display:flex;gap:8px;">
                 <button class="btn btn-secondary btn-sm" onclick="refreshOrders()"><i class="fas fa-sync-alt"></i> Обновить</button>
@@ -1813,6 +1834,7 @@ async function initAdmin(){
     try{await loadPromoCodes();}catch(e){}
     try{await loadReferralSettings();}catch(e){}
     try{await loadQuickCodes();await loadQuickOrdersEnabled();}catch(e){}
+    try{await loadCommissionSettings();}catch(e){}
     // Periodic polling for support badge updates (every 20s)
     setInterval(()=>{
         _api('/api/admin/support/tickets').then(tickets=>{
@@ -4929,6 +4951,49 @@ async function toggleQuickOrders(){
         updateQuickOrdersToggleUI(!enabled);
         showAlert('Ошибка сохранения','error');
     }
+}
+
+// ── Commission Settings ──
+function updateCommissionToggleUI(enabled){
+    const cb=document.getElementById('commissionEnabledToggle');
+    const knob=document.getElementById('commissionToggleKnob');
+    const track=cb?.previousElementSibling||cb?.parentElement?.querySelector('span');
+    const txt=document.getElementById('commissionStatusText');
+    if(cb) cb.checked=enabled;
+    if(knob) knob.style.transform=enabled?'translateX(24px)':'translateX(0)';
+    if(track) track.style.background=enabled?'#10B981':'#ccc';
+    if(txt){txt.textContent=enabled?'Включена':'Выключена';txt.style.color=enabled?'#10B981':'#EF4444';}
+}
+async function loadCommissionSettings(){
+    try{
+        const s=await _api('/api/settings');
+        const enabled=s.commission_enabled==='true';
+        updateCommissionToggleUI(enabled);
+        if(s.commission_percent){
+            const el=document.getElementById('commissionPercent');
+            if(el) el.value=s.commission_percent;
+        }
+    }catch(e){console.error(e);}
+}
+async function toggleCommission(){
+    const cb=document.getElementById('commissionEnabledToggle');
+    const enabled=cb?.checked;
+    try{
+        await _patch('/api/admin/settings',{commission_enabled:enabled?'true':'false'});
+        updateCommissionToggleUI(enabled);
+        showAlert(enabled?'Комиссия включена':'Комиссия выключена');
+    }catch(e){
+        updateCommissionToggleUI(!enabled);
+        showAlert('Ошибка сохранения','error');
+    }
+}
+async function saveCommissionPercent(){
+    const val=document.getElementById('commissionPercent').value;
+    if(!val||Number(val)<0||Number(val)>100){showAlert('Укажите корректный процент (0-100)','error');return;}
+    try{
+        await _patch('/api/admin/settings',{commission_percent:val});
+        showAlert('Процент комиссии сохранён: '+val+'%');
+    }catch(e){showAlert('Ошибка сохранения','error');}
 }
 
 async function createQuickCode(){

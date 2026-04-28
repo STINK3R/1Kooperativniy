@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Users, ArrowRight, Play, Pause, Phone } from 'lucide-react';
+import { ArrowRight, Play, Pause, Users } from 'lucide-react';
 import { useAppStore, useAuthStore } from '../../store';
 import { useNotificationStore } from '../../store';
 import { API_BASE } from '../../api/client';
@@ -86,7 +86,7 @@ export default function Hero() {
   };
 
   return (
-    <section className="bg-gradient-to-br from-[#E8F0FA] via-[#DFE9F5] to-[#F0F5FB] py-20 pb-16 relative overflow-hidden max-md:py-16 max-md:pb-12 max-sm:py-12 max-sm:pb-8">
+    <section className="bg-gradient-to-br from-[#E8F0FA] via-[#DFE9F5] to-[#F0F5FB] py-20 pb-16 relative max-md:py-16 max-md:pb-12 max-sm:py-12 max-sm:pb-8">
       <div className="absolute -top-1/2 -left-1/5 w-[70%] h-[200%] bg-[radial-gradient(ellipse,rgba(163,206,239,0.15)_0%,transparent_70%)] pointer-events-none" />
 
       <div className="max-w-[1200px] mx-auto px-5 flex items-center gap-12 max-[900px]:block">
@@ -96,16 +96,14 @@ export default function Hero() {
           transition={{ duration: 0.6 }}
           className="flex-1 min-w-0 relative z-[1] max-w-[640px] max-[900px]:max-w-full"
         >
-          {/* Phone number badge */}
-          <a
-            href="tel:+79361231230"
-            className="inline-flex items-center gap-2 mb-4 px-4 py-2 rounded-full bg-gradient-to-r from-orange-500 to-amber-500 text-white text-[14px] max-sm:text-[13px] font-bold shadow-[0_4px_16px_rgba(249,115,22,0.35)] hover:shadow-[0_6px_20px_rgba(249,115,22,0.5)] hover:-translate-y-0.5 transition-all w-fit"
-          >
-            <Phone size={16} strokeWidth={2.5} />
-            +7 936 123-123-0
-          </a>
+          <h2 className="text-[44px] font-extrabold text-text leading-[1.2] mb-5 tracking-tight max-md:text-[34px] max-sm:text-[26px] max-[480px]:text-[22px]">
+            Качественные продукты по{' '}
+            <span className="bg-gradient-to-br from-primary to-primary-light bg-clip-text text-transparent">
+              выгодным ценам
+            </span>
+          </h2>
 
-          {/* Stats row moved above the heading (replaces the old badge). */}
+          {/* Stats row */}
           <div className="flex gap-8 mb-6 flex-wrap max-md:grid max-md:grid-cols-3 max-md:gap-0 max-md:mb-5">
             <div className="relative pr-8 max-md:pr-0 max-md:text-center">
               <div className="text-[28px] font-extrabold text-text max-md:text-2xl max-sm:text-[22px]">{products.length}</div>
@@ -125,13 +123,6 @@ export default function Hero() {
               <div className="text-[13px] text-muted mt-1 max-sm:text-xs">Оборот ₽</div>
             </div>
           </div>
-
-          <h2 className="text-[44px] font-extrabold text-text leading-[1.2] mb-4 tracking-tight max-md:text-[34px] max-sm:text-[26px] max-[480px]:text-[22px]">
-            Качественные продукты по{' '}
-            <span className="bg-gradient-to-br from-primary to-primary-light bg-clip-text text-transparent">
-              выгодным ценам
-            </span>
-          </h2>
 
           {/* Mobile-only join button — between heading and video */}
           {!user && (
@@ -232,12 +223,14 @@ export default function Hero() {
                 <ArrowRight size={18} />
               </motion.button>
             )}
-            <a
-              href="#products"
-              className="px-7 py-3.5 bg-white/60 text-text border-[1.5px] border-border rounded-full text-[15px] font-semibold hover:bg-white/80 transition-all max-md:w-full text-center"
-            >
-              Посмотреть товары
-            </a>
+            {!user && (
+              <a
+                href="#products"
+                className="px-7 py-3.5 bg-white/60 text-text border-[1.5px] border-border rounded-full text-[15px] font-semibold hover:bg-white/80 transition-all max-md:w-full text-center"
+              >
+                Посмотреть товары
+              </a>
+            )}
           </div>
 
         </motion.div>

@@ -63,6 +63,8 @@ export default function HeroTopTiles() {
           </div>
         </motion.button>
 
+        <div className="h-[2px] bg-gradient-to-r from-transparent via-orange-400/60 to-transparent" />
+
         {/* ─────────────────── Tile 2 — Chat list (styled cards) ─────────────────── */}
         <div
           className="relative rounded-[18px] overflow-hidden
@@ -118,6 +120,8 @@ export default function HeroTopTiles() {
             </Link>
           </div>
         </div>
+
+        <div className="h-[2px] bg-gradient-to-r from-transparent via-orange-400/60 to-transparent" />
 
         {/* ─────────────────── Tile 3 — Quick order ─────────────────── */}
         <motion.button
