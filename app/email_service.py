@@ -61,15 +61,15 @@ def _email_wrapper(content: str) -> str:
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f8;padding:32px 16px">
 <tr><td align="center">
 <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%">
-  <tr><td style="background:linear-gradient(135deg,#2E7D32 0%,#43A047 100%);padding:28px 32px;border-radius:16px 16px 0 0;text-align:center">
-    <div style="font-size:22px;font-weight:800;color:#fff;letter-spacing:-0.3px">1Кооперативный</div>
+  <tr><td style="background:linear-gradient(135deg,#6BA5D7 0%,#5993C5 100%);padding:28px 32px;border-radius:16px 16px 0 0;text-align:center">
+    <div style="font-size:22px;font-weight:800;color:#fff;letter-spacing:-0.3px">Кооператив Кокон</div>
     <div style="font-size:12px;color:rgba(255,255,255,0.75);margin-top:4px;text-transform:uppercase;letter-spacing:1.5px">Закрытый потребительский кооператив</div>
   </td></tr>
   <tr><td style="background:#ffffff;padding:32px;border-left:1px solid #e8e8e8;border-right:1px solid #e8e8e8">
     {content}
   </td></tr>
   <tr><td style="background:#fafafa;padding:20px 32px;border-radius:0 0 16px 16px;border:1px solid #e8e8e8;border-top:none;text-align:center">
-    <p style="margin:0;color:#999;font-size:12px;line-height:1.5">С уважением, команда <b style="color:#2E7D32">1Кооперативный</b></p>
+    <p style="margin:0;color:#999;font-size:12px;line-height:1.5">С уважением, команда <b style="color:#6BA5D7">Кооператив Кокон</b></p>
     <p style="margin:6px 0 0;color:#bbb;font-size:11px">Это автоматическое письмо, пожалуйста, не отвечайте на него</p>
   </td></tr>
 </table>
@@ -81,19 +81,19 @@ def email_welcome(name: str, email: str):
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
       <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
-        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F5E9;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F0FA;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
           &#128075;
         </td></tr>
       </table>
-      <h2 style="margin:0;color:#1B5E20;font-size:22px;font-weight:700">Добро пожаловать, {name}!</h2>
+      <h2 style="margin:0;color:#3B82A0;font-size:22px;font-weight:700">Добро пожаловать, {name}!</h2>
     </div>
-    <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Вы успешно зарегистрировались в закрытом потребительском кооперативе <b style="color:#2E7D32">1Кооперативный</b>.</p>
+    <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Вы успешно зарегистрировались в закрытом потребительском кооперативе <b style="color:#6BA5D7">Кооператив Кокон</b>.</p>
     <div style="background:#FFF8E1;border:1px solid #FFE082;border-radius:12px;padding:16px 20px;margin:20px 0">
       <p style="margin:0;font-size:14px;color:#F57F17;font-weight:600">&#9203; Заявка на рассмотрении</p>
       <p style="margin:6px 0 0;font-size:13px;color:#795548;line-height:1.5">Администратор рассмотрит вашу заявку. После одобрения вы получите уведомление и сможете оформлять заказы.</p>
     </div>
     <p style="color:#888;font-size:13px;line-height:1.5;margin:20px 0 0">Следите за обновлениями — мы скоро вернёмся к вам!</p>"""
-    send_email(email, "Добро пожаловать в 1Кооперативный!", _email_wrapper(content))
+    send_email(email, "Добро пожаловать в Кооператив Кокон!", _email_wrapper(content))
 
 
 def email_order_confirmation(name: str, email: str, order_id: int, total: float, items_str: str):
@@ -110,17 +110,17 @@ def email_order_confirmation(name: str, email: str, order_id: int, total: float,
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
       <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
-        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F5E9;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F0FA;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
           &#9989;
         </td></tr>
       </table>
-      <h2 style="margin:0;color:#1B5E20;font-size:22px;font-weight:700">Заказ #{order_id} принят!</h2>
+      <h2 style="margin:0;color:#3B82A0;font-size:22px;font-weight:700">Заказ #{order_id} принят!</h2>
       <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {name}!</p>
     </div>
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 20px">Ваш заказ успешно оформлен и будет обработан в ближайшее время.</p>
     <div style="background:#fafafa;border-radius:12px;overflow:hidden;border:1px solid #eee">
       <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
-        <thead><tr style="background:linear-gradient(135deg,#E8F5E9,#f5f5f5)">
+        <thead><tr style="background:linear-gradient(135deg,#E8F0FA,#f5f5f5)">
           <th style="padding:12px;text-align:left;font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Товар</th>
           <th style="padding:12px;text-align:center;font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Кол-во</th>
           <th style="padding:12px;text-align:right;font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Сумма</th>
@@ -128,12 +128,12 @@ def email_order_confirmation(name: str, email: str, order_id: int, total: float,
         <tbody>{rows}</tbody>
       </table>
     </div>
-    <div style="background:linear-gradient(135deg,#2E7D32,#43A047);border-radius:12px;padding:16px 20px;margin:20px 0;text-align:center">
+    <div style="background:linear-gradient(135deg,#6BA5D7,#5993C5);border-radius:12px;padding:16px 20px;margin:20px 0;text-align:center">
       <span style="color:rgba(255,255,255,0.8);font-size:13px">Итого к оплате</span>
       <div style="color:#fff;font-size:26px;font-weight:800;margin-top:4px">{int(total):,} ₽</div>
     </div>
     <p style="color:#888;font-size:13px;line-height:1.5;margin:0">Уведомление об изменении статуса заказа придёт на вашу электронную почту.</p>"""
-    send_email(email, f"Заказ #{order_id} принят — 1Кооперативный", _email_wrapper(content))
+    send_email(email, f"Заказ #{order_id} принят — Кооператив Кокон", _email_wrapper(content))
 
 
 def email_order_status_change(name: str, email: str, order_id: int, total: float, new_status: str, payment_info: dict = None):
@@ -166,7 +166,7 @@ def email_order_status_change(name: str, email: str, order_id: int, total: float
       <p style="margin:0;font-size:14px;color:{color};font-weight:600">Статус: {label}</p>
       <p style="margin:6px 0 0;font-size:13px;color:#444;line-height:1.5">{desc}</p>
     </div>
-    <div style="background:linear-gradient(135deg,#2E7D32,#43A047);border-radius:12px;padding:14px 20px;margin:16px 0;text-align:center">
+    <div style="background:linear-gradient(135deg,#6BA5D7,#5993C5);border-radius:12px;padding:14px 20px;margin:16px 0;text-align:center">
       <span style="color:rgba(255,255,255,0.8);font-size:12px">Сумма заказа</span>
       <div style="color:#fff;font-size:22px;font-weight:800;margin-top:2px">{int(total):,} ₽</div>
     </div>"""
@@ -178,7 +178,7 @@ def email_order_status_change(name: str, email: str, order_id: int, total: float
         if payment_info.get("recipient_name"):
             rows += f'<tr><td style="padding:4px 0;color:#888;font-size:13px">Получатель:</td><td style="padding:4px 0;font-size:13px;font-weight:600;color:#333">{payment_info["recipient_name"]}</td></tr>'
         if payment_info.get("card_number"):
-            rows += f'<tr><td style="padding:4px 0;color:#888;font-size:13px">Номер карты:</td><td style="padding:4px 0;font-size:15px;font-weight:700;color:#1B5E20;font-family:monospace;letter-spacing:1px">{payment_info["card_number"]}</td></tr>'
+            rows += f'<tr><td style="padding:4px 0;color:#888;font-size:13px">Номер карты:</td><td style="padding:4px 0;font-size:15px;font-weight:700;color:#3B82A0;font-family:monospace;letter-spacing:1px">{payment_info["card_number"]}</td></tr>'
         if payment_info.get("phone_number"):
             rows += f'<tr><td style="padding:4px 0;color:#888;font-size:13px">Телефон:</td><td style="padding:4px 0;font-size:13px;font-weight:600;color:#333">{payment_info["phone_number"]}</td></tr>'
         if payment_info.get("account_number"):
@@ -191,11 +191,11 @@ def email_order_status_change(name: str, email: str, order_id: int, total: float
             rows += f'<tr><td colspan="2" style="padding:8px 0 0;font-size:12px;color:#666;line-height:1.5">{payment_info["extra_info"]}</td></tr>'
         if rows:
             content += f"""
-    <div style="background:#f0fdf4;border:1.5px solid #a7f3d0;border-radius:12px;padding:18px 20px;margin:16px 0">
-      <p style="margin:0 0 10px;font-size:15px;font-weight:700;color:#1B5E20">💳 Реквизиты для оплаты</p>
+    <div style="background:#EEF4FB;border:1.5px solid #B3D4F0;border-radius:12px;padding:18px 20px;margin:16px 0">
+      <p style="margin:0 0 10px;font-size:15px;font-weight:700;color:#3B82A0">💳 Реквизиты для оплаты</p>
       <table cellpadding="0" cellspacing="0" border="0" style="width:100%">{rows}</table>
     </div>"""
-    send_email(email, f"Заказ #{order_id} — {label} | 1Кооперативный", _email_wrapper(content))
+    send_email(email, f"Заказ #{order_id} — {label} | Кооператив Кокон", _email_wrapper(content))
 
 
 def email_forgot_password(name: str, email: str, reset_url: str):
@@ -206,19 +206,19 @@ def email_forgot_password(name: str, email: str, reset_url: str):
           &#128273;
         </td></tr>
       </table>
-      <h2 style="margin:0;color:#1B5E20;font-size:22px;font-weight:700">Восстановление пароля</h2>
+      <h2 style="margin:0;color:#3B82A0;font-size:22px;font-weight:700">Восстановление пароля</h2>
       <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {name}!</p>
     </div>
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Был запрошен сброс пароля для вашего аккаунта. Нажмите кнопку ниже, чтобы задать новый пароль:</p>
     <div style="text-align:center;margin:24px 0">
-      <a href="{reset_url}" style="display:inline-block;padding:14px 32px;background:linear-gradient(135deg,#2E7D32,#43A047);color:#fff;text-decoration:none;border-radius:10px;font-size:16px;font-weight:700;letter-spacing:0.3px">Сбросить пароль</a>
+      <a href="{reset_url}" style="display:inline-block;padding:14px 32px;background:linear-gradient(135deg,#6BA5D7,#5993C5);color:#fff;text-decoration:none;border-radius:10px;font-size:16px;font-weight:700;letter-spacing:0.3px">Сбросить пароль</a>
     </div>
-    <p style="color:#888;font-size:13px;line-height:1.5;margin:0 0 16px">Или скопируйте ссылку:<br><a href="{reset_url}" style="color:#2E7D32;word-break:break-all">{reset_url}</a></p>
+    <p style="color:#888;font-size:13px;line-height:1.5;margin:0 0 16px">Или скопируйте ссылку:<br><a href="{reset_url}" style="color:#6BA5D7;word-break:break-all">{reset_url}</a></p>
     <p style="color:#888;font-size:13px;line-height:1.5;margin:0 0 16px">Ссылка действительна в течение 1 часа.</p>
     <div style="background:#FFEBEE;border:1px solid #EF9A9A;border-radius:10px;padding:12px 16px;margin:16px 0">
       <p style="margin:0;font-size:13px;color:#C62828">⚠️ Если вы не запрашивали сброс пароля — проигнорируйте это письмо. Ваш аккаунт в безопасности.</p>
     </div>"""
-    send_email(email, "Восстановление пароля — 1Кооперативный", _email_wrapper(content))
+    send_email(email, "Восстановление пароля — Кооператив Кокон", _email_wrapper(content))
 
 
 def email_admin_new_order(order_id: int, full_name: str, phone: str, total: float, items_str: str):
@@ -266,7 +266,7 @@ def email_admin_new_order(order_id: int, full_name: str, phone: str, total: floa
       <div style="color:#fff;font-size:26px;font-weight:800;margin-top:4px">{int(total):,} ₽</div>
     </div>
     <p style="color:#888;font-size:12px;line-height:1.5;margin:0;text-align:center">Откройте <a href="{website_url}:5000/admin.html" style="color:#1565C0;font-weight:600">админ-панель</a> для обработки заказа</p>"""
-    send_email(ADMIN_NOTIFY_EMAIL, f"Новый заказ #{order_id} — {int(total):,} ₽ | 1Кооперативный", _email_wrapper(content))
+    send_email(ADMIN_NOTIFY_EMAIL, f"Новый заказ #{order_id} — {int(total):,} ₽ | Кооператив Кокон", _email_wrapper(content))
 
 
 def email_seller_new_order(seller_name: str, seller_email: str, order_id: int,
@@ -319,7 +319,7 @@ def email_seller_new_order(seller_name: str, seller_email: str, order_id: int,
       <div style="color:#fff;font-size:26px;font-weight:800;margin-top:4px">{int(total):,} ₽</div>
     </div>
     <p style="color:#888;font-size:12px;line-height:1.5;margin:0;text-align:center">Откройте <a href="{website_url}/seller" style="color:#1565C0;font-weight:600">кабинет продавца</a>, чтобы принять заказ в обработку.</p>"""
-    send_email(seller_email, f"Новый заказ #{order_id} — {int(total):,} ₽ | 1Кооперативный", _email_wrapper(content))
+    send_email(seller_email, f"Новый заказ #{order_id} — {int(total):,} ₽ | Кооператив Кокон", _email_wrapper(content))
 
 
 def _vip_email_wrapper(content: str) -> str:
@@ -330,14 +330,14 @@ def _vip_email_wrapper(content: str) -> str:
 <tr><td align="center">
 <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%">
   <tr><td style="background:linear-gradient(135deg,#B8860B 0%,#D4A017 50%,#F5C842 100%);padding:28px 32px;border-radius:16px 16px 0 0;text-align:center">
-    <div style="font-size:22px;font-weight:800;color:#fff;letter-spacing:-0.3px">&#128081; 1Кооперативный VIP</div>
+    <div style="font-size:22px;font-weight:800;color:#fff;letter-spacing:-0.3px">&#128081; Кооператив Кокон VIP</div>
     <div style="font-size:12px;color:rgba(255,255,255,0.8);margin-top:4px;text-transform:uppercase;letter-spacing:1.5px">Премиальный закрытый кооператив</div>
   </td></tr>
   <tr><td style="background:#ffffff;padding:32px;border-left:1px solid #e8e0c8;border-right:1px solid #e8e0c8">
     {content}
   </td></tr>
   <tr><td style="background:#fefcf5;padding:20px 32px;border-radius:0 0 16px 16px;border:1px solid #e8e0c8;border-top:none;text-align:center">
-    <p style="margin:0;color:#999;font-size:12px;line-height:1.5">С уважением, команда <b style="color:#B8860B">1Кооперативный VIP</b></p>
+    <p style="margin:0;color:#999;font-size:12px;line-height:1.5">С уважением, команда <b style="color:#B8860B">Кооператив Кокон VIP</b></p>
     <p style="margin:6px 0 0;color:#bbb;font-size:11px">Это автоматическое письмо, пожалуйста, не отвечайте на него</p>
   </td></tr>
 </table>
@@ -383,7 +383,7 @@ def email_vip_order_confirmation(name: str, email: str, order_id: int, total: fl
       <div style="color:#fff;font-size:26px;font-weight:800;margin-top:4px">{int(total):,} ₽</div>
     </div>
     <p style="color:#888;font-size:13px;line-height:1.5;margin:0">Уведомление об изменении статуса заказа придёт на вашу электронную почту.</p>"""
-    send_email(email, f"VIP Заказ #{order_id} принят — 1Кооперативный", _vip_email_wrapper(content))
+    send_email(email, f"VIP Заказ #{order_id} принят — Кооператив Кокон", _vip_email_wrapper(content))
 
 
 def email_admin_new_vip_order(order_id: int, full_name: str, phone: str, total: float, items_str: str):
@@ -432,7 +432,7 @@ def email_admin_new_vip_order(order_id: int, full_name: str, phone: str, total: 
       <div style="color:#fff;font-size:26px;font-weight:800;margin-top:4px">{int(total):,} ₽</div>
     </div>
     <p style="color:#888;font-size:12px;line-height:1.5;margin:0;text-align:center">Откройте <a href="{website_url}:5000/admin.html" style="color:#B8860B;font-weight:600">админ-панель</a> для обработки VIP заказа</p>"""
-    send_email(ADMIN_NOTIFY_EMAIL, f"👑 VIP Заказ #{order_id} — {int(total):,} ₽ | 1Кооперативный", _vip_email_wrapper(content))
+    send_email(ADMIN_NOTIFY_EMAIL, f"👑 VIP Заказ #{order_id} — {int(total):,} ₽ | Кооператив Кокон", _vip_email_wrapper(content))
 
 
 def email_vip_order_status_change(name: str, email: str, order_id: int, total: float, new_status: str, payment_info: dict = None):
@@ -494,7 +494,7 @@ def email_vip_order_status_change(name: str, email: str, order_id: int, total: f
       <p style="margin:0 0 10px;font-size:15px;font-weight:700;color:#B8860B">💳 Реквизиты для оплаты</p>
       <table cellpadding="0" cellspacing="0" border="0" style="width:100%">{rows}</table>
     </div>"""
-    send_email(email, f"VIP Заказ #{order_id} — {label} | 1Кооперативный", _vip_email_wrapper(content))
+    send_email(email, f"VIP Заказ #{order_id} — {label} | Кооператив Кокон", _vip_email_wrapper(content))
 
 
 def email_user_approved(full_name: str, email: str):
@@ -503,26 +503,26 @@ def email_user_approved(full_name: str, email: str):
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
       <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
-        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F5E9;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F0FA;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
           &#127881;
         </td></tr>
       </table>
-      <h2 style="margin:0;color:#1B5E20;font-size:22px;font-weight:700">Добро пожаловать в кооператив!</h2>
+      <h2 style="margin:0;color:#3B82A0;font-size:22px;font-weight:700">Добро пожаловать в кооператив!</h2>
       <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {full_name}!</p>
     </div>
-    <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Ваша заявка на вступление в кооператив <b style="color:#2E7D32">1Кооперативный</b> одобрена.</p>
-    <div style="background:#E8F5E9;border:1px solid #A5D6A7;border-radius:12px;padding:16px 20px;margin:20px 0">
-      <p style="margin:0;font-size:14px;color:#2E7D32;font-weight:600">&#9989; Заявка одобрена</p>
+    <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Ваша заявка на вступление в кооператив <b style="color:#6BA5D7">Кооператив Кокон</b> одобрена.</p>
+    <div style="background:#E8F0FA;border:1px solid #B3D4F0;border-radius:12px;padding:16px 20px;margin:20px 0">
+      <p style="margin:0;font-size:14px;color:#6BA5D7;font-weight:600">&#9989; Заявка одобрена</p>
       <p style="margin:6px 0 0;font-size:13px;color:#444;line-height:1.5">Теперь вы можете войти на сайт и оформлять заказы по выгодным ценам.</p>
     </div>
     <div style="text-align:center;margin:24px 0">
       <a href="{website_url}"
-         style="display:inline-block;padding:14px 32px;background:linear-gradient(135deg,#2E7D32,#43A047);color:#fff;text-decoration:none;border-radius:10px;font-weight:700;font-size:15px;box-shadow:0 4px 16px rgba(46,125,50,0.25)">
+         style="display:inline-block;padding:14px 32px;background:linear-gradient(135deg,#6BA5D7,#5993C5);color:#fff;text-decoration:none;border-radius:10px;font-weight:700;font-size:15px;box-shadow:0 4px 16px rgba(107,165,215,0.25)">
         Войти на сайт
       </a>
     </div>
     <p style="color:#888;font-size:13px;line-height:1.5;margin:20px 0 0">Добро пожаловать в сообщество! Мы рады видеть вас среди участников.</p>"""
-    send_email(email, "Заявка одобрена — 1Кооперативный", _email_wrapper(content))
+    send_email(email, "Заявка одобрена — Кооператив Кокон", _email_wrapper(content))
 
 
 def email_verification_code(email: str, code: str):
@@ -530,21 +530,21 @@ def email_verification_code(email: str, code: str):
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
       <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
-        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F5E9;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F0FA;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
           &#128274;
         </td></tr>
       </table>
-      <h2 style="margin:0;color:#2E7D32;font-size:22px;font-weight:700">Подтверждение email</h2>
+      <h2 style="margin:0;color:#6BA5D7;font-size:22px;font-weight:700">Подтверждение email</h2>
       <p style="margin:6px 0 0;color:#888;font-size:14px">Код для подтверждения вашего адреса</p>
     </div>
     <div style="text-align:center;margin:24px 0">
-      <div style="display:inline-block;background:linear-gradient(135deg,#2E7D32,#43A047);color:#fff;font-size:32px;font-weight:800;letter-spacing:8px;padding:16px 32px;border-radius:12px">{code}</div>
+      <div style="display:inline-block;background:linear-gradient(135deg,#6BA5D7,#5993C5);color:#fff;font-size:32px;font-weight:800;letter-spacing:8px;padding:16px 32px;border-radius:12px">{code}</div>
     </div>
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px;text-align:center">Введите этот код на странице регистрации для подтверждения email.</p>
     <div style="background:#FFF8E1;border:1px solid #FFE082;border-radius:12px;padding:16px 20px;margin:20px 0">
       <p style="margin:0;font-size:13px;color:#F57F17;line-height:1.5">&#9888; Код действителен 10 минут. Если вы не запрашивали код, проигнорируйте это письмо.</p>
     </div>"""
-    send_email(email, f"Код подтверждения: {code} — 1Кооперативный", _email_wrapper(content))
+    send_email(email, f"Код подтверждения: {code} — Кооператив Кокон", _email_wrapper(content))
 
 
 def email_referral_promo_earned(full_name: str, email: str, promo_code: str, discount_amount: float):
@@ -552,22 +552,22 @@ def email_referral_promo_earned(full_name: str, email: str, promo_code: str, dis
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
       <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
-        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F5E9;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#E8F0FA;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
           &#127873;
         </td></tr>
       </table>
-      <h2 style="margin:0;color:#2E7D32;font-size:22px;font-weight:700">Вы получили промокод!</h2>
+      <h2 style="margin:0;color:#6BA5D7;font-size:22px;font-weight:700">Вы получили промокод!</h2>
       <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {full_name}!</p>
     </div>
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Ваши приглашённые друзья сделали покупки, и вы заработали промокод на скидку!</p>
     <div style="text-align:center;margin:24px 0">
-      <div style="display:inline-block;background:linear-gradient(135deg,#2E7D32,#43A047);color:#fff;font-size:28px;font-weight:800;letter-spacing:6px;padding:16px 32px;border-radius:12px">{promo_code}</div>
-      <p style="margin:12px 0 0;font-size:18px;font-weight:700;color:#2E7D32">Скидка {int(discount_amount)} ₽</p>
+      <div style="display:inline-block;background:linear-gradient(135deg,#6BA5D7,#5993C5);color:#fff;font-size:28px;font-weight:800;letter-spacing:6px;padding:16px 32px;border-radius:12px">{promo_code}</div>
+      <p style="margin:12px 0 0;font-size:18px;font-weight:700;color:#6BA5D7">Скидка {int(discount_amount)} ₽</p>
     </div>
-    <div style="background:#E8F5E9;border:1px solid #A5D6A7;border-radius:12px;padding:16px 20px;margin:20px 0">
-      <p style="margin:0;font-size:13px;color:#2E7D32;line-height:1.5">Введите промокод при оформлении заказа на сайте. Промокод также доступен в вашем профиле, во вкладке «Рефералы».</p>
+    <div style="background:#E8F0FA;border:1px solid #B3D4F0;border-radius:12px;padding:16px 20px;margin:20px 0">
+      <p style="margin:0;font-size:13px;color:#6BA5D7;line-height:1.5">Введите промокод при оформлении заказа на сайте. Промокод также доступен в вашем профиле, во вкладке «Рефералы».</p>
     </div>"""
-    send_email(email, f"Вы получили промокод {promo_code} — 1Кооперативный", _email_wrapper(content))
+    send_email(email, f"Вы получили промокод {promo_code} — Кооператив Кокон", _email_wrapper(content))
 
 
 def email_user_blocked(full_name: str, email: str):
@@ -582,8 +582,8 @@ def email_user_blocked(full_name: str, email: str):
       <h2 style="margin:0;color:#C62828;font-size:22px;font-weight:700">Аккаунт заблокирован</h2>
       <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {full_name}.</p>
     </div>
-    <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Ваш аккаунт в кооперативе <b style="color:#2E7D32">1Кооперативный</b> был заблокирован администратором.</p>
+    <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Ваш аккаунт в кооперативе <b style="color:#6BA5D7">Кооператив Кокон</b> был заблокирован администратором.</p>
     <div style="background:#FFEBEE;border:1px solid #EF9A9A;border-radius:12px;padding:16px 20px;margin:20px 0">
       <p style="margin:0;font-size:13px;color:#C62828;line-height:1.5">Если вы считаете это ошибкой, свяжитесь с администрацией кооператива.</p>
     </div>"""
-    send_email(email, "Аккаунт заблокирован — 1Кооперативный", _email_wrapper(content))
+    send_email(email, "Аккаунт заблокирован — Кооператив Кокон", _email_wrapper(content))

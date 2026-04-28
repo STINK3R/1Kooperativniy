@@ -1,5 +1,5 @@
 """
-1Кооперативный — Python Backend (Flask)
+Кооператив Кокон — Python Backend (Flask)
 Thin entrypoint — all logic lives in the app/ package.
 """
 

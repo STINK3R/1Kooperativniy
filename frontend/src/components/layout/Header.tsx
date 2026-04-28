@@ -8,6 +8,7 @@ import SubscriptionDetailModal from '../sections/SubscriptionDetail';
 import type { Subscription } from '../../types';
 import MusicPlayer from '../music/MusicPlayer';
 import OrdersHistoryModal from '../order/OrdersHistoryModal';
+import InstallGuideModal from '../pwa/InstallGuideModal';
 
 export default function Header() {
   const { user, openAuth, openProfile, logout } = useAuthStore();
@@ -22,6 +23,7 @@ export default function Header() {
   const [subDetailData, setSubDetailData] = useState<Subscription | null>(null);
   const [allSubPlans, setAllSubPlans] = useState<Subscription[]>([]);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
 
   // Capture PWA install prompt for burger menu button
   useEffect(() => {
@@ -303,7 +305,7 @@ export default function Header() {
                   if (choice.outcome === 'accepted') setInstallPrompt(null);
                 } catch {}
               } else {
-                show('Откройте сайт в браузере Chrome/Safari, затем: меню → «Добавить на главный экран»', 'success');
+                setInstallGuideOpen(true);
               }
             }}
             className="flex items-center gap-2 px-4 py-3 text-[15px] font-semibold rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all cursor-pointer w-full"
@@ -380,6 +382,9 @@ export default function Header() {
 
       {/* Subscription Detail Modal */}
       <SubscriptionDetailModal sub={subDetailData} open={subDetailOpen} onClose={() => setSubDetailOpen(false)} />
+
+      {/* Install Guide Modal */}
+      <InstallGuideModal open={installGuideOpen} onClose={() => setInstallGuideOpen(false)} />
     </>
   );
 }

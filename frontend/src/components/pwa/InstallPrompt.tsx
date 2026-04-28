@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Download, X, Share } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
+import InstallGuideModal from './InstallGuideModal';
 
 // Chrome/Edge/Android beforeinstallprompt event shape
 interface BeforeInstallPromptEvent extends Event {
@@ -41,6 +42,7 @@ export default function InstallPrompt() {
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const [visible, setVisible] = useState(false);
   const [iosHint, setIosHint] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   useEffect(() => {
     if (isStandalone()) return;
@@ -104,53 +106,59 @@ export default function InstallPrompt() {
   };
 
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          initial={{ opacity: 0, y: 60 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 40 }}
-          transition={{ type: 'spring', stiffness: 260, damping: 26 }}
-          className="fixed left-3 right-3 bottom-3 z-[9998] mx-auto max-w-md rounded-2xl border border-border bg-card shadow-2xl"
-          role="dialog"
-          aria-label="Установить приложение"
-        >
-          <div className="flex items-start gap-3 p-4">
-            <div className="w-11 h-11 rounded-xl overflow-hidden shrink-0 bg-white border border-border flex items-center justify-center">
-              <img src="/logo.png" alt="" className="w-10 h-10 object-contain" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-[14px] font-semibold text-text leading-tight">
-                Установить Кооператив Кокон
+    <>
+      <AnimatePresence>
+        {visible && (
+          <motion.div
+            initial={{ opacity: 0, y: 60 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 40 }}
+            transition={{ type: 'spring', stiffness: 260, damping: 26 }}
+            className="fixed left-3 right-3 bottom-3 z-[9998] mx-auto max-w-md rounded-2xl border border-border bg-card shadow-2xl"
+            role="dialog"
+            aria-label="Установить приложение"
+          >
+            <div className="flex items-start gap-3 p-4">
+              <div className="w-11 h-11 rounded-xl overflow-hidden shrink-0 bg-white border border-border flex items-center justify-center">
+                <img src="/logo.png" alt="" className="w-10 h-10 object-contain" />
               </div>
-              {iosHint ? (
-                <div className="mt-1 text-[12.5px] text-text-secondary leading-snug">
-                  Нажмите <Share className="inline w-3.5 h-3.5 align-[-2px]" /> «Поделиться» и выберите «На экран „Домой“» — приложение откроется с иконки.
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] font-semibold text-text leading-tight">
+                  Установить Кооператив Кокон
                 </div>
-              ) : (
                 <div className="mt-1 text-[12.5px] text-text-secondary leading-snug">
                   Откройте по иконке с рабочего стола — без браузерной строки, как обычное приложение.
                 </div>
-              )}
-              {!iosHint && (
-                <button
-                  onClick={install}
-                  className="mt-2.5 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary text-white text-[13px] font-semibold shadow-sm active:scale-[.98] transition"
-                >
-                  <Download className="w-4 h-4" /> Установить
-                </button>
-              )}
+                <div className="mt-2.5 flex items-center gap-2">
+                  {iosHint ? (
+                    <button
+                      onClick={() => { close(); setGuideOpen(true); }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary text-white text-[13px] font-semibold shadow-sm active:scale-[.98] transition"
+                    >
+                      <Download className="w-4 h-4" /> Как установить
+                    </button>
+                  ) : (
+                    <button
+                      onClick={install}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary text-white text-[13px] font-semibold shadow-sm active:scale-[.98] transition"
+                    >
+                      <Download className="w-4 h-4" /> Установить
+                    </button>
+                  )}
+                </div>
+              </div>
+              <button
+                onClick={close}
+                aria-label="Закрыть"
+                className="p-1.5 rounded-lg text-text-secondary hover:bg-black/5 active:scale-95 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              onClick={close}
-              aria-label="Закрыть"
-              className="p-1.5 rounded-lg text-text-secondary hover:bg-black/5 active:scale-95 transition"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <InstallGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+    </>
   );
 }

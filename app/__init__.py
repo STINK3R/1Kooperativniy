@@ -1,5 +1,5 @@
 """
-1Кооперативный — Flask Application Factory
+Кооператив Кокон — Flask Application Factory
 """
 
 import os
