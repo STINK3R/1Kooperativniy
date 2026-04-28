@@ -445,14 +445,18 @@
         </div>
         <div class="form-row">
             <div class="form-group">
-                <label>Процент комиссии (%)</label>
-                <input type="number" id="commissionPercent" placeholder="5" min="0" max="100" step="0.1">
+                <label>Сумма комиссии (₽)</label>
+                <input type="number" id="commissionAmount" placeholder="100" min="0" step="1">
+            </div>
+            <div class="form-group">
+                <label>Описание (отображается в корзине)</label>
+                <input type="text" id="commissionLabel" placeholder="Комиссия за обслуживание">
             </div>
             <div class="form-group" style="display:flex;align-items:flex-end">
-                <button class="btn btn-primary" onclick="saveCommissionPercent()"><i class="fas fa-save"></i> Сохранить %</button>
+                <button class="btn btn-primary" onclick="saveCommissionSettings()"><i class="fas fa-save"></i> Сохранить</button>
             </div>
         </div>
-        <p style="font-size:12px;color:#6B7280;margin-top:4px">Когда включено — к стоимости каждого заказа автоматически добавляется указанный процент комиссии. Отображается в корзине.</p>
+        <p style="font-size:12px;color:#6B7280;margin-top:4px">Когда включено — к каждому заказу автоматически добавляется фиксированная сумма. Отображается отдельной строкой в корзине, как пожертвования.</p>
     </div>
     <div class="card">
         <div class="card-title"><i class="fas fa-shopping-bag"></i> Заказы
@@ -4969,9 +4973,13 @@ async function loadCommissionSettings(){
         const s=await _api('/api/settings');
         const enabled=s.commission_enabled==='true';
         updateCommissionToggleUI(enabled);
-        if(s.commission_percent){
-            const el=document.getElementById('commissionPercent');
-            if(el) el.value=s.commission_percent;
+        if(s.commission_amount){
+            const el=document.getElementById('commissionAmount');
+            if(el) el.value=s.commission_amount;
+        }
+        if(s.commission_label){
+            const el=document.getElementById('commissionLabel');
+            if(el) el.value=s.commission_label;
         }
     }catch(e){console.error(e);}
 }
@@ -4987,12 +4995,13 @@ async function toggleCommission(){
         showAlert('Ошибка сохранения','error');
     }
 }
-async function saveCommissionPercent(){
-    const val=document.getElementById('commissionPercent').value;
-    if(!val||Number(val)<0||Number(val)>100){showAlert('Укажите корректный процент (0-100)','error');return;}
+async function saveCommissionSettings(){
+    const amount=document.getElementById('commissionAmount').value;
+    const label=(document.getElementById('commissionLabel').value||'').trim()||'Комиссия';
+    if(!amount||Number(amount)<0){showAlert('Укажите корректную сумму','error');return;}
     try{
-        await _patch('/api/admin/settings',{commission_percent:val});
-        showAlert('Процент комиссии сохранён: '+val+'%');
+        await _patch('/api/admin/settings',{commission_amount:amount,commission_label:label});
+        showAlert('Комиссия сохранена: '+amount+' ₽ — «'+label+'»');
     }catch(e){showAlert('Ошибка сохранения','error');}
 }
 

@@ -40,7 +40,7 @@ export default function SupportWidget() {
   return (
     <button
       onClick={() => openSupport()}
-      className="fixed bottom-20 right-5 max-sm:right-3 max-sm:bottom-24 z-[1500] w-[48px] h-[48px] max-sm:w-[42px] max-sm:h-[42px] rounded-full bg-gradient-to-br from-primary to-primary-dark text-white shadow-[0_4px_20px_rgba(107,165,215,0.4)] hover:shadow-[0_6px_28px_rgba(107,165,215,0.55)] hover:scale-105 transition-all flex items-center justify-center cursor-pointer"
+      className="fixed bottom-20 right-5 max-sm:right-3 max-sm:bottom-16 z-[1500] w-[48px] h-[48px] max-sm:w-[42px] max-sm:h-[42px] rounded-full bg-gradient-to-br from-primary to-primary-dark text-white shadow-[0_4px_20px_rgba(107,165,215,0.4)] hover:shadow-[0_6px_28px_rgba(107,165,215,0.55)] hover:scale-105 transition-all flex items-center justify-center cursor-pointer"
       aria-label="Открыть чат запросов"
     >
       <MessageCircle size={20} className="max-sm:w-[17px] max-sm:h-[17px]" />

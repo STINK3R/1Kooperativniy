@@ -293,21 +293,23 @@ export default function Header() {
             <Link to="/seller" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-4 py-3 text-[15px] font-bold rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all"><Store size={16} /> Кабинет продавца</Link>
           )}
           <button onClick={() => { setMenuOpen(false); scrollToSection('#reviews'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">Отзывы</button>
-          {installPrompt && (
-            <button
-              onClick={async () => {
-                setMenuOpen(false);
+          <button
+            onClick={async () => {
+              setMenuOpen(false);
+              if (installPrompt) {
                 try {
                   await installPrompt.prompt();
                   const choice = await installPrompt.userChoice;
                   if (choice.outcome === 'accepted') setInstallPrompt(null);
                 } catch {}
-              }}
-              className="flex items-center gap-2 px-4 py-3 text-[15px] font-semibold rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all cursor-pointer w-full"
-            >
-              <Download size={16} /> Установить приложение
-            </button>
-          )}
+              } else {
+                show('Откройте сайт в браузере Chrome/Safari, затем: меню → «Добавить на главный экран»', 'success');
+              }
+            }}
+            className="flex items-center gap-2 px-4 py-3 text-[15px] font-semibold rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all cursor-pointer w-full"
+          >
+            <Download size={16} /> Установить приложение
+          </button>
           {user && (
             <button
               onClick={() => { setMenuOpen(false); handleInvite(); }}
