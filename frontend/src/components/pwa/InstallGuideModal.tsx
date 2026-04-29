@@ -65,7 +65,7 @@ export default function InstallGuideModal({ open, onClose }: Props) {
                   <Step num={1}
                     icon={<ArrowUp size={16} className="text-primary" />}
                     title="Нажмите кнопку «Поделиться»"
-                    desc={<>Внизу экрана в Safari — квадрат со стрелкой вверх <Share className="inline w-4 h-4 align-[-3px] text-primary" /></>}
+                    desc={<>Внизу экрана в Safari — ..., внутри квадрат со стрелкой вверх <Share className="inline w-4 h-4 align-[-3px] text-primary" /></>}
                   />
                   <Step num={2}
                     icon={<span className="text-[14px]">👆</span>}
