@@ -10,7 +10,7 @@ import threading
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
-from .config import SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM, SMTP_ENABLED, ADMIN_NOTIFY_EMAIL
+from .config import SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM, SMTP_ENABLED, ADMIN_NOTIFY_EMAIL, SITE_DOMAIN
 
 # Ошибка "Network is unreachable" в Docker часто связана с попыткой Python использовать IPv6.
 # Принудительно заставляем socket возвращать только IPv4 адреса:
@@ -120,7 +120,7 @@ def email_order_confirmation(name: str, email: str, order_id: int, total: float,
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 20px">Ваш заказ успешно оформлен и будет обработан в ближайшее время.</p>
     <div style="background:#fafafa;border-radius:12px;overflow:hidden;border:1px solid #eee">
       <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
-        <thead><tr style="background:linear-gradient(135deg,#E8F0FA,#f5f5f5)">
+        <thead><tr style="background:linear-gradient(135deg,#6BA5D7 0%,#5993C5 100%)">
           <th style="padding:12px;text-align:left;font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Товар</th>
           <th style="padding:12px;text-align:center;font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Кол-во</th>
           <th style="padding:12px;text-align:right;font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Сумма</th>
@@ -235,7 +235,7 @@ def email_admin_new_order(order_id: int, full_name: str, phone: str, total: floa
         )
     except:
         rows = ""
-    website_url = os.environ.get('WEBSITE_URL', 'http://localhost')
+    website_url = SITE_DOMAIN
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
       <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
@@ -265,7 +265,7 @@ def email_admin_new_order(order_id: int, full_name: str, phone: str, total: floa
       <span style="color:rgba(255,255,255,0.8);font-size:13px">Сумма заказа</span>
       <div style="color:#fff;font-size:26px;font-weight:800;margin-top:4px">{int(total):,} ₽</div>
     </div>
-    <p style="color:#888;font-size:12px;line-height:1.5;margin:0;text-align:center">Откройте <a href="{website_url}:5000/admin.html" style="color:#1565C0;font-weight:600">админ-панель</a> для обработки заказа</p>"""
+    <p style="color:#888;font-size:12px;line-height:1.5;margin:0;text-align:center">Откройте <a href="{website_url}/admin.html" style="color:#1565C0;font-weight:600">админ-панель</a> для обработки заказа</p>"""
     send_email(ADMIN_NOTIFY_EMAIL, f"Новый заказ #{order_id} — {int(total):,} ₽ | Кооператив Кокон", _email_wrapper(content))
 
 
@@ -285,7 +285,7 @@ def email_seller_new_order(seller_name: str, seller_email: str, order_id: int,
         )
     except Exception:
         rows = ""
-    website_url = os.environ.get('WEBSITE_URL', 'http://localhost')
+    website_url = SITE_DOMAIN
     greeting = f"Здравствуйте, {seller_name}!" if seller_name else "Здравствуйте!"
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
@@ -400,7 +400,7 @@ def email_admin_new_vip_order(order_id: int, full_name: str, phone: str, total: 
         )
     except:
         rows = ""
-    website_url = os.environ.get('WEBSITE_URL', 'http://localhost')
+    website_url = SITE_DOMAIN
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
       <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
@@ -431,7 +431,7 @@ def email_admin_new_vip_order(order_id: int, full_name: str, phone: str, total: 
       <span style="color:rgba(255,255,255,0.8);font-size:13px">Сумма VIP заказа</span>
       <div style="color:#fff;font-size:26px;font-weight:800;margin-top:4px">{int(total):,} ₽</div>
     </div>
-    <p style="color:#888;font-size:12px;line-height:1.5;margin:0;text-align:center">Откройте <a href="{website_url}:5000/admin.html" style="color:#B8860B;font-weight:600">админ-панель</a> для обработки VIP заказа</p>"""
+    <p style="color:#888;font-size:12px;line-height:1.5;margin:0;text-align:center">Откройте <a href="{website_url}/admin.html" style="color:#B8860B;font-weight:600">админ-панель</a> для обработки VIP заказа</p>"""
     send_email(ADMIN_NOTIFY_EMAIL, f"👑 VIP Заказ #{order_id} — {int(total):,} ₽ | Кооператив Кокон", _vip_email_wrapper(content))
 
 
@@ -499,7 +499,7 @@ def email_vip_order_status_change(name: str, email: str, order_id: int, total: f
 
 def email_user_approved(full_name: str, email: str):
     """Send approval notification email."""
-    website_url = os.environ.get('WEBSITE_URL', 'http://localhost:5000')
+    website_url = SITE_DOMAIN
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
       <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
