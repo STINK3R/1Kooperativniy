@@ -1,9 +1,15 @@
-import { useState } from 'react';
-import { LogIn, UserPlus, Loader2, Mail, Lock, User, Eye, EyeOff, CheckCircle2, Gift, ShieldCheck, ArrowLeft } from 'lucide-react';
+import { useState, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { LogIn, UserPlus, Loader2, Mail, Lock, User, Eye, EyeOff, CheckCircle2, Gift, ShieldCheck, ArrowLeft, ArrowRight, MapPin } from 'lucide-react';
 import Modal from '../ui/Modal';
 import AddressFields from '../ui/AddressFields';
 import { useAuthStore, useNotificationStore, useAppStore, useMusicStore } from '../../store';
 import { registerUser, loginUser, sendEmailVerificationCode, verifyEmailCode } from '../../api/client';
+
+// Ordered registration steps. `pending` is the terminal success screen and is
+// not part of the progress indicator.
+type RegStep = 'name' | 'address' | 'email' | 'verify_email' | 'password' | 'pending';
+const REG_STEPS: RegStep[] = ['name', 'address', 'email', 'verify_email', 'password'];
 
 export default function AuthModal() {
   const { authModalOpen, authTab, setAuthTab, closeAuth, setUser, openForgotPassword } = useAuthStore();
@@ -25,107 +31,101 @@ export default function AuthModal() {
   const [regPassword, setRegPassword] = useState('');
   const [regReferral, setRegReferral] = useState('');
 
-  // Registration step: 'form' | 'verify_email' | 'confirm_address' | 'edit_address' | 'pending'
-  const [regStep, setRegStep] = useState<'form' | 'verify_email' | 'confirm_address' | 'edit_address' | 'pending'>('form');
+  // Wizard step + slide direction (1 = forward, -1 = back) for animations
+  const [regStep, setRegStep] = useState<RegStep>('name');
+  const [dir, setDir] = useState(1);
 
   // Email verification state
   const [emailCode, setEmailCode] = useState('');
-  const [emailVerifyLoading, setEmailVerifyLoading] = useState(false);
-  const [emailVerifyError, setEmailVerifyError] = useState('');
+  const [stepLoading, setStepLoading] = useState(false);
 
-  // Saved form data for after email verification
-  const [savedFormData, setSavedFormData] = useState<{
-    fullName: string; phone: string; email: string; address: string;
-    password: string; telegram: string; referral: string;
-  } | null>(null);
+  const [showLoginPw, setShowLoginPw] = useState(false);
+  const [showRegPw, setShowRegPw] = useState(false);
 
-  const handleSendEmailCode = async () => {
-    setEmailVerifyLoading(true);
-    setEmailVerifyError('');
+  const emailValid = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+
+  // Focus the active step's primary input without scrolling the modal — plain
+  // autoFocus scrolls the field into view and makes the modal jump on each step.
+  const focusRef = useCallback((el: HTMLInputElement | null) => {
+    if (el) el.focus({ preventScroll: true });
+  }, []);
+
+  const goTo = (step: RegStep, direction: 1 | -1 = 1) => {
+    setError('');
+    setDir(direction);
+    setRegStep(step);
+  };
+
+  // ── Step transitions ──────────────────────────────────────────────
+  const submitName = () => {
+    if (!regName.trim()) { setError('Укажите имя'); return; }
+    goTo('address');
+  };
+
+  const submitEmail = async () => {
+    const email = regEmail.trim();
+    if (!email) { setError('Укажите email'); return; }
+    if (!emailValid(email)) { setError('Введите корректный email'); return; }
+    goTo('verify_email');
+    setStepLoading(true);
+    const sendResult = await sendEmailVerificationCode(email);
+    setStepLoading(false);
+    if (sendResult.error) setError(sendResult.error);
+  };
+
+  const resendCode = async () => {
+    setStepLoading(true);
+    setError('');
     const result = await sendEmailVerificationCode(regEmail.trim());
-    setEmailVerifyLoading(false);
-    if (result.error) {
-      setEmailVerifyError(result.error);
-    } else {
-      show('Код подтверждения отправлен на ' + regEmail.trim(), 'success');
-    }
+    setStepLoading(false);
+    if (result.error) { setError(result.error); return; }
+    show('Код подтверждения отправлен на ' + regEmail.trim(), 'success');
   };
 
-  const handleVerifyEmail = async () => {
-    if (!emailCode.trim() || emailCode.length < 6) { setEmailVerifyError('Введите 6-значный код'); return; }
-    setEmailVerifyLoading(true);
-    setEmailVerifyError('');
+  const submitCode = async () => {
+    if (!emailCode.trim() || emailCode.length < 6) { setError('Введите 6-значный код'); return; }
+    setStepLoading(true);
+    setError('');
     const verifyResult = await verifyEmailCode(regEmail.trim(), emailCode.trim());
-    setEmailVerifyLoading(false);
-    if (verifyResult.error) {
-      setEmailVerifyError(verifyResult.error);
-      return;
-    }
-    if (!verifyResult.verified) {
-      setEmailVerifyError('Не удалось подтвердить код');
-      return;
-    }
-    // Email verified — go to address confirmation step
-    setRegStep('confirm_address');
+    setStepLoading(false);
+    if (verifyResult.error) { setError(verifyResult.error); return; }
+    if (!verifyResult.verified) { setError('Не удалось подтвердить код'); return; }
+    goTo('password');
   };
 
-  const handleConfirmAndRegister = async () => {
-    if (!savedFormData) return;
-    setEmailVerifyLoading(true);
-    setEmailVerifyError('');
-    const result = await registerUser(
-      savedFormData.fullName, '', savedFormData.email,
-      savedFormData.address, savedFormData.password, savedFormData.telegram,
-      true, savedFormData.referral
-    );
-    setEmailVerifyLoading(false);
-    if (result.error) { setEmailVerifyError(result.error); return; }
-    if (result.user) {
-      setRegStep('pending');
+  const submitAddress = () => {
+    if (!regAddress || regAddress.split(',').filter(Boolean).length < 3) {
+      setError('Укажите полный адрес (город, улица, дом)');
+      return;
     }
+    goTo('email');
+  };
+
+  const submitPassword = async () => {
+    if (regPassword.length < 6) { setError('Пароль минимум 6 символов'); return; }
+    setStepLoading(true);
+    setError('');
+    // Phone is collected later at first order — empty string here is intentional.
+    const result = await registerUser(
+      regName.trim(), '', regEmail.trim(),
+      regAddress, regPassword, '',
+      true, regReferral
+    );
+    setStepLoading(false);
+    if (result.error) { setError(result.error); return; }
+    if (result.user) goTo('pending');
   };
 
   const handleLogin = async () => {
     const email = loginEmail.trim();
     if (!email || !loginPassword) { setError('Заполните все поля'); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setError('Введите корректный email'); return; }
+    if (!emailValid(email)) { setError('Введите корректный email'); return; }
     setError('');
     setLoading(true);
     const result = await loginUser(email, loginPassword);
     setLoading(false);
     if (result.error) { setError(result.error); return; }
-    if (result.user) {
-      onAuthSuccess(result.user);
-    }
-  };
-
-  const [showLoginPw, setShowLoginPw] = useState(false);
-  const [showRegPw, setShowRegPw] = useState(false);
-
-  const handleRegisterSubmit = async () => {
-    const fullName = regName.trim();
-    const email = regEmail.trim();
-    if (!fullName) { setError('Укажите имя'); return; }
-    if (!email) { setError('Укажите email для входа и уведомлений'); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setError('Введите корректный email'); return; }
-    if (!regAddress) { setError('Укажите адрес доставки'); return; }
-    if (regPassword.length < 6) { setError('Пароль минимум 6 символов'); return; }
-    setError('');
-    // Save form data and move to email verification step. Phone is collected
-    // later at first order — empty string here is intentional.
-    setSavedFormData({
-      fullName, phone: '', email,
-      address: regAddress, password: regPassword, telegram: '', referral: regReferral,
-    });
-    setRegStep('verify_email');
-    // Auto-send verification code
-    setEmailVerifyLoading(true);
-    setEmailVerifyError('');
-    const sendResult = await sendEmailVerificationCode(regEmail.trim());
-    setEmailVerifyLoading(false);
-    if (sendResult.error) {
-      setEmailVerifyError(sendResult.error);
-    }
+    if (result.user) onAuthSuccess(result.user);
   };
 
   const onAuthSuccess = (user: NonNullable<Awaited<ReturnType<typeof loginUser>>['user']>) => {
@@ -136,7 +136,6 @@ export default function AuthModal() {
     if (musicTracks.length > 0 && !musicPlaying) {
       // Could show music consent here
     }
-    // Reset form
     resetForm();
   };
 
@@ -146,14 +145,29 @@ export default function AuthModal() {
     setRegEmail(''); setRegAddress('');
     setRegPassword('');
     setRegReferral(''); setError(''); setSuccess('');
-    setRegStep('form'); setEmailCode('');
-    setEmailVerifyError(''); setSavedFormData(null);
+    setRegStep('name'); setEmailCode(''); setDir(1);
   };
+
+  const switchTab = (tab: 'login' | 'register') => {
+    setAuthTab(tab);
+    setError('');
+    if (tab === 'register') { setRegStep('name'); setDir(1); }
+  };
+
+  // Slide animation variants for wizard steps
+  const variants = {
+    enter: (d: number) => ({ x: d > 0 ? 24 : -24, opacity: 0 }),
+    center: { x: 0, opacity: 1 },
+    exit: (d: number) => ({ x: d > 0 ? -24 : 24, opacity: 0 }),
+  };
+
+  const stepIndex = REG_STEPS.indexOf(regStep);
+  const isWizard = authTab === 'register' && regStep !== 'pending';
 
   return (
     <Modal open={authModalOpen} onClose={() => { closeAuth(); resetForm(); }}>
-      {/* Registration pending screen */}
-      {regStep === 'pending' ? (
+      {/* ─────────── Registration success ─────────── */}
+      {authTab === 'register' && regStep === 'pending' ? (
         <div className="text-center py-6">
           <div className="w-16 h-16 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce-in">
             <CheckCircle2 size={32} className="text-green-500" />
@@ -176,299 +190,301 @@ export default function AuthModal() {
             Понятно
           </button>
         </div>
-      ) : regStep === 'verify_email' ? (
-        /* ── Email Verification Step ── */
-        <div className="py-4">
-          <button
-            onClick={() => { setRegStep('form'); setEmailCode(''); setEmailVerifyError(''); }}
-            className="flex items-center gap-1.5 text-sm text-muted hover:text-text transition-colors cursor-pointer bg-transparent border-none p-0 mb-4"
-          >
-            <ArrowLeft size={15} /> Назад к форме
-          </button>
-          <div className="text-center mb-6">
-            <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Mail size={28} className="text-blue-500" />
+      ) : isWizard ? (
+        /* ─────────── Registration wizard ─────────── */
+        <div>
+          {/* Header: back / step counter / progress */}
+          <div className="mb-6">
+            <div className="flex items-center justify-between mb-3 min-h-[20px] pr-9">
+              {stepIndex > 0 ? (
+                <button
+                  onClick={() => goTo(REG_STEPS[stepIndex - 1], -1)}
+                  className="flex items-center gap-1 text-[13px] text-muted hover:text-text transition-colors cursor-pointer bg-transparent border-none p-0"
+                >
+                  <ArrowLeft size={15} /> Назад
+                </button>
+              ) : (
+                <button
+                  onClick={() => switchTab('login')}
+                  className="flex items-center gap-1 text-[13px] text-muted hover:text-text transition-colors cursor-pointer bg-transparent border-none p-0"
+                >
+                  <ArrowLeft size={15} /> Вход
+                </button>
+              )}
+              <span className="text-[12px] font-semibold text-muted">Шаг {stepIndex + 1} из {REG_STEPS.length}</span>
             </div>
-            <h3 className="text-xl font-extrabold text-text mb-1">Подтвердите email</h3>
-            <p className="text-sm text-muted">Мы отправили 6-значный код на</p>
-            <p className="text-sm font-bold text-text mt-0.5">{regEmail}</p>
+            {/* Segmented progress bar */}
+            <div className="flex gap-1.5">
+              {REG_STEPS.map((_, i) => (
+                <div key={i} className="flex-1 h-1.5 rounded-full bg-border overflow-hidden">
+                  <motion.div
+                    className="h-full bg-gradient-to-r from-primary to-primary-light rounded-full"
+                    initial={false}
+                    animate={{ width: i <= stepIndex ? '100%' : '0%' }}
+                    transition={{ duration: 0.3, ease: 'easeOut' }}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
 
-          {/* Code Input */}
-          <div className="mb-4">
-            <input
-              value={emailCode}
-              onChange={e => { setEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setEmailVerifyError(''); }}
-              placeholder="000000"
-              maxLength={6}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              className="w-full px-4 py-4 border-[2px] border-border rounded-xl text-2xl text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit] text-center tracking-[0.5em] font-extrabold placeholder:text-border placeholder:tracking-[0.5em]"
-            />
-          </div>
-
-          {emailVerifyError && (
-            <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-4">{emailVerifyError}</div>
-          )}
-
-          <button
-            onClick={handleVerifyEmail}
-            disabled={emailVerifyLoading || emailCode.length < 6}
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed mb-3"
-          >
-            {emailVerifyLoading ? <Loader2 size={18} className="animate-spin" /> : <ShieldCheck size={18} />}
-            {emailVerifyLoading ? 'Проверяем...' : 'Подтвердить код'}
-          </button>
-
-          <div className="text-center">
-            <button
-              onClick={handleSendEmailCode}
-              disabled={emailVerifyLoading}
-              className="text-sm text-primary font-semibold bg-transparent border-none cursor-pointer hover:underline disabled:opacity-50"
+          <div className="min-h-[300px]">
+          <AnimatePresence mode="wait" custom={dir}>
+            <motion.div
+              key={regStep}
+              custom={dir}
+              variants={variants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={{ duration: 0.22, ease: 'easeOut' }}
             >
-              Отправить код повторно
-            </button>
-          </div>
+              {/* ── Step: Name ── */}
+              {regStep === 'name' && (
+                <div>
+                  <StepHead icon={<User size={26} className="text-primary" />} title="Как к вам обращаться?" subtitle="Укажите ваше имя — так мы будем приветствовать вас" />
+                  <div className="relative mb-2">
+                    <User size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                    <input
+                      ref={focusRef}
+                      value={regName}
+                      onChange={e => { setRegName(e.target.value); setError(''); }}
+                      onKeyDown={e => { if (e.key === 'Enter') submitName(); }}
+                      placeholder="Ваше имя"
+                      className="w-full pl-10 pr-3.5 py-3.5 border-[1.5px] border-border rounded-xl text-[16px] text-text bg-bg focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
+                    />
+                  </div>
+                  {error && <ErrorBox msg={error} />}
+                  <NextButton onClick={submitName} label="Продолжить" />
+                </div>
+              )}
 
-          <div className="mt-5 bg-gray-50 rounded-xl p-3.5 text-center">
-            <p className="text-[12px] text-muted leading-relaxed">Код действителен 10 минут. Проверьте папку «Спам», если письмо не пришло.</p>
-          </div>
-        </div>
-      ) : regStep === 'confirm_address' ? (
-        /* ── Address Confirmation Step ── */
-        <div className="py-4">
-          <div className="text-center mb-5">
-            <div className="w-16 h-16 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-4">
-              <CheckCircle2 size={28} className="text-green-500" />
-            </div>
-            <h3 className="text-xl font-extrabold text-text mb-1">Email подтверждён!</h3>
-            <p className="text-sm text-muted">Проверьте ваш адрес доставки</p>
-          </div>
+              {/* ── Step: Email ── */}
+              {regStep === 'email' && (
+                <div>
+                  <StepHead icon={<Mail size={26} className="text-primary" />} title="Ваш email" subtitle="Понадобится для входа и уведомлений. Мы отправим код подтверждения" />
+                  <div className="relative mb-2">
+                    <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                    <input
+                      ref={focusRef}
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      value={regEmail}
+                      onChange={e => { setRegEmail(e.target.value); setError(''); }}
+                      onKeyDown={e => { if (e.key === 'Enter') submitEmail(); }}
+                      placeholder="email@example.com"
+                      className="w-full pl-10 pr-3.5 py-3.5 border-[1.5px] border-border rounded-xl text-[16px] text-text bg-bg focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
+                    />
+                  </div>
+                  <p className="text-[11px] text-muted mb-2">Номер телефона попросим на этапе оформления первого заказа.</p>
+                  {error && <ErrorBox msg={error} />}
+                  <NextButton onClick={submitEmail} label="Отправить код" loading={stepLoading} />
+                </div>
+              )}
 
-          <div className="bg-bg border border-border rounded-xl p-4 mb-4">
-            <div className="text-[11px] font-bold text-muted uppercase tracking-wider mb-2">Адрес доставки</div>
-            <div className="text-[15px] font-semibold text-text leading-relaxed">{savedFormData?.address || regAddress}</div>
-          </div>
+              {/* ── Step: Verify email ── */}
+              {regStep === 'verify_email' && (
+                <div>
+                  <StepHead icon={<ShieldCheck size={26} className="text-primary" />} title="Подтвердите email" subtitle={`Мы отправили 6-значный код на ${regEmail}`} />
+                  <input
+                    ref={focusRef}
+                    value={emailCode}
+                    onChange={e => { setEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
+                    onKeyDown={e => { if (e.key === 'Enter') submitCode(); }}
+                    placeholder="000000"
+                    maxLength={6}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    className="w-full px-4 py-4 border-[2px] border-border rounded-xl text-2xl text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit] text-center tracking-[0.5em] font-extrabold placeholder:text-border placeholder:tracking-[0.5em] mb-3"
+                  />
+                  {error && <ErrorBox msg={error} />}
+                  <NextButton onClick={submitCode} label="Подтвердить код" loading={stepLoading} disabled={emailCode.length < 6} icon={<ShieldCheck size={18} />} />
+                  <div className="text-center mt-3">
+                    <button onClick={resendCode} disabled={stepLoading} className="text-sm text-primary font-semibold bg-transparent border-none cursor-pointer hover:underline disabled:opacity-50">
+                      Отправить код повторно
+                    </button>
+                  </div>
+                  <div className="mt-4 bg-gray-50 rounded-xl p-3 text-center">
+                    <p className="text-[12px] text-muted leading-relaxed">Код действителен 10 минут. Проверьте папку «Спам», если письмо не пришло.</p>
+                  </div>
+                </div>
+              )}
 
-          {emailVerifyError && (
-            <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-4">{emailVerifyError}</div>
-          )}
+              {/* ── Step: Address ── */}
+              {regStep === 'address' && (
+                <div>
+                  <StepHead icon={<MapPin size={26} className="text-primary" />} title="Адрес доставки" subtitle="Город, улица, дом — выбирайте из подсказок" />
+                  <div className="mb-2">
+                    <AddressFields value={regAddress} onChange={(v) => { setRegAddress(v); setError(''); }} />
+                  </div>
+                  {error && <ErrorBox msg={error} />}
+                  <NextButton onClick={submitAddress} label="Продолжить" />
+                </div>
+              )}
 
-          <button
-            onClick={handleConfirmAndRegister}
-            disabled={emailVerifyLoading}
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed mb-3"
-          >
-            {emailVerifyLoading ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}
-            {emailVerifyLoading ? 'Регистрируем...' : 'Адрес верный — зарегистрироваться'}
-          </button>
-          <button
-            onClick={() => { setRegStep('edit_address'); setEmailVerifyError(''); }}
-            className="w-full py-2.5 bg-gray-100 text-muted rounded-lg text-sm font-semibold cursor-pointer hover:bg-gray-200 transition border-none"
-          >
-            Изменить адрес
-          </button>
-        </div>
-      ) : regStep === 'edit_address' ? (
-        /* ── Address-only editing (no email re-verification needed) ── */
-        <div className="py-4">
-          <div className="text-center mb-5">
-            <h3 className="text-lg font-extrabold text-text mb-1">Измените адрес доставки</h3>
-            <p className="text-[12px] text-muted">Email уже подтверждён — повторная проверка не требуется</p>
-          </div>
+              {/* ── Step: Password + referral ── */}
+              {regStep === 'password' && (
+                <div>
+                  <StepHead icon={<Lock size={26} className="text-primary" />} title="Придумайте пароль" subtitle="Минимум 6 символов — он понадобится для входа" />
+                  <div className="relative mb-4">
+                    <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                    <input
+                      ref={focusRef}
+                      type={showRegPw ? 'text' : 'password'}
+                      value={regPassword}
+                      onChange={e => { setRegPassword(e.target.value); setError(''); }}
+                      onKeyDown={e => { if (e.key === 'Enter') submitPassword(); }}
+                      placeholder="••••••"
+                      className="w-full pl-10 pr-11 py-3.5 border-[1.5px] border-border rounded-xl text-[16px] text-text bg-bg focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
+                    />
+                    <button type="button" onClick={() => setShowRegPw(!showRegPw)} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted hover:text-text transition-colors cursor-pointer bg-transparent border-none p-0">
+                      {showRegPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
 
-          <div className="mb-4">
-            <AddressFields value={regAddress} onChange={setRegAddress} />
-          </div>
+                  <label className="block text-[13px] font-semibold text-text mb-1.5">Реферальный код <span className="text-muted font-normal">(необязательно)</span></label>
+                  <div className="relative mb-2">
+                    <Gift size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                    <input
+                      value={regReferral}
+                      onChange={e => setRegReferral(e.target.value.toUpperCase())}
+                      onKeyDown={e => { if (e.key === 'Enter') submitPassword(); }}
+                      placeholder="Код друга"
+                      className="w-full pl-10 pr-3.5 py-3 border-[1.5px] border-border rounded-xl text-sm text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit] uppercase"
+                    />
+                  </div>
+                  <p className="text-[11px] text-muted mb-4">Введите код друга и получите скидку на следующий заказ</p>
 
-          {emailVerifyError && (
-            <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-4">{emailVerifyError}</div>
-          )}
+                  <div className="bg-primary/5 border border-primary/15 rounded-xl p-3 mb-4 flex items-start gap-2.5">
+                    <CheckCircle2 size={16} className="text-primary shrink-0 mt-0.5" />
+                    <p className="text-[12px] text-muted leading-relaxed">
+                      После регистрации ваша заявка будет рассмотрена администратором. Уведомление об одобрении придёт на email.
+                    </p>
+                  </div>
 
-          <button
-            onClick={() => {
-              if (!regAddress || regAddress.split(',').filter(Boolean).length < 3) {
-                setEmailVerifyError('Укажите полный адрес (город, улица, дом)');
-                return;
-              }
-              setSavedFormData(prev => prev ? { ...prev, address: regAddress } : prev);
-              setEmailVerifyError('');
-              setRegStep('confirm_address');
-            }}
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] transition-all mb-3"
-          >
-            <CheckCircle2 size={18} /> Сохранить адрес
-          </button>
-          <button
-            onClick={() => { setRegAddress(savedFormData?.address || ''); setRegStep('confirm_address'); setEmailVerifyError(''); }}
-            className="w-full py-2.5 bg-gray-100 text-muted rounded-lg text-sm font-semibold cursor-pointer hover:bg-gray-200 transition border-none"
-          >
-            Отмена
-          </button>
-        </div>
-      ) : (
-      <>
-      {/* Tabs */}
-      <div className="flex gap-0 border-b-2 border-border mb-0">
-        <button
-          onClick={() => { setAuthTab('login'); setError(''); }}
-          className={`flex-1 flex items-center justify-center gap-1.5 px-5 py-3 bg-transparent border-none text-sm font-semibold cursor-pointer border-b-2 -mb-[2px] transition-all ${
-            authTab === 'login' ? 'text-primary border-primary' : 'text-muted border-transparent'
-          }`}
-        >
-          <LogIn size={15} /> Вход
-        </button>
-        <button
-          onClick={() => { setAuthTab('register'); setError(''); }}
-          className={`flex-1 flex items-center justify-center gap-1.5 px-5 py-3 bg-transparent border-none text-sm font-semibold cursor-pointer border-b-2 -mb-[2px] transition-all ${
-            authTab === 'register' ? 'text-primary border-primary' : 'text-muted border-transparent'
-          }`}
-        >
-          <UserPlus size={15} /> Регистрация
-        </button>
-      </div>
-
-      {success && (
-        <div className="text-[13px] text-primary bg-primary/10 px-3.5 py-2.5 rounded-lg mt-4 mb-2">{success}</div>
-      )}
-
-      {authTab === 'login' ? (
-        <div className="pt-5">
-          <div className="mb-4">
-            <label className="block text-[13px] font-semibold text-text mb-1.5">Email</label>
-            <div className="relative">
-              <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                value={loginEmail}
-                onChange={e => setLoginEmail(e.target.value)}
-                placeholder="email@example.com"
-                className="w-full pl-9 pr-3 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
-                onKeyDown={e => { if (e.key === 'Enter') handleLogin(); }}
-              />
-            </div>
-          </div>
-          <div className="mb-4">
-            <label className="block text-[13px] font-semibold text-text mb-1.5">Пароль</label>
-            <div className="relative">
-              <Lock size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input
-                type={showLoginPw ? 'text' : 'password'}
-                value={loginPassword}
-                onChange={e => setLoginPassword(e.target.value)}
-                placeholder="Ваш пароль"
-                className="w-full pl-9 pr-10 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
-                onKeyDown={e => { if (e.key === 'Enter') handleLogin(); }}
-              />
-              <button type="button" onClick={() => setShowLoginPw(!showLoginPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-text transition-colors cursor-pointer bg-transparent border-none p-0">
-                {showLoginPw ? <EyeOff size={15} /> : <Eye size={15} />}
-              </button>
-            </div>
-          </div>
-          {error && (
-            <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-3">{error}</div>
-          )}
-          <button
-            onClick={handleLogin}
-            disabled={loading}
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {loading ? <Loader2 size={18} className="animate-spin" /> : <LogIn size={18} />}
-            {loading ? 'Входим...' : 'Войти'}
-          </button>
-          <div className="text-center mt-4">
-            <button onClick={openForgotPassword} className="text-sm text-primary font-semibold bg-transparent border-none cursor-pointer hover:underline">
-              Забыли пароль?
-            </button>
-          </div>
-          <div className="text-center mt-4 text-[13px] text-muted">
-            Нет аккаунта?{' '}
-            <button onClick={() => setAuthTab('register')} className="text-primary font-semibold bg-transparent border-none cursor-pointer hover:underline">
-              Зарегистрироваться
-            </button>
+                  {error && <ErrorBox msg={error} />}
+                  <NextButton onClick={submitPassword} label="Подать заявку" loading={stepLoading} icon={<UserPlus size={18} />} />
+                </div>
+              )}
+            </motion.div>
+          </AnimatePresence>
           </div>
         </div>
       ) : (
-        <div className="pt-5">
-          <div className="mb-4">
-            <label className="block text-[13px] font-semibold text-text mb-1.5">Имя *</label>
-            <div className="relative">
-              <User size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input value={regName} onChange={e => setRegName(e.target.value)} placeholder="Ваше имя" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit]" />
+        /* ─────────── Login ─────────── */
+        <>
+          {/* Tabs */}
+          <div className="flex gap-0 border-b-2 border-border mb-0">
+            <button
+              onClick={() => switchTab('login')}
+              className={`flex-1 flex items-center justify-center gap-1.5 px-5 py-3 bg-transparent border-none text-sm font-semibold cursor-pointer border-b-2 -mb-[2px] transition-all ${
+                authTab === 'login' ? 'text-primary border-primary' : 'text-muted border-transparent'
+              }`}
+            >
+              <LogIn size={15} /> Вход
+            </button>
+            <button
+              onClick={() => switchTab('register')}
+              className={`flex-1 flex items-center justify-center gap-1.5 px-5 py-3 bg-transparent border-none text-sm font-semibold cursor-pointer border-b-2 -mb-[2px] transition-all ${
+                authTab === 'register' ? 'text-primary border-primary' : 'text-muted border-transparent'
+              }`}
+            >
+              <UserPlus size={15} /> Регистрация
+            </button>
+          </div>
+
+          {success && (
+            <div className="text-[13px] text-primary bg-primary/10 px-3.5 py-2.5 rounded-lg mt-4 mb-2">{success}</div>
+          )}
+
+          <div className="pt-5">
+            <div className="mb-4">
+              <label className="block text-[13px] font-semibold text-text mb-1.5">Email</label>
+              <div className="relative">
+                <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  value={loginEmail}
+                  onChange={e => setLoginEmail(e.target.value)}
+                  placeholder="email@example.com"
+                  className="w-full pl-9 pr-3 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
+                  onKeyDown={e => { if (e.key === 'Enter') handleLogin(); }}
+                />
+              </div>
             </div>
-          </div>
-          <div className="mb-4">
-            <label className="block text-[13px] font-semibold text-text mb-1.5">Email * <span className="text-muted font-normal">(для входа и уведомлений)</span></label>
-            <div className="relative">
-              <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                value={regEmail}
-                onChange={e => setRegEmail(e.target.value)}
-                placeholder="email@example.com"
-                className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-[16px] text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit]"
-              />
+            <div className="mb-4">
+              <label className="block text-[13px] font-semibold text-text mb-1.5">Пароль</label>
+              <div className="relative">
+                <Lock size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  type={showLoginPw ? 'text' : 'password'}
+                  value={loginPassword}
+                  onChange={e => setLoginPassword(e.target.value)}
+                  placeholder="Ваш пароль"
+                  className="w-full pl-9 pr-10 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
+                  onKeyDown={e => { if (e.key === 'Enter') handleLogin(); }}
+                />
+                <button type="button" onClick={() => setShowLoginPw(!showLoginPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-text transition-colors cursor-pointer bg-transparent border-none p-0">
+                  {showLoginPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
             </div>
-            <p className="text-[11px] text-muted mt-1">Номер телефона попросим на этапе оформления первого заказа.</p>
-          </div>
-          <div className="mb-4">
-            <label className="block text-[13px] font-semibold text-text mb-1.5">Адрес доставки * <span className="text-muted font-normal">(город, улица, дом)</span></label>
-            <AddressFields value={regAddress} onChange={setRegAddress} />
-          </div>
-          <div className="mb-4">
-            <label className="block text-[13px] font-semibold text-text mb-1.5">Пароль * <span className="text-muted font-normal">(мин. 6 символов)</span></label>
-            <div className="relative">
-              <Lock size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input type={showRegPw ? 'text' : 'password'} value={regPassword} onChange={e => setRegPassword(e.target.value)} placeholder="••••••" className="w-full pl-9 pr-10 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit]" />
-              <button type="button" onClick={() => setShowRegPw(!showRegPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-text transition-colors cursor-pointer bg-transparent border-none p-0">
-                {showRegPw ? <EyeOff size={15} /> : <Eye size={15} />}
+            {error && (
+              <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-3">{error}</div>
+            )}
+            <button
+              onClick={handleLogin}
+              disabled={loading}
+              className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {loading ? <Loader2 size={18} className="animate-spin" /> : <LogIn size={18} />}
+              {loading ? 'Входим...' : 'Войти'}
+            </button>
+            <div className="text-center mt-4">
+              <button onClick={openForgotPassword} className="text-sm text-primary font-semibold bg-transparent border-none cursor-pointer hover:underline">
+                Забыли пароль?
+              </button>
+            </div>
+            <div className="text-center mt-4 text-[13px] text-muted">
+              Нет аккаунта?{' '}
+              <button onClick={() => switchTab('register')} className="text-primary font-semibold bg-transparent border-none cursor-pointer hover:underline">
+                Зарегистрироваться
               </button>
             </div>
           </div>
-
-          {/* Referral code */}
-          <div className="mb-4">
-            <label className="block text-[13px] font-semibold text-text mb-1.5">Реферальный код <span className="text-muted font-normal">(необязательно)</span></label>
-            <div className="relative">
-              <Gift size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input value={regReferral} onChange={e => setRegReferral(e.target.value.toUpperCase())} placeholder="Код друга" className="w-full pl-9 pr-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-bg focus:outline-none focus:border-primary transition-all font-[inherit] uppercase" />
-            </div>
-            <p className="text-[11px] text-muted mt-1">Введите код друга и получите скидку на следующий заказ</p>
-          </div>
-
-          {/* Info banner */}
-          <div className="bg-primary/5 border border-primary/15 rounded-xl p-3 mb-4 flex items-start gap-2.5">
-            <CheckCircle2 size={16} className="text-primary shrink-0 mt-0.5" />
-            <p className="text-[12px] text-muted leading-relaxed">
-              После регистрации ваша заявка будет рассмотрена администратором. Уведомление об одобрении придёт на email.
-            </p>
-          </div>
-
-          {error && (
-            <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-3">{error}</div>
-          )}
-          <button
-            onClick={handleRegisterSubmit}
-            disabled={loading}
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-dark text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.3)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {loading ? <Loader2 size={18} className="animate-spin" /> : <UserPlus size={18} />}
-            {loading ? 'Отправляем...' : 'Подать заявку'}
-          </button>
-          <div className="text-center mt-4 text-[13px] text-muted">
-            Уже есть аккаунт?{' '}
-            <button onClick={() => setAuthTab('login')} className="text-primary font-semibold bg-transparent border-none cursor-pointer hover:underline">
-              Войти
-            </button>
-          </div>
-        </div>
-      )}
-      </>
+        </>
       )}
     </Modal>
+  );
+}
+
+// ── Small presentational helpers used across wizard steps ──────────────
+function StepHead({ icon, title, subtitle }: { icon: React.ReactNode; title: string; subtitle: string }) {
+  return (
+    <div className="text-center mb-5">
+      <div className="w-14 h-14 bg-primary/10 rounded-2xl flex items-center justify-center mx-auto mb-3">{icon}</div>
+      <h3 className="text-xl font-extrabold text-text mb-1">{title}</h3>
+      <p className="text-sm text-muted leading-relaxed max-w-[320px] mx-auto">{subtitle}</p>
+    </div>
+  );
+}
+
+function ErrorBox({ msg }: { msg: string }) {
+  return <div className="text-[13px] text-danger bg-red-50 px-3.5 py-2.5 rounded-lg mb-3">{msg}</div>;
+}
+
+function NextButton({ onClick, label, loading, disabled, icon }: { onClick: () => void; label: string; loading?: boolean; disabled?: boolean; icon?: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={loading || disabled}
+      className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_4px_20px_rgba(107,165,215,0.25)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+    >
+      {loading ? <Loader2 size={18} className="animate-spin" /> : (icon ?? <ArrowRight size={18} />)}
+      {loading ? 'Подождите...' : label}
+    </button>
   );
 }
