@@ -3,11 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown, CreditCard, Zap, Store, Download, Phone } from 'lucide-react';
 import { useAppStore, useAuthStore, useNotificationStore, useQuickOrderStore } from '../../store';
 import { getInitials, getFirstName } from '../../utils/format';
-import { fetchUserSubscriptions, fetchSubscriptions } from '../../api/client';
+import { fetchUserSubscriptions, fetchSubscriptions, fetchOrderChatsUnread } from '../../api/client';
 import SubscriptionDetailModal from '../sections/SubscriptionDetail';
 import type { Subscription } from '../../types';
 import MusicPlayer from '../music/MusicPlayer';
-import OrdersHistoryModal from '../order/OrdersHistoryModal';
 import InstallGuideModal from '../pwa/InstallGuideModal';
 
 export default function Header() {
@@ -17,13 +16,22 @@ export default function Header() {
   const { isQuickSession, openCodeModal, endQuickSession } = useQuickOrderStore();
   const [menuOpen, setMenuOpen] = useState(false);
   const [userDropdown, setUserDropdown] = useState(false);
-  const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [activeSubs, setActiveSubs] = useState<{name: string; daysLeft: number; subscriptionId: number}[]>([]);
   const [subDetailOpen, setSubDetailOpen] = useState(false);
   const [subDetailData, setSubDetailData] = useState<Subscription | null>(null);
   const [allSubPlans, setAllSubPlans] = useState<Subscription[]>([]);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  const [orderUnread, setOrderUnread] = useState(0);
+
+  // Poll unread order-chat replies for the badge on "Мои заказы".
+  useEffect(() => {
+    if (!user?.id) { setOrderUnread(0); return; }
+    const check = () => { fetchOrderChatsUnread(user.id).then(setOrderUnread).catch(() => {}); };
+    check();
+    const t = setInterval(check, 20000);
+    return () => clearInterval(t);
+  }, [user]);
 
   // Capture PWA install prompt for burger menu button
   useEffect(() => {
@@ -141,8 +149,11 @@ export default function Header() {
                 <div className="relative">
                   <button
                     onClick={() => setUserDropdown(!userDropdown)}
-                    className="flex items-center gap-2 px-3.5 py-1.5 bg-surface border-[1.5px] border-border rounded-full text-sm font-medium text-text hover:border-primary transition-all cursor-pointer max-sm:px-2.5 max-sm:gap-1.5"
+                    className="relative flex items-center gap-2 px-3.5 py-1.5 bg-surface border-[1.5px] border-border rounded-full text-sm font-medium text-text hover:border-primary transition-all cursor-pointer max-sm:px-2.5 max-sm:gap-1.5"
                   >
+                    {orderUnread > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] flex items-center justify-center px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none">{orderUnread}</span>
+                    )}
                     <div className="w-7 h-7 bg-gradient-to-br from-primary to-primary-light rounded-full flex items-center justify-center text-white text-xs font-bold">
                       {getInitials(user.full_name)}
                     </div>
@@ -197,10 +208,13 @@ export default function Header() {
 
                         <div className="p-2">
                           <button
-                            onClick={() => { setUserDropdown(false); setOrdersModalOpen(true); }}
+                            onClick={() => { setUserDropdown(false); navigate('/orders'); }}
                             className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-text rounded-lg hover:bg-primary/8 hover:text-primary transition-all cursor-pointer whitespace-nowrap"
                           >
                             <ShoppingBag size={14} /> Мои заказы
+                            {orderUnread > 0 && (
+                              <span className="ml-auto min-w-[18px] h-[18px] flex items-center justify-center px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none">{orderUnread}</span>
+                            )}
                           </button>
                           <button
                             onClick={() => { setUserDropdown(false); openProfile(); }}
@@ -376,9 +390,6 @@ export default function Header() {
           </div>
         </div>
       )}
-
-      {/* Orders History Modal */}
-      <OrdersHistoryModal open={ordersModalOpen} onClose={() => setOrdersModalOpen(false)} />
 
       {/* Subscription Detail Modal */}
       <SubscriptionDetailModal sub={subDetailData} open={subDetailOpen} onClose={() => setSubDetailOpen(false)} />

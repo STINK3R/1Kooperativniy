@@ -198,6 +198,28 @@ def email_order_status_change(name: str, email: str, order_id: int, total: float
     send_email(email, f"Заказ #{order_id} — {label} | Кооператив Кокон", _email_wrapper(content))
 
 
+def email_order_new_message(name: str, email: str, order_id: int):
+    """Notify the buyer that the administration replied in the order chat."""
+    website_url = SITE_DOMAIN
+    content = f"""
+    <div style="text-align:center;margin-bottom:24px">
+      <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
+        <tr><td align="center" valign="middle" width="64" height="64" style="width:64px;height:64px;background:#EEF4FB;border-radius:50%;text-align:center;vertical-align:middle;font-size:28px;line-height:64px">
+          &#128172;
+        </td></tr>
+      </table>
+      <h2 style="margin:0;color:#3B82A0;font-size:22px;font-weight:700">Новое сообщение по заказу #{order_id}</h2>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {name}!</p>
+    </div>
+    <div style="background:#EEF4FB;border:1px solid #B3D4F0;border-radius:12px;padding:16px 20px;margin:20px 0">
+      <p style="margin:0;font-size:13px;color:#444;line-height:1.5">Администрация ответила вам в чате по заказу. Откройте заказ на сайте, чтобы прочитать и ответить.</p>
+    </div>
+    <div style="text-align:center;margin:20px 0">
+      <a href="{website_url}/orders" style="display:inline-block;background:linear-gradient(135deg,#6BA5D7,#5993C5);color:#fff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 28px;border-radius:10px">Открыть чат по заказу</a>
+    </div>"""
+    send_email(email, f"Новое сообщение по заказу #{order_id} | Кооператив Кокон", _email_wrapper(content))
+
+
 def email_forgot_password(name: str, email: str, reset_url: str):
     content = f"""
     <div style="text-align:center;margin-bottom:24px">

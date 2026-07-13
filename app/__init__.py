@@ -81,6 +81,10 @@ def create_app():
     def serve_vip_page():
         return send_from_directory(FRONTEND_DIST, "index.html")
 
+    @app.route("/orders")
+    def serve_orders_page():
+        return send_from_directory(FRONTEND_DIST, "index.html")
+
     @app.route("/assets/<path:filename>")
     def serve_assets(filename):
         resp = send_from_directory(os.path.join(FRONTEND_DIST, "assets"), filename)
@@ -118,10 +122,12 @@ def create_app():
     from .routes.admin import bp as admin_bp
     from .routes.vip import bp as vip_bp
     from .routes.support import bp as support_bp
+    from .routes.order_chat import bp as order_chat_bp
 
     app.register_blueprint(public_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(vip_bp)
     app.register_blueprint(support_bp)
+    app.register_blueprint(order_chat_bp)
 
     return app

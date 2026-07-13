@@ -1,8 +1,9 @@
 import { useState, useMemo, useRef, useEffect, useCallback, memo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Star, ChevronDown, ChevronRight, Lock, UserPlus, ShoppingCart, Check, Clock, Truck, Package, X, AlertTriangle, CreditCard } from 'lucide-react';
+import { Search, Star, ChevronDown, ChevronRight, Lock, UserPlus, ShoppingCart, Check, Clock, Truck, Package, X, AlertTriangle, CreditCard, MessageCircle } from 'lucide-react';
 import SubscriptionDetailModal from './SubscriptionDetail';
 import { useAppStore, useAuthStore, useCartStore, useNotificationStore, useQuickOrderStore } from '../../store';
+import { useSupportStore } from '../../store/support';
 import { formatPrice, getBadgePriority } from '../../utils/format';
 import { API_BASE, fetchUserSubscriptions, uploadFile } from '../../api/client';
 import type { ProductSubscription } from '../../api/client';
@@ -489,6 +490,7 @@ export default function Products() {
                     }
                     addItem(product);
                     show(`"${product.name}" в корзине`, 'success');
+                    window.dispatchEvent(new CustomEvent('product-added-cart', { detail: { id: product.id, name: product.name } }));
                     if (e) {
                       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
                       window.dispatchEvent(new CustomEvent('cart-item-added', { detail: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } }));
@@ -593,6 +595,7 @@ export default function Products() {
                 }
                 addItem(selectedProduct);
                 show(`"${selectedProduct.name}" в корзине`, 'success');
+                window.dispatchEvent(new CustomEvent('product-added-cart', { detail: { id: selectedProduct.id, name: selectedProduct.name } }));
               }}
               onRemove={() => removeItem(selectedProduct.id)}
               onJoin={() => openAuth('register')}
@@ -943,6 +946,14 @@ function ProductDetailModal({ product, supplier, user, inCart, orderCount, onAdd
               </button>
             )}
           </div>
+          {/* Contact seller about this product — opens the support chat with the
+              product preselected as the topic. */}
+          <button
+            onClick={() => useSupportStore.getState().open({ startInNew: true, prefillProductId: product.id })}
+            className="w-full mt-3 flex items-center justify-center gap-1.5 py-2.5 bg-primary/5 text-primary border border-primary/25 rounded-lg text-[13px] font-semibold cursor-pointer hover:bg-primary/10 transition-all"
+          >
+            <MessageCircle size={15} /> Связаться с продавцом
+          </button>
         </div>
       </motion.div>
     </motion.div>

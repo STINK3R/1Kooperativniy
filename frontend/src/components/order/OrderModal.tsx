@@ -1,6 +1,7 @@
 import { API_BASE } from '../../api/client';
 import { useState, useEffect } from 'react';
-import { Check, Loader2, AlertTriangle, Sparkles, Phone, Tag, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Check, Loader2, AlertTriangle, Sparkles, Phone, Tag, X, MessageCircle } from 'lucide-react';
 import Modal from '../ui/Modal';
 import AddressFields from '../ui/AddressFields';
 import { formatPhoneDisplay, handlePhoneChange, getPhoneDigits } from '../../utils/phone';
@@ -59,6 +60,8 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showTgLink, setShowTgLink] = useState(false);
+  const [placedOrderId, setPlacedOrderId] = useState<number | null>(null);
+  const navigate = useNavigate();
 
   // Promo code state
   const [promoInput, setPromoInput] = useState('');
@@ -118,15 +121,10 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
     }
 
     setSuccess(`✅ Заказ #${result.id} принят! Уведомление о статусе заказа придёт на вашу электронную почту.`);
+    setPlacedOrderId(result.id);
     clearCart();
     show('Заказ оформлен!', 'success');
     window.dispatchEvent(new Event('order-placed'));
-
-    setTimeout(() => {
-      closeOrderModal();
-      setSuccess('');
-      setShowTgLink(false);
-    }, 3500);
   };
 
   return (
@@ -137,7 +135,27 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
       subtitle="Проверьте данные и подтвердите"
     >
       {success && (
-        <div className="text-[13px] text-primary bg-primary/10 px-3.5 py-2.5 rounded-lg mb-4">{success}</div>
+        <div>
+          <div className="text-[13px] text-primary bg-primary/10 px-3.5 py-2.5 rounded-lg mb-4">{success}</div>
+          <div className="bg-bg border border-border rounded-xl p-3.5 mb-4 flex items-start gap-2.5">
+            <MessageCircle size={18} className="text-primary shrink-0 mt-0.5" />
+            <p className="text-[12px] text-muted leading-relaxed">
+              Есть вопросы по заказу? Общайтесь с администрацией в чате заказа — там же отслеживайте статус.
+            </p>
+          </div>
+          <button
+            onClick={() => { closeOrderModal(); setSuccess(''); setShowTgLink(false); navigate(`/orders?order=${placedOrderId}`); }}
+            className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold border-none cursor-pointer hover:-translate-y-0.5 transition-all mb-2"
+          >
+            <MessageCircle size={17} /> Открыть чат по заказу
+          </button>
+          <button
+            onClick={() => { closeOrderModal(); setSuccess(''); setShowTgLink(false); }}
+            className="w-full py-2.5 bg-gray-100 text-muted rounded-lg text-sm font-semibold cursor-pointer hover:bg-gray-200 transition border-none"
+          >
+            Закрыть
+          </button>
+        </div>
       )}
 
       {/* TG Link Prompt — styled like the reference screenshot */}

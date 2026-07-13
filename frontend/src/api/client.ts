@@ -320,6 +320,19 @@ export async function fetchSupportUnreadCount(userId: number): Promise<number> {
   try { const d = await _api<{ count: number }>(`/api/support/unread-count/${userId}`); return d.count || 0; } catch { return 0; }
 }
 
+// ==================== ORDER CHAT ====================
+export async function fetchOrderMessages(orderId: number, userId: number): Promise<{ messages: import('../types').OrderChatMessage[]; status: string | null }> {
+  try { return await _api(`/api/orders/${orderId}/messages?user_id=${userId}`); } catch { return { messages: [], status: null }; }
+}
+
+export async function sendOrderMessage(orderId: number, data: { user_id: number; sender_name: string; text: string }): Promise<import('../types').OrderChatMessage> {
+  return _post(`/api/orders/${orderId}/messages`, data);
+}
+
+export async function fetchOrderChatsUnread(userId: number): Promise<number> {
+  try { const d = await _api<{ count: number }>(`/api/user/${userId}/order-chats/unread-count`); return d.count || 0; } catch { return 0; }
+}
+
 export async function fetchTurnover(): Promise<number> {
   try {
     const d = await _api<{ turnover: number }>('/api/turnover');

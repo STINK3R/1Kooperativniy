@@ -285,6 +285,7 @@
 <!-- Support section tabs -->
 <div class="tabs section-tabs" data-section="support" style="display:none">
     <button class="tab-btn active" data-tab="support"><i class="fas fa-headset"></i> Обращения <span class="badge-count" id="supportBadge" style="display:none">0</span></button>
+    <button class="tab-btn" data-tab="order-chats"><i class="fas fa-comments-dollar"></i> Чаты заказов <span class="badge-count" id="orderChatsBadge" style="display:none">0</span></button>
 </div>
 <!-- Forums section tabs -->
 <div class="tabs section-tabs" data-section="forums" style="display:none">
@@ -915,6 +916,33 @@
         <div style="display:flex;gap:8px;margin-top:10px;">
             <button class="btn btn-secondary btn-sm" onclick="changeTicketStatus('closed')" style="color:#e74c3c"><i class="fas fa-check-circle"></i> Закрыть</button>
             <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="closeModal('supportTicketModal')"><i class="fas fa-times"></i> Закрыть окно</button>
+        </div>
+    </div>
+</div>
+<!-- ORDER CHATS TAB -->
+<div id="tab-order-chats" class="tab-content">
+    <div class="card">
+        <div class="card-title"><i class="fas fa-comments-dollar"></i> Чаты по заказам
+            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="refreshOrderChats()"><i class="fas fa-sync-alt"></i> Обновить</button>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Заказ</th><th>Клиент</th><th>Статус</th><th>Последнее сообщение</th><th>Действия</th></tr></thead><tbody id="orderChatsTableBody"></tbody></table></div>
+    </div>
+</div>
+<!-- ORDER CHAT MODAL -->
+<div id="orderChatModal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,.6);z-index:9999;align-items:center;justify-content:center;padding:20px">
+    <div class="modal-box" style="max-width:600px">
+        <div class="modal-title"><i class="fas fa-comments-dollar"></i> Заказ #<span id="orderChatId"></span></div>
+        <div style="margin-bottom:12px;">
+            <strong>Клиент:</strong> <span id="orderChatUser"></span>
+            <span id="orderChatStatusBadge" style="margin-left:8px"></span>
+        </div>
+        <div id="orderChatMessages" style="max-height:350px;overflow-y:auto;border:1px solid #E5E7EB;border-radius:10px;padding:12px;margin-bottom:12px;background:#FAFAFA;"></div>
+        <div id="orderChatReplyArea" style="display:flex;gap:8px;">
+            <input type="text" id="orderChatReplyText" placeholder="Ответ администрации..." style="flex:1;padding:10px 14px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;" onkeypress="if(event.key==='Enter')sendOrderChatReply()">
+            <button class="btn btn-primary btn-sm" onclick="sendOrderChatReply()"><i class="fas fa-paper-plane"></i> Отправить</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:10px;">
+            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="closeModal('orderChatModal')"><i class="fas fa-times"></i> Закрыть окно</button>
         </div>
     </div>
 </div>
@@ -1834,6 +1862,7 @@ async function initAdmin(){
     try{await loadSubscriptions();await loadSubscriptionHistory();}catch(e){}
     try{await loadVipData();}catch(e){}
     try{await loadSupportTickets();}catch(e){}
+    try{await loadOrderChats();}catch(e){}
     try{await loadTgAdminChatIds();}catch(e){}
     try{await loadPromoCodes();}catch(e){}
     try{await loadReferralSettings();}catch(e){}
@@ -1843,6 +1872,9 @@ async function initAdmin(){
     setInterval(()=>{
         _api('/api/admin/support/tickets').then(tickets=>{
             if(Array.isArray(tickets)){adminSupportTickets=tickets;updateSupportBadge();}
+        }).catch(()=>{});
+        _api('/api/admin/order-chats').then(chats=>{
+            if(Array.isArray(chats)){adminOrderChats=chats;updateOrderChatsBadge();}
         }).catch(()=>{});
     },20000);
     initTabs();
@@ -4319,6 +4351,112 @@ async function changeTicketStatus(status){
         closeModal('supportTicketModal');
         showAlert(status==='closed'?'Обращение закрыто':'Статус обновлён');
     }catch(e){showAlert('Ошибка','error');}
+}
+
+// ══════════════════════════════════════════════════
+// ORDER CHATS (buyer↔admin, anchored on the order)
+// ══════════════════════════════════════════════════
+let adminOrderChats=[];
+let _currentOrderChatId=null;
+const ORDER_STATUS_MAP={new:'Новый',processing:'В обработке',collecting:'Сборка',ready:'Готов к выдаче',done:'Выполнен',cancelled:'Отменён'};
+const ORDER_STATUS_COLORS={new:'#3B82F6',processing:'#EAB308',collecting:'#8B5CF6',ready:'#0D9488',done:'#22C55E',cancelled:'#EF4444'};
+const ORDER_CHAT_CLOSED=['done','cancelled'];
+async function loadOrderChats(){
+    try{adminOrderChats=await _api('/api/admin/order-chats');}catch(e){adminOrderChats=[];}
+    if(!Array.isArray(adminOrderChats)) adminOrderChats=[];
+    renderOrderChatsTable();
+    updateOrderChatsBadge();
+}
+function refreshOrderChats(){loadOrderChats();showAlert('Чаты заказов обновлены');}
+function updateOrderChatsBadge(){
+    const cnt=adminOrderChats.filter(c=>c.needs_reply).length;
+    const badge=document.getElementById('orderChatsBadge');
+    if(badge){
+        if(cnt>0){badge.textContent=cnt;badge.style.display='inline-grid';}
+        else{badge.style.display='none';}
+    }
+}
+function renderOrderChatsTable(){
+    const tbody=document.getElementById('orderChatsTableBody');
+    if(!tbody) return;
+    if(!adminOrderChats.length){tbody.innerHTML='<tr><td colspan="5" style="text-align:center;color:#9CA3AF;padding:20px">Нет чатов по заказам</td></tr>';return;}
+    tbody.innerHTML=adminOrderChats.map(c=>{
+        const st=ORDER_STATUS_MAP[c.status]||c.status;
+        const sc=ORDER_STATUS_COLORS[c.status]||'#9CA3AF';
+        const last=(c.last_text||'').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        const lastLabel=c.last_sender==='admin'?'<span style="color:#9CA3AF">Вы: </span>':'';
+        const dot=c.needs_reply?'<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#EF4444;margin-right:6px" title="Нужен ответ"></span>':'';
+        return `<tr>
+            <td style="font-weight:700">#${c.order_id}</td>
+            <td>${(c.full_name||'').replace(/</g,'&lt;')}</td>
+            <td><span style="color:${sc};font-weight:700;font-size:12px">${st}</span></td>
+            <td style="font-size:12px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${dot}${lastLabel}${last}</td>
+            <td><button class="btn btn-secondary btn-sm" onclick="openOrderChat(${c.order_id})"><i class="fas fa-comments"></i> Открыть</button></td>
+        </tr>`;
+    }).join('');
+}
+async function openOrderChat(orderId){
+    _currentOrderChatId=orderId;
+    document.getElementById('orderChatId').textContent=orderId;
+    const msgDiv=document.getElementById('orderChatMessages');
+    msgDiv.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:20px">Загрузка...</div>';
+    document.getElementById('orderChatUser').textContent='';
+    document.getElementById('orderChatStatusBadge').innerHTML='';
+    openModal('orderChatModal');
+    try{
+        const data=await _api('/api/admin/orders/'+orderId+'/messages');
+        const msgs=data.messages||[];
+        document.getElementById('orderChatUser').textContent=data.full_name||'';
+        const status=data.status||'new';
+        const st=ORDER_STATUS_MAP[status]||status;
+        const sc=ORDER_STATUS_COLORS[status]||'#9CA3AF';
+        document.getElementById('orderChatStatusBadge').innerHTML=`<span style="padding:2px 10px;border-radius:10px;font-size:11px;font-weight:700;background:${sc}15;color:${sc}">${st}</span>`;
+        if(!msgs.length){msgDiv.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:20px">Нет сообщений</div>';}
+        else{
+            msgDiv.innerHTML=msgs.map(m=>{
+                const isAdmin=m.sender_type==='admin';
+                const safeText=(m.text||'').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+                const senderLabel=!isAdmin?'<div style="font-size:10px;font-weight:700;opacity:0.7;margin-bottom:2px">'+(m.sender_name||'').replace(/</g,'&lt;')+'</div>':'';
+                return `<div class="sm-row" style="display:flex;align-items:center;gap:6px;${isAdmin?'justify-content:flex-end':'justify-content:flex-start'};margin-bottom:8px">
+                    ${isAdmin?`<button onclick="deleteOrderMessage(${m.id})" title="Удалить сообщение" style="order:1;background:none;border:none;color:#e74c3c;cursor:pointer;opacity:.35;padding:4px;border-radius:6px" onmouseenter="this.style.opacity='1'" onmouseleave="this.style.opacity='.35'"><i class="fas fa-trash" style="font-size:11px"></i></button>`:''}
+                    <div style="order:${isAdmin?2:1};max-width:80%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.5;${isAdmin?'background:var(--p);color:white;border-bottom-right-radius:4px':'background:#E5E7EB;color:#374151;border-bottom-left-radius:4px'}">
+                        ${senderLabel}
+                        ${safeText}
+                        <div style="font-size:9px;opacity:0.6;margin-top:4px;text-align:right">${new Date(m.created_at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div>
+                    </div>
+                    ${!isAdmin?`<button onclick="deleteOrderMessage(${m.id})" title="Удалить сообщение" style="order:2;background:none;border:none;color:#e74c3c;cursor:pointer;opacity:.35;padding:4px;border-radius:6px" onmouseenter="this.style.opacity='1'" onmouseleave="this.style.opacity='.35'"><i class="fas fa-trash" style="font-size:11px"></i></button>`:''}
+                </div>`;
+            }).join('');
+            msgDiv.scrollTop=msgDiv.scrollHeight;
+        }
+        // Hide reply box for terminal orders
+        const replyArea=document.getElementById('orderChatReplyArea');
+        if(replyArea) replyArea.style.display=ORDER_CHAT_CLOSED.includes(status)?'none':'flex';
+    }catch(e){msgDiv.innerHTML='<div style="text-align:center;color:#e74c3c;padding:20px">Ошибка загрузки</div>';}
+}
+async function deleteOrderMessage(mid){
+    if(!_currentOrderChatId) return;
+    if(!confirm('Удалить это сообщение из переписки?')) return;
+    try{
+        await _del('/api/admin/order-messages/'+mid);
+        openOrderChat(_currentOrderChatId);
+        showAlert('Сообщение удалено');
+    }catch(e){showAlert('Ошибка удаления','error');}
+}
+async function sendOrderChatReply(){
+    const text=document.getElementById('orderChatReplyText')?.value?.trim();
+    if(!text||!_currentOrderChatId) return;
+    try{
+        const sess=JSON.parse(localStorage.getItem('admin_session')||'{}');
+        const adminName=sess.user?.display_name||sess.user?.username||'Администрация';
+        const msg=await _post('/api/admin/orders/'+_currentOrderChatId+'/messages',{sender_name:adminName,text});
+        if(msg){
+            document.getElementById('orderChatReplyText').value='';
+            openOrderChat(_currentOrderChatId);
+            loadOrderChats();
+            showAlert('Ответ отправлен');
+        }
+    }catch(e){showAlert('Ошибка отправки','error');}
 }
 
 // ══════════════════════════════════════════════════

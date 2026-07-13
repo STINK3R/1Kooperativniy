@@ -164,3 +164,12 @@ export interface SupportMessage {
   text: string;
   created_at: string;
 }
+
+export interface OrderChatMessage {
+  id: number;
+  order_id: number;
+  sender_type: 'user' | 'admin';
+  sender_name: string;
+  text: string;
+  created_at: string;
+}

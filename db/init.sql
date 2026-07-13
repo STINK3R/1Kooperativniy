@@ -294,6 +294,17 @@ CREATE TABLE IF NOT EXISTS coop_support_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_support_messages_ticket ON coop_support_messages(ticket_id);
 
+-- Order chat messages (buyer↔admin, anchored on the order itself)
+CREATE TABLE IF NOT EXISTS coop_order_messages (
+    id SERIAL PRIMARY KEY,
+    order_id INTEGER REFERENCES coop_orders(id) ON DELETE CASCADE,
+    sender_type VARCHAR(10) DEFAULT 'user',
+    sender_name VARCHAR(255) DEFAULT '',
+    text TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_order_messages_order ON coop_order_messages(order_id);
+
 -- Add requires_subscription column to products
 DO $$ BEGIN
     ALTER TABLE coop_products ADD COLUMN requires_subscription BOOLEAN DEFAULT FALSE;

@@ -12,6 +12,7 @@ import CartFAB from './components/cart/CartFAB';
 import MusicPrompt from './components/music/MusicPrompt';
 import SupportWidget from './components/support/SupportWidget';
 import SupportChatModal from './components/support/SupportChatModal';
+import ContactSellerSnackbar from './components/ui/ContactSellerSnackbar';
 import InstallPrompt from './components/pwa/InstallPrompt';
 import SWUpdateToast from './components/pwa/SWUpdateToast';
 
@@ -25,6 +26,7 @@ const VipCatalog = lazy(() => import('./components/sections/VipCatalog'));
 const VipForumsPage = lazy(() => import('./components/sections/VipForumsPage'));
 const NotFound = lazy(() => import('./components/sections/NotFound'));
 const SellerDashboard = lazy(() => import('./components/sections/SellerDashboard'));
+const OrdersPage = lazy(() => import('./components/sections/OrdersPage'));
 const QuickOrderCodeModal = lazy(() => import('./components/quickorder/QuickOrderCodeModal'));
 const QuickOrderCheckoutModal = lazy(() => import('./components/quickorder/QuickOrderCheckoutModal'));
 
@@ -93,6 +95,13 @@ function App() {
             </main>
           </Suspense>
         } />
+        <Route path="/orders" element={
+          <Suspense fallback={<div className="pt-[68px] max-sm:pt-14 min-h-screen flex items-center justify-center"><div className="w-8 h-8 border-3 border-primary/30 border-t-primary rounded-full animate-spin" /></div>}>
+            <main className="w-full pt-[68px] max-sm:pt-14">
+              <OrdersPage />
+            </main>
+          </Suspense>
+        } />
         <Route path="*" element={
           <Suspense fallback={null}>
             <NotFound />
@@ -113,6 +122,7 @@ function App() {
       <MusicPrompt />
       <SupportWidget />
       <SupportChatModal />
+      <ContactSellerSnackbar />
       <InstallPrompt />
       <SWUpdateToast />
     </>
