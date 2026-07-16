@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Clock, Package, CheckCircle, X, ShoppingBag, Loader2, Send, ArrowLeft, MessageCircle, LogIn } from 'lucide-react';
-import { useOrderStore, useAuthStore, useNotificationStore } from '../../store';
-import { fetchOrderMessages, sendOrderMessage } from '../../api/client';
-import { formatPrice, formatDate } from '../../utils/format';
-import type { Order, OrderChatMessage } from '../../types';
+import { Clock, Package, CheckCircle, X, ShoppingBag, Loader2, Send, ArrowLeft, MessageCircle, LogIn, ChevronDown } from 'lucide-react';
+import { useAuthStore, useNotificationStore } from '../../store';
+import { fetchUserOrderChats, fetchOrderMessages, sendOrderMessage } from '../../api/client';
+import { formatPrice } from '../../utils/format';
+import type { OrderChatSummary, OrderChatMessage } from '../../types';
 
 const STATUS_MAP: Record<string, { label: string; color: string; bg: string; icon: typeof Clock }> = {
   new: { label: 'Новый', color: 'text-blue-600', bg: 'bg-blue-50', icon: Clock },
@@ -18,34 +18,68 @@ const STATUS_MAP: Record<string, { label: string; color: string; bg: string; ico
 
 const CLOSED = new Set(['done', 'cancelled']);
 
-function parseItems(order: Order): { name: string; qty: number; price: number }[] {
-  try { return typeof order.items === 'string' ? JSON.parse(order.items) : (order.items || []); } catch { return []; }
+function parseItems(itemsStr: string): { name: string; qty: number; price: number }[] {
+  try { return typeof itemsStr === 'string' ? JSON.parse(itemsStr) : (itemsStr || []); } catch { return []; }
+}
+
+function chatTime(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  if (sameDay) return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
 }
 
 export default function OrdersPage() {
-  const { orders, ordersLoading, loadOrders } = useOrderStore();
   const { user, openAuth } = useAuthStore();
-  const [selected, setSelected] = useState<Order | null>(null);
+  const [chats, setChats] = useState<OrderChatSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<OrderChatSummary | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const loadChats = useCallback(async (silent?: boolean) => {
+    if (!user?.id) return;
+    if (!silent) setLoading(true);
+    const list = await fetchUserOrderChats(user.id);
+    setChats(list);
+    setLoading(false);
+  }, [user?.id]);
+
   useEffect(() => {
-    if (user) void loadOrders();
-  }, [user, loadOrders]);
+    void loadChats();
+    const t = setInterval(() => loadChats(true), 20000);
+    return () => clearInterval(t);
+  }, [loadChats]);
 
   // Auto-open a thread when navigated with ?order=<id>
   useEffect(() => {
     const oid = searchParams.get('order');
-    if (oid && orders.length) {
-      const found = orders.find(o => String(o.id) === oid && !o.is_vip);
+    if (oid && chats.length && !selected) {
+      const found = chats.find(c => String(c.order_id) === oid);
       if (found) setSelected(found);
     }
-  }, [searchParams, orders]);
+  }, [searchParams, chats, selected]);
+
+  const openChat = (c: OrderChatSummary) => {
+    setSelected(c);
+    // Optimistically clear the unread dot — the GET marks it seen server-side.
+    setChats(prev => prev.map(x => x.order_id === c.order_id ? { ...x, unread: false } : x));
+  };
+
+  const closeChat = () => {
+    setSelected(null);
+    if (searchParams.get('order')) setSearchParams({});
+    void loadChats(true);
+  };
 
   if (!user) {
     return (
       <div className="max-w-lg mx-auto px-4 py-24 text-center">
-        <ShoppingBag size={48} className="mx-auto text-border mb-4" />
-        <h1 className="text-xl font-extrabold text-text mb-2">Мои заказы</h1>
+        <div className="w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center mx-auto mb-4">
+          <MessageCircle size={28} className="text-primary" />
+        </div>
+        <h1 className="text-xl font-extrabold text-text mb-2">Сообщения по заказам</h1>
         <p className="text-sm text-muted mb-6">Войдите в аккаунт, чтобы видеть заказы и общаться с администрацией по каждому из них.</p>
         <button onClick={() => openAuth('login')} className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-br from-primary to-primary-light text-white rounded-xl text-[15px] font-bold cursor-pointer hover:-translate-y-0.5 transition-all">
           <LogIn size={18} /> Войти
@@ -55,89 +89,112 @@ export default function OrdersPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-6 sm:py-8">
-      {selected ? (
-        <OrderChat
-          order={selected}
-          userId={user.id}
-          userName={user.full_name}
-          onBack={() => { setSelected(null); if (searchParams.get('order')) setSearchParams({}); }}
-        />
-      ) : (
-        <>
-          <div className="flex items-center gap-2.5 mb-5">
-            <ShoppingBag size={22} className="text-primary" />
-            <h1 className="text-xl sm:text-2xl font-extrabold text-text">Мои заказы</h1>
+    <div className="max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-8">
+      {/* Page header */}
+      <div className="flex items-center gap-3 mb-4 sm:mb-5 px-1">
+        <div className="w-10 h-10 bg-gradient-to-br from-primary to-primary-light rounded-xl flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(107,165,215,0.35)]">
+          <MessageCircle size={19} className="text-white" />
+        </div>
+        <div>
+          <h1 className="text-lg sm:text-2xl font-extrabold text-text leading-tight">Сообщения</h1>
+          <p className="text-[12px] sm:text-[13px] text-muted">Чаты с администрацией по вашим заказам</p>
+        </div>
+      </div>
+
+      {/* Messenger shell */}
+      <div className="flex h-[calc(100dvh-200px)] min-h-[460px] max-h-[720px] border border-border rounded-2xl bg-white overflow-hidden shadow-[0_4px_24px_rgba(0,0,0,0.05)]">
+        {/* ── Chat list ── */}
+        <aside className={`w-full sm:w-[320px] sm:min-w-[320px] sm:border-r border-border flex-col ${selected ? 'hidden sm:flex' : 'flex'}`}>
+          <div className="shrink-0 px-4 py-3 border-b border-border bg-bg/50">
+            <span className="text-[12px] font-bold text-muted uppercase tracking-wider">Мои заказы</span>
           </div>
-          {ordersLoading ? (
-            <div className="flex flex-col items-center justify-center py-20 gap-3">
-              <Loader2 size={28} className="animate-spin text-primary" />
-              <p className="text-sm text-muted">Загрузка заказов...</p>
-            </div>
-          ) : orders.length === 0 ? (
-            <div className="text-center py-20">
-              <ShoppingBag size={48} className="mx-auto text-border mb-3" />
-              <p className="text-sm text-muted">У вас пока нет заказов</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {orders.map(order => {
-                const st = STATUS_MAP[order.status] || STATUS_MAP.new;
-                const Icon = st.icon;
-                const items = parseItems(order);
+          <div className="flex-1 min-h-0 overflow-y-auto" style={{ overscrollBehavior: 'contain' }}>
+            {loading ? (
+              <div className="flex flex-col items-center justify-center py-16 gap-3">
+                <Loader2 size={26} className="animate-spin text-primary" />
+                <p className="text-[13px] text-muted">Загрузка...</p>
+              </div>
+            ) : chats.length === 0 ? (
+              <div className="text-center py-16 px-6">
+                <ShoppingBag size={40} className="mx-auto text-border mb-3" />
+                <p className="text-[13px] text-muted leading-relaxed">Пока нет заказов.<br />Оформите первый заказ — здесь появится чат с администрацией.</p>
+              </div>
+            ) : (
+              chats.map(c => {
+                const st = STATUS_MAP[c.status] || STATUS_MAP.new;
+                const active = selected?.order_id === c.order_id;
+                const preview = c.last_text
+                  ? (c.last_sender === 'user' ? 'Вы: ' : '') + c.last_text
+                  : 'Задайте вопрос по заказу';
                 return (
                   <button
-                    key={`${order.is_vip ? 'vip' : 'ord'}-${order.id}`}
-                    onClick={() => setSelected(order)}
-                    className="w-full text-left border border-border rounded-xl p-4 bg-white hover:border-primary/40 hover:shadow-[0_2px_12px_rgba(107,165,215,0.1)] transition-all cursor-pointer"
+                    key={c.order_id}
+                    onClick={() => openChat(c)}
+                    className={`w-full text-left px-4 py-3 border-b border-border/60 cursor-pointer transition-colors ${active ? 'bg-primary/8' : 'hover:bg-bg/70'}`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="text-[15px] font-bold text-text">Заказ #{order.id}</span>
-                      <span className={`flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${st.color} ${st.bg}`}>
-                        <Icon size={11} /> {st.label}
-                      </span>
-                    </div>
-                    <div className="text-[13px] text-muted truncate mb-2">
-                      {items.map(i => `${i.name} × ${i.qty}`).join(', ') || '—'}
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[12px] text-muted">{formatDate(order.created_at)}</span>
-                      <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-primary">
-                        <MessageCircle size={13} /> Открыть чат · {formatPrice(order.total)}
-                      </span>
+                    <div className="flex items-center gap-3">
+                      <div className={`relative w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${active ? 'bg-primary text-white' : 'bg-primary/10 text-primary'}`}>
+                        <Package size={17} />
+                        {c.unread && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-red-500 border-2 border-white" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13.5px] font-bold text-text">Заказ #{c.order_id}</span>
+                          <span className="text-[11px] text-muted shrink-0">{chatTime(c.last_at || c.created_at)}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 mt-0.5">
+                          <span className={`text-[12px] truncate ${c.unread ? 'font-semibold text-text' : 'text-muted'}`}>{preview}</span>
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${st.color} ${st.bg}`}>{st.label}</span>
+                        </div>
+                      </div>
                     </div>
                   </button>
                 );
-              })}
+              })
+            )}
+          </div>
+        </aside>
+
+        {/* ── Thread ── */}
+        <section className={`flex-1 min-w-0 flex-col ${selected ? 'flex' : 'hidden sm:flex'}`}>
+          {selected ? (
+            <OrderChatThread key={selected.order_id} chat={selected} userId={user.id} userName={user.full_name} onBack={closeChat} />
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
+              <div className="w-16 h-16 bg-bg rounded-2xl flex items-center justify-center mb-4">
+                <MessageCircle size={28} className="text-border" />
+              </div>
+              <p className="text-[14px] font-semibold text-muted">Выберите заказ слева,</p>
+              <p className="text-[13px] text-muted">чтобы открыть переписку с администрацией</p>
             </div>
           )}
-        </>
-      )}
+        </section>
+      </div>
     </div>
   );
 }
 
-function OrderChat({ order, userId, userName, onBack }: { order: Order; userId: number; userName: string; onBack: () => void }) {
+function OrderChatThread({ chat, userId, userName, onBack }: { chat: OrderChatSummary; userId: number; userName: string; onBack: () => void }) {
   const show = useNotificationStore(s => s.show);
   const [messages, setMessages] = useState<OrderChatMessage[]>([]);
-  const [status, setStatus] = useState<string>(order.status);
+  const [status, setStatus] = useState<string>(chat.status);
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [showItems, setShowItems] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
-  const items = parseItems(order);
+  const items = parseItems(chat.items);
   const closed = CLOSED.has(status);
   const st = STATUS_MAP[status] || STATUS_MAP.new;
 
   const load = useCallback(async (silent?: boolean) => {
     if (!silent) setLoading(true);
-    const res = await fetchOrderMessages(order.id, userId);
+    const res = await fetchOrderMessages(chat.order_id, userId);
     setMessages(res.messages);
     if (res.status) setStatus(res.status);
     setLoading(false);
-  }, [order.id, userId]);
+  }, [chat.order_id, userId]);
 
   useEffect(() => {
     void load();
@@ -153,7 +210,7 @@ function OrderChat({ order, userId, userName, onBack }: { order: Order; userId: 
     if (!text.trim() || sending) return;
     setSending(true);
     try {
-      const msg = await sendOrderMessage(order.id, { user_id: userId, sender_name: userName, text: text.trim() });
+      const msg = await sendOrderMessage(chat.order_id, { user_id: userId, sender_name: userName, text: text.trim() });
       setMessages(prev => [...prev, msg]);
       setText('');
     } catch (e) {
@@ -163,28 +220,31 @@ function OrderChat({ order, userId, userName, onBack }: { order: Order; userId: 
   };
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-140px)] min-h-[420px] border border-border rounded-2xl bg-white overflow-hidden shadow-sm">
-      {/* Header */}
+    <>
+      {/* Thread header */}
       <div className="shrink-0 border-b border-border">
         <div className="flex items-center gap-3 px-4 py-3 bg-gradient-to-r from-primary to-primary-dark text-white">
-          <button onClick={onBack} className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/30 transition cursor-pointer shrink-0">
-            <ArrowLeft size={16} />
+          <button onClick={onBack} className="sm:hidden w-7 h-7 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/30 transition cursor-pointer shrink-0">
+            <ArrowLeft size={15} />
           </button>
+          <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0 max-sm:hidden">
+            <Package size={17} />
+          </div>
           <div className="flex-1 min-w-0">
-            <div className="font-bold text-[15px]">Заказ #{order.id}</div>
-            <div className="text-[11px] opacity-85">Чат с администрацией</div>
+            <div className="font-bold text-[15px] leading-tight">Заказ #{chat.order_id}</div>
+            <div className="text-[11px] opacity-85">Чат с администрацией · {formatPrice(chat.total)}</div>
           </div>
           <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/20 shrink-0">{st.label}</span>
         </div>
-        {/* Order items summary (chat covers all items in the order) */}
+        {/* Items strip */}
         <button onClick={() => setShowItems(v => !v)} className="w-full flex items-center justify-between px-4 py-2 text-[12px] text-muted bg-bg/60 hover:bg-bg cursor-pointer border-none">
-          <span className="inline-flex items-center gap-1.5"><Package size={13} /> Товары в заказе ({items.length}) · {formatPrice(order.total)}</span>
-          <span className="text-primary font-semibold">{showItems ? 'скрыть' : 'показать'}</span>
+          <span className="inline-flex items-center gap-1.5"><Package size={13} /> Товары в заказе ({items.length})</span>
+          <ChevronDown size={14} className={`transition-transform ${showItems ? 'rotate-180' : ''}`} />
         </button>
         <AnimatePresence initial={false}>
           {showItems && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden">
-              <div className="px-4 py-2 space-y-1 bg-bg/40 border-t border-border">
+              <div className="px-4 py-2 space-y-1 bg-bg/40 border-t border-border max-h-[140px] overflow-y-auto">
                 {items.map((it, i) => (
                   <div key={i} className="flex items-center justify-between text-[12.5px]">
                     <span className="text-muted truncate flex-1 mr-2">{it.name} × {it.qty}</span>
@@ -198,9 +258,9 @@ function OrderChat({ order, userId, userName, onBack }: { order: Order; userId: 
       </div>
 
       {/* Messages */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3" style={{ overscrollBehavior: 'contain' }}>
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-[linear-gradient(180deg,rgba(107,165,215,0.03),transparent_120px)]" style={{ overscrollBehavior: 'contain' }}>
         {loading ? (
-          <div className="text-center text-muted py-8 text-sm">Загрузка...</div>
+          <div className="flex justify-center py-10"><Loader2 size={24} className="animate-spin text-primary" /></div>
         ) : messages.length === 0 ? (
           <div className="text-center text-muted py-10 text-sm">
             <MessageCircle size={32} className="mx-auto mb-2 opacity-30" />
@@ -209,12 +269,14 @@ function OrderChat({ order, userId, userName, onBack }: { order: Order; userId: 
         ) : (
           messages.map(msg => (
             <div key={msg.id} className={`flex ${msg.sender_type === 'user' ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[80%] px-3.5 py-2 rounded-2xl text-[13px] leading-relaxed ${
-                msg.sender_type === 'user' ? 'bg-primary text-white rounded-br-sm' : 'bg-surface text-text rounded-bl-sm'
+              <div className={`max-w-[78%] px-3.5 py-2 rounded-2xl text-[13px] leading-relaxed shadow-sm ${
+                msg.sender_type === 'user'
+                  ? 'bg-gradient-to-br from-primary to-primary-dark text-white rounded-br-sm'
+                  : 'bg-white border border-border text-text rounded-bl-sm'
               }`}>
-                {msg.sender_type === 'admin' && <div className="text-[10px] font-bold mb-0.5 opacity-70">Администрация</div>}
+                {msg.sender_type === 'admin' && <div className="text-[10px] font-bold mb-0.5 text-primary">Администрация</div>}
                 {msg.text}
-                <div className={`text-[9px] mt-1 ${msg.sender_type === 'user' ? 'text-white/60' : 'text-muted'}`}>
+                <div className={`text-[9px] mt-1 text-right ${msg.sender_type === 'user' ? 'text-white/60' : 'text-muted'}`}>
                   {new Date(msg.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                 </div>
               </div>
@@ -226,27 +288,27 @@ function OrderChat({ order, userId, userName, onBack }: { order: Order; userId: 
 
       {/* Input */}
       {closed ? (
-        <div className="shrink-0 px-4 py-3 border-t border-border bg-surface text-center text-[12px] text-muted font-semibold">
+        <div className="shrink-0 px-4 py-3.5 border-t border-border bg-bg text-center text-[12px] text-muted font-semibold">
           Заказ {st.label.toLowerCase()} — чат закрыт
         </div>
       ) : (
-        <div className="shrink-0 flex items-center gap-2 px-4 py-3 border-t border-border bg-white">
+        <div className="shrink-0 flex items-center gap-2 px-3.5 py-3 border-t border-border bg-white">
           <input
             value={text}
             onChange={e => setText(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-            placeholder="Сообщение администрации..."
-            className="flex-1 px-3.5 py-2 border border-border rounded-full text-sm focus:outline-none focus:border-primary"
+            placeholder="Написать администрации..."
+            className="flex-1 px-4 py-2.5 border-[1.5px] border-border rounded-full text-sm bg-bg focus:bg-white focus:outline-none focus:border-primary transition-colors"
           />
           <button
             onClick={send}
             disabled={!text.trim() || sending}
-            className="w-9 h-9 rounded-full bg-primary text-white flex items-center justify-center cursor-pointer hover:bg-primary-dark transition disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+            className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-primary-dark text-white flex items-center justify-center cursor-pointer hover:shadow-[0_4px_14px_rgba(107,165,215,0.4)] transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
           >
             {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
           </button>
         </div>
       )}
-    </div>
+    </>
   );
 }

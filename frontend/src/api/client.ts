@@ -321,6 +321,10 @@ export async function fetchSupportUnreadCount(userId: number): Promise<number> {
 }
 
 // ==================== ORDER CHAT ====================
+export async function fetchUserOrderChats(userId: number): Promise<import('../types').OrderChatSummary[]> {
+  try { return await _api(`/api/user/${userId}/order-chats`); } catch { return []; }
+}
+
 export async function fetchOrderMessages(orderId: number, userId: number): Promise<{ messages: import('../types').OrderChatMessage[]; status: string | null }> {
   try { return await _api(`/api/orders/${orderId}/messages?user_id=${userId}`); } catch { return { messages: [], status: null }; }
 }

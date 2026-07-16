@@ -34,6 +34,12 @@ _CREATE_TABLE_SQL = (
 def _ensure_table(cur):
     cur.execute(_CREATE_TABLE_SQL)
     cur.execute("CREATE INDEX IF NOT EXISTS idx_order_messages_order ON coop_order_messages(order_id)")
+    # Tracks when the buyer last opened the thread — drives the unread badge.
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS coop_order_chat_seen ("
+        "order_id INTEGER PRIMARY KEY REFERENCES coop_orders(id) ON DELETE CASCADE, "
+        "seen_at TIMESTAMPTZ DEFAULT NOW())"
+    )
 
 
 # ── Buyer (public) ─────────────────────────────────────
@@ -57,6 +63,12 @@ def get_order_messages(order_id):
                 (order_id,)
             )
             msgs = _rows_to_list(cur.fetchall())
+            # Mark the thread as seen by the buyer (drives the unread badge).
+            cur.execute(
+                "INSERT INTO coop_order_chat_seen (order_id, seen_at) VALUES (%s, NOW()) "
+                "ON CONFLICT (order_id) DO UPDATE SET seen_at = NOW()",
+                (order_id,)
+            )
         return jsonify({"messages": msgs, "status": order["status"]})
     except Exception:
         return jsonify({"messages": [], "status": None})
@@ -96,9 +108,42 @@ def post_order_message(order_id):
         return jsonify({"error": str(e)}), 500
 
 
+@bp.route("/api/user/<int:user_id>/order-chats")
+def list_user_order_chats(user_id):
+    """Buyer's chat list: their orders with last-message preview and unread flag."""
+    try:
+        with get_db() as cur:
+            _ensure_table(cur)
+            cur.execute(
+                """
+                SELECT o.id AS order_id, o.status, o.total, o.items, o.created_at,
+                       (SELECT text FROM coop_order_messages m WHERE m.order_id = o.id
+                        ORDER BY m.id DESC LIMIT 1) AS last_text,
+                       (SELECT sender_type FROM coop_order_messages m WHERE m.order_id = o.id
+                        ORDER BY m.id DESC LIMIT 1) AS last_sender,
+                       (SELECT created_at FROM coop_order_messages m WHERE m.order_id = o.id
+                        ORDER BY m.id DESC LIMIT 1) AS last_at,
+                       (SELECT seen_at FROM coop_order_chat_seen s WHERE s.order_id = o.id) AS seen_at
+                FROM coop_orders o
+                WHERE o.user_id = %s
+                ORDER BY COALESCE((SELECT MAX(m.created_at) FROM coop_order_messages m WHERE m.order_id = o.id), o.created_at) DESC
+                """,
+                (user_id,)
+            )
+            rows = _rows_to_list(cur.fetchall())
+            for r in rows:
+                r["unread"] = (
+                    r.get("last_sender") == "admin"
+                    and (not r.get("seen_at") or (r.get("last_at") or "") > (r.get("seen_at") or ""))
+                )
+        return jsonify(rows or [])
+    except Exception:
+        return jsonify([])
+
+
 @bp.route("/api/user/<int:user_id>/order-chats/unread-count")
 def order_chats_unread_count(user_id):
-    """Orders whose latest message is from admin (unseen by the buyer)."""
+    """Orders with admin messages the buyer hasn't opened the thread since."""
     try:
         with get_db() as cur:
             _ensure_table(cur)
@@ -110,6 +155,10 @@ def order_chats_unread_count(user_id):
                     SELECT 1 FROM coop_order_messages m
                     WHERE m.order_id = o.id AND m.sender_type = 'admin'
                     AND m.id = (SELECT MAX(m2.id) FROM coop_order_messages m2 WHERE m2.order_id = o.id)
+                    AND m.created_at > COALESCE(
+                        (SELECT seen_at FROM coop_order_chat_seen s WHERE s.order_id = o.id),
+                        'epoch'::timestamptz
+                    )
                 )
                 """,
                 (user_id,)

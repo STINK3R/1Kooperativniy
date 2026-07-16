@@ -652,6 +652,20 @@ def api_create_order():
                      promo_code_input if promo_id else None, discount_amount)
                 )
                 created = _row_to_dict(cur.fetchone())
+                # Auto-open the order chat with a welcome message so the buyer
+                # immediately sees a thread for the new order.
+                if created and d.get("user_id"):
+                    try:
+                        from .order_chat import _ensure_table as _ensure_chat_table
+                        _ensure_chat_table(cur)
+                        cur.execute(
+                            "INSERT INTO coop_order_messages (order_id, sender_type, sender_name, text) "
+                            "VALUES (%s, 'admin', %s, %s)",
+                            (created["id"], "Администрация",
+                             f"Здравствуйте! Ваш заказ #{created['id']} принят. Здесь вы можете задать любой вопрос по заказу — мы ответим и будем держать вас в курсе статуса.")
+                        )
+                    except Exception:
+                        pass
                 if promo_id and created:
                     cur.execute(
                         "INSERT INTO coop_promo_usages (promo_id, user_id, order_id) VALUES (%s, %s, %s)",

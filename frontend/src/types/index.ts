@@ -173,3 +173,15 @@ export interface OrderChatMessage {
   text: string;
   created_at: string;
 }
+
+export interface OrderChatSummary {
+  order_id: number;
+  status: Order['status'];
+  total: number;
+  items: string;
+  created_at: string;
+  last_text: string | null;
+  last_sender: 'user' | 'admin' | null;
+  last_at: string | null;
+  unread: boolean;
+}
