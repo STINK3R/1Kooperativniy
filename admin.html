@@ -919,30 +919,42 @@
         </div>
     </div>
 </div>
-<!-- ORDER CHATS TAB -->
+<!-- ORDER CHATS TAB — messenger-style UI matching the buyer's /orders page -->
 <div id="tab-order-chats" class="tab-content">
-    <div class="card">
-        <div class="card-title"><i class="fas fa-comments-dollar"></i> Чаты по заказам
-            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="refreshOrderChats()"><i class="fas fa-sync-alt"></i> Обновить</button>
-        </div>
-        <div class="table-wrap"><table><thead><tr><th>Заказ</th><th>Клиент</th><th>Статус</th><th>Последнее сообщение</th><th>Действия</th></tr></thead><tbody id="orderChatsTableBody"></tbody></table></div>
-    </div>
-</div>
-<!-- ORDER CHAT MODAL -->
-<div id="orderChatModal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,.6);z-index:9999;align-items:center;justify-content:center;padding:20px">
-    <div class="modal-box" style="max-width:600px">
-        <div class="modal-title"><i class="fas fa-comments-dollar"></i> Заказ #<span id="orderChatId"></span></div>
-        <div style="margin-bottom:12px;">
-            <strong>Клиент:</strong> <span id="orderChatUser"></span>
-            <span id="orderChatStatusBadge" style="margin-left:8px"></span>
-        </div>
-        <div id="orderChatMessages" style="max-height:350px;overflow-y:auto;border:1px solid #E5E7EB;border-radius:10px;padding:12px;margin-bottom:12px;background:#FAFAFA;"></div>
-        <div id="orderChatReplyArea" style="display:flex;gap:8px;">
-            <input type="text" id="orderChatReplyText" placeholder="Ответ администрации..." style="flex:1;padding:10px 14px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;" onkeypress="if(event.key==='Enter')sendOrderChatReply()">
-            <button class="btn btn-primary btn-sm" onclick="sendOrderChatReply()"><i class="fas fa-paper-plane"></i> Отправить</button>
-        </div>
-        <div style="display:flex;gap:8px;margin-top:10px;">
-            <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="closeModal('orderChatModal')"><i class="fas fa-times"></i> Закрыть окно</button>
+    <div class="card" style="padding:0;overflow:hidden">
+        <div style="display:flex;height:calc(100vh - 320px);min-height:460px">
+            <!-- Chat list -->
+            <div style="width:320px;min-width:280px;border-right:1px solid #E5E7EB;display:flex;flex-direction:column">
+                <div style="padding:12px 16px;border-bottom:1px solid #E5E7EB;background:#FAFAFA;display:flex;align-items:center;justify-content:space-between">
+                    <span style="font-size:12px;font-weight:800;color:#6B7280;text-transform:uppercase;letter-spacing:.5px">Чаты заказов</span>
+                    <button class="btn btn-secondary btn-sm" onclick="refreshOrderChats()" title="Обновить"><i class="fas fa-sync-alt"></i></button>
+                </div>
+                <div id="orderChatsList" style="flex:1;overflow-y:auto"></div>
+            </div>
+            <!-- Thread -->
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+                <div id="orderChatEmpty" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#9CA3AF">
+                    <i class="fas fa-comments" style="font-size:36px;margin-bottom:10px;opacity:.4"></i>
+                    <div style="font-size:14px;font-weight:600">Выберите чат слева</div>
+                    <div style="font-size:12px">чтобы открыть переписку по заказу</div>
+                </div>
+                <div id="orderChatPane" style="display:none;flex:1;flex-direction:column;min-height:0">
+                    <div style="padding:12px 16px;background:linear-gradient(135deg,var(--p),#5993C5);color:#fff;display:flex;align-items:center;gap:12px">
+                        <div style="width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center"><i class="fas fa-box"></i></div>
+                        <div style="flex:1;min-width:0">
+                            <div style="font-weight:800;font-size:15px">Заказ #<span id="orderChatId"></span></div>
+                            <div style="font-size:11px;opacity:.85"><span id="orderChatUser"></span></div>
+                        </div>
+                        <span id="orderChatStatusBadge"></span>
+                    </div>
+                    <div id="orderChatMessages" style="flex:1;min-height:0;overflow-y:auto;padding:14px;background:#FAFAFA"></div>
+                    <div id="orderChatReplyArea" style="display:flex;gap:8px;padding:12px 14px;border-top:1px solid #E5E7EB;background:#fff">
+                        <input type="text" id="orderChatReplyText" placeholder="Ответ администрации..." style="flex:1;padding:10px 16px;border:1.5px solid #E5E7EB;border-radius:999px;font-size:13px;background:#FAFAFA" onkeypress="if(event.key==='Enter')sendOrderChatReply()">
+                        <button class="btn btn-primary" onclick="sendOrderChatReply()" style="border-radius:999px;width:42px;height:42px;padding:0;display:flex;align-items:center;justify-content:center;flex-shrink:0"><i class="fas fa-paper-plane"></i></button>
+                    </div>
+                    <div id="orderChatClosedNote" style="display:none;padding:14px;border-top:1px solid #E5E7EB;background:#F3F4F6;text-align:center;font-size:12px;font-weight:700;color:#6B7280">Заказ завершён — чат закрыт</div>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -1874,7 +1886,7 @@ async function initAdmin(){
             if(Array.isArray(tickets)){adminSupportTickets=tickets;updateSupportBadge();}
         }).catch(()=>{});
         _api('/api/admin/order-chats').then(chats=>{
-            if(Array.isArray(chats)){adminOrderChats=chats;updateOrderChatsBadge();}
+            if(Array.isArray(chats)){adminOrderChats=chats;renderOrderChatsList();updateOrderChatsBadge();}
         }).catch(()=>{});
     },20000);
     initTabs();
@@ -4364,7 +4376,7 @@ const ORDER_CHAT_CLOSED=['done','cancelled'];
 async function loadOrderChats(){
     try{adminOrderChats=await _api('/api/admin/order-chats');}catch(e){adminOrderChats=[];}
     if(!Array.isArray(adminOrderChats)) adminOrderChats=[];
-    renderOrderChatsTable();
+    renderOrderChatsList();
     updateOrderChatsBadge();
 }
 function refreshOrderChats(){loadOrderChats();showAlert('Чаты заказов обновлены');}
@@ -4376,41 +4388,58 @@ function updateOrderChatsBadge(){
         else{badge.style.display='none';}
     }
 }
-function renderOrderChatsTable(){
-    const tbody=document.getElementById('orderChatsTableBody');
-    if(!tbody) return;
-    if(!adminOrderChats.length){tbody.innerHTML='<tr><td colspan="5" style="text-align:center;color:#9CA3AF;padding:20px">Нет чатов по заказам</td></tr>';return;}
-    tbody.innerHTML=adminOrderChats.map(c=>{
+function _chatTime(iso){
+    if(!iso) return '';
+    const d=new Date(iso), now=new Date();
+    if(d.toDateString()===now.toDateString()) return d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+    return d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'});
+}
+function renderOrderChatsList(){
+    const list=document.getElementById('orderChatsList');
+    if(!list) return;
+    if(!adminOrderChats.length){list.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:40px 20px;font-size:13px"><i class="fas fa-inbox" style="font-size:28px;display:block;margin-bottom:8px;opacity:.4"></i>Нет чатов по заказам</div>';return;}
+    list.innerHTML=adminOrderChats.map(c=>{
         const st=ORDER_STATUS_MAP[c.status]||c.status;
         const sc=ORDER_STATUS_COLORS[c.status]||'#9CA3AF';
         const last=(c.last_text||'').replace(/</g,'&lt;').replace(/>/g,'&gt;');
         const lastLabel=c.last_sender==='admin'?'<span style="color:#9CA3AF">Вы: </span>':'';
-        const dot=c.needs_reply?'<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#EF4444;margin-right:6px" title="Нужен ответ"></span>':'';
-        return `<tr>
-            <td style="font-weight:700">#${c.order_id}</td>
-            <td>${(c.full_name||'').replace(/</g,'&lt;')}</td>
-            <td><span style="color:${sc};font-weight:700;font-size:12px">${st}</span></td>
-            <td style="font-size:12px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${dot}${lastLabel}${last}</td>
-            <td><button class="btn btn-secondary btn-sm" onclick="openOrderChat(${c.order_id})"><i class="fas fa-comments"></i> Открыть</button></td>
-        </tr>`;
+        const active=c.order_id===_currentOrderChatId;
+        const dot=c.needs_reply?'<span style="position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#EF4444;border:2px solid #fff"></span>':'';
+        return `<div onclick="openOrderChat(${c.order_id})" style="display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid #F3F4F6;cursor:pointer;transition:background .12s;${active?'background:rgba(107,165,215,.1)':''}" onmouseenter="if(${!active})this.style.background='#FAFAFA'" onmouseleave="this.style.background='${active?'rgba(107,165,215,.1)':''}'">
+            <div style="position:relative;width:38px;height:38px;border-radius:10px;background:${active?'var(--p)':'rgba(107,165,215,.12)'};color:${active?'#fff':'var(--p)'};display:flex;align-items:center;justify-content:center;flex-shrink:0"><i class="fas fa-box" style="font-size:14px"></i>${dot}</div>
+            <div style="flex:1;min-width:0">
+                <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+                    <span style="font-size:13px;font-weight:800;color:#1F2937">Заказ #${c.order_id}</span>
+                    <span style="font-size:10.5px;color:#9CA3AF;flex-shrink:0">${_chatTime(c.last_at)}</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:2px">
+                    <span style="font-size:11.5px;color:${c.needs_reply?'#1F2937':'#9CA3AF'};font-weight:${c.needs_reply?'700':'400'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${lastLabel}${last||'Нет сообщений'}</span>
+                    <span style="font-size:9.5px;font-weight:800;color:${sc};background:${sc}15;padding:2px 7px;border-radius:99px;flex-shrink:0">${st}</span>
+                </div>
+                <div style="font-size:10.5px;color:#9CA3AF;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px">${(c.full_name||'').replace(/</g,'&lt;')}</div>
+            </div>
+        </div>`;
     }).join('');
 }
 async function openOrderChat(orderId){
     _currentOrderChatId=orderId;
+    renderOrderChatsList();
+    document.getElementById('orderChatEmpty').style.display='none';
+    const pane=document.getElementById('orderChatPane');
+    pane.style.display='flex';
     document.getElementById('orderChatId').textContent=orderId;
     const msgDiv=document.getElementById('orderChatMessages');
     msgDiv.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:20px">Загрузка...</div>';
     document.getElementById('orderChatUser').textContent='';
     document.getElementById('orderChatStatusBadge').innerHTML='';
-    openModal('orderChatModal');
     try{
         const data=await _api('/api/admin/orders/'+orderId+'/messages');
+        if(_currentOrderChatId!==orderId) return; // switched to another chat meanwhile
         const msgs=data.messages||[];
         document.getElementById('orderChatUser').textContent=data.full_name||'';
         const status=data.status||'new';
         const st=ORDER_STATUS_MAP[status]||status;
-        const sc=ORDER_STATUS_COLORS[status]||'#9CA3AF';
-        document.getElementById('orderChatStatusBadge').innerHTML=`<span style="padding:2px 10px;border-radius:10px;font-size:11px;font-weight:700;background:${sc}15;color:${sc}">${st}</span>`;
+        document.getElementById('orderChatStatusBadge').innerHTML=`<span style="padding:3px 12px;border-radius:99px;font-size:11px;font-weight:800;background:rgba(255,255,255,.2);color:#fff">${st}</span>`;
         if(!msgs.length){msgDiv.innerHTML='<div style="text-align:center;color:#9CA3AF;padding:20px">Нет сообщений</div>';}
         else{
             msgDiv.innerHTML=msgs.map(m=>{
@@ -4419,7 +4448,7 @@ async function openOrderChat(orderId){
                 const senderLabel=!isAdmin?'<div style="font-size:10px;font-weight:700;opacity:0.7;margin-bottom:2px">'+(m.sender_name||'').replace(/</g,'&lt;')+'</div>':'';
                 return `<div class="sm-row" style="display:flex;align-items:center;gap:6px;${isAdmin?'justify-content:flex-end':'justify-content:flex-start'};margin-bottom:8px">
                     ${isAdmin?`<button onclick="deleteOrderMessage(${m.id})" title="Удалить сообщение" style="order:1;background:none;border:none;color:#e74c3c;cursor:pointer;opacity:.35;padding:4px;border-radius:6px" onmouseenter="this.style.opacity='1'" onmouseleave="this.style.opacity='.35'"><i class="fas fa-trash" style="font-size:11px"></i></button>`:''}
-                    <div style="order:${isAdmin?2:1};max-width:80%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.5;${isAdmin?'background:var(--p);color:white;border-bottom-right-radius:4px':'background:#E5E7EB;color:#374151;border-bottom-left-radius:4px'}">
+                    <div style="order:${isAdmin?2:1};max-width:72%;padding:8px 12px;border-radius:14px;font-size:13px;line-height:1.5;box-shadow:0 1px 2px rgba(0,0,0,.05);${isAdmin?'background:linear-gradient(135deg,var(--p),#5993C5);color:white;border-bottom-right-radius:4px':'background:#fff;border:1px solid #E5E7EB;color:#374151;border-bottom-left-radius:4px'}">
                         ${senderLabel}
                         ${safeText}
                         <div style="font-size:9px;opacity:0.6;margin-top:4px;text-align:right">${new Date(m.created_at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div>
@@ -4429,9 +4458,13 @@ async function openOrderChat(orderId){
             }).join('');
             msgDiv.scrollTop=msgDiv.scrollHeight;
         }
-        // Hide reply box for terminal orders
+        // Terminal orders: swap reply box for a closed note
+        const isClosed=ORDER_CHAT_CLOSED.includes(status);
         const replyArea=document.getElementById('orderChatReplyArea');
-        if(replyArea) replyArea.style.display=ORDER_CHAT_CLOSED.includes(status)?'none':'flex';
+        const closedNote=document.getElementById('orderChatClosedNote');
+        if(replyArea) replyArea.style.display=isClosed?'none':'flex';
+        if(closedNote) closedNote.style.display=isClosed?'block':'none';
+        if(!isClosed) document.getElementById('orderChatReplyText')?.focus();
     }catch(e){msgDiv.innerHTML='<div style="text-align:center;color:#e74c3c;padding:20px">Ошибка загрузки</div>';}
 }
 async function deleteOrderMessage(mid){

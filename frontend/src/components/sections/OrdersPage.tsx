@@ -182,7 +182,7 @@ function OrderChatThread({ chat, userId, userName, onBack }: { chat: OrderChatSu
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [showItems, setShowItems] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const items = parseItems(chat.items);
   const closed = CLOSED.has(status);
@@ -203,7 +203,10 @@ function OrderChatThread({ chat, userId, userName, onBack }: { chat: OrderChatSu
   }, [load]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Scroll only the message container — scrollIntoView would also scroll
+    // the page itself, yanking the viewport to the bottom.
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
   const send = async () => {
@@ -258,7 +261,7 @@ function OrderChatThread({ chat, userId, userName, onBack }: { chat: OrderChatSu
       </div>
 
       {/* Messages */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-[linear-gradient(180deg,rgba(107,165,215,0.03),transparent_120px)]" style={{ overscrollBehavior: 'contain' }}>
+      <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-[linear-gradient(180deg,rgba(107,165,215,0.03),transparent_120px)]" style={{ overscrollBehavior: 'contain' }}>
         {loading ? (
           <div className="flex justify-center py-10"><Loader2 size={24} className="animate-spin text-primary" /></div>
         ) : messages.length === 0 ? (
@@ -283,7 +286,6 @@ function OrderChatThread({ chat, userId, userName, onBack }: { chat: OrderChatSu
             </div>
           ))
         )}
-        <div ref={endRef} />
       </div>
 
       {/* Input */}

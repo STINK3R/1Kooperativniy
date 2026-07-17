@@ -1,12 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown, CreditCard, Zap, Store, Download, Phone } from 'lucide-react';
+import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown, CreditCard, Zap, Store, Download, Phone, MessageCircle } from 'lucide-react';
 import { useAppStore, useAuthStore, useNotificationStore, useQuickOrderStore } from '../../store';
 import { getInitials, getFirstName } from '../../utils/format';
 import { fetchUserSubscriptions, fetchSubscriptions, fetchOrderChatsUnread } from '../../api/client';
 import SubscriptionDetailModal from '../sections/SubscriptionDetail';
 import type { Subscription } from '../../types';
 import MusicPlayer from '../music/MusicPlayer';
+import OrdersHistoryModal from '../order/OrdersHistoryModal';
 import InstallGuideModal from '../pwa/InstallGuideModal';
 
 export default function Header() {
@@ -16,6 +17,7 @@ export default function Header() {
   const { isQuickSession, openCodeModal, endQuickSession } = useQuickOrderStore();
   const [menuOpen, setMenuOpen] = useState(false);
   const [userDropdown, setUserDropdown] = useState(false);
+  const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [activeSubs, setActiveSubs] = useState<{name: string; daysLeft: number; subscriptionId: number}[]>([]);
   const [subDetailOpen, setSubDetailOpen] = useState(false);
   const [subDetailData, setSubDetailData] = useState<Subscription | null>(null);
@@ -122,6 +124,14 @@ export default function Header() {
               <button onClick={() => scrollToSection('#products')} className="px-4 py-1.5 text-muted text-[14px] font-semibold rounded-full hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all cursor-pointer">Каталог</button>
               <button onClick={() => scrollToSection('#features')} className="px-4 py-1.5 text-muted text-[14px] font-semibold rounded-full hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all cursor-pointer">О нас</button>
               <Link to="/forums" className="px-4 py-1.5 text-muted text-[14px] font-semibold rounded-full hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all">Форумы</Link>
+              {user && (
+                <Link to="/orders" className="relative px-4 py-1.5 text-muted text-[14px] font-semibold rounded-full hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all flex items-center gap-1.5">
+                  <MessageCircle size={14} /> Сообщения
+                  {orderUnread > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] flex items-center justify-center px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none">{orderUnread}</span>
+                  )}
+                </Link>
+              )}
               {user?.is_vip && (
                 <Link to="/vip" className="px-4 py-1.5 text-[14px] font-bold rounded-full bg-[#F3E5C8] text-[#9A7314] hover:bg-[#ebd4aa] transition-all flex items-center gap-1.5 shadow-sm"><Crown size={15} /> VIP</Link>
               )}
@@ -149,11 +159,8 @@ export default function Header() {
                 <div className="relative">
                   <button
                     onClick={() => setUserDropdown(!userDropdown)}
-                    className="relative flex items-center gap-2 px-3.5 py-1.5 bg-surface border-[1.5px] border-border rounded-full text-sm font-medium text-text hover:border-primary transition-all cursor-pointer max-sm:px-2.5 max-sm:gap-1.5"
+                    className="flex items-center gap-2 px-3.5 py-1.5 bg-surface border-[1.5px] border-border rounded-full text-sm font-medium text-text hover:border-primary transition-all cursor-pointer max-sm:px-2.5 max-sm:gap-1.5"
                   >
-                    {orderUnread > 0 && (
-                      <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] flex items-center justify-center px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none">{orderUnread}</span>
-                    )}
                     <div className="w-7 h-7 bg-gradient-to-br from-primary to-primary-light rounded-full flex items-center justify-center text-white text-xs font-bold">
                       {getInitials(user.full_name)}
                     </div>
@@ -208,10 +215,16 @@ export default function Header() {
 
                         <div className="p-2">
                           <button
-                            onClick={() => { setUserDropdown(false); navigate('/orders'); }}
+                            onClick={() => { setUserDropdown(false); setOrdersModalOpen(true); }}
                             className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-text rounded-lg hover:bg-primary/8 hover:text-primary transition-all cursor-pointer whitespace-nowrap"
                           >
                             <ShoppingBag size={14} /> Мои заказы
+                          </button>
+                          <button
+                            onClick={() => { setUserDropdown(false); navigate('/orders'); }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-text rounded-lg hover:bg-primary/8 hover:text-primary transition-all cursor-pointer whitespace-nowrap"
+                          >
+                            <MessageCircle size={14} /> Сообщения
                             {orderUnread > 0 && (
                               <span className="ml-auto min-w-[18px] h-[18px] flex items-center justify-center px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none">{orderUnread}</span>
                             )}
@@ -302,6 +315,14 @@ export default function Header() {
           <button onClick={() => { setMenuOpen(false); scrollToSection('#products'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">Каталог</button>
           <button onClick={() => { setMenuOpen(false); scrollToSection('#features'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">О нас</button>
           <Link to="/forums" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all">Форумы</Link>
+          {user && (
+            <Link to="/orders" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all">
+              <MessageCircle size={16} /> Сообщения
+              {orderUnread > 0 && (
+                <span className="ml-auto min-w-[20px] h-[20px] flex items-center justify-center px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold leading-none">{orderUnread}</span>
+              )}
+            </Link>
+          )}
           {user?.is_vip && (
             <Link to="/vip" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-4 py-3 text-[15px] font-bold rounded-lg bg-gradient-to-r from-amber-500/10 to-amber-700/10 text-amber-600 hover:from-amber-500/20 hover:to-amber-700/20 transition-all"><Crown size={16} /> VIP Каталог</Link>
           )}
@@ -390,6 +411,9 @@ export default function Header() {
           </div>
         </div>
       )}
+
+      {/* Orders History Modal */}
+      <OrdersHistoryModal open={ordersModalOpen} onClose={() => setOrdersModalOpen(false)} />
 
       {/* Subscription Detail Modal */}
       <SubscriptionDetailModal sub={subDetailData} open={subDetailOpen} onClose={() => setSubDetailOpen(false)} />
