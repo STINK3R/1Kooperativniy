@@ -55,6 +55,9 @@ services:
       - "443:443"
     volumes:
       - /etc/letsencrypt:/etc/letsencrypt:ro
+      # certbot (on the host) writes ACME challenges here; nginx serves them
+      # on port 80 so certs renew without stopping the container
+      - /var/www/certbot:/var/www/certbot:ro
 
   bot:
     build:
