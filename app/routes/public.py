@@ -910,11 +910,17 @@ def api_add_review():
 # ── Misc ───────────────────────────────────────
 @bp.route("/api/turnover")
 def api_turnover():
+    """Public counters for the home page: total turnover + approved member count."""
     try:
         with get_db() as cur:
             cur.execute("SELECT COALESCE(SUM(total), 0) AS turnover FROM coop_orders WHERE status != 'cancelled'")
             row = cur.fetchone()
-        return jsonify({"turnover": float(row["turnover"]) if row else 0})
+            cur.execute("SELECT COUNT(*) AS members FROM coop_users WHERE is_approved = TRUE AND COALESCE(is_blocked, FALSE) = FALSE")
+            mrow = cur.fetchone()
+        return jsonify({
+            "turnover": float(row["turnover"]) if row else 0,
+            "members": int(mrow["members"]) if mrow else 0,
+        })
     except:
         return jsonify({"error": "Ошибка получения оборота"}), 500
 

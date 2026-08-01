@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Category, Subcategory, Product, Supplier, MusicTrack, User, CartItem, Order, Review } from '../types';
-import { loadAllData, fetchSettings, fetchUserById, fetchUserOrders, fetchReviews, fetchTurnover } from '../api/client';
+import { loadAllData, fetchSettings, fetchUserById, fetchUserOrders, fetchReviews, fetchStats } from '../api/client';
 
 // ==================== APP STORE ====================
 interface AppState {
@@ -11,11 +11,12 @@ interface AppState {
   musicTracks: MusicTrack[];
   reviews: Review[];
   turnover: number;
+  members: number;
   settings: Record<string, string>;
   loading: boolean;
   loadData: () => Promise<void>;
   loadReviews: () => Promise<void>;
-  loadTurnover: () => Promise<void>;
+  loadStats: () => Promise<void>;
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -26,6 +27,7 @@ export const useAppStore = create<AppState>((set) => ({
   musicTracks: [],
   reviews: [],
   turnover: 0,
+  members: 0,
   settings: {},
   loading: true,
   loadData: async () => {
@@ -49,9 +51,9 @@ export const useAppStore = create<AppState>((set) => ({
     const reviews = await fetchReviews();
     set({ reviews });
   },
-  loadTurnover: async () => {
-    const turnover = await fetchTurnover();
-    set({ turnover });
+  loadStats: async () => {
+    const { turnover, members } = await fetchStats();
+    set({ turnover, members });
   },
 }));
 

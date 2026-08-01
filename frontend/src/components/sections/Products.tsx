@@ -1124,6 +1124,17 @@ const ProductCard = memo(function ProductCard({ product, index, user, isQuickSes
             </button>
           )}
         </div>
+        {/* Contact seller — kept on the card itself (not only in the detail
+            modal), otherwise most users never discover it. */}
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            useSupportStore.getState().open({ startInNew: true, prefillProductId: product.id });
+          }}
+          className="w-full mt-2 flex items-center justify-center gap-1.5 py-2 bg-primary/5 text-primary border border-primary/20 rounded-lg text-[12px] max-sm:text-[11px] font-semibold cursor-pointer hover:bg-primary/10 hover:border-primary/35 transition-all"
+        >
+          <MessageCircle size={13} className="shrink-0" /> Связь с продавцом
+        </button>
       </div>
     </motion.div>
   );

@@ -4,10 +4,9 @@ import { useAppStore, useAuthStore } from '../../store';
 import { useNotificationStore } from '../../store';
 import { API_BASE } from '../../api/client';
 import { useEffect, useState, useCallback, useRef } from 'react';
-import HeroTopTiles from './HeroTopTiles';
 
 export default function Hero() {
-  const { products, categories, turnover } = useAppStore();
+  const { products, categories, members } = useAppStore();
   const { user, openAuth } = useAuthStore();
   const show = useNotificationStore((s) => s.show);
   const mobileVideoRef = useRef<HTMLVideoElement>(null);
@@ -118,9 +117,9 @@ export default function Hero() {
             <div className="max-md:text-center">
               <div className="text-[28px] font-extrabold text-text max-md:text-2xl max-sm:text-[22px] flex items-center gap-1 max-md:justify-center">
                 <Users size={20} className="opacity-70" />
-                {turnover > 0 ? `${Math.round(turnover / 1000)}K` : '—'}
+                {members > 0 ? members : '—'}
               </div>
-              <div className="text-[13px] text-muted mt-1 max-sm:text-xs">Оборот ₽</div>
+              <div className="text-[13px] text-muted mt-1 max-sm:text-xs">Участников</div>
             </div>
           </div>
 
@@ -301,17 +300,6 @@ export default function Hero() {
           </div>
         </motion.div>
       </div>
-
-      {/* Hero action tiles — sit inside the hero section, sharing its background
-          and flowing below the main hero row. */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, delay: 0.25 }}
-        className="relative z-[1] max-w-[1200px] mx-auto px-5 max-sm:px-4 mt-14 max-md:mt-10 max-sm:mt-8"
-      >
-        <HeroTopTiles />
-      </motion.div>
     </section>
   );
 }

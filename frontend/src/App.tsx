@@ -31,7 +31,7 @@ const QuickOrderCodeModal = lazy(() => import('./components/quickorder/QuickOrde
 const QuickOrderCheckoutModal = lazy(() => import('./components/quickorder/QuickOrderCheckoutModal'));
 
 function App() {
-  const { loading, loadData, loadTurnover, musicTracks } = useAppStore();
+  const { loading, loadData, loadStats, musicTracks } = useAppStore();
   const { refreshUser } = useAuthStore();
   const initMusic = useMusicStore((s) => s.init);
   const location = useLocation();
@@ -40,11 +40,11 @@ function App() {
   useEffect(() => {
     const init = async () => {
       await loadData();
-      loadTurnover();
+      loadStats();
       refreshUser();
     };
     init();
-  }, [loadData, loadTurnover, refreshUser]);
+  }, [loadData, loadStats, refreshUser]);
 
   useEffect(() => {
     if (musicTracks.length > 0) {

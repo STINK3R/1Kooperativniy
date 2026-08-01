@@ -337,12 +337,12 @@ export async function fetchOrderChatsUnread(userId: number): Promise<number> {
   try { const d = await _api<{ count: number }>(`/api/user/${userId}/order-chats/unread-count`); return d.count || 0; } catch { return 0; }
 }
 
-export async function fetchTurnover(): Promise<number> {
+export async function fetchStats(): Promise<{ turnover: number; members: number }> {
   try {
-    const d = await _api<{ turnover: number }>('/api/turnover');
-    return d.turnover || 0;
+    const d = await _api<{ turnover: number; members: number }>('/api/turnover');
+    return { turnover: d.turnover || 0, members: d.members || 0 };
   } catch {
-    return 0;
+    return { turnover: 0, members: 0 };
   }
 }
 
