@@ -8,6 +8,7 @@ from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
 from ..utils import rate_limited, safe_update, safe_insert
+from ..auth import require_auth, claimed_user_id
 from ..email_service import (
     email_vip_order_confirmation, email_vip_order_status_change,
     email_admin_new_vip_order, email_seller_new_order,
@@ -67,6 +68,25 @@ def api_vip_products():
         return jsonify([])
 
 
+def _vip_item_price(cur, item: dict):
+    """Authoritative unit price for a VIP cart item, or None if unpriceable."""
+    try:
+        iid = int(item.get("id") or 0)
+    except (TypeError, ValueError):
+        return None
+    try:
+        if iid > 0:
+            cur.execute("SELECT price FROM coop_vip_products WHERE id = %s LIMIT 1", (iid,))
+        elif iid < 0:
+            cur.execute("SELECT price FROM coop_seller_products WHERE id = %s LIMIT 1", (-iid,))
+        else:
+            return None
+        row = cur.fetchone()
+        return float(row["price"]) if row else None
+    except Exception:
+        return None
+
+
 @bp.route("/api/vip/orders", methods=["POST"])
 def api_create_vip_order():
     """Create a VIP-catalog order.
@@ -103,8 +123,23 @@ def api_create_vip_order():
         except Exception:
             return 0.0
 
+    order_user_id, auth_err = claimed_user_id(d.get("user_id"))
+    if auth_err:
+        return auth_err
+    d["user_id"] = order_user_id
+
     try:
         with get_db() as cur:
+            # Prices from the database, not from the cart payload.
+            for it in items_list:
+                if not isinstance(it, dict):
+                    continue
+                price = _vip_item_price(cur, it)
+                if price is None:
+                    print(f"[/api/vip/orders] unpriceable item rejected: {it.get('id')} / {it.get('name')}")
+                    return jsonify({"error": "Товар больше недоступен — обновите страницу"}), 409
+                it["price"] = price
+
             # ── Classify items ──────────────────────────────────────
             regular_items = []
             seller_groups: dict = {}
@@ -251,7 +286,8 @@ def api_toggle_vip(uid):
                 user.pop("password", None)
         return jsonify({"user": user})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/users/<int:uid>/seller", methods=["PATCH"])
@@ -272,7 +308,8 @@ def api_toggle_seller(uid):
                 user.pop("password", None)
         return jsonify({"user": user})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/users/<int:uid>/vip-seller", methods=["PATCH"])
@@ -315,7 +352,8 @@ def api_toggle_vip_seller(uid):
                 user.pop("password", None)
         return jsonify({"user": user})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/vip/products", methods=["POST"])
@@ -348,9 +386,8 @@ def api_admin_add_vip_product():
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 _VIP_PRODUCT_COLS = {'name','price','description','category_id','subcategory_id','supplier_id',
                      'badge','image_url','is_available','product_type','box_size',
                      'requires_subscription','subscription_id','is_adult',
@@ -368,7 +405,8 @@ def api_admin_update_vip_product(pid):
             result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/vip/products/<int:pid>", methods=["DELETE"])
@@ -378,7 +416,8 @@ def api_admin_delete_vip_product(pid):
             cur.execute("DELETE FROM coop_vip_products WHERE id = %s", (pid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/vip/orders")
@@ -434,7 +473,8 @@ def api_admin_update_vip_order(oid):
                             pass
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/vip/orders/<int:oid>", methods=["DELETE"])
@@ -444,7 +484,8 @@ def api_admin_delete_vip_order(oid):
             cur.execute("DELETE FROM coop_vip_orders WHERE id = %s", (oid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/vip/subscriptions")
@@ -475,7 +516,8 @@ def api_admin_vip_data():
             supps = _rows_to_list(cur.fetchall())
         return jsonify({"products": prods, "orders": ords, "categories": cats, "subcategories": subcats, "suppliers": supps})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── VIP Categories ────────────────────────────
@@ -488,7 +530,8 @@ def api_admin_add_vip_category():
                         (d.get("name", ""), d.get("description", "")))
             return jsonify(_row_to_dict(cur.fetchone()))
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/vip/categories/<int:cid>", methods=["PATCH"])
@@ -499,7 +542,8 @@ def api_admin_update_vip_category(cid):
             row = safe_update(cur, 'coop_vip_categories', {'name','description'}, d, 'id', cid)
             return jsonify(_row_to_dict(row))
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/vip/categories/<int:cid>", methods=["DELETE"])
@@ -509,7 +553,8 @@ def api_admin_delete_vip_category(cid):
             cur.execute("DELETE FROM coop_vip_categories WHERE id = %s", (cid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── VIP Subcategories ─────────────────────────
@@ -522,7 +567,8 @@ def api_admin_add_vip_subcategory():
                         (d.get("category_id"), d.get("name", "")))
             return jsonify(_row_to_dict(cur.fetchone()))
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/vip/subcategories/<int:sid>", methods=["DELETE"])
@@ -532,7 +578,8 @@ def api_admin_delete_vip_subcategory(sid):
             cur.execute("DELETE FROM coop_vip_subcategories WHERE id = %s", (sid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── VIP Suppliers ─────────────────────────────
@@ -549,7 +596,8 @@ def api_admin_add_vip_supplier():
             )
             return jsonify(_row_to_dict(cur.fetchone()))
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/vip/suppliers/<int:sid>", methods=["PATCH"])
@@ -560,7 +608,8 @@ def api_admin_update_vip_supplier(sid):
             row = safe_update(cur, 'coop_vip_suppliers', {'name','delivery_day','delivery_note','assembly_day','contact_phone','contact_telegram'}, d, 'id', sid)
             return jsonify(_row_to_dict(row))
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/vip/suppliers/<int:sid>", methods=["DELETE"])
@@ -570,7 +619,8 @@ def api_admin_delete_vip_supplier(sid):
             cur.execute("DELETE FROM coop_vip_suppliers WHERE id = %s", (sid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── VIP Payment Templates ────────────────────
@@ -600,7 +650,8 @@ def api_admin_add_vip_payment_template():
             )
             return jsonify(_row_to_dict(cur.fetchone()))
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/vip/payment-templates/<int:tid>", methods=["PATCH"])
@@ -614,7 +665,8 @@ def api_admin_update_vip_payment_template(tid):
             row = safe_update(cur, 'coop_vip_payment_templates', _TPL_COLS, d, 'id', tid)
             return jsonify(_row_to_dict(row))
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/vip/payment-templates/<int:tid>", methods=["DELETE"])
@@ -624,9 +676,8 @@ def api_admin_delete_vip_payment_template(tid):
             cur.execute("DELETE FROM coop_vip_payment_templates WHERE id = %s", (tid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 # ══════════════════════════════════════════════
 # ── Seller endpoints ──────────────────────────
 # ══════════════════════════════════════════════
@@ -757,9 +808,9 @@ def api_seller_categories():
 # ── Seller: own products ──
 @bp.route("/api/seller/products")
 def api_seller_products():
-    user_id = request.args.get("user_id", type=int)
-    if not user_id:
-        return jsonify([])
+    user_id, err = require_seller()
+    if err:
+        return err
     try:
         with get_db() as cur:
             _ensure_seller_schema(cur)
@@ -780,12 +831,39 @@ def _is_vip_seller(cur, user_id):
         return False
 
 
+def require_seller():
+    """(seller_id, None) for an approved seller, else (None, error response).
+
+    The seller id comes from the token — a user_id in the query string or body
+    is just a claim, and the whole seller cabinet used to run on that claim.
+    """
+    uid, err = require_auth()
+    if err:
+        return None, err
+    try:
+        with get_db() as cur:
+            cur.execute(
+                "SELECT is_seller, is_blocked, is_approved FROM coop_users WHERE id = %s LIMIT 1",
+                (uid,)
+            )
+            u = cur.fetchone()
+    except Exception:
+        return None, (jsonify({"error": "Ошибка сервера"}), 500)
+    if not u or not u.get("is_seller"):
+        return None, (jsonify({"error": "Доступ только для продавцов"}), 403)
+    if u.get("is_blocked") or not u.get("is_approved"):
+        return None, (jsonify({"error": "Аккаунт заблокирован или не одобрен"}), 403)
+    return uid, None
+
+
 @bp.route("/api/seller/products", methods=["POST"])
 def api_seller_create_product():
+    user_id, err = require_seller()
+    if err:
+        return err
     d = request.json or {}
-    user_id = d.get("user_id")
     name = (d.get("name") or "").strip()
-    if not user_id or not name:
+    if not name:
         return jsonify({"error": "Название обязательно"}), 400
     safe = _filter_seller_fields(d)
     safe['name'] = name
@@ -807,15 +885,16 @@ def api_seller_create_product():
             prod = _row_to_dict(cur.fetchone())
         return jsonify(prod)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/seller/products/<int:pid>", methods=["PATCH"])
 def api_seller_update_product(pid):
+    user_id, err = require_seller()
+    if err:
+        return err
     d = request.json or {}
-    user_id = d.get("user_id")
-    if not user_id:
-        return jsonify({"error": "Не авторизован"}), 403
     # Seller cannot change own approval_status/moderation_note
     d.pop('approval_status', None)
     d.pop('moderation_note', None)
@@ -836,28 +915,30 @@ def api_seller_update_product(pid):
             prod = _row_to_dict(cur.fetchone())
         return jsonify(prod)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/seller/products/<int:pid>", methods=["DELETE"])
 def api_seller_delete_product(pid):
-    user_id = request.args.get("user_id", type=int)
-    if not user_id:
-        return jsonify({"error": "Не авторизован"}), 403
+    user_id, err = require_seller()
+    if err:
+        return err
     try:
         with get_db() as cur:
             cur.execute("DELETE FROM coop_seller_products WHERE id = %s AND seller_id = %s", (pid, user_id))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── Seller: orders for this seller ──
 @bp.route("/api/seller/orders")
 def api_seller_orders():
-    user_id = request.args.get("user_id", type=int)
-    if not user_id:
-        return jsonify([])
+    user_id, err = require_seller()
+    if err:
+        return err
     try:
         with get_db() as cur:
             _ensure_seller_schema(cur)
@@ -870,10 +951,10 @@ def api_seller_orders():
 
 @bp.route("/api/seller/orders/<int:oid>", methods=["PATCH"])
 def api_seller_update_order(oid):
+    user_id, err = require_seller()
+    if err:
+        return err
     d = request.json or {}
-    user_id = d.get("user_id")
-    if not user_id:
-        return jsonify({"error": "Не авторизован"}), 403
     new_status = d.get("status")
     if not new_status:
         return jsonify({"error": "status обязателен"}), 400
@@ -886,15 +967,16 @@ def api_seller_update_order(oid):
             order = _row_to_dict(cur.fetchone())
         return jsonify(order)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── Seller: analytics/stats ──
 @bp.route("/api/seller/stats")
 def api_seller_stats():
-    user_id = request.args.get("user_id", type=int)
-    if not user_id:
-        return jsonify({})
+    user_id, err = require_seller()
+    if err:
+        return err
     try:
         with get_db() as cur:
             _ensure_seller_schema(cur)
@@ -962,9 +1044,8 @@ def api_seller_stats():
             "by_category": by_category,
         })
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 # ══════════════════════════════════════════════
 # ── Admin: seller management ──────────────────
 # ══════════════════════════════════════════════
@@ -1003,7 +1084,8 @@ def api_admin_list_sellers():
                 s.pop("password", None)
         return jsonify(sellers or [])
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/seller/products")
@@ -1021,7 +1103,8 @@ def api_admin_list_seller_products():
             prods = _rows_to_list(cur.fetchall())
         return jsonify(prods or [])
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/seller/products/<int:pid>", methods=["PATCH"])
@@ -1042,7 +1125,8 @@ def api_admin_update_seller_product(pid):
             prod = _row_to_dict(cur.fetchone())
         return jsonify(prod)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/seller/products/<int:pid>", methods=["DELETE"])
@@ -1052,7 +1136,8 @@ def api_admin_delete_seller_product(pid):
             cur.execute("DELETE FROM coop_seller_products WHERE id = %s", (pid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/seller/orders")
@@ -1070,7 +1155,8 @@ def api_admin_list_seller_orders():
             orders = _rows_to_list(cur.fetchall())
         return jsonify(orders or [])
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/seller/orders/<int:oid>", methods=["PATCH"])
@@ -1088,7 +1174,8 @@ def api_admin_update_seller_order(oid):
             order = _row_to_dict(cur.fetchone())
         return jsonify(order)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/seller/stats")
@@ -1132,4 +1219,5 @@ def api_admin_seller_stats():
             daily = _rows_to_list(cur.fetchall()) or []
         return jsonify({**stats, "top_sellers": top_sellers, "daily_revenue": daily})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500

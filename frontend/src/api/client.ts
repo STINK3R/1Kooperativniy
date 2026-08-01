@@ -1,4 +1,5 @@
 import type { Category, Subcategory, Product, Supplier, MusicTrack, User, Order, Review, Admin } from '../types';
+import { setToken } from './authToken';
 
 export const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -66,7 +67,9 @@ export async function registerUser(
   email_verified?: boolean, referral_code?: string
 ): Promise<{ user?: User; error?: string }> {
   try {
-    return await _post('/api/register', { full_name, phone, email, address, password, telegram_username, email_verified: !!email_verified, referral_code: referral_code || '' });
+    const res = await _post<{ user?: User; token?: string }>('/api/register', { full_name, phone, email, address, password, telegram_username, email_verified: !!email_verified, referral_code: referral_code || '' });
+    if (res.token) setToken(res.token);
+    return res;
   } catch (e: unknown) {
     return { error: (e as Error).message };
   }
@@ -74,7 +77,9 @@ export async function registerUser(
 
 export async function loginUser(email: string, password: string): Promise<{ user?: User; error?: string }> {
   try {
-    return await _post('/api/login', { email, password });
+    const res = await _post<{ user?: User; token?: string }>('/api/login', { email, password });
+    if (res.token) setToken(res.token);
+    return res;
   } catch (e: unknown) {
     return { error: (e as Error).message };
   }

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { MapPin } from 'lucide-react';
 
-const DADATA_TOKEN = '4db52c4e2258e21b8db04e7b9b49ccd2805298c0';
+const DADATA_TOKEN = import.meta.env.VITE_DADATA_TOKEN || '';
 const DADATA_URL = 'https://suggestions.dadata.ru/suggestions/api/4_1/rs/suggest/address';
 
 interface Suggestion {

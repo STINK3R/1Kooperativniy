@@ -13,6 +13,7 @@ from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
 from ..utils import rate_limited, sanitize_string
+from ..auth import require_auth, require_self
 from ..email_service import email_order_new_message
 
 bp = Blueprint('order_chat', __name__)
@@ -45,10 +46,10 @@ def _ensure_table(cur):
 # ── Buyer (public) ─────────────────────────────────────
 @bp.route("/api/orders/<int:order_id>/messages", methods=["GET"])
 def get_order_messages(order_id):
-    """Thread for a single order. Requires user_id that owns the order."""
-    user_id = request.args.get("user_id")
-    if not user_id:
-        return jsonify({"error": "user_id required"}), 400
+    """Thread for a single order. The token must own the order."""
+    user_id, err = require_auth()
+    if err:
+        return err
     try:
         with get_db() as cur:
             _ensure_table(cur)
@@ -78,12 +79,12 @@ def get_order_messages(order_id):
 def post_order_message(order_id):
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
+    user_id, err = require_auth()
+    if err:
+        return err
     d = request.json or {}
-    user_id = d.get("user_id")
     sender_name = sanitize_string(d.get("sender_name") or "", 255)
     text = sanitize_string(d.get("text") or "", 2000)
-    if not user_id:
-        return jsonify({"error": "user_id required"}), 400
     if not text.strip():
         return jsonify({"error": "Напишите сообщение"}), 400
     try:
@@ -105,12 +106,16 @@ def post_order_message(order_id):
             msg = _row_to_dict(cur.fetchone())
         return jsonify(msg), 201
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/order_chat.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/user/<int:user_id>/order-chats")
 def list_user_order_chats(user_id):
     """Buyer's chat list: their orders with last-message preview and unread flag."""
+    err = require_self(user_id)
+    if err:
+        return err
     try:
         with get_db() as cur:
             _ensure_table(cur)
@@ -144,6 +149,9 @@ def list_user_order_chats(user_id):
 @bp.route("/api/user/<int:user_id>/order-chats/unread-count")
 def order_chats_unread_count(user_id):
     """Orders with admin messages the buyer hasn't opened the thread since."""
+    err = require_self(user_id)
+    if err:
+        return err
     try:
         with get_db() as cur:
             _ensure_table(cur)
@@ -254,7 +262,8 @@ def admin_post_order_message(order_id):
                 pass
         return jsonify(msg), 201
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/order_chat.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/order-messages/<int:mid>", methods=["DELETE"])
@@ -264,4 +273,5 @@ def admin_delete_order_message(mid):
             cur.execute("DELETE FROM coop_order_messages WHERE id = %s", (mid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/order_chat.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500

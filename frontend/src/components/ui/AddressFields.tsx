@@ -3,7 +3,7 @@ import { AddressSuggestions, type DaDataAddress, type DaDataSuggestion } from 'r
 import 'react-dadata/dist/react-dadata.css';
 import { MapPin, Building2, Home, DoorOpen, Lock, Check } from 'lucide-react';
 
-const DADATA_TOKEN = import.meta.env.VITE_DADATA_TOKEN || '4db52c4e2258e21b8db04e7b9b49ccd2805298c0';
+const DADATA_TOKEN = import.meta.env.VITE_DADATA_TOKEN || '';
 
 interface AddressFieldsProps {
   value: string;

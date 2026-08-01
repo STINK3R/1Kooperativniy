@@ -32,7 +32,9 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
       ADMIN_NOTIFY_EMAIL: ${ADMIN_NOTIFY_EMAIL:-}
-      SERVER_SECRET: ${SERVER_SECRET:-coop-secret-change-me}
+      # No default on purpose — compose must fail loudly rather than boot the
+      # API with a signing key that is public in this repo.
+      SERVER_SECRET: ${SERVER_SECRET:?set SERVER_SECRET in .env — generate with: python -c "import secrets; print(secrets.token_urlsafe(48))"}
       WEBSITE_URL: ${WEBSITE_URL:-http://localhost}
       SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
@@ -50,7 +52,7 @@ services:
       context: .
       dockerfile: Dockerfile.frontend
       args:
-        VITE_DADATA_TOKEN: ${VITE_DADATA_TOKEN:-4db52c4e2258e21b8db04e7b9b49ccd2805298c0}
+        VITE_DADATA_TOKEN: ${VITE_DADATA_TOKEN:-}
     restart: always
     depends_on:
       - backend

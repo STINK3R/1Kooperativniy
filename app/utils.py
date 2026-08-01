@@ -222,22 +222,27 @@ def sanitize_input(d: dict, text_fields: set = None, max_len: int = 500) -> dict
 # ══════════════════════════════════════════════════
 # MALWARE PROTECTION — FILE UPLOAD VALIDATION
 # ══════════════════════════════════════════════════
-ALLOWED_IMAGE_EXTENSIONS = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'}
+# SVG is deliberately absent: uploads are served from the site's own origin, so
+# an SVG is an HTML document that can run scripts as us. Blacklisting tags is
+# not a reliable defence, so the format simply isn't accepted.
+ALLOWED_IMAGE_EXTENSIONS = {'jpg', 'jpeg', 'png', 'gif', 'webp'}
 ALLOWED_AUDIO_EXTENSIONS = {'mp3', 'wav', 'ogg', 'flac'}
 ALLOWED_VIDEO_EXTENSIONS = {'mp4', 'webm', 'mov'}
 ALLOWED_UPLOAD_EXTENSIONS = ALLOWED_IMAGE_EXTENSIONS | ALLOWED_AUDIO_EXTENSIONS | ALLOWED_VIDEO_EXTENSIONS
 MAX_UPLOAD_SIZE = 50 * 1024 * 1024  # 50 MB
 
-# Magic bytes for common file types
-_MAGIC_BYTES = {
-    b'\xff\xd8\xff': 'jpg',       # JPEG
-    b'\x89PNG': 'png',             # PNG
-    b'GIF87a': 'gif', b'GIF89a': 'gif',  # GIF
-    b'RIFF': 'webp',              # WEBP (starts with RIFF...WEBP)
-    b'ID3': 'mp3',               # MP3 with ID3 tag
-    b'\xff\xfb': 'mp3', b'\xff\xf3': 'mp3', b'\xff\xf2': 'mp3',  # MP3 frames
-    b'fLaC': 'flac',             # FLAC
-    b'OggS': 'ogg',              # OGG
+# Magic bytes per extension — the header must match the *claimed* type, not just
+# any known type, otherwise a .png carrying a different payload slips through.
+_MAGIC_BY_EXT = {
+    'jpg': (b'\xff\xd8\xff',),
+    'jpeg': (b'\xff\xd8\xff',),
+    'png': (b'\x89PNG',),
+    'gif': (b'GIF87a', b'GIF89a'),
+    'webp': (b'RIFF',),           # RIFF....WEBP
+    'mp3': (b'ID3', b'\xff\xfb', b'\xff\xf3', b'\xff\xf2'),
+    'flac': (b'fLaC',),
+    'ogg': (b'OggS',),
+    'wav': (b'RIFF',),            # RIFF....WAVE
 }
 
 
@@ -264,32 +269,13 @@ def validate_upload(file, allowed_extensions: set = None) -> tuple[bool, str]:
     if size == 0:
         return False, "Файл пустой"
 
-    # Check magic bytes (first 16 bytes)
+    # Check magic bytes (first 16 bytes) against the claimed extension
     header = file.read(16)
     file.seek(0)
 
-    if ext in ALLOWED_IMAGE_EXTENSIONS and ext != 'svg':
-        # Verify magic bytes match claimed extension
-        matched = False
-        for magic, ftype in _MAGIC_BYTES.items():
-            if header.startswith(magic):
-                matched = True
-                break
-        if not matched and ext not in ('webp', 'svg'):
-            return False, "Содержимое файла не соответствует расширению"
-
-    # SVG specific: check for dangerous script tags
-    if ext == 'svg':
-        try:
-            content = file.read().decode('utf-8', errors='ignore').lower()
-            file.seek(0)
-            dangerous = ['<script', 'javascript:', 'onerror=', 'onload=', 'onclick=',
-                        'eval(', 'document.', 'window.', 'alert(']
-            for d in dangerous:
-                if d in content:
-                    return False, "SVG файл содержит потенциально опасный код"
-        except Exception:
-            return False, "Не удалось проверить SVG файл"
+    expected = _MAGIC_BY_EXT.get(ext)
+    if expected and not any(header.startswith(m) for m in expected):
+        return False, "Содержимое файла не соответствует расширению"
 
     # Sanitize filename — remove path separators and special chars
     safe_name = _re_sql.sub(r'[^a-zA-Z0-9._-]', '_', file.filename)

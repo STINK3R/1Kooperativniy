@@ -13,6 +13,38 @@ from .config import UPLOAD_DIR, FRONTEND_DIST, BASE_DIR
 from .auth import admin_token_refresh, ADMIN_TOKEN_REFRESH, _create_admin_token, _verify_admin_token
 
 
+def _bootstrap_admin_password():
+    """Make sure a fresh install has an admin password nobody else knows.
+
+    Historically db/init.sql seeded a plaintext default that is public in this
+    repository. Now the row is created on first boot: from ADMIN_PASSWORD when
+    provided, otherwise a random one printed once to the container log.
+    """
+    import secrets
+    from .db import get_db
+    from .utils import hash_password
+    try:
+        with get_db() as cur:
+            cur.execute("SELECT value FROM coop_settings WHERE key = 'admin_password' LIMIT 1")
+            row = cur.fetchone()
+            if row and (row.get("value") or "").strip():
+                return
+            plain = os.environ.get("ADMIN_PASSWORD", "").strip() or secrets.token_urlsafe(12)
+            cur.execute(
+                "INSERT INTO coop_settings (key, value) VALUES ('admin_password', %s) "
+                "ON CONFLICT (key) DO NOTHING",
+                (hash_password(plain),)
+            )
+            created = cur.rowcount == 1
+        if created and not os.environ.get("ADMIN_PASSWORD"):
+            print("=" * 62)
+            print(f"🔑 Admin password generated: {plain}")
+            print("   Log in at /admin as 'admin' and change it. Shown once.")
+            print("=" * 62)
+    except Exception as e:
+        print(f"⚠️  Admin password bootstrap skipped: {e}")
+
+
 def create_app():
     app = Flask(__name__, static_folder=None)
     app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB
@@ -129,5 +161,7 @@ def create_app():
     app.register_blueprint(vip_bp)
     app.register_blueprint(support_bp)
     app.register_blueprint(order_chat_bp)
+
+    _bootstrap_admin_password()
 
     return app

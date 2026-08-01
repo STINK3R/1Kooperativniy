@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Category, Subcategory, Product, Supplier, MusicTrack, User, CartItem, Order, Review } from '../types';
 import { loadAllData, fetchSettings, fetchUserById, fetchUserOrders, fetchReviews, fetchStats } from '../api/client';
+import { getToken, clearToken } from '../api/authToken';
 
 // ==================== APP STORE ====================
 interface AppState {
@@ -101,12 +102,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   closeForgotPassword: () => set({ forgotPasswordOpen: false }),
   logout: () => {
     localStorage.removeItem('coop_user');
+    clearToken();
     set({ user: null });
     useCartStore.getState().clearCart();
   },
   refreshUser: async () => {
     const { user } = get();
     if (!user?.id) return;
+    // No token (expired, or a session cached from before token auth) — the
+    // profile can't be fetched any more, so drop the stale local user.
+    if (!getToken()) {
+      localStorage.removeItem('coop_user');
+      set({ user: null });
+      return;
+    }
     const fresh = await fetchUserById(user.id);
     if (fresh) {
       localStorage.setItem('coop_user', JSON.stringify(fresh));

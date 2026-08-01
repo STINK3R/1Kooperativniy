@@ -137,7 +137,9 @@ CREATE TABLE IF NOT EXISTS coop_forum_posts (
 );
 
 -- Default settings
-INSERT INTO coop_settings (key, value) VALUES ('admin_password', 'admin1coop') ON CONFLICT DO NOTHING;
+-- Admin password is NOT seeded here on purpose: a default committed to the
+-- repository is a public credential. The backend creates it on first boot
+-- (from ADMIN_PASSWORD, or a random one printed to the log once).
 
 -- Default general forum
 INSERT INTO coop_forums (name, address_key, description) VALUES ('Общий форум', 'general', 'Общий форум для всех участников кооператива') ON CONFLICT DO NOTHING;

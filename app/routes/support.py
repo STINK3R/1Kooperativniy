@@ -1,13 +1,42 @@
 """
 Support ticket API routes — public + admin.
+
+Tickets are readable by their owner and by admins, nothing else. `sender_type`
+is decided here from the caller's token: a client that simply asks to post as
+'admin' would otherwise be able to impersonate the cooperative.
 """
 
 from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
-from ..utils import rate_limited
+from ..utils import rate_limited, sanitize_string
+from ..auth import auth_user_id, require_self, claimed_user_id, is_admin_request
 
 bp = Blueprint('support', __name__)
+
+
+def _ticket_owner(cur, tid):
+    """(found, owner_user_id) for a ticket; owner is None for guest tickets."""
+    cur.execute("SELECT user_id FROM coop_support_tickets WHERE id = %s LIMIT 1", (tid,))
+    row = cur.fetchone()
+    if not row:
+        return False, None
+    owner = row.get("user_id")
+    return True, (int(owner) if owner else None)
+
+
+def _may_access_ticket(cur, tid):
+    """None when the caller may read/write this ticket, else an error response."""
+    found, owner = _ticket_owner(cur, tid)
+    if not found:
+        return jsonify({"error": "Обращение не найдено"}), 404
+    if is_admin_request():
+        return None
+    uid = auth_user_id()
+    # Guest tickets (no owner) have nobody to authenticate as — admin only.
+    if owner is None or uid is None or uid != owner:
+        return jsonify({"error": "Нет доступа"}), 403
+    return None
 
 
 # ── Public ─────────────────────────────────────
@@ -16,10 +45,12 @@ def api_create_ticket():
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     d = request.json or {}
-    user_id = d.get("user_id")
-    user_name = (d.get("user_name") or "").strip()
-    subject = (d.get("subject") or "").strip()
-    text = (d.get("text") or "").strip()
+    user_id, auth_err = claimed_user_id(d.get("user_id"))
+    if auth_err:
+        return auth_err
+    user_name = sanitize_string(d.get("user_name") or "", 255)
+    subject = sanitize_string(d.get("subject") or "", 300)
+    text = sanitize_string(d.get("text") or "", 5000)
     if not subject or not text:
         return jsonify({"error": "Заполните тему и текст обращения"}), 400
     try:
@@ -36,11 +67,15 @@ def api_create_ticket():
             msg = _row_to_dict(cur.fetchone())
         return jsonify({"ticket": ticket, "message": msg})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[/api/support/tickets] error: {e}")
+        return jsonify({"error": "Ошибка создания обращения"}), 500
 
 
 @bp.route("/api/support/tickets/<int:user_id>")
 def api_user_tickets(user_id):
+    err = require_self(user_id)
+    if err:
+        return err
     try:
         with get_db() as cur:
             cur.execute("SELECT * FROM coop_support_tickets WHERE user_id = %s ORDER BY updated_at DESC", (user_id,))
@@ -54,6 +89,9 @@ def api_user_tickets(user_id):
 def api_ticket_messages(tid):
     try:
         with get_db() as cur:
+            err = _may_access_ticket(cur, tid)
+            if err:
+                return err
             cur.execute("SELECT * FROM coop_support_messages WHERE ticket_id = %s ORDER BY created_at ASC", (tid,))
             msgs = _rows_to_list(cur.fetchall())
         return jsonify(msgs or [])
@@ -66,13 +104,17 @@ def api_add_ticket_message(tid):
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     d = request.json or {}
-    sender_type = d.get("sender_type", "user")
-    sender_name = (d.get("sender_name") or "").strip()
-    text = (d.get("text") or "").strip()
+    sender_name = sanitize_string(d.get("sender_name") or "", 255)
+    text = sanitize_string(d.get("text") or "", 5000)
     if not text:
         return jsonify({"error": "Напишите сообщение"}), 400
     try:
         with get_db() as cur:
+            err = _may_access_ticket(cur, tid)
+            if err:
+                return err
+            # Derived from the token, never taken from the request body.
+            sender_type = 'admin' if is_admin_request() else 'user'
             cur.execute(
                 "INSERT INTO coop_support_messages (ticket_id, sender_type, sender_name, text) VALUES (%s, %s, %s, %s) RETURNING *",
                 (tid, sender_type, sender_name, text)
@@ -81,12 +123,16 @@ def api_add_ticket_message(tid):
             cur.execute("UPDATE coop_support_tickets SET updated_at = NOW() WHERE id = %s", (tid,))
         return jsonify(msg)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[/api/support/tickets/{tid}/messages] error: {e}")
+        return jsonify({"error": "Ошибка отправки сообщения"}), 500
 
 
 @bp.route("/api/support/unread-count/<int:user_id>")
 def api_support_unread_count(user_id):
     """Count tickets with unread admin replies for a user."""
+    err = require_self(user_id)
+    if err:
+        return err
     try:
         with get_db() as cur:
             # Count tickets where the latest message is from admin (i.e. user hasn't seen it)
@@ -128,7 +174,8 @@ def api_admin_update_ticket_status(tid):
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[/api/admin/support/tickets/{tid}/status] error: {e}")
+        return jsonify({"error": "Ошибка обновления статуса"}), 500
 
 
 @bp.route("/api/admin/support/messages/<int:mid>", methods=["DELETE"])
@@ -139,4 +186,5 @@ def api_admin_delete_support_message(mid):
             cur.execute("DELETE FROM coop_support_messages WHERE id = %s", (mid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[/api/admin/support/messages/{mid}] error: {e}")
+        return jsonify({"error": "Ошибка удаления сообщения"}), 500

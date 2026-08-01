@@ -6,6 +6,7 @@ Login endpoint is public; everything else requires token auth.
 import os
 import json
 import time
+import hmac
 
 from flask import Blueprint, request, jsonify
 
@@ -104,10 +105,24 @@ def api_admin_login():
                     record_login_success()
                     return jsonify({"admin": info, "token": token})
             if username == "admin":
+                # Master password kept in coop_settings. No hardcoded fallback:
+                # the old one shipped in this repo and in db/init.sql.
                 cur.execute("SELECT value FROM coop_settings WHERE key = 'admin_password' LIMIT 1")
                 row = cur.fetchone()
-                master = row["value"] if row else "admin1coop"
-                if password == master:
+                master = (row["value"] if row else "") or ""
+                ok = False
+                if master.startswith('$2b$') or master.startswith('$2a$'):
+                    ok = verify_password(password, master)
+                elif master:
+                    ok = hmac.compare_digest(password, master)
+                if ok:
+                    # Upgrade the stored plaintext to a bcrypt hash on first use,
+                    # so a future settings leak can't hand over the account.
+                    if not (master.startswith('$2b$') or master.startswith('$2a$')):
+                        cur.execute(
+                            "UPDATE coop_settings SET value = %s WHERE key = 'admin_password'",
+                            (hash_password(password),)
+                        )
                     info = {"id": 0, "username": "admin", "display_name": "Администратор"}
                     token = _create_admin_token(info)
                     record_login_success()
@@ -146,7 +161,8 @@ def api_admin_data():
             "suppliers": supps, "music": music, "admins": admins, "users": users,
         })
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── Settings ───────────────────────────────────
@@ -179,7 +195,8 @@ def api_add_category():
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/categories/<int:cid>", methods=["PATCH"])
@@ -192,7 +209,8 @@ def api_update_category(cid):
             result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/categories/<int:cid>", methods=["DELETE"])
@@ -202,7 +220,8 @@ def api_delete_category(cid):
             cur.execute("DELETE FROM coop_categories WHERE id = %s", (cid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── CRUD: subcategories ────────────────────────
@@ -216,7 +235,8 @@ def api_add_subcategory():
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/subcategories/<int:sid>", methods=["PATCH"])
@@ -229,7 +249,8 @@ def api_update_subcategory(sid):
             result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/subcategories/<int:sid>", methods=["DELETE"])
@@ -239,7 +260,8 @@ def api_delete_subcategory(sid):
             cur.execute("DELETE FROM coop_subcategories WHERE id = %s", (sid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── CRUD: products ─────────────────────────────
@@ -271,7 +293,8 @@ def api_add_product():
             result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/products/<int:pid>", methods=["PATCH"])
@@ -317,7 +340,8 @@ def api_update_product(pid):
             result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 def _cancel_box_orders(cur, product_id: int, reset_at):
@@ -377,7 +401,8 @@ def api_delete_product(pid):
                         pass
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── CRUD: product images ──────────────────────
@@ -388,7 +413,8 @@ def api_get_product_images(pid):
             cur.execute("SELECT * FROM coop_product_images WHERE product_id = %s ORDER BY sort_order ASC, id ASC", (pid,))
             return jsonify(_rows_to_list(cur.fetchall()))
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/products/<int:pid>/images", methods=["POST"])
@@ -415,7 +441,8 @@ def api_add_product_image(pid):
                 cur.execute("UPDATE coop_products SET image_url = %s WHERE id = %s", (url, pid))
         return jsonify(img)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/product-images/<int:img_id>/set-main", methods=["POST"])
@@ -432,7 +459,8 @@ def api_set_main_image(img_id):
             cur.execute("UPDATE coop_products SET image_url = %s WHERE id = %s", (img["url"], pid))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/product-images/<int:img_id>", methods=["DELETE"])
@@ -464,7 +492,8 @@ def api_delete_product_image(img_id):
                     pass
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── CRUD: orders ───────────────────────────────
@@ -476,7 +505,8 @@ def api_get_orders():
             orders = _rows_to_list(cur.fetchall())
         return jsonify(orders)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/orders/<int:oid>", methods=["PATCH"])
@@ -533,7 +563,8 @@ def api_update_order(oid):
                         pass
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/orders/<int:oid>", methods=["DELETE"])
@@ -543,7 +574,8 @@ def api_delete_order(oid):
             cur.execute("DELETE FROM coop_orders WHERE id = %s", (oid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── CRUD: suppliers ────────────────────────────
@@ -558,7 +590,8 @@ def api_add_supplier():
             result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/suppliers/<int:sid>", methods=["PATCH"])
@@ -571,7 +604,8 @@ def api_update_supplier(sid):
             result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/suppliers/<int:sid>", methods=["DELETE"])
@@ -581,7 +615,8 @@ def api_delete_supplier(sid):
             cur.execute("DELETE FROM coop_suppliers WHERE id = %s", (sid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── CRUD: music ────────────────────────────────
@@ -606,7 +641,8 @@ def api_delete_music(mid):
             cur.execute("DELETE FROM coop_music WHERE id = %s", (mid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── CRUD: admins ───────────────────────────────
@@ -622,7 +658,8 @@ def api_add_admin():
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/admins/<int:aid>", methods=["DELETE"])
@@ -632,7 +669,8 @@ def api_delete_admin(aid):
             cur.execute("DELETE FROM coop_admins WHERE id = %s", (aid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── CRUD: users ────────────────────────────────
@@ -658,7 +696,8 @@ def api_get_users():
                 u.pop("password", None)
         return jsonify(users)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/users/<int:uid>/admin-note", methods=["PATCH"])
@@ -686,7 +725,8 @@ def api_update_admin_note(uid):
                 user.pop("password", None)
         return jsonify({"user": user})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/users/<int:uid>", methods=["DELETE"])
@@ -696,7 +736,8 @@ def api_delete_user(uid):
             cur.execute("DELETE FROM coop_users WHERE id = %s", (uid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/users/<int:uid>/approve", methods=["PATCH"])
@@ -710,7 +751,8 @@ def api_approve_user(uid):
             email_user_approved(u["full_name"], u["email"])
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/users/<int:uid>/block", methods=["PATCH"])
@@ -724,7 +766,8 @@ def api_block_user(uid):
             email_user_blocked(u["full_name"], u["email"])
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/users/<int:uid>/unblock", methods=["PATCH"])
@@ -734,7 +777,8 @@ def api_unblock_user(uid):
             cur.execute("UPDATE coop_users SET is_blocked = FALSE WHERE id = %s", (uid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/users/pending-count")
@@ -826,7 +870,8 @@ def api_delete_review(rid):
             cur.execute("DELETE FROM coop_reviews WHERE id = %s", (rid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── Subscriptions ──────────────────────────────
@@ -859,7 +904,8 @@ def api_admin_add_subscription():
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/subscriptions/<int:sid>", methods=["PATCH"])
@@ -872,7 +918,8 @@ def api_admin_update_subscription(sid):
             result = _row_to_dict(row)
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/subscriptions/<int:sid>", methods=["DELETE"])
@@ -882,7 +929,8 @@ def api_admin_delete_subscription(sid):
             cur.execute("DELETE FROM coop_subscriptions WHERE id = %s", (sid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/subscription-orders")
@@ -919,7 +967,8 @@ def api_admin_subscription_history():
             rows = _rows_to_list(cur.fetchall())
         return jsonify(rows or [])
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── File upload (with malware validation) ─────
@@ -979,7 +1028,8 @@ def api_admin_forums():
                 f['post_count'] = r['cnt'] if r else 0
         return jsonify(forums or [])
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/forums/<int:fid>/posts")
@@ -990,7 +1040,8 @@ def api_admin_forum_posts(fid):
             posts = _rows_to_list(cur.fetchall())
         return jsonify(posts or [])
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/forums/posts/<int:pid>", methods=["DELETE"])
@@ -1000,7 +1051,8 @@ def api_admin_delete_forum_post(pid):
             cur.execute("DELETE FROM coop_forum_posts WHERE id = %s", (pid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/forums/<int:fid>", methods=["DELETE"])
@@ -1010,7 +1062,8 @@ def api_admin_delete_forum(fid):
             cur.execute("DELETE FROM coop_forums WHERE id = %s", (fid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── Payment Templates ─────────────────────────
@@ -1021,7 +1074,8 @@ def api_admin_payment_templates():
             cur.execute("SELECT * FROM coop_payment_templates ORDER BY is_default DESC, id ASC")
             return jsonify(_rows_to_list(cur.fetchall()) or [])
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/payment-templates", methods=["POST"])
@@ -1045,7 +1099,8 @@ def api_admin_create_payment_template():
                 cur.execute("UPDATE coop_payment_templates SET is_default = FALSE WHERE id != %s", (tpl["id"],))
         return jsonify(tpl)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/payment-templates/<int:tid>", methods=["PATCH"])
@@ -1063,7 +1118,8 @@ def api_admin_update_payment_template(tid):
                 cur.execute("UPDATE coop_payment_templates SET is_default = FALSE WHERE id != %s", (tpl["id"],))
         return jsonify(tpl)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/payment-templates/<int:tid>", methods=["DELETE"])
@@ -1073,7 +1129,8 @@ def api_admin_delete_payment_template(tid):
             cur.execute("DELETE FROM coop_payment_templates WHERE id = %s", (tid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── Promo Codes ───────────────────────────────
@@ -1085,7 +1142,8 @@ def api_admin_promo_codes():
             codes = _rows_to_list(cur.fetchall())
         return jsonify(codes or [])
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/promo-codes", methods=["POST"])
@@ -1120,7 +1178,8 @@ def api_admin_create_promo_code():
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/promo-codes/<int:pid>", methods=["PATCH"])
@@ -1140,7 +1199,8 @@ def api_admin_update_promo_code(pid):
             result = safe_update(cur, "coop_promo_codes", allowed, updates, "id", pid)
         return jsonify(_row_to_dict(result) if result else {"error": "not found"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/promo-codes/<int:pid>", methods=["DELETE"])
@@ -1150,7 +1210,8 @@ def api_admin_delete_promo_code(pid):
             cur.execute("DELETE FROM coop_promo_codes WHERE id = %s", (pid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/promo-codes/<int:pid>/usages")
@@ -1167,7 +1228,8 @@ def api_admin_promo_usages(pid):
             usages = _rows_to_list(cur.fetchall())
         return jsonify(usages or [])
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 # ── Referral Settings ─────────────────────────
@@ -1186,9 +1248,8 @@ def api_admin_referral_stats():
             stats = _rows_to_list(cur.fetchall())
         return jsonify(stats or [])
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 # ══════════════════════════════════════════════════
 # QUICK ORDER CODES (admin CRUD)
 # ══════════════════════════════════════════════════
@@ -1230,7 +1291,8 @@ def api_admin_quick_codes_list():
             codes = _rows_to_list(cur.fetchall())
         return jsonify(codes or [])
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/quick-codes", methods=["POST"])
@@ -1258,7 +1320,8 @@ def api_admin_quick_codes_create():
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/quick-codes/<int:cid>", methods=["PATCH"])
@@ -1279,7 +1342,8 @@ def api_admin_quick_codes_update(cid):
             result = safe_update(cur, "coop_quick_order_codes", allowed, updates, "id", cid)
         return jsonify(_row_to_dict(result) if result else {"error": "not found"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/quick-codes/<int:cid>", methods=["DELETE"])
@@ -1289,7 +1353,8 @@ def api_admin_quick_codes_delete(cid):
             cur.execute("DELETE FROM coop_quick_order_codes WHERE id = %s", (cid,))
         return jsonify({"ok": True})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/quick-orders")
@@ -1301,7 +1366,8 @@ def api_admin_quick_orders_list():
             orders = _rows_to_list(cur.fetchall())
         return jsonify(orders or [])
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
 
 
 @bp.route("/api/admin/quick-orders/<int:oid>", methods=["DELETE"])

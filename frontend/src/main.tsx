@@ -4,6 +4,10 @@ import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App.tsx'
 import { registerServiceWorker } from './utils/registerSW'
+import { installAuthFetch } from './api/authToken'
+
+// Must run before the first API call so authenticated requests carry the token.
+installAuthFetch()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -11,7 +11,16 @@ load_dotenv()
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://coop:coop@localhost:5432/coop")
 
 # ── Security ──
-SECRET_KEY = os.environ.get("SERVER_SECRET", "coop-secret-change-me")
+# Signs admin and member tokens. A known value means anyone can mint an admin
+# token offline, so refuse to boot rather than run with the old placeholder.
+_WEAK_SECRETS = {"", "coop-secret-change-me", "change-me", "secret"}
+SECRET_KEY = os.environ.get("SERVER_SECRET", "").strip()
+if SECRET_KEY in _WEAK_SECRETS or len(SECRET_KEY) < 32:
+    raise RuntimeError(
+        "SERVER_SECRET is missing or too weak. Generate one and put it in .env:\n"
+        "    python -c \"import secrets; print(secrets.token_urlsafe(48))\"\n"
+        "Must be at least 32 characters."
+    )
 
 # ── SMTP ──
 SMTP_HOST = os.environ.get("SMTP_HOST", "")

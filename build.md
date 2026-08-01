@@ -26,7 +26,7 @@ docker compose -f docker-compose.local.yml up --build
 
 # Сайт:     http://localhost
 # Бэкенд:   http://localhost:5000
-# Админка:   http://localhost:5000/admin.html
+# Админка:   http://localhost/admin  (через nginx; напрямую :5000 только с самого сервера)
 # Adminer:   http://localhost:8080 (логин: coop / coop / coop)
 ```
 
@@ -102,9 +102,12 @@ nano .env
 | `ADMIN_NOTIFY_EMAIL` | Email для уведомлений админу |
 | `TELEGRAM_BOT_TOKEN` | Токен Telegram бота |
 | `TELEGRAM_ADMIN_CHAT_IDS` | Chat ID администратора |
-| `SERVER_SECRET` | Секретный ключ (`openssl rand -hex 32`) |
+| `SERVER_SECRET` | **Обязателен.** Подписывает токены админа и пользователей. Минимум 32 символа, иначе бэкенд не стартует: `openssl rand -hex 32` |
+| `ADMIN_PASSWORD` | Только для чистой установки — начальный пароль админки. Если не задан, генерируется и печатается в лог один раз |
 | `WEBSITE_URL` | **`https://kokonkoop.ru`** |
-| `VITE_DADATA_TOKEN` | Токен DaData для подсказок адресов |
+| `SITE_DOMAIN` | **`https://kokonkoop.ru`** — база для ссылок сброса пароля |
+| `CORS_ORIGINS` | **`https://kokonkoop.ru`** — по умолчанию `*` |
+| `VITE_DADATA_TOKEN` | Токен DaData для подсказок адресов (build-arg фронта) |
 
 ---
 
@@ -317,13 +320,22 @@ docker compose exec -T db psql -U coop -d coop < backup_YYYYMMDD.sql
 
 ## 9. Админ-панель
 
-Доступна **только** через прямой IP бэкенда (заблокирована на домене):
+Доступна по HTTPS на домене:
 
 ```
-http://<IP-сервера>:5000/admin.html
+https://kokonkoop.ru/admin
 ```
 
-Логин: `admin` / пароль из настроек (меняется в админке).
+Порт 5000 слушает только loopback — снаружи бэкенд напрямую недоступен.
+Раньше админка открывалась по `http://<IP>:5000/admin.html`: без TLS, без
+rate-limit'ов nginx, с подделываемым `X-Real-IP`.
+
+Чтобы пускать только со своего адреса — раскомментируйте `allow/deny`
+в блоке `location = /admin` в `nginx.conf`.
+
+Логин: `admin` / пароль из настроек (меняется в админке). На чистой установке
+пароль генерируется при первом старте бэкенда и печатается в лог один раз
+(`docker compose logs backend`), либо задаётся через `ADMIN_PASSWORD` в `.env`.
 
 **Новые функции админки:**
 - Промокоды: `/api/admin/promo-codes` — создание, редактирование, удаление
