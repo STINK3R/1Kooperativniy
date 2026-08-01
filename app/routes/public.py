@@ -925,13 +925,26 @@ def api_turnover():
         return jsonify({"error": "Ошибка получения оборота"}), 500
 
 
+# Keys that must never leave the server through the public settings endpoint.
+# coop_settings holds the admin master password alongside harmless UI flags, so
+# anything secret-looking is filtered out by name — a blocklist by pattern keeps
+# future keys safe too.
+_SECRET_SETTING_KEYS = {"telegram_admin_chat_ids"}
+_SECRET_SETTING_PATTERNS = ("password", "secret", "token", "api_key", "apikey")
+
+
+def _is_secret_setting(key: str) -> bool:
+    k = (key or "").lower()
+    return k in _SECRET_SETTING_KEYS or any(p in k for p in _SECRET_SETTING_PATTERNS)
+
+
 @bp.route("/api/settings")
 def api_settings():
     try:
         with get_db() as cur:
             cur.execute("SELECT key, value FROM coop_settings")
             rows = cur.fetchall()
-        settings = {r["key"]: r["value"] for r in (rows or [])}
+        settings = {r["key"]: r["value"] for r in (rows or []) if not _is_secret_setting(r["key"])}
         return jsonify(settings)
     except Exception as e:
         print(f"⚠️ Settings fetch error: {e}")

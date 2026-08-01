@@ -39,7 +39,11 @@ services:
     volumes:
       - uploads:/app/uploads
     ports:
-      - "5000:5000"
+      # Loopback only. nginx reaches the backend over the compose network
+      # (http://backend:5000), so publishing this port publicly only served to
+      # expose the API and /admin.html over plain HTTP, bypassing TLS, the nginx
+      # rate limits and the /admin block.
+      - "127.0.0.1:5000:5000"
 
   frontend:
     build:
