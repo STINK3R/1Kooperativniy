@@ -53,6 +53,11 @@ def api_create_ticket():
     text = sanitize_string(d.get("text") or "", 5000)
     if not subject or not text:
         return jsonify({"error": "Заполните тему и текст обращения"}), 400
+    # Product enquiries ("Связь с продавцом") are a members-only channel — the
+    # UI sends guests to register, and this backs that up. The id itself isn't
+    # stored (the product is named in the message text); it only marks intent.
+    if d.get("product_id") and user_id is None:
+        return jsonify({"error": "Связь с продавцом доступна участникам кооператива"}), 401
     try:
         with get_db() as cur:
             cur.execute(

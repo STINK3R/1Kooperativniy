@@ -309,7 +309,7 @@ export async function purchaseSubscription(userId: number, subscriptionId: numbe
 }
 
 // ==================== SUPPORT ====================
-export async function createSupportTicket(data: { user_id: number; user_name: string; subject: string; text: string }): Promise<unknown> {
+export async function createSupportTicket(data: { user_id: number; user_name: string; subject: string; text: string; product_id?: number | null }): Promise<unknown> {
   return _post('/api/support/tickets', data);
 }
 

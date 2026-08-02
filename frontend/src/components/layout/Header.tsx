@@ -107,38 +107,45 @@ export default function Header() {
                 </div>
               </div>
             ) : (
-              <Link to="/" className="flex items-center gap-2 shrink min-w-0">
+              /* shrink-0: the brand used to be the only flexible item in the
+                 row, so every extra pill (VIP, Продавец, …) squeezed the title
+                 and wrapped the phone number character by character. */
+              <Link to="/" className="flex items-center gap-2 shrink-0 max-sm:shrink max-sm:min-w-0">
                 <img src="/logo.png" alt="logo" className="w-9 h-9 shrink-0" />
-                <div className="min-w-0">
-                  <h1 className="text-[17px] font-extrabold text-primary leading-none max-sm:text-[14px] truncate">Кооператив Кокон</h1>
-                  <a href="tel:+79361231230" onClick={(e) => e.stopPropagation()} className="flex items-center gap-1 mt-0.5 text-[11px] max-sm:text-[10px] font-semibold text-orange-500 hover:text-orange-600 transition-colors">
-                    <Phone size={10} strokeWidth={2.5} />
+                <div className="max-sm:min-w-0">
+                  <h1 className="text-[17px] font-extrabold text-primary leading-none max-sm:text-[14px] whitespace-nowrap max-sm:truncate">Кооператив Кокон</h1>
+                  <a href="tel:+79361231230" onClick={(e) => e.stopPropagation()} className="flex items-center gap-1 mt-0.5 text-[11px] max-sm:text-[10px] font-semibold text-orange-500 hover:text-orange-600 transition-colors whitespace-nowrap">
+                    <Phone size={10} strokeWidth={2.5} className="shrink-0" />
                     +7 936 123-123-0
                   </a>
                 </div>
               </Link>
             )}
 
-            {/* Desktop Nav — compact pills, no wrapping; below lg the burger takes over */}
-            <nav className="hidden lg:flex items-center bg-surface border border-border rounded-full p-1 shrink-0">
+            {/* Desktop nav — compact pills, no wrapping.
+                xl, not lg: measured at 1024px the full row (brand 206 + nav 500 +
+                actions 406) overflows the 978px container by ~166px in every
+                signed-in state. Below xl the burger carries the same links. */}
+            <nav className="hidden xl:flex items-center bg-surface border border-border rounded-full p-1 shrink-0">
               <button onClick={() => scrollToSection('#products')} className="px-3 xl:px-4 py-1.5 text-muted text-[13px] xl:text-[14px] font-semibold rounded-full whitespace-nowrap hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all cursor-pointer">Каталог</button>
               <button onClick={() => scrollToSection('#features')} className="px-3 xl:px-4 py-1.5 text-muted text-[13px] xl:text-[14px] font-semibold rounded-full whitespace-nowrap hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all cursor-pointer">О нас</button>
               <Link to="/forums" className="px-3 xl:px-4 py-1.5 text-muted text-[13px] xl:text-[14px] font-semibold rounded-full whitespace-nowrap hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all">Форумы</Link>
               <button onClick={() => scrollToSection('#reviews')} className="px-3 xl:px-4 py-1.5 text-muted text-[13px] xl:text-[14px] font-semibold rounded-full whitespace-nowrap hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all cursor-pointer">Отзывы</button>
               {user && (
-                <Link to="/orders" title="Сообщения по заказам" className="relative px-3 xl:px-4 py-1.5 text-muted text-[13px] xl:text-[14px] font-semibold rounded-full whitespace-nowrap hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all flex items-center gap-1.5">
+                <Link to="/orders" title="Сообщения по заказам" aria-label="Сообщения по заказам" className="relative px-3 xl:px-3.5 py-1.5 text-muted text-[13px] xl:text-[14px] font-semibold rounded-full whitespace-nowrap hover:bg-primary/10 hover:shadow-sm hover:text-primary transition-all flex items-center gap-1.5">
                   <MessageCircle size={15} className="shrink-0" />
-                  <span className="max-xl:hidden">Сообщения</span>
                   {orderUnread > 0 && (
                     <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] flex items-center justify-center px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none">{orderUnread}</span>
                   )}
                 </Link>
               )}
               {user?.is_vip && (
-                <Link to="/vip" title="VIP Каталог" className="px-3 xl:px-4 py-1.5 text-[13px] xl:text-[14px] font-bold rounded-full whitespace-nowrap bg-[#F3E5C8] text-[#9A7314] hover:bg-[#ebd4aa] transition-all flex items-center gap-1.5 shadow-sm ml-0.5"><Crown size={15} className="shrink-0" /> VIP</Link>
+                <Link to="/vip" title="VIP Каталог" className="px-3 py-1.5 text-[13px] xl:text-[14px] font-bold rounded-full whitespace-nowrap bg-[#F3E5C8] text-[#9A7314] hover:bg-[#ebd4aa] transition-all flex items-center gap-1.5 shadow-sm ml-0.5"><Crown size={15} className="shrink-0" /> VIP</Link>
               )}
               {user?.is_seller && (
-                <Link to="/seller" title="Кабинет продавца" className="px-3 xl:px-4 py-1.5 text-[13px] xl:text-[14px] font-bold rounded-full whitespace-nowrap bg-primary/10 text-primary hover:bg-primary/20 transition-all flex items-center gap-1.5 shadow-sm ml-0.5"><Store size={15} className="shrink-0" /><span className="max-xl:hidden">Продавец</span></Link>
+                /* Icon-only: the labelled entry lives in the avatar dropdown,
+                   so the pill only needs to be a visible shortcut. */
+                <Link to="/seller" title="Кабинет продавца" aria-label="Кабинет продавца" className="px-3 py-1.5 rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition-all flex items-center shadow-sm ml-0.5"><Store size={15} className="shrink-0" /></Link>
               )}
             </nav>
 
@@ -149,10 +156,11 @@ export default function Header() {
               {user && (
                 <button
                   onClick={handleInvite}
-                  className="hidden xl:flex items-center gap-1.5 px-3 py-2 bg-primary/10 text-primary border border-primary/20 rounded-full text-xs font-semibold hover:bg-primary/15 transition-all cursor-pointer whitespace-nowrap"
+                  title="Позвать друга"
+                  aria-label="Позвать друга"
+                  className="hidden xl:flex items-center px-2.5 py-2 bg-primary/10 text-primary border border-primary/20 rounded-full hover:bg-primary/15 transition-all cursor-pointer"
                 >
                   <Share2 size={14} />
-                  <span>Позвать друга</span>
                 </button>
               )}
 
@@ -238,7 +246,7 @@ export default function Header() {
                           </button>
                           <button
                             onClick={() => { setUserDropdown(false); handleInvite(); }}
-                            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-text rounded-lg hover:bg-primary/8 hover:text-primary transition-all cursor-pointer whitespace-nowrap xl:hidden"
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-text rounded-lg hover:bg-primary/8 hover:text-primary transition-all cursor-pointer whitespace-nowrap"
                           >
                             <Share2 size={14} /> Позвать друга
                           </button>
@@ -306,7 +314,7 @@ export default function Header() {
 
               {/* Mobile menu btn */}
               <button
-                className="lg:hidden flex items-center justify-center w-9 h-9 min-w-[36px] bg-transparent border-none cursor-pointer p-0 shrink-0"
+                className="xl:hidden flex items-center justify-center w-9 h-9 min-w-[36px] bg-transparent border-none cursor-pointer p-0 shrink-0"
                 onClick={() => setMenuOpen(!menuOpen)}
               >
                 {menuOpen ? <X size={22} /> : <Menu size={22} />}
@@ -318,7 +326,7 @@ export default function Header() {
 
       {/* Mobile Menu */}
       {menuOpen && (
-        <div className="fixed top-[68px] max-sm:top-14 left-0 right-0 bg-card border-b border-border shadow-lg z-[1010] flex flex-col gap-2 p-4 lg:hidden">
+        <div className="fixed top-[68px] max-sm:top-14 left-0 right-0 bg-card border-b border-border shadow-lg z-[1010] flex flex-col gap-2 p-4 xl:hidden">
           <button onClick={() => { setMenuOpen(false); scrollToSection('#products'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">Каталог</button>
           <button onClick={() => { setMenuOpen(false); scrollToSection('#features'); }} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all text-left cursor-pointer w-full">О нас</button>
           <Link to="/forums" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-text text-[15px] font-medium rounded-lg hover:bg-primary/8 hover:text-primary transition-all">Форумы</Link>

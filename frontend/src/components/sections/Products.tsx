@@ -947,12 +947,17 @@ function ProductDetailModal({ product, supplier, user, inCart, orderCount, onAdd
             )}
           </div>
           {/* Contact seller about this product — opens the support chat with the
-              product preselected as the topic. */}
+              product preselected as the topic. Members only, same as the card. */}
           <button
-            onClick={() => useSupportStore.getState().open({ startInNew: true, prefillProductId: product.id })}
+            onClick={() => {
+              if (!user) { onJoin(); return; }
+              useSupportStore.getState().open({ startInNew: true, prefillProductId: product.id });
+            }}
+            title={user ? undefined : 'Доступно участникам кооператива'}
             className="w-full mt-3 flex items-center justify-center gap-1.5 py-2.5 bg-primary/5 text-primary border border-primary/25 rounded-lg text-[13px] font-semibold cursor-pointer hover:bg-primary/10 transition-all"
           >
-            <MessageCircle size={15} /> Связаться с продавцом
+            {user ? <MessageCircle size={15} /> : <Lock size={14} className="opacity-70" />}
+            Связаться с продавцом
           </button>
         </div>
       </motion.div>
@@ -1125,15 +1130,22 @@ const ProductCard = memo(function ProductCard({ product, index, user, isQuickSes
           )}
         </div>
         {/* Contact seller — kept on the card itself (not only in the detail
-            modal), otherwise most users never discover it. */}
+            modal), otherwise most users never discover it. Members only: the
+            thread is tied to an account, so guests are sent to register. */}
         <button
           onClick={(e) => {
             e.stopPropagation();
+            if (!user) { onJoin(); return; }
             useSupportStore.getState().open({ startInNew: true, prefillProductId: product.id });
           }}
+          title={user ? undefined : 'Доступно участникам кооператива'}
           className="w-full mt-2 flex items-center justify-center gap-1.5 py-2 bg-primary/5 text-primary border border-primary/20 rounded-lg text-[12px] max-sm:text-[11px] font-semibold cursor-pointer hover:bg-primary/10 hover:border-primary/35 transition-all"
         >
-          <MessageCircle size={13} className="shrink-0" /> Связь с продавцом
+          {user ? (
+            <><MessageCircle size={13} className="shrink-0" /> Связь с продавцом</>
+          ) : (
+            <><Lock size={12} className="shrink-0 opacity-70" /> Связь с продавцом</>
+          )}
         </button>
       </div>
     </motion.div>

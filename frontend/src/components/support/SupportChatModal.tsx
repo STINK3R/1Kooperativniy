@@ -122,6 +122,8 @@ export default function SupportChatModal() {
         user_name: senderName,
         subject: finalSubject,
         text: finalText,
+        // Marks this as a "Связь с продавцом" enquiry, which is members-only.
+        product_id: selectedProduct?.id ?? null,
       });
       setSubject('');
       setText('');
