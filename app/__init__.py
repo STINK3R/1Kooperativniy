@@ -13,6 +13,20 @@ from .config import UPLOAD_DIR, FRONTEND_DIST, BASE_DIR
 from .auth import admin_token_refresh, ADMIN_TOKEN_REFRESH, _create_admin_token, _verify_admin_token
 
 
+def _bootstrap_schema():
+    """Idempotent columns the auth layer depends on."""
+    from .db import get_db
+    try:
+        with get_db() as cur:
+            cur.execute(
+                "DO $$ BEGIN "
+                "ALTER TABLE coop_users ADD COLUMN password_changed_at TIMESTAMPTZ DEFAULT NULL; "
+                "EXCEPTION WHEN duplicate_column THEN NULL; END $$;"
+            )
+    except Exception as e:
+        print(f"⚠️  Auth schema migration skipped: {e}")
+
+
 def _bootstrap_admin_password():
     """Make sure a fresh install has an admin password nobody else knows.
 
@@ -162,6 +176,7 @@ def create_app():
     app.register_blueprint(support_bp)
     app.register_blueprint(order_chat_bp)
 
+    _bootstrap_schema()
     _bootstrap_admin_password()
 
     return app

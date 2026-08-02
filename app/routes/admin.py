@@ -12,7 +12,7 @@ from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
 from ..utils import rate_limited, rate_limited_auth, check_brute_force, record_login_fail, record_login_success, hash_password, verify_password, safe_update, safe_insert, sanitize_string, validate_upload
-from ..auth import _create_admin_token, _verify_admin_token
+from ..auth import _create_admin_token, _verify_admin_token, invalidate_user_tokens
 from ..email_service import email_order_status_change, email_user_approved, email_user_blocked
 from ..config import UPLOAD_DIR
 
@@ -762,6 +762,8 @@ def api_block_user(uid):
             cur.execute("UPDATE coop_users SET is_blocked = TRUE, is_approved = FALSE WHERE id = %s", (uid,))
             cur.execute("SELECT full_name, email FROM coop_users WHERE id = %s LIMIT 1", (uid,))
             u = cur.fetchone()
+        # Cut the block through to any live session in this worker at once.
+        invalidate_user_tokens(uid)
         if u and u.get("email"):
             email_user_blocked(u["full_name"], u["email"])
         return jsonify({"ok": True})
@@ -775,6 +777,7 @@ def api_unblock_user(uid):
     try:
         with get_db() as cur:
             cur.execute("UPDATE coop_users SET is_blocked = FALSE WHERE id = %s", (uid,))
+        invalidate_user_tokens(uid)
         return jsonify({"ok": True})
     except Exception as e:
         print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")

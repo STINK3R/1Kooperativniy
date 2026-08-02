@@ -14,7 +14,7 @@ from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
 from ..utils import rate_limited, rate_limited_auth, rate_limited_email, check_brute_force, record_login_fail, record_login_success, hash_password, verify_password, sanitize_string, validate_upload, _find_forum_by_normalized_address, _ensure_local_forum, normalize_address_key
-from ..auth import create_user_token, require_auth, require_self, claimed_user_id
+from ..auth import create_user_token, require_auth, require_self, claimed_user_id, invalidate_user_tokens
 from ..email_service import email_welcome, email_order_confirmation, email_admin_new_order, email_forgot_password, email_verification_code, email_seller_new_order
 from ..config import DEVELOPMENT_FEE, UPLOAD_DIR
 
@@ -449,6 +449,7 @@ def api_update_user(user_id):
                 updates[k] = v
     if not updates:
         return jsonify({"error": "Нечего обновлять"}), 400
+    password_changed = "password" in updates
     try:
         with get_db() as cur:
             from ..utils import safe_update
@@ -459,6 +460,17 @@ def api_update_user(user_id):
             # If address changed, ensure local forum exists for the new address
             if "address" in updates and updates["address"]:
                 _ensure_local_forum(cur, updates["address"])
+            if password_changed:
+                # Kills every token issued before now — including any an
+                # attacker may be holding, which is the point of the change.
+                cur.execute(
+                    "UPDATE coop_users SET password_changed_at = NOW() WHERE id = %s",
+                    (user_id,)
+                )
+        if password_changed:
+            invalidate_user_tokens(user_id)
+            # Keep the caller signed in with a token minted after the change.
+            return jsonify({"user": user, "token": create_user_token(user_id)})
         return jsonify({"user": user})
     except Exception as e:
         return jsonify({"error": "Ошибка обновления"}), 500
@@ -528,8 +540,14 @@ def api_reset_password():
             reset = cur.fetchone()
             if not reset:
                 return jsonify({"error": "Ссылка устарела или уже использована. Запросите новую."}), 400
-            cur.execute("UPDATE coop_users SET password = %s WHERE id = %s", (hash_password(new_password), reset['user_id']))
+            cur.execute(
+                "UPDATE coop_users SET password = %s, password_changed_at = NOW() WHERE id = %s",
+                (hash_password(new_password), reset['user_id'])
+            )
             cur.execute("UPDATE coop_password_reset_tokens SET used = TRUE WHERE id = %s", (reset['id'],))
+        # A reset is how someone recovers a compromised account — every
+        # existing session must die with it.
+        invalidate_user_tokens(reset['user_id'])
         return jsonify({"success": True, "message": "Пароль успешно изменён"})
     except Exception as e:
         print(f"[/api/reset-password] error: {e}")

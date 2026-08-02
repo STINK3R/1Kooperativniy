@@ -111,6 +111,45 @@ def create_user_token(user_id: int) -> str:
     return _encode({"typ": "user", "uid": int(user_id), "ts": int(time.time())})
 
 
+# Tokens are stateless, so a password change can't delete them. Instead every
+# token is checked against the account's last password change: tokens older
+# than it are dead. The lookup is cached briefly so this doesn't add a query to
+# every single request — a revocation takes effect within PW_CACHE_TTL seconds
+# (per gunicorn worker).
+PW_CACHE_TTL = 60
+# uid -> (password_changed_at epoch, blocked, cached_at)
+_account_cache: dict[int, tuple[float, bool, float]] = {}
+
+
+def _account_state(uid: int) -> tuple[float, bool]:
+    """(last password change as epoch seconds, is_blocked) for an account."""
+    now = time.time()
+    hit = _account_cache.get(uid)
+    if hit and now - hit[2] < PW_CACHE_TTL:
+        return hit[0], hit[1]
+    try:
+        from .db import get_db
+        with get_db() as cur:
+            cur.execute(
+                "SELECT password_changed_at, is_blocked FROM coop_users WHERE id = %s LIMIT 1",
+                (uid,)
+            )
+            row = cur.fetchone()
+        changed = row.get("password_changed_at") if row else None
+        state = (changed.timestamp() if changed else 0.0, bool(row and row.get("is_blocked")))
+    except Exception:
+        # DB down or column not migrated yet — keep the last known answer
+        # rather than logging the whole site out.
+        return (hit[0], hit[1]) if hit else (0.0, False)
+    _account_cache[uid] = (state[0], state[1], now)
+    return state
+
+
+def invalidate_user_tokens(user_id: int) -> None:
+    """Drop the cached account state so a change applies immediately here."""
+    _account_cache.pop(int(user_id), None)
+
+
 def auth_user_id() -> int | None:
     """Authenticated member id from the signed token, or None for guests."""
     cached = getattr(g, '_auth_uid', False)
@@ -125,6 +164,12 @@ def auth_user_id() -> int | None:
                 uid = int(payload.get("uid"))
             except (TypeError, ValueError):
                 uid = None
+            if uid is not None:
+                changed_at, blocked = _account_state(uid)
+                if blocked or payload.get("ts", 0) < changed_at:
+                    # Issued before the password changed, or the account was
+                    # blocked since. Either way the session is over.
+                    uid = None
     g._auth_uid = uid
     return uid
 

@@ -87,7 +87,11 @@ export async function loginUser(email: string, password: string): Promise<{ user
 
 export async function updateUser(id: number, updates: Partial<User & { password?: string }>): Promise<{ user?: User; error?: string }> {
   try {
-    return await _patch(`/api/user/${id}`, updates);
+    // Changing the password invalidates every older token, so the server hands
+    // back a fresh one to keep this session alive.
+    const res = await _patch<{ user?: User; token?: string }>(`/api/user/${id}`, updates);
+    if (res.token) setToken(res.token);
+    return res;
   } catch (e: unknown) {
     return { error: (e as Error).message };
   }
