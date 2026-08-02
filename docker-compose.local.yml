@@ -1,6 +1,7 @@
 # Локальная разработка — без SSL, без Let's Encrypt
 # Запуск: docker compose -f docker-compose.local.yml up --build
-# Сайт: http://localhost | Админка: http://localhost:5000/admin.html | Adminer: http://localhost:8080
+# Сайт: http://localhost | Админка: http://localhost/admin | Adminer: http://localhost:8080
+# Локальные креды намеренно оставлены дефолтными — .env для запуска не нужен.
 
 services:
   db:

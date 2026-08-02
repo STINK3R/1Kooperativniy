@@ -5,7 +5,9 @@ services:
     environment:
       POSTGRES_DB: coop
       POSTGRES_USER: coop
-      POSTGRES_PASSWORD: coop
+      # Only applied when the volume is first created. On an existing database
+      # the password is whatever ALTER USER set — keep this in sync with it.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
@@ -24,7 +26,9 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://coop:coop@db:5432/coop
+      # Full URL from .env — special characters in the password must be
+      # percent-encoded there (@ → %40, : → %3A, / → %2F, # → %23).
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
       PORT: "5000"
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -34,7 +38,8 @@ services:
       ADMIN_NOTIFY_EMAIL: ${ADMIN_NOTIFY_EMAIL:-}
       # No default on purpose — compose must fail loudly rather than boot the
       # API with a signing key that is public in this repo.
-      SERVER_SECRET: ${SERVER_SECRET:?set SERVER_SECRET in .env — generate with: python -c "import secrets; print(secrets.token_urlsafe(48))"}
+      # Generate one with:  openssl rand -hex 32
+      SERVER_SECRET: '${SERVER_SECRET:?set SERVER_SECRET in .env, see .env.example}'
       WEBSITE_URL: ${WEBSITE_URL:-http://localhost}
       SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
@@ -74,7 +79,7 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://coop:coop@db:5432/coop
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_ADMIN_CHAT_IDS: ${TELEGRAM_ADMIN_CHAT_IDS:-}
       WEBSITE_URL: ${WEBSITE_URL:-http://localhost}
