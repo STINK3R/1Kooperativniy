@@ -107,19 +107,26 @@ export default function Header() {
                 </div>
               </div>
             ) : (
-              /* shrink-0: the brand used to be the only flexible item in the
+              /* Two sibling links, not one wrapping the other: the tel: link
+                 used to sit inside the logo <Link>, which is invalid HTML —
+                 React flagged it and browsers reparent the nodes.
+                 shrink-0 because the brand was the only flexible item in the
                  row, so every extra pill (VIP, Продавец, …) squeezed the title
                  and wrapped the phone number character by character. */
-              <Link to="/" className="flex items-center gap-2 shrink-0 max-sm:shrink max-sm:min-w-0">
-                <img src="/logo.png" alt="logo" className="w-9 h-9 shrink-0" />
+              <div className="flex items-center gap-2 shrink-0 max-sm:shrink max-sm:min-w-0">
+                <Link to="/" className="shrink-0" aria-label="На главную">
+                  <img src="/logo.svg" alt="Кооператив Кокон" className="w-9 h-9" />
+                </Link>
                 <div className="max-sm:min-w-0">
-                  <h1 className="text-[17px] font-extrabold text-primary leading-none max-sm:text-[14px] whitespace-nowrap max-sm:truncate">Кооператив Кокон</h1>
-                  <a href="tel:+79361231230" onClick={(e) => e.stopPropagation()} className="flex items-center gap-1 mt-0.5 text-[11px] max-sm:text-[10px] font-semibold text-orange-500 hover:text-orange-600 transition-colors whitespace-nowrap">
+                  <Link to="/" className="block">
+                    <h1 className="text-[17px] font-extrabold text-primary leading-none max-sm:text-[14px] whitespace-nowrap max-sm:truncate">Кооператив Кокон</h1>
+                  </Link>
+                  <a href="tel:+79361231230" className="flex items-center gap-1 mt-0.5 text-[11px] max-sm:text-[10px] font-semibold text-orange-500 hover:text-orange-600 transition-colors whitespace-nowrap overflow-hidden">
                     <Phone size={10} strokeWidth={2.5} className="shrink-0" />
                     +7 936 123-123-0
                   </a>
                 </div>
-              </Link>
+              </div>
             )}
 
             {/* Desktop nav — compact pills, no wrapping.
@@ -296,7 +303,9 @@ export default function Header() {
                   {quickOrdersEnabled && (
                     <button
                       onClick={openCodeModal}
-                      className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-50 border border-amber-200 text-amber-700 rounded-full text-[13px] font-semibold hover:bg-amber-100 transition-all cursor-pointer max-sm:px-2.5 max-sm:py-1.5 max-sm:text-[11px]"
+                      /* Hidden on phones — the burger menu carries the same
+                         action, and the header needs the room for the brand. */
+                      className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-50 border border-amber-200 text-amber-700 rounded-full text-[13px] font-semibold hover:bg-amber-100 transition-all cursor-pointer max-sm:hidden"
                     >
                       <Zap size={14} />
                       <span className="max-sm:hidden">Быстрый заказ</span>

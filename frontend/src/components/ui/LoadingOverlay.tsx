@@ -16,8 +16,8 @@ export default function LoadingOverlay({ visible }: Props) {
         >
           <div className="flex items-center gap-3.5">
             <img
-              src="/logo.png"
-              alt="logo"
+              src="/logo.svg"
+              alt=""
               className="w-10 h-10 animate-pulse"
             />
             <span className="text-2xl font-extrabold text-primary">Кооператив Кокон</span>

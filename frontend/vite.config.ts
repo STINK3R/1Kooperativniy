@@ -13,7 +13,7 @@ export default defineConfig({
       // просто не грузится. Так мы избегаем багов со stale-кешем.
       registerType: 'autoUpdate',
       injectRegister: false, // регистрируем вручную в main.tsx
-      includeAssets: ['favicon.ico', 'logo.png', 'logo-vip.png'],
+      includeAssets: ['favicon.ico', 'logo.svg', 'logo.png', 'logo-192.png', 'logo-maskable.png', 'logo-vip.png'],
       manifest: {
         id: '/',
         name: 'Кооператив Кокон — Закрытый потребительский кооператив',
@@ -30,9 +30,11 @@ export default defineConfig({
         theme_color: '#6BA5D7',
         categories: ['shopping', 'food', 'lifestyle'],
         icons: [
-          { src: '/logo.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/logo-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: '/logo.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/logo.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          // Maskable icons get cropped to the launcher's shape, so this one has
+          // a wider safe zone and an opaque background of its own.
+          { src: '/logo-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {

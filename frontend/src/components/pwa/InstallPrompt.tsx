@@ -120,7 +120,7 @@ export default function InstallPrompt() {
           >
             <div className="flex items-start gap-3 p-4">
               <div className="w-11 h-11 rounded-xl overflow-hidden shrink-0 bg-white border border-border flex items-center justify-center">
-                <img src="/logo.png" alt="" className="w-10 h-10 object-contain" />
+                <img src="/logo.svg" alt="" className="w-10 h-10 object-contain" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="text-[14px] font-semibold text-text leading-tight">

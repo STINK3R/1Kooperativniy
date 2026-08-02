@@ -11,7 +11,9 @@ export default function MusicPlayer() {
 
   return (
     <div className="flex items-center gap-1 bg-primary/8 border-[1.5px] border-primary/20 rounded-3xl px-2.5 py-1 max-w-[220px] max-[900px]:max-w-none max-[900px]:px-1.5 max-[600px]:gap-0.5 max-[600px]:px-1 max-[480px]:border-none max-[480px]:bg-transparent max-[480px]:p-0">
-      <button onClick={prev} className="w-7 h-7 border-none bg-transparent cursor-pointer text-primary rounded-full flex items-center justify-center text-xs hover:bg-primary/15 transition-all max-[600px]:w-6 max-[600px]:h-6 max-[480px]:w-[22px] max-[480px]:h-[22px]">
+      {/* Prev/next drop out on phones: the header only has ~350px there and the
+          brand was losing the fight for it. Play/pause stays. */}
+      <button onClick={prev} className="w-7 h-7 border-none bg-transparent cursor-pointer text-primary rounded-full flex items-center justify-center text-xs hover:bg-primary/15 transition-all max-sm:hidden">
         <SkipBack size={12} />
       </button>
       <button
@@ -20,7 +22,7 @@ export default function MusicPlayer() {
       >
         {playing ? <Pause size={13} /> : <Music size={13} />}
       </button>
-      <button onClick={next} className="w-7 h-7 border-none bg-transparent cursor-pointer text-primary rounded-full flex items-center justify-center text-xs hover:bg-primary/15 transition-all max-[600px]:w-6 max-[600px]:h-6 max-[480px]:w-[22px] max-[480px]:h-[22px]">
+      <button onClick={next} className="w-7 h-7 border-none bg-transparent cursor-pointer text-primary rounded-full flex items-center justify-center text-xs hover:bg-primary/15 transition-all max-sm:hidden">
         <SkipForward size={12} />
       </button>
       {track && (

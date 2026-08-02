@@ -42,7 +42,7 @@ export default function InstallGuideModal({ open, onClose }: Props) {
             {/* Header */}
             <div className="flex items-center gap-3 p-4 pb-2 border-b border-border">
               <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 bg-white border border-border flex items-center justify-center">
-                <img src="/logo.png" alt="" className="w-9 h-9 object-contain" />
+                <img src="/logo.svg" alt="" className="w-9 h-9 object-contain" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="text-[15px] font-bold text-text">Установить приложение</div>

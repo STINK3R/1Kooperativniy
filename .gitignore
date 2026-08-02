@@ -1,5 +1,7 @@
-# Environment secrets
+# Environment secrets (.env.example is tracked on purpose)
 .env
+.env.local
+.env.*.local
 
 # Private docs
 Howtouse.md
