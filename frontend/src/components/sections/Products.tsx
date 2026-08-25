@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect, useCallback, memo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Star, ChevronDown, ChevronRight, Lock, UserPlus, ShoppingCart, Check, Clock, Truck, Package, X, AlertTriangle, CreditCard, MessageCircle } from 'lucide-react';
+import { Search, Star, ChevronDown, ChevronRight, Lock, UserPlus, ShoppingCart, Check, Clock, Truck, Package, X, AlertTriangle, CreditCard, MessageCircle, Maximize2 } from 'lucide-react';
+import Lightbox from '../ui/Lightbox';
 import SubscriptionDetailModal from './SubscriptionDetail';
 import { useAppStore, useAuthStore, useCartStore, useNotificationStore, useQuickOrderStore } from '../../store';
 import { useSupportStore } from '../../store/support';
@@ -8,6 +9,7 @@ import { formatPrice, getBadgePriority } from '../../utils/format';
 import { API_BASE, fetchUserSubscriptions, uploadFile } from '../../api/client';
 import type { ProductSubscription } from '../../api/client';
 import type { Product, Supplier, UserSubscription } from '../../types';
+import useScrollLock from '../../hooks/useScrollLock';
 
 const PRODUCTS_PER_LOAD = 8;
 
@@ -805,6 +807,7 @@ function BoxWarningBanner({ product, orderCount, user, compact = false }: { prod
 /* ── Image Slider for Product Modal ── */
 function ImageSlider({ images, mainUrl, name }: { images?: { url: string; is_main?: boolean }[]; mainUrl?: string | null; name: string }) {
   const [idx, setIdx] = useState(0);
+  const [zoomOpen, setZoomOpen] = useState(false);
   const allImages = useMemo(() => {
     const imgs: string[] = [];
     if (images && images.length > 0) {
@@ -821,8 +824,26 @@ function ImageSlider({ images, mainUrl, name }: { images?: { url: string; is_mai
   }
 
   return (
-    <div className="relative w-full h-64 bg-black/5 rounded-t-2xl overflow-hidden">
-      <img src={allImages[idx]} alt={name} className="w-full h-full object-cover transition-opacity duration-300" />
+    <div className="relative w-full h-64 bg-bg rounded-t-2xl overflow-hidden">
+      {/* object-contain, not cover: cropping the photo cut off the top and
+          bottom of tall product shots. Click opens the zoomable viewer. */}
+      <img
+        src={allImages[idx]}
+        alt={name}
+        onClick={(e) => { e.stopPropagation(); setZoomOpen(true); }}
+        title="Открыть фото"
+        className="w-full h-full object-contain transition-opacity duration-300 cursor-zoom-in"
+      />
+      <button
+        onClick={(e) => { e.stopPropagation(); setZoomOpen(true); }}
+        aria-label="Открыть фото"
+        className="absolute top-2 left-2 w-8 h-8 rounded-full bg-white/85 backdrop-blur flex items-center justify-center text-text hover:bg-white transition-all cursor-pointer z-10 shadow-md border-none"
+      >
+        <Maximize2 size={15} />
+      </button>
+      {zoomOpen && (
+        <Lightbox images={allImages} startIndex={idx} alt={name} onClose={() => setZoomOpen(false)} />
+      )}
       {allImages.length > 1 && (
         <>
           <button onClick={(e) => { e.stopPropagation(); setIdx(i => (i - 1 + allImages.length) % allImages.length); }} className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 bg-white/80 backdrop-blur rounded-full flex items-center justify-center text-text hover:bg-white transition-all cursor-pointer z-10 shadow-md">
@@ -849,10 +870,7 @@ function ProductDetailModal({ product, supplier, user, inCart, orderCount, onAdd
 }) {
   const unavailable = product.is_available === false;
 
-  useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
-  }, []);
+  useScrollLock(true);
 
   return (
     <motion.div

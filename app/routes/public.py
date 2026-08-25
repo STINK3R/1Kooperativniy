@@ -13,7 +13,7 @@ import string
 from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
-from ..utils import rate_limited, rate_limited_auth, rate_limited_email, check_brute_force, record_login_fail, record_login_success, hash_password, verify_password, sanitize_string, validate_upload, _find_forum_by_normalized_address, _ensure_local_forum, normalize_address_key
+from ..utils import rate_limited, rate_limited_auth, rate_limited_email, check_brute_force, record_login_fail, record_login_success, hash_password, verify_password, sanitize_string, validate_upload, _find_forum_by_normalized_address, _ensure_local_forum, normalize_address_key, sanitize_image_urls
 from ..auth import create_user_token, require_auth, require_self, claimed_user_id, invalidate_user_tokens
 from ..email_service import email_welcome, email_order_confirmation, email_admin_new_order, email_forgot_password, email_verification_code, email_seller_new_order
 from ..config import DEVELOPMENT_FEE, UPLOAD_DIR
@@ -1031,6 +1031,7 @@ def api_add_review():
         return auth_err
     text = sanitize_string(d.get("text") or "", 2000)
     rating = min(5, max(1, int(d.get("rating", 5))))
+    images = sanitize_image_urls(d.get("images"))
     if not user_id or not text:
         return jsonify({"error": "Заполните текст отзыва"}), 400
     try:
@@ -1039,8 +1040,8 @@ def api_add_review():
             u = cur.fetchone()
             user_name = u["full_name"] if u else ""
             cur.execute(
-                "INSERT INTO coop_reviews (user_id, user_name, text, rating) VALUES (%s, %s, %s, %s) RETURNING *",
-                (user_id, user_name, text, rating)
+                "INSERT INTO coop_reviews (user_id, user_name, text, rating, images) VALUES (%s, %s, %s, %s, %s) RETURNING *",
+                (user_id, user_name, text, rating, images)
             )
             result = _row_to_dict(cur.fetchone())
         return jsonify(result)

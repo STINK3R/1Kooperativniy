@@ -1,0 +1,24 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../includes/bootstrap.php';
+require_post();
+$user = require_auth(true);
+$data = input_json();
+verify_csrf($data['csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null));
+$uid = (int)$user['id'];
+$friendId = (int)($data['friend_id'] ?? 0);
+$message = trim(preg_replace('/\s+/u',' ',(string)($data['message'] ?? '')) ?? '');
+if ($friendId <= 0 || $friendId === $uid) json_response(['ok'=>false,'error'=>'Некорректный получатель.'],422);
+if ($message === '' || mb_strlen($message) > 500) json_response(['ok'=>false,'error'=>'Сообщение должно содержать от 1 до 500 символов.'],422);
+$target = player_public_data($friendId);
+if (!$target || (int)$target['is_banned'] === 1) json_response(['ok'=>false,'error'=>'Игрок недоступен.'],404);
+if (users_have_block_relation($uid,$friendId)) json_response(['ok'=>false,'error'=>'Личная переписка недоступна из-за чёрного списка.'],403);
+$stmt = db()->prepare('SELECT created_at FROM private_messages WHERE sender_id=? ORDER BY id DESC LIMIT 1');
+$stmt->execute([$uid]);
+$last = $stmt->fetchColumn();
+if ($last && strtotime((string)$last) > time()-1) json_response(['ok'=>false,'error'=>'Не отправляйте сообщения слишком часто.'],429);
+$stmt = db()->prepare('INSERT INTO private_messages (sender_id,receiver_id,message) VALUES (?,?,?)');
+$stmt->execute([$uid,$friendId,$message]);
+$messageId = (int)db()->lastInsertId();
+create_notification(db(),$friendId,'private_message','Новое личное сообщение',(string)$user['username'].' написал вам в личный чат.','/friends.php?open='.$uid,'private-message:'.$messageId);
+json_response(['ok'=>true]);

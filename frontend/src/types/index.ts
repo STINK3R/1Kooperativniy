@@ -113,6 +113,8 @@ export interface Review {
   text: string;
   rating: number;
   created_at: string;
+  /** JSON array of /uploads/... urls as stored by the API. */
+  images?: string | string[] | null;
 }
 
 export interface Admin {
@@ -163,6 +165,7 @@ export interface SupportMessage {
   sender_name: string;
   text: string;
   created_at: string;
+  images?: string | string[] | null;
 }
 
 export interface OrderChatMessage {
@@ -172,6 +175,7 @@ export interface OrderChatMessage {
   sender_name: string;
   text: string;
   created_at: string;
+  images?: string | string[] | null;
 }
 
 export interface OrderChatSummary {

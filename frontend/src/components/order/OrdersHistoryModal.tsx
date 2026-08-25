@@ -3,6 +3,7 @@ import { Clock, Package, CheckCircle, X, ShoppingBag, Loader2, Crown, ChevronDow
 import { motion, AnimatePresence } from 'framer-motion';
 import { useOrderStore, useAuthStore } from '../../store';
 import { formatPrice, formatDate } from '../../utils/format';
+import useScrollLock from '../../hooks/useScrollLock';
 
 const STATUS_MAP: Record<string, { label: string; color: string; bg: string; icon: typeof Clock }> = {
   new: { label: 'Новый', color: 'text-blue-600', bg: 'bg-blue-50', icon: Clock },
@@ -38,15 +39,7 @@ export default function OrdersHistoryModal({ open, onClose }: Props) {
     }
   }, [open, user, loadOrders]);
 
-  // Lock body scroll when modal is open
-  useEffect(() => {
-    if (open) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => { document.body.style.overflow = ''; };
-  }, [open]);
+  useScrollLock(open);
 
   return (
     <AnimatePresence>

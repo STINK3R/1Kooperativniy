@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { formatPrice } from '../../utils/format';
 import { useAuthStore } from '../../store';
 import type { Subscription } from '../../types';
+import useScrollLock from '../../hooks/useScrollLock';
 
 interface Props {
   sub: Subscription | null;
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export default function SubscriptionDetailModal({ sub, open, onClose }: Props) {
+  useScrollLock(open);
   const user = useAuthStore((s) => s.user);
   if (!sub) return null;
 

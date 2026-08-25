@@ -3,8 +3,15 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Star, ChevronLeft, ChevronRight, Send, X, MessageSquarePlus } from 'lucide-react';
 import { useAppStore, useAuthStore, useNotificationStore } from '../../store';
 import { addReview } from '../../api/client';
+import ImageUploader from '../ui/ImageUploader';
+import AttachedImages from '../ui/AttachedImages';
 import { formatDate } from '../../utils/format';
 import type { Review } from '../../types';
+import useScrollLock from '../../hooks/useScrollLock';
+
+const AUTO_ROTATE_MS = 5000;
+/** How long auto-rotation stays off after the reader touches the carousel. */
+const MANUAL_PAUSE_MS = 45000;
 
 export default function Reviews() {
   const { reviews, loadReviews } = useAppStore();
@@ -13,31 +20,40 @@ export default function Reviews() {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [text, setText] = useState('');
   const [rating, setRating] = useState(5);
+  const [images, setImages] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  useScrollLock(modalOpen);
+  // Auto-rotation must not yank the carousel out from under the reader: it
+  // stops entirely while a photo is open, and stands down for a while after
+  // any manual paging.
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const pausedUntilRef = useRef(0);
+  const pauseAuto = () => { pausedUntilRef.current = Date.now() + MANUAL_PAUSE_MS; };
 
   useEffect(() => {
     loadReviews();
   }, [loadReviews]);
 
   useEffect(() => {
-    if (reviews.length <= 1) return;
-    intervalRef.current = setInterval(() => {
+    if (reviews.length <= 1 || viewerOpen) return;
+    const timer = setInterval(() => {
+      if (Date.now() < pausedUntilRef.current) return;
       setCurrentIdx(i => (i + 1) % reviews.length);
-    }, 5000);
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
-  }, [reviews.length]);
+    }, AUTO_ROTATE_MS);
+    return () => clearInterval(timer);
+  }, [reviews.length, viewerOpen]);
 
   const handleSubmit = async () => {
     if (!user) return;
     if (!text.trim()) { show('Напишите отзыв', 'error'); return; }
     setSubmitting(true);
-    const result = await addReview({ user_id: user.id, text: text.trim(), rating });
+    const result = await addReview({ user_id: user.id, text: text.trim(), rating, images });
     setSubmitting(false);
     if (result) {
       setText('');
       setRating(5);
+      setImages([]);
       loadReviews();
       show('Отзыв добавлен!', 'success');
     } else {
@@ -45,8 +61,8 @@ export default function Reviews() {
     }
   };
 
-  const prev = () => setCurrentIdx(i => (i - 1 + reviews.length) % reviews.length);
-  const next = () => setCurrentIdx(i => (i + 1) % reviews.length);
+  const prev = () => { pauseAuto(); setCurrentIdx(i => (i - 1 + reviews.length) % reviews.length); };
+  const next = () => { pauseAuto(); setCurrentIdx(i => (i + 1) % reviews.length); };
 
   return (
     <section id="reviews" className="py-16 bg-bg max-sm:py-10">
@@ -64,7 +80,10 @@ export default function Reviews() {
         {reviews.length > 0 ? (
           <div className="relative max-w-2xl mx-auto mb-10">
             <div className="overflow-hidden rounded-2xl bg-white border border-border shadow-sm">
-              <ReviewCard review={reviews[currentIdx]} />
+              <ReviewCard
+                review={reviews[currentIdx]}
+                onViewerChange={(open) => { setViewerOpen(open); if (!open) pauseAuto(); }}
+              />
             </div>
             {reviews.length > 1 && (
               <>
@@ -78,7 +97,7 @@ export default function Reviews() {
                   {reviews.map((_, i) => (
                     <button
                       key={i}
-                      onClick={() => setCurrentIdx(i)}
+                      onClick={() => { pauseAuto(); setCurrentIdx(i); }}
                       className={`w-2 h-2 rounded-full transition-all cursor-pointer ${i === currentIdx ? 'bg-primary w-6' : 'bg-border'}`}
                     />
                   ))}
@@ -151,6 +170,18 @@ export default function Reviews() {
                   placeholder="Расскажите о вашем опыте..."
                   className="w-full p-3.5 border-[1.5px] border-border rounded-xl text-sm text-text bg-white resize-y min-h-[100px] focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_rgba(107,165,215,0.1)] transition-all font-[inherit]"
                 />
+                {user && (
+                  <div className="mt-3">
+                    <span className="block text-[13px] font-semibold text-text mb-1.5">Фото (необязательно)</span>
+                    <ImageUploader
+                      value={images}
+                      onChange={setImages}
+                      userId={user.id}
+                      prefix="review"
+                      max={4}
+                    />
+                  </div>
+                )}
                 <button
                   onClick={async () => {
                     await handleSubmit();
@@ -172,7 +203,7 @@ export default function Reviews() {
   );
 }
 
-function ReviewCard({ review }: { review: Review }) {
+function ReviewCard({ review, onViewerChange }: { review: Review; onViewerChange?: (open: boolean) => void }) {
   return (
     <div className="p-8 max-sm:p-5">
       <div className="flex items-center gap-3 mb-4">
@@ -190,6 +221,7 @@ function ReviewCard({ review }: { review: Review }) {
         </div>
       </div>
       <p className="text-sm text-text leading-relaxed">{review.text}</p>
+      <AttachedImages images={review.images} className="mt-3" onViewerChange={onViewerChange} />
     </div>
   );
 }

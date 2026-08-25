@@ -5,9 +5,11 @@ import { useQuickOrderStore, useCartStore, useNotificationStore } from '../../st
 import { submitQuickOrder } from '../../api/client';
 import { formatPrice } from '../../utils/format';
 import { formatPhoneDisplay, handlePhoneChange, getPhoneDigits } from '../../utils/phone';
+import useScrollLock from '../../hooks/useScrollLock';
 
 export default function QuickOrderCheckoutModal() {
   const { checkoutModalOpen, closeQuickCheckout, quickCode, endQuickSession } = useQuickOrderStore();
+  useScrollLock(checkoutModalOpen);
   const { items, total } = useCartStore();
   const show = useNotificationStore((s) => s.show);
 

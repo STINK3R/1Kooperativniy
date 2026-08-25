@@ -1,5 +1,6 @@
 import { X, Share, MoreVertical, Plus, ArrowUp } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
+import useScrollLock from '../../hooks/useScrollLock';
 
 interface Props {
   open: boolean;
@@ -18,6 +19,7 @@ function isAndroid() {
 }
 
 export default function InstallGuideModal({ open, onClose }: Props) {
+  useScrollLock(open);
   const ios = isIos();
   const android = isAndroid();
 

@@ -9,7 +9,7 @@ is decided here from the caller's token: a client that simply asks to post as
 from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
-from ..utils import rate_limited, sanitize_string
+from ..utils import rate_limited, sanitize_string, sanitize_image_urls
 from ..auth import auth_user_id, require_self, claimed_user_id, is_admin_request
 
 bp = Blueprint('support', __name__)
@@ -51,6 +51,7 @@ def api_create_ticket():
     user_name = sanitize_string(d.get("user_name") or "", 255)
     subject = sanitize_string(d.get("subject") or "", 300)
     text = sanitize_string(d.get("text") or "", 5000)
+    images = sanitize_image_urls(d.get("images"))
     if not subject or not text:
         return jsonify({"error": "Заполните тему и текст обращения"}), 400
     # Product enquiries ("Связь с продавцом") are a members-only channel — the
@@ -66,8 +67,8 @@ def api_create_ticket():
             )
             ticket = _row_to_dict(cur.fetchone())
             cur.execute(
-                "INSERT INTO coop_support_messages (ticket_id, sender_type, sender_name, text) VALUES (%s, 'user', %s, %s) RETURNING *",
-                (ticket['id'], user_name, text)
+                "INSERT INTO coop_support_messages (ticket_id, sender_type, sender_name, text, images) VALUES (%s, 'user', %s, %s, %s) RETURNING *",
+                (ticket['id'], user_name, text, images)
             )
             msg = _row_to_dict(cur.fetchone())
         return jsonify({"ticket": ticket, "message": msg})
@@ -111,7 +112,8 @@ def api_add_ticket_message(tid):
     d = request.json or {}
     sender_name = sanitize_string(d.get("sender_name") or "", 255)
     text = sanitize_string(d.get("text") or "", 5000)
-    if not text:
+    images = sanitize_image_urls(d.get("images"))
+    if not text and images == "[]":
         return jsonify({"error": "Напишите сообщение"}), 400
     try:
         with get_db() as cur:
@@ -121,8 +123,8 @@ def api_add_ticket_message(tid):
             # Derived from the token, never taken from the request body.
             sender_type = 'admin' if is_admin_request() else 'user'
             cur.execute(
-                "INSERT INTO coop_support_messages (ticket_id, sender_type, sender_name, text) VALUES (%s, %s, %s, %s) RETURNING *",
-                (tid, sender_type, sender_name, text)
+                "INSERT INTO coop_support_messages (ticket_id, sender_type, sender_name, text, images) VALUES (%s, %s, %s, %s, %s) RETURNING *",
+                (tid, sender_type, sender_name, text, images)
             )
             msg = _row_to_dict(cur.fetchone())
             cur.execute("UPDATE coop_support_tickets SET updated_at = NOW() WHERE id = %s", (tid,))

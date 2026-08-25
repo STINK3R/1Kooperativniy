@@ -1,10 +1,13 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Crown, ShoppingCart, Lock, ArrowLeft, Check, X, Minus, Plus, Trash2, Sparkles, Heart, TrendingDown, Gem, Search, Star, Globe, MapPin, ArrowRight, CreditCard, ChevronRight } from 'lucide-react';
+import { Crown, ShoppingCart, Lock, ArrowLeft, Check, X, Minus, Plus, Trash2, Sparkles, Heart, TrendingDown, Gem, Search, Star, Globe, MapPin, ArrowRight, CreditCard, ChevronRight, Truck, Clock, Package, MessageCircle, Maximize2 } from 'lucide-react';
+import Lightbox from '../ui/Lightbox';
+import { useSupportStore } from '../../store/support';
 import { useAuthStore, useNotificationStore } from '../../store';
 import { API_BASE } from '../../api/client';
 import { formatPrice } from '../../utils/format';
 import { Link } from 'react-router-dom';
+import useScrollLock from '../../hooks/useScrollLock';
 
 interface VipProduct {
   id: number;
@@ -16,8 +19,32 @@ interface VipProduct {
   category_id?: number | null;
   subcategory_id?: number | null;
   badge?: string | null;
+  supplier_id?: number | null;
+  is_adult?: boolean;
+  product_type?: string;
+  box_size?: number | null;
+  pack_quantity?: number | null;
+  pack_weight_kg?: number | null;
+  gallery_urls?: string | string[] | null;
+  is_seller_product?: boolean;
+  seller_name?: string | null;
 }
 interface Category { id: number; name: string; }
+interface Supplier { id: number; name: string; delivery_day?: string; assembly_date?: string; }
+
+/** Main image plus any gallery photos, deduplicated. */
+function productImages(p: VipProduct): string[] {
+  const urls: string[] = [];
+  if (p.image_url) urls.push(p.image_url);
+  let gallery: unknown = p.gallery_urls;
+  if (typeof gallery === 'string') {
+    try { gallery = JSON.parse(gallery); } catch { gallery = []; }
+  }
+  if (Array.isArray(gallery)) {
+    for (const g of gallery) if (typeof g === 'string' && g && !urls.includes(g)) urls.push(g);
+  }
+  return urls;
+}
 interface Subcategory { id: number; category_id: number; name: string; }
 
 const vipBadges: Record<string, { label: string; icon: typeof Crown; colors: string }> = {
@@ -48,6 +75,9 @@ export default function VipCatalog() {
   const [activeCategory, setActiveCategory] = useState<string | null>('__aktual__');
   const [activeSubcategory, setActiveSubcategory] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [zoomImages, setZoomImages] = useState<string[] | null>(null);
+  const openSupport = useSupportStore((s) => s.open);
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
@@ -61,6 +91,7 @@ export default function VipCatalog() {
       if (data) {
         setCategories(data.categories || []);
         setSubcategories(data.subcategories || []);
+        setSuppliers(data.suppliers || []);
       }
       setVipSubscriptions(Array.isArray(vipSubs) ? vipSubs : []);
     }).catch(() => {}).finally(() => setLoading(false));
@@ -154,10 +185,7 @@ export default function VipCatalog() {
     setSubmitting(false);
   };
 
-  useEffect(() => {
-    document.body.style.overflow = (cartOpen || selectedProduct) ? 'hidden' : '';
-    return () => { document.body.style.overflow = ''; };
-  }, [cartOpen, selectedProduct]);
+  useScrollLock(cartOpen || !!selectedProduct);
 
   const [selectedSubPlan, setSelectedSubPlan] = useState<any>(null);
   const availCount = products.filter(p => p.is_available !== false).length;
@@ -472,9 +500,14 @@ export default function VipCatalog() {
                   {/* Image — same ratio as regular cards */}
                   <div className="w-full pt-[70%] relative bg-bg overflow-hidden">
                     {product.image_url ? (
-                      <img src={product.image_url} alt={product.name} className="absolute inset-0 w-full h-full object-contain" loading="lazy" />
+                      <img src={product.image_url} alt={product.name} className={`absolute inset-0 w-full h-full object-contain ${product.is_adult ? 'blur-lg' : ''}`} loading="lazy" />
                     ) : (
                       <div className="absolute inset-0 flex items-center justify-center text-5xl text-border">📷</div>
+                    )}
+                    {product.is_adult && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                        <span className="text-white text-sm font-bold bg-red-600/80 px-3 py-1 rounded-full">18+</span>
+                      </div>
                     )}
                   </div>
 
@@ -482,6 +515,29 @@ export default function VipCatalog() {
                   <div className="p-4 flex-1 flex flex-col gap-1 max-sm:p-3">
                     <div className="text-[15px] font-bold text-text leading-snug max-sm:text-[13px] hover:text-amber-700 transition-colors line-clamp-2">{product.name}</div>
                     <div className="flex-1" />
+                    {(() => {
+                      const sup = suppliers.find(x => x.id === product.supplier_id);
+                      if (!sup) return null;
+                      return (
+                        <div className="flex flex-col gap-0.5 mt-0.5">
+                          {sup.delivery_day && (
+                            <div className="flex items-center gap-1.5 text-[11px] max-sm:text-[9px] text-muted">
+                              <Truck size={10} className="text-amber-600" /> Доставка: {sup.delivery_day}
+                            </div>
+                          )}
+                          {sup.assembly_date && (
+                            <div className="flex items-center gap-1.5 text-[11px] max-sm:text-[9px] font-semibold text-secondary">
+                              <Clock size={10} /> Сборка: {sup.assembly_date}!
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+                    {product.product_type === 'box' && product.box_size && (
+                      <div className="flex items-center gap-1.5 text-[11px] max-sm:text-[9px] font-semibold text-blue-700 bg-blue-50 rounded-md px-2 py-1 mt-1">
+                        <Package size={10} /> Коробка — {product.box_size} шт.
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-2.5 mt-auto pt-3 border-t border-border max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
                       <div>
                         <div className="text-base font-extrabold text-primary leading-tight">
@@ -700,11 +756,35 @@ export default function VipCatalog() {
                 <button onClick={() => setSelectedProduct(null)} className="absolute top-4 right-4 w-8 h-8 bg-white/80 backdrop-blur rounded-full flex items-center justify-center text-muted hover:text-danger transition z-10 cursor-pointer">
                   <X size={16} />
                 </button>
-                {selectedProduct.image_url ? (
-                  <img src={selectedProduct.image_url} alt={selectedProduct.name} className="w-full h-64 max-sm:h-48 object-cover rounded-t-2xl" />
-                ) : (
-                  <div className="w-full h-48 bg-bg flex items-center justify-center text-6xl text-border rounded-t-2xl">📷</div>
-                )}
+                {(() => {
+                  const imgs = productImages(selectedProduct);
+                  if (!imgs.length) {
+                    return <div className="w-full h-48 bg-bg flex items-center justify-center text-6xl text-border rounded-t-2xl">📷</div>;
+                  }
+                  return (
+                    <div className="relative w-full h-64 max-sm:h-48 bg-bg rounded-t-2xl overflow-hidden">
+                      {/* object-contain so tall photos aren't cropped; click zooms */}
+                      <img
+                        src={imgs[0]}
+                        alt={selectedProduct.name}
+                        onClick={() => setZoomImages(imgs)}
+                        className={`w-full h-full object-contain cursor-zoom-in ${selectedProduct.is_adult ? 'blur-lg' : ''}`}
+                      />
+                      <button
+                        onClick={() => setZoomImages(imgs)}
+                        aria-label="Открыть фото"
+                        className="absolute top-2 left-2 w-8 h-8 rounded-full bg-white/85 backdrop-blur flex items-center justify-center text-text hover:bg-white transition-all cursor-pointer shadow-md border-none"
+                      >
+                        <Maximize2 size={15} />
+                      </button>
+                      {imgs.length > 1 && (
+                        <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/55 text-white text-[11px] font-semibold">
+                          {imgs.length} фото
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div className="p-6 max-sm:p-4">
                   <div className="flex items-center gap-2 flex-wrap mb-3">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-gradient-to-br from-yellow-400 to-yellow-600 text-gray-800">
@@ -723,8 +803,35 @@ export default function VipCatalog() {
                   {selectedProduct.description && (
                     <p className="text-[13px] text-muted leading-relaxed mb-4">{selectedProduct.description}</p>
                   )}
+                  {(() => {
+                    const sup = suppliers.find(x => x.id === selectedProduct.supplier_id);
+                    if (!sup) return null;
+                    return (
+                      <div className="flex flex-col gap-1.5 text-sm text-muted mb-4 bg-bg rounded-lg p-3">
+                        <div className="flex items-center gap-2">
+                          <Truck size={14} className="text-amber-600" />
+                          <span className="font-medium text-text">{sup.name}</span>
+                        </div>
+                        {sup.delivery_day && <div className="pl-[22px]">Доставка: {sup.delivery_day}</div>}
+                        {sup.assembly_date && <div className="pl-[22px] font-semibold text-secondary">Сборка: {sup.assembly_date}!</div>}
+                      </div>
+                    );
+                  })()}
+                  {selectedProduct.product_type === 'box' && selectedProduct.box_size && (
+                    <div className="text-xs font-semibold px-3 py-2 rounded-lg mb-3 bg-blue-50 text-blue-700 flex items-center gap-2">
+                      <Package size={14} /> Коробочный товар — {selectedProduct.box_size} шт. в коробке
+                    </div>
+                  )}
+                  {selectedProduct.seller_name && (
+                    <div className="text-[12px] text-muted mb-3">Продавец: <span className="font-semibold text-text">{selectedProduct.seller_name}</span></div>
+                  )}
                   <div className="flex items-center justify-between gap-3 pt-4 border-t border-border">
-                    <div className="text-2xl font-extrabold text-primary max-sm:text-xl">{formatPrice(selectedProduct.price)}</div>
+                    <div className="text-2xl font-extrabold text-primary max-sm:text-xl">
+                      {formatPrice(selectedProduct.price)}
+                      {selectedProduct.pack_quantity && (
+                        <span className="text-[11px] text-muted font-medium ml-1.5">/ {selectedProduct.pack_quantity} уп{selectedProduct.pack_weight_kg ? ` — ${String(selectedProduct.pack_weight_kg).replace('.', ',')} кг` : ''}</span>
+                      )}
+                    </div>
                     <button
                       onClick={() => { addToCart(selectedProduct); setSelectedProduct(null); }}
                       className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-br from-yellow-400 to-yellow-600 text-gray-800 rounded-lg text-sm font-bold cursor-pointer hover:-translate-y-0.5 transition-all max-sm:px-4 max-sm:text-xs"
@@ -732,11 +839,24 @@ export default function VipCatalog() {
                       <ShoppingCart size={15} /> В корзину
                     </button>
                   </div>
+                  {/* Members-only, same rule as the main catalog */}
+                  {user && (
+                    <button
+                      onClick={() => { setSelectedProduct(null); openSupport({ startInNew: true }); }}
+                      className="w-full mt-3 flex items-center justify-center gap-1.5 py-2.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-[13px] font-semibold cursor-pointer hover:bg-amber-100 transition-all"
+                    >
+                      <MessageCircle size={15} /> Связаться с продавцом
+                    </button>
+                  )}
                 </div>
               </motion.div>
             </motion.div>
           )}
         </AnimatePresence>
+
+        {zoomImages && (
+          <Lightbox images={zoomImages} onClose={() => setZoomImages(null)} />
+        )}
 
         {/* VIP Subscription detail modal */}
         <AnimatePresence>

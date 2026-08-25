@@ -1,0 +1,55 @@
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^control/([A-Za-z0-9-]{8,64})/?$ admin/index.php?route=$1 [QSA,L]
+RewriteRule ^(?:includes|storage)/ - [F,L,NC]
+RewriteRule ^(?:modules|plugins)/.*\.(?:php|phtml|phar|json|sql|md|log)$ - [F,L,NC]
+RewriteRule ^(?:schema\.sql|README\.md|EXTENSIONS\.md|UPGRADE_[^/]+\.md|CHANGELOG\.md|LICENSE\.txt)$ - [F,L,NC]
+</IfModule>
+
+<FilesMatch "^(config\.php|config\.example\.php)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "SAMEORIGIN"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+</IfModule>
+
+# Static asset compression and long-lived browser caching.
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json image/svg+xml
+</IfModule>
+
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 30 days"
+    ExpiresByType application/javascript "access plus 30 days"
+    ExpiresByType text/javascript "access plus 30 days"
+    ExpiresByType image/svg+xml "access plus 90 days"
+    ExpiresByType image/webp "access plus 90 days"
+    ExpiresByType image/png "access plus 90 days"
+    ExpiresByType image/jpeg "access plus 90 days"
+</IfModule>
+
+<IfModule mod_headers.c>
+    <FilesMatch "\.(?:css|js|svg|webp|png|jpe?g)$">
+        Header set Cache-Control "public, max-age=2592000, immutable"
+    </FilesMatch>
+</IfModule>
+
+# Stage 4 hardening: hide dotfiles, backups and runtime artifacts.
+<FilesMatch "(^\.|\.(?:bak|old|orig|save|swp|tmp|log|ini|env|dist)$)">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+    Header always set Cross-Origin-Opener-Policy "same-origin"
+    Header always set Cross-Origin-Resource-Policy "same-site"
+    Header always set X-Permitted-Cross-Domain-Policies "none"
+</IfModule>

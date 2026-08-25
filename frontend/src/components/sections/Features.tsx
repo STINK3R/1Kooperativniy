@@ -5,11 +5,13 @@ import { useAppStore, useAuthStore } from '../../store';
 import { formatPrice } from '../../utils/format';
 import { fetchMembers } from '../../api/client';
 import TelegramIcon from '../ui/TelegramIcon';
+import useScrollLock from '../../hooks/useScrollLock';
 
 export default function Features() {
   const { products } = useAppStore();
   const { user } = useAuthStore();
   const [activePanel, setActivePanel] = useState<string | null>(null);
+  useScrollLock(!!activePanel);
   const [members, setMembers] = useState<{ name: string }[]>([]);
 
   const hitProducts = products.filter(p => p.badge === 'hit' && p.is_available);

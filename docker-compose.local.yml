@@ -60,6 +60,8 @@ services:
       - "80:80"
     volumes:
       - ./nginx.local.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./poker:/var/www/poker:ro
+      - poker_storage:/var/www/poker/storage
 
   bot:
     build:
@@ -75,6 +77,51 @@ services:
       TELEGRAM_ADMIN_CHAT_IDS: ${TELEGRAM_ADMIN_CHAT_IDS:-}
       WEBSITE_URL: ${WEBSITE_URL:-http://localhost}
 
+  # ── Dice game (Poker Wars) ──────────────────────────────
+  # A self-contained PHP/MySQL app mounted at /poker. It keeps its own
+  # database; members enter through poker/sso.php with the cooperative's token.
+  poker-db:
+    image: mysql:8.0
+    restart: always
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_DATABASE: ${POKER_DB_NAME:-poker}
+      MYSQL_USER: ${POKER_DB_USER:-poker}
+      MYSQL_PASSWORD: ${POKER_DB_PASSWORD:-poker}
+      MYSQL_ROOT_PASSWORD: ${POKER_DB_ROOT_PASSWORD:-rootpoker}
+    volumes:
+      - pokerdata:/var/lib/mysql
+      # Loaded once, when the volume is first created.
+      - ./poker/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
+  poker:
+    build:
+      context: .
+      dockerfile: Dockerfile.poker
+    restart: always
+    depends_on:
+      poker-db:
+        condition: service_healthy
+    environment:
+      POKER_DB_HOST: poker-db
+      POKER_DB_PORT: "3306"
+      POKER_DB_NAME: ${POKER_DB_NAME:-poker}
+      POKER_DB_USER: ${POKER_DB_USER:-poker}
+      POKER_DB_PASSWORD: ${POKER_DB_PASSWORD:-poker}
+      POKER_APP_KEY: ${POKER_APP_KEY:-local-dev-poker-key}
+      POKER_BASE_URL: /poker
+      # Shared with the backend so the game can verify member tokens.
+      SERVER_SECRET: ${SERVER_SECRET:-local-dev-only-secret-do-not-use-in-production}
+      SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost}
+    volumes:
+      - ./poker:/var/www/poker:ro
+      - poker_storage:/var/www/poker/storage
+
   adminer:
     image: adminer:latest
     restart: always
@@ -88,4 +135,6 @@ services:
 
 volumes:
   pgdata:
+  pokerdata:
+  poker_storage:
   uploads:

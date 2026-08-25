@@ -1,0 +1,31 @@
+FROM php:8.3-fpm-alpine
+
+# pdo_mysql for the game's PDO layer; gd for avatar/image handling; intl and
+# mbstring for the Russian UI strings.
+RUN apk add --no-cache freetype libjpeg-turbo libpng icu-libs \
+    && apk add --no-cache --virtual .build-deps \
+        $PHPIZE_DEPS freetype-dev libjpeg-turbo-dev libpng-dev icu-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install -j"$(nproc)" pdo_mysql gd intl opcache \
+    && apk del .build-deps
+
+# Sessions live in the container; the game keeps game state in MySQL.
+RUN printf '%s\n' \
+    'expose_php = Off' \
+    'display_errors = Off' \
+    'log_errors = On' \
+    'error_log = /dev/stderr' \
+    'upload_max_filesize = 8M' \
+    'post_max_size = 10M' \
+    'session.cookie_httponly = 1' \
+    'session.cookie_samesite = Lax' \
+    'session.use_strict_mode = 1' \
+    > /usr/local/etc/php/conf.d/zz-app.ini
+
+WORKDIR /var/www/poker
+
+# The application itself is bind-mounted by compose so the same files are
+# served by nginx and executed by php-fpm without duplicating 2 MB into two
+# images.
+
+EXPOSE 9000

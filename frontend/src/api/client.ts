@@ -164,7 +164,7 @@ export async function fetchReviews(): Promise<Review[]> {
   }
 }
 
-export async function addReview(review: { user_id: number; text: string; rating: number }): Promise<Review | null> {
+export async function addReview(review: { user_id: number; text: string; rating: number; images?: string[] }): Promise<Review | null> {
   try {
     return await _post('/api/reviews', review);
   } catch {
@@ -309,7 +309,7 @@ export async function purchaseSubscription(userId: number, subscriptionId: numbe
 }
 
 // ==================== SUPPORT ====================
-export async function createSupportTicket(data: { user_id: number; user_name: string; subject: string; text: string; product_id?: number | null }): Promise<unknown> {
+export async function createSupportTicket(data: { user_id: number; user_name: string; subject: string; text: string; product_id?: number | null; images?: string[] }): Promise<unknown> {
   return _post('/api/support/tickets', data);
 }
 
@@ -321,7 +321,7 @@ export async function fetchTicketMessages(ticketId: number): Promise<import('../
   try { return await _api(`/api/support/tickets/${ticketId}/messages`); } catch { return []; }
 }
 
-export async function sendTicketMessage(ticketId: number, data: { sender_type: string; sender_name: string; text: string }): Promise<unknown> {
+export async function sendTicketMessage(ticketId: number, data: { sender_type: string; sender_name: string; text: string; images?: string[] }): Promise<unknown> {
   return _post(`/api/support/tickets/${ticketId}/messages`, data);
 }
 
@@ -338,7 +338,7 @@ export async function fetchOrderMessages(orderId: number, userId: number): Promi
   try { return await _api(`/api/orders/${orderId}/messages?user_id=${userId}`); } catch { return { messages: [], status: null }; }
 }
 
-export async function sendOrderMessage(orderId: number, data: { user_id: number; sender_name: string; text: string }): Promise<import('../types').OrderChatMessage> {
+export async function sendOrderMessage(orderId: number, data: { user_id: number; sender_name: string; text: string; images?: string[] }): Promise<import('../types').OrderChatMessage> {
   return _post(`/api/orders/${orderId}/messages`, data);
 }
 

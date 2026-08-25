@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, Package, CheckCircle, X, ShoppingBag, Loader2, Send, ArrowLeft, MessageCircle, LogIn, ChevronDown } from 'lucide-react';
 import { useAuthStore, useNotificationStore } from '../../store';
 import { fetchUserOrderChats, fetchOrderMessages, sendOrderMessage } from '../../api/client';
+import ImageUploader from '../ui/ImageUploader';
+import AttachedImages from '../ui/AttachedImages';
 import { formatPrice } from '../../utils/format';
 import type { OrderChatSummary, OrderChatMessage } from '../../types';
 
@@ -180,6 +182,7 @@ function OrderChatThread({ chat, userId, userName, onBack }: { chat: OrderChatSu
   const [status, setStatus] = useState<string>(chat.status);
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
+  const [images, setImages] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [showItems, setShowItems] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -210,12 +213,13 @@ function OrderChatThread({ chat, userId, userName, onBack }: { chat: OrderChatSu
   }, [messages]);
 
   const send = async () => {
-    if (!text.trim() || sending) return;
+    if ((!text.trim() && !images.length) || sending) return;
     setSending(true);
     try {
-      const msg = await sendOrderMessage(chat.order_id, { user_id: userId, sender_name: userName, text: text.trim() });
+      const msg = await sendOrderMessage(chat.order_id, { user_id: userId, sender_name: userName, text: text.trim(), images });
       setMessages(prev => [...prev, msg]);
       setText('');
+      setImages([]);
     } catch (e) {
       show((e as Error).message || 'Не удалось отправить сообщение', 'error');
     }
@@ -279,6 +283,7 @@ function OrderChatThread({ chat, userId, userName, onBack }: { chat: OrderChatSu
               }`}>
                 {msg.sender_type === 'admin' && <div className="text-[10px] font-bold mb-0.5 text-primary">Администрация</div>}
                 {msg.text}
+                <AttachedImages images={msg.images} size="sm" className="mt-1.5" />
                 <div className={`text-[9px] mt-1 text-right ${msg.sender_type === 'user' ? 'text-white/60' : 'text-muted'}`}>
                   {new Date(msg.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                 </div>
@@ -294,7 +299,16 @@ function OrderChatThread({ chat, userId, userName, onBack }: { chat: OrderChatSu
           Заказ {st.label.toLowerCase()} — чат закрыт
         </div>
       ) : (
-        <div className="shrink-0 flex items-center gap-2 px-3.5 py-3 border-t border-border bg-white">
+        <div className="shrink-0 px-3.5 py-3 border-t border-border bg-white">
+          {images.length > 0 && (
+            <div className="mb-2">
+              <ImageUploader value={images} onChange={setImages} userId={userId} prefix="orderchat" max={4} compact />
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+          {images.length === 0 && (
+            <ImageUploader value={images} onChange={setImages} userId={userId} prefix="orderchat" max={4} compact />
+          )}
           <input
             value={text}
             onChange={e => setText(e.target.value)}
@@ -304,11 +318,12 @@ function OrderChatThread({ chat, userId, userName, onBack }: { chat: OrderChatSu
           />
           <button
             onClick={send}
-            disabled={!text.trim() || sending}
+            disabled={(!text.trim() && !images.length) || sending}
             className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-primary-dark text-white flex items-center justify-center cursor-pointer hover:shadow-[0_4px_14px_rgba(107,165,215,0.4)] transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
           >
             {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
           </button>
+          </div>
         </div>
       )}
     </>

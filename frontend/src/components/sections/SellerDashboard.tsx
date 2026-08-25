@@ -8,6 +8,7 @@ import {
 import { useAuthStore, useNotificationStore } from '../../store';
 import { API_BASE } from '../../api/client';
 import { uploadFile } from '../../api/client';
+import useScrollLock from '../../hooks/useScrollLock';
 
 // ──────────────── Types ────────────────
 interface SellerProduct {
@@ -102,6 +103,7 @@ export default function SellerDashboard() {
 
   // Product form state
   const [showForm, setShowForm] = useState(false);
+  useScrollLock(showForm);
   const [editingProduct, setEditingProduct] = useState<SellerProduct | null>(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<{

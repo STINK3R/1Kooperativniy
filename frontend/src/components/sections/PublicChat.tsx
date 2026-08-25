@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { Send, MessageSquare, User, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { API_BASE } from '../../api/client';
+import useScrollLock from '../../hooks/useScrollLock';
 
 interface ChatMessage {
   id: number;
@@ -12,6 +13,7 @@ interface ChatMessage {
 
 export default function PublicChat() {
   const [open, setOpen] = useState(false);
+  useScrollLock(open);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [nickname, setNickname] = useState(() => {
     try { return localStorage.getItem('public_chat_nick') || ''; } catch { return ''; }

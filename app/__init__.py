@@ -14,17 +14,24 @@ from .auth import admin_token_refresh, ADMIN_TOKEN_REFRESH, _create_admin_token,
 
 
 def _bootstrap_schema():
-    """Idempotent columns the auth layer depends on."""
+    """Idempotent columns added after the initial schema."""
     from .db import get_db
+    migrations = [
+        # Token revocation on password change.
+        "ALTER TABLE coop_users ADD COLUMN password_changed_at TIMESTAMPTZ DEFAULT NULL",
+        # Photo attachments: a JSON array of /uploads/... urls.
+        "ALTER TABLE coop_reviews ADD COLUMN images TEXT DEFAULT '[]'",
+        "ALTER TABLE coop_support_messages ADD COLUMN images TEXT DEFAULT '[]'",
+        "ALTER TABLE coop_order_messages ADD COLUMN images TEXT DEFAULT '[]'",
+    ]
     try:
         with get_db() as cur:
-            cur.execute(
-                "DO $$ BEGIN "
-                "ALTER TABLE coop_users ADD COLUMN password_changed_at TIMESTAMPTZ DEFAULT NULL; "
-                "EXCEPTION WHEN duplicate_column THEN NULL; END $$;"
-            )
+            for sql in migrations:
+                cur.execute(
+                    f"DO $$ BEGIN {sql}; EXCEPTION WHEN duplicate_column THEN NULL; END $$;"
+                )
     except Exception as e:
-        print(f"⚠️  Auth schema migration skipped: {e}")
+        print(f"⚠️  Schema migration skipped: {e}")
 
 
 def _bootstrap_admin_password():

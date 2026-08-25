@@ -12,7 +12,7 @@ Writing is blocked once the order reaches a terminal status (done/cancelled).
 from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
-from ..utils import rate_limited, sanitize_string
+from ..utils import rate_limited, sanitize_string, sanitize_image_urls
 from ..auth import require_auth, require_self
 from ..email_service import email_order_new_message
 
@@ -85,7 +85,8 @@ def post_order_message(order_id):
     d = request.json or {}
     sender_name = sanitize_string(d.get("sender_name") or "", 255)
     text = sanitize_string(d.get("text") or "", 2000)
-    if not text.strip():
+    images = sanitize_image_urls(d.get("images"))
+    if not text.strip() and images == "[]":
         return jsonify({"error": "Напишите сообщение"}), 400
     try:
         with get_db() as cur:
@@ -99,9 +100,9 @@ def post_order_message(order_id):
             if order["status"] in CLOSED_STATUSES:
                 return jsonify({"error": "Заказ завершён — чат закрыт"}), 409
             cur.execute(
-                "INSERT INTO coop_order_messages (order_id, sender_type, sender_name, text) "
-                "VALUES (%s, 'user', %s, %s) RETURNING *",
-                (order_id, sender_name, text)
+                "INSERT INTO coop_order_messages (order_id, sender_type, sender_name, text, images) "
+                "VALUES (%s, 'user', %s, %s, %s) RETURNING *",
+                (order_id, sender_name, text, images)
             )
             msg = _row_to_dict(cur.fetchone())
         return jsonify(msg), 201
@@ -233,7 +234,8 @@ def admin_post_order_message(order_id):
     d = request.json or {}
     sender_name = sanitize_string(d.get("sender_name") or "Администратор", 255)
     text = sanitize_string(d.get("text") or "", 2000)
-    if not text.strip():
+    images = sanitize_image_urls(d.get("images"))
+    if not text.strip() and images == "[]":
         return jsonify({"error": "Напишите сообщение"}), 400
     try:
         with get_db() as cur:
@@ -243,9 +245,9 @@ def admin_post_order_message(order_id):
             if not order:
                 return jsonify({"error": "Заказ не найден"}), 404
             cur.execute(
-                "INSERT INTO coop_order_messages (order_id, sender_type, sender_name, text) "
-                "VALUES (%s, 'admin', %s, %s) RETURNING *",
-                (order_id, sender_name, text)
+                "INSERT INTO coop_order_messages (order_id, sender_type, sender_name, text, images) "
+                "VALUES (%s, 'admin', %s, %s, %s) RETURNING *",
+                (order_id, sender_name, text, images)
             )
             msg = _row_to_dict(cur.fetchone())
             # Notify the buyer by email that there's a new reply.

@@ -3,9 +3,11 @@ import { X, Zap, Loader2, KeyRound } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuickOrderStore, useNotificationStore } from '../../store';
 import { validateQuickOrderCode } from '../../api/client';
+import useScrollLock from '../../hooks/useScrollLock';
 
 export default function QuickOrderCodeModal() {
   const { codeModalOpen, closeCodeModal, activateQuickSession } = useQuickOrderStore();
+  useScrollLock(codeModalOpen);
   const show = useNotificationStore((s) => s.show);
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);

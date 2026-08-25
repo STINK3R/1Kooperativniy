@@ -305,3 +305,40 @@ def _ensure_local_forum(cur, address: str):
         print(f"✅ Created local forum for: {address_key}")
     except Exception as e:
         print(f"⚠️ Forum creation error for '{address_key}': {e}")
+
+
+# ── Attached photos ────────────────────────────
+MAX_ATTACHED_IMAGES = 4
+
+
+def sanitize_image_urls(value, max_items: int = MAX_ATTACHED_IMAGES) -> str:
+    """Normalise a client-supplied list of photo urls into a JSON array string.
+
+    Only paths this server produced (/uploads/...) are kept: accepting arbitrary
+    urls would let anyone store a remote address that every viewer's browser
+    then fetches, and would make the stored value a place to smuggle
+    javascript: into the page.
+    """
+    import json as _json
+
+    if isinstance(value, str):
+        try:
+            value = _json.loads(value)
+        except Exception:
+            value = []
+    if not isinstance(value, list):
+        return "[]"
+
+    clean = []
+    for item in value[:max_items]:
+        if not isinstance(item, str):
+            continue
+        url = item.strip()
+        if not url.startswith("/uploads/"):
+            continue
+        if ".." in url or "\\" in url or "\n" in url or "\r" in url:
+            continue
+        if len(url) > 300:
+            continue
+        clean.append(url)
+    return _json.dumps(clean, ensure_ascii=False)

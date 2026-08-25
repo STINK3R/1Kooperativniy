@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { MessageCircle, X, Send, ChevronLeft, Plus, Package, Check, HelpCircle } from 'lucide-react';
 import { useAuthStore, useAppStore } from '../../store';
 import { useSupportStore } from '../../store/support';
+import ImageUploader from '../ui/ImageUploader';
+import AttachedImages from '../ui/AttachedImages';
 import {
   createSupportTicket,
   fetchUserTickets,
@@ -10,6 +12,7 @@ import {
   sendTicketMessage,
 } from '../../api/client';
 import type { SupportTicket, SupportMessage, Product } from '../../types';
+import useScrollLock from '../../hooks/useScrollLock';
 
 /**
  * Unified support chat modal — single source of truth for both the main-page
@@ -21,6 +24,8 @@ export default function SupportChatModal() {
   const { user } = useAuthStore();
   const { isOpen, startInNew, close, prefillSubject, prefillText, prefillProductId, showProductPicker } = useSupportStore();
   const products = useAppStore((s) => s.products);
+
+  useScrollLock(isOpen);
 
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [activeTicket, setActiveTicket] = useState<SupportTicket | null>(null);
@@ -41,6 +46,8 @@ export default function SupportChatModal() {
 
   // Message input
   const [msgText, setMsgText] = useState('');
+  const [msgImages, setMsgImages] = useState<string[]>([]);
+  const [newImages, setNewImages] = useState<string[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // On open: load the user's tickets (if logged in) or go straight to new-ticket
@@ -124,9 +131,11 @@ export default function SupportChatModal() {
         text: finalText,
         // Marks this as a "Связь с продавцом" enquiry, which is members-only.
         product_id: selectedProduct?.id ?? null,
+        images: newImages,
       });
       setSubject('');
       setText('');
+      setNewImages([]);
       setSelectedProduct(null);
       setPickerOpen(false);
       setPickerQuery('');
@@ -140,7 +149,8 @@ export default function SupportChatModal() {
   };
 
   const handleSendMessage = async () => {
-    if (!activeTicket || !msgText.trim()) return;
+    if (!activeTicket) return;
+    if (!msgText.trim() && !msgImages.length) return;
     const senderName = user ? user.full_name : guestName.trim();
     if (!senderName) return;
     try {
@@ -148,9 +158,11 @@ export default function SupportChatModal() {
         sender_type: 'user',
         sender_name: senderName,
         text: msgText.trim(),
+        images: msgImages,
       }) as SupportMessage;
       setMessages(prev => [...prev, msg]);
       setMsgText('');
+      setMsgImages([]);
     } catch { /* ignore */ }
   };
 
@@ -232,6 +244,7 @@ export default function SupportChatModal() {
                               <div className="text-[10px] font-bold mb-0.5 opacity-70">Администратор</div>
                             )}
                             {msg.text}
+                            <AttachedImages images={msg.images} size="sm" className="mt-1.5" />
                             <div className={`text-[9px] mt-1 ${msg.sender_type === 'user' ? 'text-white/60' : 'text-muted'}`}>
                               {new Date(msg.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                             </div>
@@ -389,6 +402,16 @@ export default function SupportChatModal() {
                         className="w-full px-3.5 py-2.5 border border-border rounded-lg text-sm resize-none focus:outline-none focus:border-primary"
                       />
                     </div>
+                    {/* Photos need an authenticated upload, so guests don't get
+                        the control — they can describe the issue in text. */}
+                    <div>
+                      {user && (
+                        <>
+                          <label className="text-[11px] font-semibold text-muted uppercase tracking-wider block mb-1">Фото</label>
+                          <ImageUploader value={newImages} onChange={setNewImages} userId={user.id} prefix="support" max={4} compact />
+                        </>
+                      )}
+                    </div>
                     <div className="flex gap-2 pt-1">
                       <button
                         onClick={handleCreateTicket}
@@ -448,7 +471,16 @@ export default function SupportChatModal() {
 
               {/* Message input (when viewing a ticket) */}
               {activeTicket && activeTicket.status !== 'closed' && (
-                <div className="flex items-center gap-2 px-4 py-3 border-t border-border bg-card shrink-0">
+                <div className="px-4 py-3 border-t border-border bg-card shrink-0">
+                  {user && msgImages.length > 0 && (
+                    <div className="mb-2">
+                      <ImageUploader value={msgImages} onChange={setMsgImages} userId={user.id} prefix="support" max={4} compact />
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                  {user && msgImages.length === 0 && (
+                    <ImageUploader value={msgImages} onChange={setMsgImages} userId={user.id} prefix="support" max={4} compact />
+                  )}
                   <input
                     type="text"
                     value={msgText}
@@ -459,11 +491,12 @@ export default function SupportChatModal() {
                   />
                   <button
                     onClick={handleSendMessage}
-                    disabled={!msgText.trim()}
+                    disabled={!msgText.trim() && !msgImages.length}
                     className="w-9 h-9 rounded-full bg-primary text-white flex items-center justify-center cursor-pointer hover:bg-primary-dark transition disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                   >
                     <Send size={16} />
                   </button>
+                  </div>
                 </div>
               )}
               {activeTicket && activeTicket.status === 'closed' && (

@@ -4,19 +4,12 @@ import { X, ShoppingCart, Minus, Plus, Trash2, AlertTriangle, CreditCard, Sparkl
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCartStore, useOrderStore, useNotificationStore, useAuthStore, useQuickOrderStore, useAppStore } from '../../store';
 import { formatPrice } from '../../utils/format';
+import useScrollLock from '../../hooks/useScrollLock';
 
 export default function CartSidebar() {
   const { items, sidebarOpen, closeSidebar, changeQty, removeItem, total } = useCartStore();
 
-  // Prevent background scrolling when sidebar is open
-  useEffect(() => {
-    if (sidebarOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => { document.body.style.overflow = ''; };
-  }, [sidebarOpen]);
+  useScrollLock(sidebarOpen);
   const { openOrderModal } = useOrderStore();
   const { user, openAuth } = useAuthStore();
   const show = useNotificationStore((s) => s.show);
