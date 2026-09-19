@@ -341,5 +341,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.addEventListener('keydown', event => { if (event.key === 'Escape') closeMenu(); });
   window.addEventListener('resize', closeMenu);
-  window.addEventListener('scroll', closeMenu, true);
+  // Capture phase catches every inner scroller too (the category carousel restores its
+  // scrollLeft on each poll), which used to close the menu a moment after it opened.
+  window.addEventListener('scroll', event => {
+    const target = event.target;
+    if (target === document || target === document.documentElement || target === document.body) closeMenu();
+  }, true);
+});
+
+/* Tab strips (shop, inventory) scroll horizontally on phones. Bring the active tab into
+   view, otherwise a player who lands on ?tab=gif sees an unrelated tab highlighted off-screen. */
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.pw-store-tabs, .pw-inventory-tabs').forEach(strip => {
+    const active = strip.querySelector('.active');
+    if (!active || strip.scrollWidth <= strip.clientWidth + 2) return;
+    const offset = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
+    strip.scrollTo({left: Math.max(0, offset), behavior: 'instant' in window ? 'instant' : 'auto'});
+  });
 });

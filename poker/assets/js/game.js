@@ -29,14 +29,18 @@
 
   let held=[false,false,false,false,false];
   let selectedCategory='';
+  let selectedOutcome='positive';
   let heldDirty = false;
   let currentTurnKey = '';
   let lastState = null;
   let resultShown = false;
   let lastChatId = 0;
   let chatInitialized = false;
-  let soundEnabled = localStorage.getItem('pokerwars_room_chat_sound') !== 'off';
-  let musicEnabled = tableMusicAvailable && localStorage.getItem('pokerwars_table_music_v2') !== 'off';
+  // Private mode / blocked storage must not take the whole game script down with it.
+  const readStorage = (key) => { try { return localStorage.getItem(key); } catch (_) { return null; } };
+  const writeStorage = (key, value) => { try { localStorage.setItem(key, value); } catch (_) {} };
+  let soundEnabled = readStorage('pokerwars_room_chat_sound') !== 'off';
+  let musicEnabled = tableMusicAvailable && readStorage('pokerwars_table_music_v2') !== 'off';
   let audioContext = null;
   let musicGestureBound = false;
   let serverClockOffsetMs = 0;
@@ -50,6 +54,20 @@
   let toastTimer = 0;
   let lastBotRollSignature = '';
   let botRollAnimationTimer = 0;
+  let seenScoreKeys = new Set();
+  let celebrationQueue = [];
+  let celebrationVisible = false;
+  let celebrationTimer = 0;
+  let celebrationReady = false;
+  let rollReactionVisible = false;
+  let rollReactionTimer = 0;
+  let lastRollReactionKey = '';
+  let rollReactionReady = false;
+  let stopStatePolling = null;
+  let stopChatPolling = null;
+  let turnRingTimer = 0;
+  let connectionLost = false;
+  let gifCatalog = null;
 
   async function api(url, options = {}) {
     const response = await fetch(base + url, {
@@ -71,6 +89,8 @@
       toast = document.createElement('div');
       toast.id = 'pwGameToast';
       toast.className = 'pw-game-toast';
+      toast.setAttribute('role', 'status');
+      toast.setAttribute('aria-live', 'polite');
       toast.innerHTML = '<span></span><b></b>';
       document.body.appendChild(toast);
     }
@@ -82,30 +102,329 @@
     toastTimer = window.setTimeout(() => toast.classList.remove('show'), 4200);
   }
 
+
+  function scoreEntryKey(score) {
+    return [score.user_id, score.round_no, score.category_key || score.combination_name || '', score.points, score.created_at || ''].join('|');
+  }
+
+  function sortedScores(scores) {
+    return [...(scores || [])].sort((a, b) => {
+      const dateA = Date.parse(String(a.created_at || '').replace(' ', 'T')) || 0;
+      const dateB = Date.parse(String(b.created_at || '').replace(' ', 'T')) || 0;
+      return dateA - dateB || Number(a.round_no) - Number(b.round_no) || Number(a.user_id) - Number(b.user_id);
+    });
+  }
+
+  function celebrationTier(score) {
+    const key = String(score?.category_key || '');
+    if (key === 'poker') return 'high';
+    if (['four_kind', 'full_house', 'large_straight', 'small_straight'].includes(key)) return 'medium';
+    return 'simple';
+  }
+
+  function celebrationLabel(score) {
+    const tier = celebrationTier(score);
+    if (tier === 'high') return 'Легендарная комбинация';
+    if (tier === 'medium') return 'Сильная комбинация';
+    return 'Комбинация записана';
+  }
+
+  function buildCelebrationBreakdown(score) {
+    const key = String(score.category_key || '');
+    const dice = Array.isArray(score.dice) ? score.dice.map(Number).filter(value => value >= 1 && value <= 6) : [];
+    const points = Number(score.points || 0);
+    const faceMap = {ones: 1, twos: 2, threes: 3, fours: 4, fives: 5, sixes: 6};
+
+    if (faceMap[key]) {
+      const face = faceMap[key];
+      const count = dice.filter(value => value === face).length;
+      if (count >= 3) {
+        const extras = Math.max(0, count - 3);
+        return `${extras ? Array.from({length: extras}, () => String(face)).join(' + ') : '0'} = ${points}`;
+      }
+      const misses = Math.max(0, 3 - count);
+      return `${misses ? Array.from({length: misses}, () => `-${face}`).join(' ') : '0'} = ${points}`;
+    }
+
+    if (key === 'four_kind' || key === 'full_house' || key === 'chance') {
+      return `${dice.join(' + ') || '0'} = ${points}`;
+    }
+
+    if (key === 'poker' || key === 'large_straight' || key === 'small_straight') {
+      return `${points} = ${points}`;
+    }
+
+    return `${dice.join(' + ') || points || 0} = ${points}`;
+  }
+
+  function reactionPools(data, outcome, self) {
+    const items = Array.isArray(data?.combo_gif_items) ? data.combo_gif_items : [];
+    const selections = Array.isArray(data?.gif_selections) ? data.gif_selections : [];
+    const selected = new Map();
+    selections.forEach(item => {
+      if (String(item.outcome) === outcome) selected.set(Number(item.item_id), Math.max(1, Math.min(5, Number(item.weight || 3))));
+    });
+    if (!selected.size) {
+      const fallback = items.filter(item => Number(item.price_dice || 0) === 0).slice(0, 2);
+      fallback.forEach((item, index) => selected.set(Number(item.id), index === 0 ? 1 : 2));
+    }
+    const field = `${outcome === 'negative' ? 'negative' : 'positive'}_${self ? 'self' : 'opponent'}`;
+    return items.map(item => {
+      const path = String(item?.[field] || '');
+      if (!path || !selected.has(Number(item.id))) return null;
+      const weight = selected.get(Number(item.id));
+      // 1 = very often, 5 = very rarely. Convert to an inverse weight.
+      return {path, chance: 6 - weight};
+    }).filter(Boolean);
+  }
+
+  function pickReactionGif(data, outcome, self) {
+    const pool = reactionPools(data, outcome, self);
+    if (!pool.length) return '';
+    const total = pool.reduce((sum, item) => sum + item.chance, 0);
+    let roll = Math.random() * total;
+    for (const item of pool) {
+      roll -= item.chance;
+      if (roll <= 0) return item.path;
+    }
+    return pool[pool.length - 1].path;
+  }
+
+  function rollFormula(dice) {
+    const values = (dice || []).map(Number).filter(value => value >= 1 && value <= 6);
+    return values.length ? values.join(' + ') : '—';
+  }
+
+  function getRollPreview(data, self) {
+    const turn = data?.turn;
+    const categories = Array.isArray(data?.rules?.categories) ? data.rules.categories : [];
+    const open = categories.filter(item => !item.played);
+    // On my own roll the preview must follow the row I actually selected, not the first
+    // playable row of the plan. For an opponent show their best available result instead.
+    const mine = self ? open.find(item => item.key === selectedCategory) : null;
+    const best = open.filter(item => item.valid).sort((a, b) => Number(b.points || 0) - Number(a.points || 0))[0];
+    const current = mine || best || open[0] || turn?.combination;
+    return current || {points: 0, key: '', name: 'Результат броска', valid: false};
+  }
+
+  // The reaction art is up to ~700 KB. Without warming the cache the overlay shows an empty
+  // frame for most of its lifetime on a phone, so preload every path the player can actually draw.
+  const preloadedReactions = new Set();
+  function preloadReactionArt(data) {
+    const items = Array.isArray(data?.combo_gif_items) ? data.combo_gif_items : [];
+    items.forEach(item => {
+      ['positive_self', 'positive_opponent', 'negative_self', 'negative_opponent'].forEach(field => {
+        const path = String(item?.[field] || '');
+        if (!path || preloadedReactions.has(path)) return;
+        preloadedReactions.add(path);
+        const image = new Image();
+        image.decoding = 'async';
+        image.src = base + path;
+      });
+    });
+  }
+
+  // The server holds the table (game_rooms.celebration_until) while the reaction plays. Keep the
+  // overlay on screen for exactly that long so the controls never sit dead behind a finished GIF.
+  function reactionHoldMs(data, fallback) {
+    const until = data?.room?.celebration_until ? Date.parse(data.room.celebration_until) : 0;
+    if (!until) return fallback;
+    const remaining = until - (Date.now() + serverClockOffsetMs);
+    return Math.max(1200, Math.min(8000, remaining + 180));
+  }
+
+  function hideRollReaction() {
+    const overlay = $('#rollReactionOverlay');
+    if (!overlay) return;
+    window.clearTimeout(rollReactionTimer);
+    rollReactionVisible = false;
+    overlay.classList.remove('is-visible');
+    window.setTimeout(() => {
+      if (rollReactionVisible) return;
+      overlay.hidden = true;
+      if (!lastState) return;
+      // The dice were disabled while the reaction was on screen. render() is skipped when the
+      // polled state has not changed, so they must be re-enabled here or holding becomes impossible.
+      const myTurn = lastState.room?.status === 'playing' && Number(lastState.room?.current_player_id) === userId;
+      renderDice(lastState.turn, myTurn);
+      renderControls(lastState.turn, myTurn, lastState.room?.status, lastState.rules);
+    }, 180);
+  }
+
+  function showRollReaction(data) {
+    const overlay = $('#rollReactionOverlay');
+    const img = $('#rollReactionGif');
+    const owner = $('#rollReactionOwner');
+    const playerName = $('#rollReactionPlayer');
+    const points = $('#rollReactionPoints');
+    const formula = $('#rollReactionFormula');
+    const turn = data?.turn;
+    const players = data?.players || [];
+    const player = players.find(item => Number(item.user_id) === Number(turn?.user_id));
+    if (!overlay || !img || !owner || !playerName || !points || !formula || !turn || Number(turn.rolls_used) < 1) return;
+
+    const self = Number(turn.user_id) === userId;
+    const preview = getRollPreview(data, self);
+    const numericPoints = Number(preview?.points || 0);
+    const outcome = numericPoints < 0 ? 'negative' : 'positive';
+    const gif = pickReactionGif(data, outcome, self);
+    owner.textContent = self ? 'Мой ход' : 'Соперник · ход';
+    playerName.textContent = String(player?.username || 'Игрок');
+    points.textContent = `${numericPoints > 0 ? '+' : ''}${numericPoints}`;
+    formula.textContent = rollFormula(turn.dice);
+    if (gif) { img.src = base + gif; img.alt = `${self ? 'Моя' : 'Соперника'} реакция`; img.hidden = false; } else img.hidden = true;
+    overlay.classList.toggle('is-negative', outcome === 'negative');
+    overlay.classList.toggle('is-self', self);
+    overlay.classList.toggle('is-opponent', !self);
+    overlay.hidden = false;
+    rollReactionVisible = true;
+    requestAnimationFrame(() => overlay.classList.add('is-visible'));
+    try { playRollReactionSound(outcome, self); } catch (_) {}
+    window.clearTimeout(rollReactionTimer);
+    rollReactionTimer = window.setTimeout(() => hideRollReaction(), reactionHoldMs(data, 2600));
+  }
+
+  function detectRollReaction(data) {
+    const turn = data?.turn;
+    if (!turn) return;
+    const key = `${turn.user_id}-${data.room?.current_round}-${turn.rolls_used}-${(turn.dice || []).join(',')}`;
+    if (!rollReactionReady) {
+      lastRollReactionKey = key;
+      rollReactionReady = true;
+      return;
+    }
+    if (Number(turn.rolls_used) < 1) {
+      lastRollReactionKey = key;
+      return;
+    }
+    if (key !== lastRollReactionKey) {
+      lastRollReactionKey = key;
+      showRollReaction(data);
+    }
+  }
+
+  function hideCelebration() {
+    const overlay = $('#comboCelebrateOverlay');
+    const card = overlay?.querySelector('.pw-game-celebration-card');
+    if (!overlay) return;
+    window.clearTimeout(celebrationTimer);
+    celebrationVisible = false;
+    overlay.classList.remove('is-visible');
+    window.setTimeout(() => {
+      if (!celebrationVisible) {
+        overlay.hidden = true;
+        if (card) card.classList.remove('is-tier-high', 'is-tier-medium', 'is-tier-simple', 'is-outcome-negative');
+      }
+      if (!celebrationVisible && celebrationQueue.length) showNextCelebration();
+    }, 220);
+  }
+
+  // A full-screen overlay must always be dismissible: the button, a tap outside, or Escape.
+  $('#comboCelebrateOverlay')?.addEventListener('click', event => {
+    if (!celebrationVisible) return;
+    if (event.target.closest('[data-close-celebration]') || !event.target.closest('.pw-game-celebration-card')) hideCelebration();
+  });
+
+  function showNextCelebration() {
+    if (celebrationVisible || !celebrationQueue.length) return;
+    const score = celebrationQueue.shift();
+    const overlay = $('#comboCelebrateOverlay');
+    const card = overlay?.querySelector('.pw-game-celebration-card');
+    const name = $('#celebrateComboName');
+    const formula = $('#celebrateComboFormula');
+    const total = $('#celebrateComboTotal');
+    const owner = $('#celebrateOwner');
+    const gif = $('#celebrateComboGif');
+    if (!overlay || !card || !name || !formula || !total || !owner) return;
+
+    const tier = celebrationTier(score);
+    const outcome = String(score.result_mode || '') === 'negative' ? 'negative' : 'positive';
+    const gifPath = pickReactionGif(lastState, outcome, Number(score.user_id) === userId);
+    owner.textContent = Number(score.user_id) === userId
+      ? `Вы записали: ${celebrationLabel(score)}`
+      : `${score.player_name || 'Игрок'} записал(а): ${celebrationLabel(score).toLowerCase()}`;
+    name.textContent = String(score.combination_name || 'Комбинация');
+    formula.textContent = buildCelebrationBreakdown(score);
+    total.textContent = formatNumber(score.points || 0);
+    if (gif) { if (gifPath) { gif.src = base + gifPath; gif.hidden = false; } else gif.hidden = true; }
+    card.classList.remove('is-tier-high', 'is-tier-medium', 'is-tier-simple');
+    card.classList.toggle('is-outcome-negative', outcome === 'negative');
+    card.classList.add(`is-tier-${tier}`);
+    overlay.hidden = false;
+    celebrationVisible = true;
+    requestAnimationFrame(() => overlay.classList.add('is-visible'));
+    try { playCelebrationSound(score); } catch (_) {}
+    const duration = tier === 'high' ? 4300 : tier === 'medium' ? 3600 : 3000;
+    celebrationTimer = window.setTimeout(() => hideCelebration(), duration);
+  }
+
+  function captureNewCelebrations(players, scores) {
+    const ordered = sortedScores(scores);
+    if (!celebrationReady) {
+      ordered.forEach(score => seenScoreKeys.add(scoreEntryKey(score)));
+      celebrationReady = true;
+      return;
+    }
+
+    const playerMap = new Map((players || []).map(player => [Number(player.user_id), player]));
+    const fresh = [];
+    ordered.forEach(score => {
+      const key = scoreEntryKey(score);
+      if (seenScoreKeys.has(key)) return;
+      seenScoreKeys.add(key);
+      fresh.push({...score, player_name: playerMap.get(Number(score.user_id))?.username || 'Игрок'});
+    });
+    if (!fresh.length) return;
+    // While the tab is in the background nothing is worth queueing: on return the player would
+    // have to sit through a chain of stale, unskippable celebrations before they could play.
+    if (document.hidden) return;
+    celebrationQueue.push(...fresh);
+    if (celebrationQueue.length > 2) celebrationQueue = celebrationQueue.slice(-2);
+    showNextCelebration();
+  }
+
   async function loadState() {
     if (stateRequest) stateRequest.abort();
     const controller = new AbortController();
     stateRequest = controller;
     try {
-      const response = await fetch(base + '/api/game_state.php?room_id=' + roomId, {
+      // The reaction catalogue is static for the whole match: ask for it once, then keep it.
+      const wantsCatalog = !gifCatalog;
+      const response = await fetch(base + '/api/game_state.php?room_id=' + roomId + (wantsCatalog ? '&gifs=1' : ''), {
         cache: 'no-store',
         signal: controller.signal
       });
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось загрузить игровой стол.');
+      if (data.gif_catalog_sent) {
+        gifCatalog = {combo_gif_items: data.combo_gif_items || [], gif_selections: data.gif_selections || []};
+        preloadReactionArt(gifCatalog);
+      }
+      if (gifCatalog) {
+        data.combo_gif_items = gifCatalog.combo_gif_items;
+        data.gif_selections = gifCatalog.gif_selections;
+      }
       lastState = data;
       if (data.server_time) serverClockOffsetMs = Date.parse(data.server_time) - Date.now();
       turnDeadlineMs = data.turn?.deadline_at ? Date.parse(data.turn.deadline_at) : 0;
       const signatureTurn = data.turn ? {...data.turn} : null;
       if (signatureTurn) delete signatureTurn.remaining_seconds;
       const signature = JSON.stringify([data.room,data.players,data.scores,signatureTurn,data.rules,data.winner_ids,data.my_abandonment_reward]);
+      if (connectionLost) {
+        // The link is back: drop the warning even when the table itself has not changed.
+        connectionLost = false;
+        document.body.classList.remove('is-offline');
+        lastStateSignature = '';
+      }
       if (signature === lastStateSignature) return;
       lastStateSignature = signature;
       render(data);
     } catch (error) {
       if (error.name === 'AbortError') return;
+      connectionLost = true;
+      document.body.classList.add('is-offline');
       const status = $('#turnStatus');
-      if (status) status.textContent = error.message;
+      if (status) status.textContent = 'Нет связи с сервером. Пытаемся восстановить соединение…';
     } finally {
       if (stateRequest === controller) stateRequest = null;
     }
@@ -113,6 +432,7 @@
 
   function render(data) {
     const {room,players,scores,turn,rules}=data;
+    detectRollReaction(data);
     const activePlayers = players.filter(player => !player.left);
     const myTurn = room.status === 'playing' && Number(room.current_player_id) === userId;
     const currentPlayer = players.find(player => Number(player.user_id) === Number(room.current_player_id));
@@ -160,6 +480,7 @@
     renderMoveHistory(players, scores, room.current_round);
     renderWaitingLayer(data);
     renderTurnStatus(activePlayers, room, myTurn);
+    captureNewCelebrations(activePlayers, scores);
 
     if (botRolled) {
       window.clearTimeout(botRollAnimationTimer);
@@ -275,7 +596,7 @@
       const isHeld = Boolean(held[index]);
       button.dataset.value = String(value);
       button.classList.toggle('held', isHeld);
-      button.disabled = !myTurn || !turn || rollsUsed < 1 || rollsUsed >= 3;
+      button.disabled = !myTurn || !turn || rollsUsed < 1 || rollsUsed >= 3 || rollReactionVisible;
       button.querySelector('small').textContent = value < 1 ? 'Бросьте кость' : isHeld ? 'Нажмите, чтобы отпустить' : 'Нажмите, чтобы удержать';
       button.setAttribute('aria-label', `Кость ${index + 1}: ${value || 'ещё не брошена'}${isHeld ? ', удержана' : ''}`);
     });
@@ -309,8 +630,6 @@
     setText('#comboDescription',selected ? (selected.description||comboDescriptions[selected.key]||'Категория готова к записи') : available.length?'Бросьте кости и выберите доступную строку таблицы':'Переход к следующему этапу выполняется автоматически');
     const points=Number(selected?.points||0);
     setText('#comboPoints',`${points>0?'+':''}${points}`);
-    const bonus=$('#comboBonus');
-    if(bonus){bonus.hidden=true;bonus.textContent='';}
     const list=$('#categoryList');
     if(!list)return;
     const previousScroll=list.scrollLeft;
@@ -352,13 +671,21 @@
   function renderControls(turn,myTurn,roomStatus,rules) {
     const rollsUsed=Number(turn?.rolls_used||0);
     const rollButton=$('#rollButton'),scoreButton=$('#scoreButton'),autoButton=$('#autoSelectButton');
+    const positiveButton=$('#positiveScoreButton'),negativeButton=$('#negativeScoreButton');
     const needsCategory=Boolean(rules);
     const selected=Array.isArray(rules?.categories)?rules.categories.find(item=>item.key===selectedCategory&&!item.played):null;
-    const invalidBeforeLast=Boolean(rules&&rules.stage==='poker'&&selected&&!selected.valid&&rollsUsed<3);
     const expired=Boolean(turn && Number(turn.remaining_seconds)<=0);
-    if(rollButton)rollButton.disabled=roomStatus!=='playing'||!myTurn||rollsUsed>=3||expired;
-    if(scoreButton)scoreButton.disabled=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||(needsCategory&&!selectedCategory)||invalidBeforeLast||expired;
-    if(autoButton)autoButton.disabled=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||rollsUsed>=3||expired;
+    const selectedPreview=Array.isArray(rules?.categories)?rules.categories.find(item=>item.key===selectedCategory&&!item.played):null;
+    const negativeAllowed=Boolean(selectedPreview && (rules?.stage==='school' ? Number(selectedPreview.points||0)<0 : true));
+    // A category that forbids a negative result must never leave the player stuck on "negative".
+    if(!negativeAllowed&&selectedOutcome==='negative')selectedOutcome='positive';
+    const invalidBeforeLast=Boolean(rules&&rules.stage==='poker'&&selected&&!selected.valid&&rollsUsed<3&&selectedOutcome==='positive');
+    if(rollButton)rollButton.disabled=roomStatus!=='playing'||!myTurn||rollsUsed>=3||expired||rollReactionVisible;
+    if(scoreButton)scoreButton.disabled=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||(needsCategory&&!selectedCategory)||invalidBeforeLast||expired||rollReactionVisible;
+    const outcomeLocked=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||(needsCategory&&!selectedCategory)||expired||rollReactionVisible;
+    if(positiveButton){ positiveButton.classList.toggle('is-selected', selectedOutcome==='positive'); positiveButton.setAttribute('aria-pressed', String(selectedOutcome==='positive')); positiveButton.disabled=outcomeLocked; }
+    if(negativeButton){ negativeButton.classList.toggle('is-selected', selectedOutcome==='negative'); negativeButton.setAttribute('aria-pressed', String(selectedOutcome==='negative')); negativeButton.disabled=outcomeLocked||!negativeAllowed; }
+    if(autoButton)autoButton.disabled=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||rollsUsed>=3||expired||rollReactionVisible;
   }
 
   function renderActivePlayer(players, room) {
@@ -597,7 +924,22 @@
       finishDiceRollAnimation();
       showToast(error.message, 'error');
       await loadState();
+      // loadState() skips render() when the polled state is unchanged (a rejected roll changes
+      // nothing), so the button has to be restored explicitly or the turn is lost.
+      if (lastState) {
+        const myTurn = lastState.room?.status === 'playing' && Number(lastState.room?.current_player_id) === userId;
+        renderControls(lastState.turn, myTurn, lastState.room?.status, lastState.rules);
+      }
     }
+  });
+
+  $('#positiveScoreButton')?.addEventListener('click', () => {
+    selectedOutcome='positive';
+    renderControls(lastState?.turn, true, lastState?.room?.status, lastState?.rules);
+  });
+  $('#negativeScoreButton')?.addEventListener('click', () => {
+    selectedOutcome='negative';
+    renderControls(lastState?.turn, true, lastState?.room?.status, lastState?.rules);
   });
 
   $('#scoreButton')?.addEventListener('click', async () => {
@@ -605,8 +947,8 @@
     if (!button || button.disabled) return;
     button.disabled = true;
     try {
-      await api('/api/game_score.php', {method: 'POST', body:JSON.stringify({room_id:roomId,category_key:selectedCategory})});
-      held=[false,false,false,false,false];heldDirty=false;selectedCategory='';
+      await api('/api/game_score.php', {method: 'POST', body:JSON.stringify({room_id:roomId,category_key:selectedCategory,result_mode:selectedOutcome})});
+      held=[false,false,false,false,false];heldDirty=false;selectedCategory='';selectedOutcome='positive';
       showToast('Очки записаны. Ход передан следующему игроку.', 'success');
       await loadState();
     } catch (error) {
@@ -649,7 +991,7 @@
     const modal=$('#inviteFriendModal');
     const list=$('#inviteFriendList');
     if(!modal||!list)return;
-    modal.hidden=false;
+    openGameModal('#inviteFriendModal');
     list.innerHTML='<div class="pw-invite-loading">Загружаем список друзей…</div>';
     try {
       const data=await api('/api/room_invite.php',{method:'POST',body:JSON.stringify({action:'list',room_id:roomId})});
@@ -669,7 +1011,7 @@
     } catch(error) { list.innerHTML=`<div class="pw-invite-empty">${escapeHtml(error.message)}</div>`; }
   }
   $('#inviteFriendButton')?.addEventListener('click',openInviteFriends);
-  $$('[data-close-invite-friends]').forEach(button=>button.addEventListener('click',()=>{$('#inviteFriendModal').hidden=true;}));
+  $$('[data-close-invite-friends]').forEach(button=>button.addEventListener('click',()=>{$('#inviteFriendModal').hidden=true;lastModalOpener?.focus();}));
   $('#inviteFriendModal')?.addEventListener('click',event=>{if(event.target.id==='inviteFriendModal')event.currentTarget.hidden=true;});
 
   $('#roundTableToggle')?.addEventListener('click', event => {
@@ -680,8 +1022,8 @@
     event.currentTarget.textContent = open ? 'Скрыть раунды' : 'По раундам';
   });
 
-  $('#rulesButton')?.addEventListener('click', () => { $('#rulesModal').hidden = false; });
-  $$('[data-close-rules]').forEach(button => button.addEventListener('click', () => { $('#rulesModal').hidden = true; }));
+  $('#rulesButton')?.addEventListener('click', event => openGameModal('#rulesModal', event.currentTarget));
+  $$('[data-close-rules]').forEach(button => button.addEventListener('click', () => { $('#rulesModal').hidden = true; lastModalOpener?.focus(); }));
   $('#rulesModal')?.addEventListener('click', event => { if (event.target.id === 'rulesModal') event.currentTarget.hidden = true; });
 
   $('#fullscreenButton')?.addEventListener('click', async () => {
@@ -728,6 +1070,10 @@
       standings.appendChild(item);
     });
     overlay.hidden = false;
+    // The match is over: stop polling the table and the turn ring instead of hammering the
+    // server (and the phone battery) forever on a finished room.
+    if (typeof stopStatePolling === 'function') { stopStatePolling(); stopStatePolling = null; }
+    if (turnRingTimer) { window.clearInterval(turnRingTimer); turnRingTimer = 0; }
   }
 
   async function loadChat() {
@@ -889,9 +1235,51 @@
 
   function playChatSound() { playTone(720, 980, 0.18, 0.10); }
   function playDiceSound() { playTone(180, 95, 0.14, 0.06);window.setTimeout(() => playTone(240, 130, 0.11, 0.045), 80); }
+  function playRollReactionSound(outcome, self) {
+    if (!soundEnabled) return;
+    const basePitch = self ? 640 : 500;
+    if (outcome === 'negative') {
+      playTone(basePitch, Math.max(220, basePitch - 180), 0.18, 0.07);
+      window.setTimeout(() => playTone(Math.max(180, basePitch - 260), 180, 0.22, 0.06), 130);
+      return;
+    }
+    playTone(basePitch, basePitch + 120, 0.13, 0.075);
+    window.setTimeout(() => playTone(basePitch + 120, basePitch + 260, 0.16, 0.07), 120);
+  }
+
+  function playCelebrationSound(score) {
+    if (!soundEnabled) return;
+    const key = String(score?.category_key || '');
+
+    if (key === 'poker') {
+      playTone(520, 760, 0.18, 0.11);
+      window.setTimeout(() => playTone(760, 1040, 0.16, 0.10), 110);
+      window.setTimeout(() => playTone(1040, 1420, 0.20, 0.09), 240);
+      window.setTimeout(() => playTone(1420, 1820, 0.24, 0.08), 390);
+      window.setTimeout(() => playTone(980, 1580, 0.28, 0.08), 560);
+      return;
+    }
+
+    if (key === 'four_kind' || key === 'full_house') {
+      playTone(480, 660, 0.16, 0.10);
+      window.setTimeout(() => playTone(660, 920, 0.16, 0.09), 130);
+      window.setTimeout(() => playTone(920, 1180, 0.18, 0.08), 300);
+      return;
+    }
+
+    if (key === 'large_straight' || key === 'small_straight') {
+      playTone(560, 720, 0.14, 0.09);
+      window.setTimeout(() => playTone(720, 940, 0.16, 0.08), 150);
+      window.setTimeout(() => playTone(940, 1180, 0.16, 0.07), 320);
+      return;
+    }
+
+    playTone(460, 580, 0.14, 0.08);
+    window.setTimeout(() => playTone(580, 740, 0.12, 0.07), 150);
+  }
 
   $('#chatSoundToggle')?.addEventListener('click', () => {
-    soundEnabled = !soundEnabled;localStorage.setItem('pokerwars_room_chat_sound', soundEnabled ? 'on' : 'off');updateSoundToggle();if (soundEnabled) playChatSound();
+    soundEnabled = !soundEnabled;writeStorage('pokerwars_room_chat_sound', soundEnabled ? 'on' : 'off');updateSoundToggle();if (soundEnabled) playChatSound();
   });
   $('#tableMusicToggle')?.addEventListener('click', async () => {
     const audio = $('#tableMusicAudio');
@@ -899,14 +1287,14 @@
 
     if (isPlaying) {
       musicEnabled = false;
-      localStorage.setItem('pokerwars_table_music_v2', 'off');
+      writeStorage('pokerwars_table_music_v2', 'off');
       stopTableMusic();
       showToast('Музыка за столом выключена.', 'info');
       return;
     }
 
     musicEnabled = true;
-    localStorage.setItem('pokerwars_table_music_v2', 'on');
+    writeStorage('pokerwars_table_music_v2', 'on');
     const started = await startTableMusic();
     if (started) {
       showToast('Классический покер-джаз включён.', 'success');
@@ -930,7 +1318,7 @@
   $('#tableMusicAudio')?.addEventListener('pause', updateMusicToggle);
   $('#tableMusicAudio')?.addEventListener('error', () => {
     musicEnabled = false;
-    localStorage.setItem('pokerwars_table_music_v2', 'off');
+    writeStorage('pokerwars_table_music_v2', 'off');
     updateMusicToggle();
     showToast('Не удалось загрузить музыкальный файл.', 'error');
   });
@@ -989,6 +1377,24 @@
     return String(value ?? '').replace(/[&<>'"]/g, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;'}[character]));
   }
 
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    if (celebrationVisible) { hideCelebration(); return; }
+    // Every dialog on this page has to close the same way a player expects it to.
+    const open = ['#rulesModal', '#inviteFriendModal'].map(id => $(id)).find(node => node && !node.hidden);
+    if (open) { open.hidden = true; lastModalOpener?.focus(); }
+  });
+
+  let lastModalOpener = null;
+  function openGameModal(selector, opener) {
+    const modal = $(selector);
+    if (!modal) return;
+    lastModalOpener = opener || document.activeElement;
+    modal.hidden = false;
+    // Move focus into the dialog so keyboard and screen-reader users land inside it.
+    modal.querySelector('.pw-modal-close, button, a, input')?.focus();
+  }
+
   $$('[data-category-scroll]').forEach(button => button.addEventListener('click', () => {
     const list = $('#categoryList');
     if (!list) return;
@@ -998,15 +1404,17 @@
     list.scrollBy({left: direction * distance, behavior: 'smooth'});
   }));
 
-  window.setInterval(() => updateTurnRing(), 1000);
+  turnRingTimer = window.setInterval(() => updateTurnRing(), 1000);
 
   if (window.PokerWarsScheduler) {
-    window.PokerWarsScheduler(loadState, 1800, 8000);
-    window.PokerWarsScheduler(loadChat, 3500, 20000);
+    stopStatePolling = window.PokerWarsScheduler(loadState, 1800, 8000);
+    stopChatPolling = window.PokerWarsScheduler(loadChat, 3500, 20000);
   } else {
     loadState();
     loadChat();
-    window.setInterval(loadState, 1800);
-    window.setInterval(loadChat, 3500);
+    const stateTimer = window.setInterval(loadState, 1800);
+    const chatTimer = window.setInterval(loadChat, 3500);
+    stopStatePolling = () => window.clearInterval(stateTimer);
+    stopChatPolling = () => window.clearInterval(chatTimer);
   }
 })();

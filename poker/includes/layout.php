@@ -40,6 +40,12 @@ function render_header(string $title, string $active = ''): void
     <link rel="icon" type="image/png" sizes="32x32" href="<?= e(app_url('/assets/favicon-32.png')) ?>?v=<?= e(asset_version()) ?>">
     <link rel="apple-touch-icon" sizes="180x180" href="<?= e(app_url('/assets/apple-touch-icon.png')) ?>?v=<?= e(asset_version()) ?>">
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/app.css')) ?>?v=<?= e(asset_version()) ?>">
+    <?php /* Must precede every script: app.js and the per-page bundles read
+       window.APP_BASE at load time to prefix their API calls. Upstream emits
+       it at the end of <body>, which is harmless only when the game runs at
+       the domain root — mounted under /poker those calls went to /api/... and
+       hit the cooperative's backend instead. */ ?>
+    <script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
     <script src="<?= e(app_url('/assets/js/app.js')) ?>?v=<?= e(asset_version()) ?>"></script>
     <?php pokerwars_run_hook('head', $user); ?>
 </head>
@@ -151,9 +157,20 @@ function render_footer(): void
 </main>
 <?php if ($user): ?>
 <nav class="mobile-dock" aria-label="Мобильная навигация">
-    <a href="<?= e(app_url('/lobby.php')) ?>"><?= game_icon('lobby') ?><small>Лобби</small></a>
+    <details class="mobile-dock-more">
+        <summary aria-label="Другие разделы"><?= game_icon('modules') ?><small>Ещё</small></summary>
+        <div class="mobile-dock-sheet">
+            <a href="<?= e(app_url('/tournaments.php')) ?>"><?= game_icon('trophy') ?><span>Турниры</span></a>
+            <a href="<?= e(app_url('/missions.php')) ?>"><?= game_icon('missions') ?><span>Задания</span></a>
+            <a href="<?= e(app_url('/leagues.php')) ?>"><?= game_icon('league') ?><span>Лиги</span></a>
+            <a href="<?= e(app_url('/rating.php')) ?>"><?= game_icon('rating') ?><span>Рейтинг</span></a>
+            <a href="<?= e(app_url('/inventory.php')) ?>"><?= game_icon('inventory') ?><span>Инвентарь</span></a>
+            <a href="<?= e(app_url('/lobby.php#clubChat')) ?>"><?= game_icon('chat') ?><span>Чат клуба</span></a>
+            <?php if ((int)$user['is_admin'] === 1): ?><a href="<?= e(admin_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
+        </div>
+    </details>
     <a class="mobile-friend-link" href="<?= e(app_url('/friends.php')) ?>"><?= game_icon('friends') ?><small>Друзья</small><?php if ($friendRequests > 0): ?><i class="nav-badge"><?= min(99, $friendRequests) ?></i><?php endif; ?></a>
-    <a class="mobile-play" href="<?= e(app_url('/lobby.php')) ?>"><?= game_icon('dice') ?></a>
+    <a class="mobile-play" href="<?= e(app_url('/lobby.php')) ?>" aria-label="Играть"><?= game_icon('dice') ?></a>
     <a href="<?= e(app_url('/profile.php')) ?>"><?= game_icon('profile') ?><small>Профиль</small></a>
     <a href="<?= e(app_url('/shop.php')) ?>"><?= game_icon('shop') ?><small>Магазин</small></a>
 </nav>
@@ -170,7 +187,6 @@ function render_footer(): void
     </div>
 </footer>
 <?php pokerwars_run_hook('after_footer', $user); ?>
-<script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
 </body>
 </html>
 <?php

@@ -3468,3 +3468,558 @@ body.page-shop{font-size:16px}
 }
 
 .page-game .pw-player-seat.is-bot .pw-seat-status{color:#72dcb4}.page-game .pw-player-seat.is-bot .pw-seat-avatar:after{content:'CPU';position:absolute;right:-5px;bottom:-4px;padding:2px 5px;border-radius:999px;background:#0d6b4c;color:#d9fff1;font-size:7px;font-weight:900;letter-spacing:.08em;border:1px solid rgba(255,255,255,.18)}
+
+/* Poker Wars: celebration overlay after scoring */
+.pw-game-celebration-overlay{
+  position:fixed;
+  inset:0;
+  display:grid;
+  place-items:center;
+  padding:24px;
+  background:rgba(7,13,24,.62);
+  backdrop-filter:blur(8px);
+  z-index:260;
+  opacity:0;
+  transition:opacity .2s ease;
+}
+.pw-game-celebration-overlay.is-visible{opacity:1;}
+.pw-game-celebration-card{
+  position:relative;
+  width:min(540px,96vw);
+  padding:26px 26px 24px;
+  border-radius:28px;
+  text-align:center;
+  color:#f7fbff;
+  background:linear-gradient(180deg,rgba(28,42,74,.98),rgba(14,23,42,.98));
+  border:1px solid rgba(132,197,255,.28);
+  box-shadow:0 24px 70px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.05) inset;
+  overflow:hidden;
+}
+.pw-game-celebration-card::before,
+.pw-game-celebration-card::after{
+  content:"";
+  position:absolute;
+  border-radius:999px;
+  filter:blur(8px);
+  opacity:.65;
+}
+.pw-game-celebration-card::before{
+  width:150px;height:150px;left:-32px;top:-34px;
+  background:radial-gradient(circle,rgba(76,187,255,.95),rgba(76,187,255,0));
+}
+.pw-game-celebration-card::after{
+  width:160px;height:160px;right:-40px;bottom:-54px;
+  background:radial-gradient(circle,rgba(255,193,95,.95),rgba(255,193,95,0));
+}
+.pw-game-celebration-card h2{
+  margin:6px 0 10px;
+  font-size:clamp(1.7rem,4vw,2.4rem);
+  line-height:1.08;
+}
+.pw-game-celebration-card small{
+  display:block;
+  font-size:.88rem;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  color:rgba(206,226,255,.82);
+}
+.pw-celebration-formula{
+  margin:0;
+  font-size:clamp(1.1rem,2.4vw,1.4rem);
+  font-weight:800;
+  letter-spacing:.03em;
+  color:#fff5cf;
+}
+.pw-celebration-total{
+  margin-top:12px;
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  padding:10px 16px;
+  border-radius:999px;
+  background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.08);
+  font-weight:700;
+}
+.pw-celebration-total b{font-size:1.2rem;color:#7ef1a8;}
+.pw-celebration-stage{
+  position:relative;
+  margin-top:18px;
+  min-height:170px;
+  border-radius:24px;
+  background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
+  overflow:hidden;
+}
+.pw-celebration-stage::before{
+  content:"";
+  position:absolute;
+  left:0;right:0;bottom:24px;
+  height:14px;
+  background:linear-gradient(90deg,rgba(65,176,255,.15),rgba(255,223,115,.85),rgba(65,176,255,.15));
+  filter:blur(.2px);
+}
+.pw-celebration-dancer{
+  position:absolute;
+  left:50%;top:50%;
+  transform:translate(-50%,-50%);
+  font-size:4.6rem;
+  line-height:1;
+  animation:pwDanceBounce .9s ease-in-out infinite alternate,pwDanceSpin 2.6s linear infinite;
+  filter:drop-shadow(0 12px 16px rgba(0,0,0,.35));
+}
+.pw-celebration-props{
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+}
+.pw-celebration-props span{
+  position:absolute;
+  font-size:2rem;
+  animation:pwCelebrateFloat 2.2s ease-in-out infinite;
+}
+.pw-celebration-props span:nth-child(1){left:12%;bottom:30px;animation-delay:.1s;}
+.pw-celebration-props span:nth-child(2){right:14%;bottom:26px;animation-delay:.45s;}
+.pw-celebration-props span:nth-child(3){right:44%;top:18px;font-size:1.8rem;animation-delay:.8s;}
+.pw-celebration-spark{
+  position:absolute;
+  font-size:1.35rem;
+  color:#ffd45f;
+  text-shadow:0 0 18px rgba(255,222,123,.55);
+  animation:pwCelebrateSpark 1.5s ease-in-out infinite;
+}
+.pw-celebration-spark.spark-a{left:14%;top:14%;animation-delay:.1s;}
+.pw-celebration-spark.spark-b{right:12%;top:22%;animation-delay:.5s;}
+.pw-celebration-spark.spark-c{left:22%;bottom:22%;animation-delay:1s;}
+.pw-celebration-spark.spark-d{right:24%;bottom:18%;animation-delay:1.25s;}
+@keyframes pwDanceBounce{
+  from{margin-top:-4px;transform:translate(-50%,-50%) rotate(-7deg) scale(1);}
+  to{margin-top:6px;transform:translate(-50%,-50%) rotate(8deg) scale(1.08);}
+}
+@keyframes pwDanceSpin{
+  0%,100%{filter:drop-shadow(0 12px 16px rgba(0,0,0,.35)) hue-rotate(0deg);}
+  50%{filter:drop-shadow(0 18px 22px rgba(0,0,0,.4)) hue-rotate(18deg);}
+}
+@keyframes pwCelebrateFloat{
+  0%,100%{transform:translateY(0) rotate(0deg);opacity:.8;}
+  50%{transform:translateY(-14px) rotate(8deg);opacity:1;}
+}
+@keyframes pwCelebrateSpark{
+  0%,100%{transform:scale(.8);opacity:.3;}
+  50%{transform:scale(1.25);opacity:1;}
+}
+@media (max-width:720px){
+  .pw-game-celebration-card{padding:22px 18px 18px;border-radius:22px;}
+  .pw-celebration-stage{min-height:150px;}
+  .pw-celebration-dancer{font-size:4rem;}
+}
+
+/* Poker Wars 1.5.24 - celebration tiers */
+.pw-game-celebration-card.is-tier-simple{
+  box-shadow:0 18px 46px rgba(0,0,0,.42),0 0 0 1px rgba(255,255,255,.05) inset;
+}
+.pw-game-celebration-card.is-tier-simple .pw-celebration-stage{
+  min-height:148px;
+}
+.pw-game-celebration-card.is-tier-simple .pw-celebration-dancer{
+  font-size:3.8rem;
+  animation:pwDanceBounce 1.2s ease-in-out infinite alternate;
+}
+.pw-game-celebration-card.is-tier-simple .pw-celebration-spark{
+  opacity:.55;
+  animation-duration:2s;
+}
+
+.pw-game-celebration-card.is-tier-medium{
+  box-shadow:0 24px 70px rgba(0,0,0,.45),0 0 26px rgba(106,196,255,.18),0 0 0 1px rgba(255,255,255,.05) inset;
+}
+.pw-game-celebration-card.is-tier-medium .pw-celebration-stage{
+  min-height:168px;
+}
+.pw-game-celebration-card.is-tier-medium .pw-celebration-dancer{
+  font-size:4.5rem;
+  animation:pwDanceBounce .92s ease-in-out infinite alternate,pwDanceSpin 2.3s linear infinite;
+}
+.pw-game-celebration-card.is-tier-medium .pw-celebration-props span{
+  animation-duration:1.8s;
+}
+.pw-game-celebration-card.is-tier-medium .pw-celebration-spark{
+  font-size:1.5rem;
+  animation-duration:1.25s;
+}
+
+.pw-game-celebration-card.is-tier-high{
+  box-shadow:0 28px 90px rgba(0,0,0,.5),0 0 36px rgba(255,217,108,.30),0 0 52px rgba(91,187,255,.28),0 0 0 1px rgba(255,255,255,.08) inset;
+}
+.pw-game-celebration-card.is-tier-high::before{
+  width:190px;height:190px;left:-28px;top:-36px;
+  background:radial-gradient(circle,rgba(88,204,255,1),rgba(88,204,255,0));
+}
+.pw-game-celebration-card.is-tier-high::after{
+  width:210px;height:210px;right:-48px;bottom:-64px;
+  background:radial-gradient(circle,rgba(255,211,91,1),rgba(255,211,91,0));
+}
+.pw-game-celebration-card.is-tier-high .pw-celebration-stage{
+  min-height:188px;
+  background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.04));
+}
+.pw-game-celebration-card.is-tier-high .pw-celebration-stage::before{
+  height:18px;
+  background:linear-gradient(90deg,rgba(65,176,255,.2),rgba(255,223,115,1),rgba(65,176,255,.2));
+}
+.pw-game-celebration-card.is-tier-high .pw-celebration-dancer{
+  font-size:5.3rem;
+  animation:pwDanceBounce .72s ease-in-out infinite alternate,pwDanceSpin 1.75s linear infinite,pwCelebratePulse 1.2s ease-in-out infinite;
+}
+.pw-game-celebration-card.is-tier-high .pw-celebration-props span{
+  font-size:2.25rem;
+  animation-duration:1.35s;
+}
+.pw-game-celebration-card.is-tier-high .pw-celebration-spark{
+  font-size:1.8rem;
+  animation-duration:.95s;
+  text-shadow:0 0 24px rgba(255,222,123,.8);
+}
+@keyframes pwCelebratePulse{
+  0%,100%{filter:drop-shadow(0 12px 16px rgba(0,0,0,.35)) drop-shadow(0 0 0 rgba(255,214,96,.2));}
+  50%{filter:drop-shadow(0 18px 22px rgba(0,0,0,.4)) drop-shadow(0 0 18px rgba(255,214,96,.42));}
+}
+
+/* Poker Wars 1.5.25 - in-game GIF reactions */
+.pw-roll-reaction{
+  position:fixed;
+  inset:0;
+  z-index:245;
+  display:flex;
+  justify-content:center;
+  align-items:flex-start;
+  padding:78px 18px 24px;
+  pointer-events:none;
+  opacity:0;
+  transition:opacity .18s ease;
+}
+.pw-roll-reaction.is-visible{opacity:1;}
+.pw-roll-reaction-inner{
+  width:min(520px,94vw);
+  text-align:center;
+  padding:16px 18px 18px;
+  border-radius:24px;
+  background:linear-gradient(180deg,rgba(10,19,35,.95),rgba(16,28,49,.90));
+  border:1px solid rgba(137,211,255,.24);
+  box-shadow:0 20px 70px rgba(0,0,0,.44),0 0 35px rgba(79,190,255,.12);
+  transform:translateY(-12px) scale(.98);
+  transition:transform .24s ease;
+}
+.pw-roll-reaction.is-visible .pw-roll-reaction-inner{transform:translateY(0) scale(1);}
+.pw-roll-reaction.is-negative .pw-roll-reaction-inner{border-color:rgba(255,112,112,.32);box-shadow:0 20px 70px rgba(0,0,0,.44),0 0 35px rgba(255,92,92,.13);}
+.pw-roll-reaction-inner small{display:block;color:rgba(218,234,255,.75);font-size:.78rem;text-transform:uppercase;letter-spacing:.12em;}
+.pw-roll-reaction-name{margin-top:3px;font-size:1.15rem;font-weight:850;}
+.pw-roll-reaction-gif{margin:10px auto 12px;width:min(270px,70vw);height:min(155px,41vw);border-radius:18px;overflow:hidden;background:rgba(255,255,255,.06);display:grid;place-items:center;}
+.pw-roll-reaction-gif img{width:100%;height:100%;object-fit:cover;display:block;}
+.pw-roll-reaction-score{display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;}
+.pw-roll-reaction-score b{font-size:2.25rem;line-height:1;color:#7ef1a8;text-shadow:0 0 22px rgba(126,241,168,.22);}
+.pw-roll-reaction.is-negative .pw-roll-reaction-score b{color:#ff8585;text-shadow:0 0 22px rgba(255,133,133,.20);}
+.pw-roll-reaction-score span{font-weight:800;color:#fff5cf;letter-spacing:.03em;}
+
+.pw-celebration-stage{position:relative;}
+.pw-celebration-gif{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.72;mix-blend-mode:screen;z-index:1;}
+.pw-celebration-stage-effects{position:relative;z-index:2;width:100%;height:100%;min-height:inherit;}
+.pw-game-celebration-card.is-outcome-negative .pw-celebration-gif{filter:saturate(.75) brightness(.82);}
+.pw-game-celebration-card.is-outcome-negative .pw-celebration-total b{color:#ff8585;}
+.pw-game-celebration-card.is-outcome-negative .pw-celebration-formula{color:#ffcaca;}
+.pw-gif-store-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;}
+.pw-gif-product{padding:18px;border:1px solid rgba(255,255,255,.08);border-radius:22px;background:rgba(255,255,255,.035);}
+.pw-gif-product-preview{display:grid;grid-template-columns:1fr 1fr;gap:8px;height:150px;overflow:hidden;border-radius:16px;background:rgba(0,0,0,.18);}
+.pw-gif-product-preview img{width:100%;height:100%;object-fit:cover;display:block;}
+.pw-gif-product h3{margin:8px 0 4px;}
+.pw-gif-product p{min-height:48px;}
+@media (max-width:720px){
+  .pw-roll-reaction{padding-top:62px;}
+  .pw-roll-reaction-inner{padding:12px 14px 14px;border-radius:20px;}
+  .pw-roll-reaction-gif{height:135px;}
+  .pw-roll-reaction-score b{font-size:1.9rem;}
+}
+
+/* GIF pack selection + positive/negative scoring */
+.pw-score-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:min(520px,100%)}
+.pw-score-action{border:1px solid rgba(255,255,255,.10);border-radius:14px;padding:10px 12px;background:rgba(255,255,255,.045);color:#fff;cursor:pointer;text-align:left;display:flex;align-items:center;gap:9px;transition:.18s ease}
+.pw-score-action span{display:flex;flex-direction:column;gap:2px}.pw-score-action b{font-size:.82rem}.pw-score-action small{opacity:.65;font-size:.68rem}.pw-score-action.is-selected{transform:translateY(-1px);box-shadow:0 0 0 1px rgba(255,255,255,.16) inset}.pw-score-action-positive.is-selected{background:rgba(61,204,129,.16);border-color:rgba(85,232,151,.45)}.pw-score-action-negative.is-selected{background:rgba(239,84,100,.16);border-color:rgba(255,113,126,.45)}.pw-score-action:disabled{opacity:.42;cursor:not-allowed}
+.pw-gif-loadout{display:grid;grid-template-columns:1fr 1fr;gap:18px}.pw-gif-loadout-card{border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:18px;background:rgba(255,255,255,.035)}.pw-gif-loadout-card h3{margin:0 0 4px}.pw-gif-loadout-card>p{margin:0 0 14px;opacity:.7}.pw-gif-loadout-list{display:grid;gap:10px}.pw-gif-loadout-item{display:grid;grid-template-columns:72px 1fr auto;gap:12px;align-items:center;padding:10px;border-radius:14px;background:rgba(0,0,0,.15);border:1px solid rgba(255,255,255,.06)}.pw-gif-loadout-item img{width:72px;height:54px;object-fit:cover;border-radius:10px;background:#111}.pw-gif-loadout-item label{display:flex;gap:8px;align-items:center}.pw-gif-loadout-item .gif-meta{min-width:0}.pw-gif-loadout-item .gif-meta b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pw-gif-loadout-item .gif-meta small{opacity:.6}.pw-gif-weight{width:70px}.pw-gif-weight select{width:100%;padding:7px;border-radius:9px;background:#121c2e;color:#fff;border:1px solid rgba(255,255,255,.12)}.pw-gif-count{font-size:.78rem;opacity:.65;margin-top:10px}.pw-gif-pack-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.pw-gif-pack-card{border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:14px;background:rgba(255,255,255,.035)}.pw-gif-pack-previews{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:12px}.pw-gif-pack-previews img{width:100%;aspect-ratio:1.25;object-fit:cover;border-radius:9px}.pw-gif-pack-card.is-owned{box-shadow:0 0 0 1px rgba(85,232,151,.2) inset}.pw-gif-pack-card h3{margin:5px 0}.pw-gif-pack-card p{font-size:.84rem;opacity:.7;min-height:42px}.pw-gif-pack-price{display:flex;justify-content:space-between;align-items:center;margin:12px 0;font-weight:700}.pw-gif-pack-price b{color:#ffd96b}
+@media(max-width:900px){.pw-score-actions{min-width:0}.pw-gif-loadout{grid-template-columns:1fr}.pw-gif-pack-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.pw-score-actions{grid-template-columns:1fr}.pw-gif-pack-grid{grid-template-columns:1fr}.pw-gif-loadout-item{grid-template-columns:58px 1fr}.pw-gif-loadout-item img{width:58px;height:46px}.pw-gif-weight{grid-column:2}}
+
+/* ==========================================================================
+   Poker Wars 1.5.27 — device pass: navigation, game controls, GIF reactions
+   Appended last on purpose: this file is layered and later rules win.
+   ========================================================================== */
+
+/* --- 1. Navigation must exist on every width -----------------------------
+   .pw-desktop-dock hides at <=980px but .mobile-dock only appeared at <=760px,
+   so 761-980px (iPad portrait, small laptop windows) had no navigation at all. */
+@media (max-width:980px){
+  .mobile-dock{
+    position:fixed;left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));z-index:100;
+    display:grid;grid-template-columns:repeat(5,1fr);align-items:center;height:65px;padding:7px 10px;
+    border:1px solid rgba(255,255,255,.11);border-radius:19px;background:rgba(9,12,21,.92);
+    box-shadow:0 20px 55px rgba(0,0,0,.55)
+  }
+  .mobile-dock a,.mobile-dock summary{position:relative;display:grid;place-items:center;gap:2px;color:#7e889e;font-size:17px;min-height:44px}
+  .mobile-dock small{font-size:8px;text-transform:uppercase;letter-spacing:.08em}
+  .mobile-dock .game-icon{width:22px;height:22px}
+  .mobile-dock .mobile-play{
+    width:50px;height:50px;margin:-22px auto 0;border-radius:16px;color:#241704;
+    background:linear-gradient(145deg,#ffe5a0,#b97824);box-shadow:0 12px 25px rgba(190,126,35,.36);font-size:28px
+  }
+  .mobile-dock .mobile-play .game-icon{width:26px;height:26px}
+  .mobile-dock .nav-badge{right:8px;top:2px}
+  body:not(.page-game){padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+}
+
+/* "Ещё" sheet: the five dock slots cannot hold nine sections. */
+.mobile-dock-more{position:relative}
+.mobile-dock-more>summary{list-style:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mobile-dock-more>summary::-webkit-details-marker{display:none}
+.mobile-dock-more[open]>summary{color:#f1d392}
+.mobile-dock-sheet{
+  position:absolute;left:-6px;bottom:calc(100% + 14px);z-index:120;width:max-content;min-width:196px;
+  display:grid;gap:2px;padding:8px;border:1px solid rgba(232,190,101,.22);border-radius:16px;
+  background:rgba(8,12,16,.98);box-shadow:0 24px 60px rgba(0,0,0,.6)
+}
+.mobile-dock-sheet a{
+  display:flex!important;align-items:center;justify-content:flex-start;gap:10px;
+  min-height:44px;padding:0 12px;border-radius:11px;color:#d8dbe4;font:700 13px/1 Georgia
+}
+.mobile-dock-sheet a:active,.mobile-dock-sheet a:hover{background:rgba(255,255,255,.06);color:#f1d392}
+.mobile-dock-sheet .game-icon{width:19px;height:19px;flex:0 0 auto}
+
+/* --- 2. Game table action bar --------------------------------------------
+   .pw-game-controls asks for position:fixed on phones, but .pw-match-arena
+   carried "contain:layout paint style", which makes it the containing block:
+   the bar scrolled away with the table and was squeezed to the arena width. */
+@media (max-width:900px){
+  .page-game .pw-match-arena{contain:none}
+  body.page-game{padding-bottom:calc(152px + env(safe-area-inset-bottom))}
+
+  .page-game .pw-game-controls{
+    grid-template-columns:1fr 1.3fr 1fr;
+    grid-template-rows:auto auto;
+    gap:6px;
+    padding:7px 7px calc(7px + env(safe-area-inset-bottom))
+  }
+  .page-game .pw-score-actions{
+    grid-column:1/-1;grid-template-columns:1fr 1fr;gap:6px;min-width:0
+  }
+  .page-game .pw-score-action{
+    justify-content:center;gap:7px;padding:9px 8px;min-height:42px;text-align:center
+  }
+  .page-game .pw-score-action i{font-style:normal;font-size:14px;line-height:1;opacity:.9}
+  .page-game .pw-score-action b{font-size:13px;letter-spacing:.01em}
+  .page-game .pw-control-button small{display:block;font-size:9px;opacity:.6}
+  .page-game .pw-control-button b{font-size:clamp(11px,3.2vw,13px)}
+}
+
+/* Desktop: the outcome toggle now sits inline with the three action buttons instead of
+   pushing "Записать" onto an orphan second row. */
+@media (min-width:901px){
+  .page-game .pw-game-controls{
+    grid-template-columns:176px 150px 235px 166px!important;grid-template-rows:auto;gap:11px
+  }
+  .page-game .pw-score-actions{
+    grid-template-columns:1fr 1fr;gap:7px;min-width:0;width:176px;align-self:stretch
+  }
+  .page-game .pw-score-action{padding:9px 6px;justify-content:center;gap:6px}
+}
+
+/* Landscape phones only have ~390px of height: fold the bar back to one row. */
+@media (max-width:980px) and (max-height:520px){
+  body.page-game{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+  .page-game .pw-game-controls{
+    grid-template-columns:auto 1fr 1.2fr 1fr;grid-template-rows:auto;gap:5px
+  }
+  .page-game .pw-score-actions{grid-column:auto;grid-template-columns:auto auto}
+  .page-game .pw-score-action{min-height:0;padding:6px 9px}
+  /* Hidden visually but kept for screen readers — the icon alone has no name. */
+  .page-game .pw-score-action b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .page-game .pw-score-action i{font-size:17px}
+  .page-game .pw-control-button{min-height:46px}
+  .page-game .pw-control-button small{display:none}
+}
+
+/* The outcome pair is a toggle, not a pair of labels — make the state obvious. */
+.pw-score-action{align-items:center}
+.pw-score-action i{font-style:normal;flex:0 0 auto}
+.pw-score-action b{font-size:.9rem}
+.pw-score-action[aria-pressed="true"]{box-shadow:0 0 0 2px rgba(255,255,255,.22) inset}
+.pw-score-action:disabled{opacity:.4;cursor:not-allowed}
+
+/* --- 3. Header: no horizontal scroll on small phones ---------------------- */
+@media (max-width:900px){
+  .pw-club-header-main{min-width:0;gap:8px}
+  .pw-luxury-brand{min-width:0;overflow:hidden}
+  .pw-luxury-brand .brand-copy b{max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pw-header-wallets{min-width:0}
+  .pw-header-profile{flex:0 0 auto}
+}
+@media (max-width:380px){
+  .pw-luxury-brand .brand-copy{display:none}
+  .pw-header-wallets .wallet-chip{min-width:78px}
+}
+/* 901-1100px: brand (min-width:225px) + wallets + utilities + profile (min-width:176px)
+   added up to ~955px of unshrinkable header inside a 914px row, so it spilled off-screen. */
+@media (min-width:901px) and (max-width:1100px){
+  .pw-club-header-main{min-width:0;gap:10px}
+  .pw-luxury-brand{min-width:0!important;flex:0 1 auto;overflow:hidden}
+  .pw-luxury-brand .brand-copy{min-width:0;overflow:hidden}
+  .pw-luxury-brand .brand-copy b,.pw-luxury-brand .brand-copy small{
+    display:block;max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+  }
+  .pw-header-wallets{min-width:0;flex:0 1 auto}
+  .pw-header-utilities .pw-utility-copy{display:none}
+  .pw-header-profile{min-width:0!important;width:auto!important;max-width:150px;flex:0 1 auto}
+  .pw-header-profile-copy{min-width:0;overflow:hidden}
+  .pw-header-profile-copy .nickname,.pw-header-profile-copy small{
+    display:block;max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+  }
+  .logout-link{flex:0 0 auto}
+}
+
+/* --- 4. Seat card: the status pill sat on top of the nickname -------------
+   Its box was laid out for 5px text, then a later layer forced it to 9px. */
+@media (max-width:900px){
+  .page-game .pw-player-seat{padding-top:22px}
+  .page-game .pw-seat-status{
+    right:7px;top:6px;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+  }
+  .page-game .pw-seat-copy strong{
+    display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+  }
+}
+
+/* --- 5. iOS zooms the page when a focused input is under 16px ------------- */
+@media (max-width:980px){
+  input,select,textarea,
+  .page-game .pw-table-chat-form input,
+  .page-lobby .pw-chat-form-v151 input{font-size:16px!important}
+}
+
+/* --- 6. GIF reactions ----------------------------------------------------
+   The purchased artwork was 65% cropped, dimmed to 72%, screen-blended and
+   covered by an emoji dancer. Show the picture the player paid for instead. */
+.pw-celebration-stage{
+  position:relative;min-height:0;height:min(42vh,58vw,320px);overflow:hidden;
+  background:rgba(0,0,0,.28)
+}
+.pw-celebration-stage::before{display:none}
+.pw-celebration-gif{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:1;mix-blend-mode:normal
+}
+/* The card must never grow past the screen — a celebration that cannot be read or
+   dismissed is worse than no celebration. */
+.pw-game-celebration-card{max-height:calc(100dvh - 40px);overflow-y:auto}
+.pw-game-celebration-card.is-outcome-negative .pw-celebration-gif{filter:none}
+.pw-game-celebration-card.is-tier-simple .pw-celebration-stage,
+.pw-game-celebration-card.is-tier-medium .pw-celebration-stage,
+.pw-game-celebration-card.is-tier-high .pw-celebration-stage{min-height:0}
+.pw-celebration-close{
+  margin-top:14px;width:100%;min-height:44px;border-radius:14px;cursor:pointer;
+  border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);
+  color:#f7fbff;font:800 14px Georgia
+}
+.pw-celebration-close:hover{background:rgba(255,255,255,.12)}
+
+.pw-roll-reaction{background:rgba(4,8,12,.45)}
+.pw-roll-reaction-gif{
+  width:min(300px,78vw);height:auto;aspect-ratio:4/3;background:rgba(0,0,0,.3)
+}
+.pw-roll-reaction-gif img{object-fit:contain}
+
+/* --- 7. Shop and inventory GIF screens ------------------------------------ */
+.pw-gif-pack-previews img{aspect-ratio:1;object-fit:cover}
+@media (max-width:640px){
+  .pw-gif-loadout-item{
+    grid-template-columns:54px minmax(0,1fr) 74px;align-items:center;gap:9px;padding:9px
+  }
+  .pw-gif-loadout-item img{width:54px;height:54px}
+  .pw-gif-weight{width:74px;grid-column:auto}
+  .pw-gif-loadout-item .gif-meta b{font-size:12px;line-height:1.25}
+  .pw-gif-loadout-item .gif-meta b{white-space:normal}
+  .pw-gif-loadout-item>.gif-meta>label{min-height:44px}
+  .pw-gif-loadout-item input[type=checkbox]{width:22px;height:22px;flex:0 0 auto}
+  .pw-gif-loadout-item .gif-meta small{display:none}
+}
+
+/* Tab strips scroll horizontally on phones — show that they do. */
+@media (max-width:760px){
+  .pw-inventory-tabs,.pw-store-tabs{
+    overflow-x:auto;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;
+    scrollbar-width:none
+  }
+  .pw-inventory-tabs::-webkit-scrollbar,.pw-store-tabs::-webkit-scrollbar{display:none}
+  .pw-inventory-tabs>a,.pw-store-tabs>a{scroll-snap-align:center;flex:0 0 auto}
+  .pw-store-tabs>a small{display:none}
+}
+
+/* --- 8. Clutter and phone performance ------------------------------------ */
+/* Arrow buttons only make sense with a mouse; the list is a touch scroller. */
+@media (hover:none),(max-width:900px){
+  .pw-category-arrow{display:none!important}
+}
+/* A decorative footer does not belong under a live game table. */
+@media (max-width:900px){
+  .page-game .footer.pw-site-footer{display:none!important}
+}
+/* Two 560px blurred orbs animating forever are the main battery drain here. */
+@media (max-width:760px){
+  .site-backdrop .backdrop-orb,.site-backdrop .pw-backdrop-ring{display:none}
+}
+/* The table info card used a whole phone screen (239px) on secondary data before the player
+   reached a single die. Same information, a quarter of the height. */
+@media (max-width:900px){
+  .page-game .pw-table-info-card{padding:10px 11px;gap:8px}
+  .page-game .pw-table-info-card dl{
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px;margin:0
+  }
+  .page-game .pw-table-info-card dl>div{padding:6px 7px;min-height:0;text-align:center;gap:1px}
+  .page-game .pw-table-info-card dt{font-size:8px;letter-spacing:.06em}
+  .page-game .pw-table-info-card dd{font-size:12px;justify-content:center;gap:3px}
+  .page-game .pw-table-info-card dd .game-icon{width:11px;height:11px}
+  .page-game .pw-table-info-card dd b{font-size:12px}
+  .page-game .pw-table-info-card dd{white-space:nowrap}
+  /* "12 раундов · Полная игра" wrapped to three lines in an 85px cell. */
+  .page-game .pw-format-mode{display:none}
+  /* Leaving mid-match is destructive: keep it reachable but out of thumb range. */
+  .page-game .pw-table-leave{
+    position:absolute;right:10px;top:10px;width:34px;height:34px;min-height:0;padding:0;
+    display:grid;place-items:center;border-radius:11px
+  }
+  .page-game .pw-table-leave span{display:none}
+  .page-game .pw-table-info-head{padding-right:42px}
+}
+
+/* Category status pills were squeezed to "СЫГР…" / "× ПРО…". The combination name may
+   ellipsize, the one-word status must not. */
+.page-game .pw-category-title em{flex:0 0 auto;min-width:max-content;white-space:nowrap}
+.page-game .pw-category-title strong{flex:0 1 auto;min-width:0}
+
+/* Table tool labels rendered at 8px (5.5px on small phones) — unreadable at arm's length. */
+.page-game .pw-tool-button span{font-size:10px;letter-spacing:.04em}
+@media (max-width:900px){
+  .page-game .pw-tool-button span{font-size:10px!important}
+  .page-game .pw-tool-button{min-height:44px}
+}
+
+/* Nicknames open the player menu on tap, so they need a real hit area (they were 15px tall).
+   Width is included as well: hybrid touch laptops report hover:hover. */
+@media (hover:none),(max-width:900px){
+  .pw-score-rank-row .player-action-trigger,
+  .pw-move-history .player-action-trigger,
+  .chat-message .player-action-trigger{
+    position:relative;min-height:32px;display:inline-flex;align-items:center
+  }
+  .pw-move-history .player-action-trigger::after,
+  .chat-message .player-action-trigger::after{content:"";position:absolute;inset:-9px -6px}
+  #roundTableToggle{min-height:36px;padding-inline:12px}
+  .pw-text-link{display:inline-flex;align-items:center;min-height:36px}
+}
+
+/* Stop double-tap zoom on the dice and the action bar. */
+.pw-die,.pw-control-button,.pw-score-action,.pw-tool-button,.mobile-dock a,.mobile-dock summary{touch-action:manipulation}

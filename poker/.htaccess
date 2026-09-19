@@ -34,10 +34,12 @@ Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
     ExpiresByType image/webp "access plus 90 days"
     ExpiresByType image/png "access plus 90 days"
     ExpiresByType image/jpeg "access plus 90 days"
+    # Реакции весят больше всей остальной графики вместе взятой — кешируем надолго.
+    ExpiresByType image/gif "access plus 90 days"
 </IfModule>
 
 <IfModule mod_headers.c>
-    <FilesMatch "\.(?:css|js|svg|webp|png|jpe?g)$">
+    <FilesMatch "\.(?:css|js|svg|webp|png|jpe?g|gif)$">
         Header set Cache-Control "public, max-age=2592000, immutable"
     </FilesMatch>
 </IfModule>

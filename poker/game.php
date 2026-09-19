@@ -51,7 +51,7 @@ render_header('Игровой стол', 'game');
                     </div>
                     <dl>
                         <div><dt>Ставка</dt><dd><?= game_icon('coins') ?><b><?= number_format((int)$room['entry_fee'], 0, ',', ' ') ?></b></dd></div>
-                        <div><dt>Формат</dt><dd><b id="tableRoundFormat"><?= $totalRounds ?></b> раундов · <span id="tableRuleset"><?= e($formatLabel) ?></span></dd></div>
+                        <div><dt>Формат</dt><dd><b id="tableRoundFormat"><?= $totalRounds ?></b><span class="pw-format-unit"> раундов</span><span class="pw-format-mode"> · <span id="tableRuleset"><?= e($formatLabel) ?></span></span></dd></div>
                         <div><dt>Игроки</dt><dd><b id="activePlayersCount">—</b>/<?= $maxPlayers ?></dd></div>
                         <div><dt>Банк</dt><dd><?= game_icon('coins') ?><b id="potValue">—</b></dd></div>
                     </dl>
@@ -93,7 +93,6 @@ render_header('Игровой стол', 'game');
                     <div class="pw-combo-list" id="comboList">
                         <div class="pw-combo-list-head">
                             <small>Выберите комбинацию</small>
-                            <span>Зелёные доступны · отмеченные уже сыграны</span>
                         </div>
                         <div class="pw-category-carousel">
                             <button class="pw-category-arrow is-prev" type="button" data-category-scroll="-1" aria-label="Предыдущие комбинации">‹</button>
@@ -117,12 +116,14 @@ render_header('Игровой стол', 'game');
                     <?php endfor; ?>
                 </div>
 
-                <div class="pw-hold-instruction"><span></span><b>Выберите кости для удержания</b><span></span></div>
-
                 <div class="pw-game-controls">
-                    <button id="autoSelectButton" class="pw-control-button pw-control-secondary" type="button" disabled><?= game_icon('sparkles') ?><span><b>Автовыбор</b><small>Подсказать кости</small></span></button>
-                    <button id="rollButton" class="pw-control-button pw-roll-button" type="button" disabled><?= game_icon('dice') ?><span><b>Бросить</b><small>Осталось бросков: <i id="rollsLeft">3</i></small></span></button>
-                    <button id="scoreButton" class="pw-control-button pw-control-secondary" type="button" disabled><?= game_icon('trophy') ?><span><b>Завершить ход</b><small>Записать выбранную категорию</small></span></button>
+                    <div class="pw-score-actions" role="group" aria-label="Исход комбинации">
+                        <button id="positiveScoreButton" class="pw-score-action pw-score-action-positive is-selected" type="button" aria-pressed="true" title="Сыграть положительно" disabled><i aria-hidden="true">✓</i><b>Плюс</b></button>
+                        <button id="negativeScoreButton" class="pw-score-action pw-score-action-negative" type="button" aria-pressed="false" title="Вычеркнуть — отрицательный исход" disabled><i aria-hidden="true">×</i><b>Минус</b></button>
+                    </div>
+                    <button id="autoSelectButton" class="pw-control-button pw-control-secondary" type="button" disabled><?= game_icon('sparkles') ?><span><b>Автовыбор</b></span></button>
+                    <button id="rollButton" class="pw-control-button pw-roll-button" type="button" disabled><?= game_icon('dice') ?><span><b>Бросить</b><small>Осталось: <i id="rollsLeft">3</i></small></span></button>
+                    <button id="scoreButton" class="pw-control-button pw-control-secondary" type="button" disabled><?= game_icon('trophy') ?><span><b>Записать</b></span></button>
                 </div>
 
                 <div class="pw-active-player-card" id="activePlayerCard">
@@ -141,7 +142,7 @@ render_header('Игровой стол', 'game');
                 <div class="pw-table-tools">
                     <button id="chatSoundToggle" class="pw-tool-button" type="button" aria-pressed="true" title="Звуки игры и сообщений"><?= game_icon('sound') ?><span>Эффекты</span></button>
                     <button id="tableMusicToggle" class="pw-tool-button is-muted" type="button" aria-pressed="false" title="Включить классический покер-джаз за столом"><?= game_icon('music') ?><span>Включить музыку</span></button>
-                    <audio id="tableMusicAudio" preload="auto" autoplay loop hidden>
+                    <audio id="tableMusicAudio" preload="none" loop hidden>
                         <source src="<?= e(app_url('/assets/audio/poker-jazz.ogg')) ?>" type="audio/ogg; codecs=opus">
                         <source src="<?= e(app_url('/assets/audio/poker-jazz.mp3')) ?>" type="audio/mpeg">
                     </audio>
@@ -235,6 +236,26 @@ render_header('Игровой стол', 'game');
         <p id="resultText"></p>
         <div id="resultStandings" class="pw-result-standings"></div>
         <a class="btn btn-primary btn-wide" href="<?= e(app_url('/lobby.php')) ?>">Вернуться в лобби</a>
+    </div>
+</div>
+
+<div class="pw-roll-reaction" id="rollReactionOverlay" hidden aria-live="polite" aria-atomic="true">
+    <div class="pw-roll-reaction-inner">
+        <small id="rollReactionOwner">Соперник · ход</small>
+        <div class="pw-roll-reaction-name" id="rollReactionPlayer">Игрок</div>
+        <div class="pw-roll-reaction-gif"><img id="rollReactionGif" src="" alt="" decoding="async"></div>
+        <div class="pw-roll-reaction-score"><b id="rollReactionPoints">0</b><span id="rollReactionFormula">1 + 2 + 3 + 4 + 5</span></div>
+    </div>
+</div>
+
+<div class="pw-game-celebration-overlay" id="comboCelebrateOverlay" hidden>
+    <div class="pw-game-celebration-card" role="status" aria-live="assertive" aria-atomic="true">
+        <small id="celebrateOwner">Комбинация записана</small>
+        <h2 id="celebrateComboName">Покер</h2>
+        <p class="pw-celebration-formula" id="celebrateComboFormula">50 = 50</p>
+        <div class="pw-celebration-total">Итого: <b id="celebrateComboTotal">50</b> очков</div>
+        <div class="pw-celebration-stage"><img class="pw-celebration-gif" id="celebrateComboGif" src="" alt="" decoding="async"></div>
+        <button class="pw-celebration-close" type="button" data-close-celebration>Продолжить</button>
     </div>
 </div>
 

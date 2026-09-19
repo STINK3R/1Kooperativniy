@@ -17,6 +17,7 @@ try {
     $stmt->execute([$roomId]);
     $room = $stmt->fetch();
     if (!$room || $room['status'] !== 'playing') throw new RuntimeException('Партия сейчас не идёт.');
+    if (celebration_lock_active($room)) throw new RuntimeException('Подождите окончания анимации результата.');
     if ((int)$room['current_player_id'] !== (int)$user['id']) throw new RuntimeException('Сейчас ход другого игрока.');
 
     $turn = create_turn_if_missing($pdo, $roomId, (int)$room['current_round'], (int)$user['id']);
@@ -41,6 +42,8 @@ try {
     $stmt->execute([
         json_encode($dice), json_encode($held), $rollsUsed, $combo['key'], $combo['name'], $combo['points'], (int)$turn['id']
     ]);
+    $lockUntil = date('Y-m-d H:i:s', time() + combo_gif_delay_seconds());
+    $pdo->prepare('UPDATE game_rooms SET celebration_until=? WHERE id=?')->execute([$lockUntil,$roomId]);
     $pdo->commit();
     json_response(['ok' => true, 'dice' => $dice, 'held' => $held, 'rolls_used' => $rollsUsed, 'combination' => $combo]);
 } catch (Throwable $e) {

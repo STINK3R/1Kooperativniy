@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS game_rooms (
     status ENUM('waiting','playing','finished','cancelled') NOT NULL DEFAULT 'waiting',
     current_round TINYINT UNSIGNED NOT NULL DEFAULT 1,
     current_player_id BIGINT UNSIGNED NULL,
+    celebration_until DATETIME NULL,
     winner_id BIGINT UNSIGNED NULL,
     started_at DATETIME NULL,
     finished_at DATETIME NULL,
@@ -125,6 +126,63 @@ CREATE TABLE IF NOT EXISTS game_rooms (
     CONSTRAINT fk_rooms_winner FOREIGN KEY (winner_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+
+CREATE TABLE IF NOT EXISTS combo_gif_sets (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    name VARCHAR(120) NOT NULL,
+    description VARCHAR(500) NOT NULL DEFAULT '',
+    price_dice INT NOT NULL DEFAULT 0,
+    positive_self_path VARCHAR(255) NOT NULL DEFAULT '',
+    positive_opponent_path VARCHAR(255) NOT NULL DEFAULT '',
+    negative_self_path VARCHAR(255) NOT NULL DEFAULT '',
+    negative_opponent_path VARCHAR(255) NOT NULL DEFAULT '',
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_combo_gif_sets_active (is_active,sort_order,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_combo_gif_sets (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    user_id BIGINT UNSIGNED NOT NULL,
+    set_id BIGINT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_user_combo_gif_set (user_id,set_id),
+    KEY idx_user_combo_gif_sets (user_id,created_at),
+    CONSTRAINT fk_user_combo_gif_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_user_combo_gif_set FOREIGN KEY (set_id) REFERENCES combo_gif_sets(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS combo_gif_items (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    set_id BIGINT UNSIGNED NOT NULL,
+    slot_no TINYINT UNSIGNED NOT NULL,
+    positive_self_path VARCHAR(255) NOT NULL DEFAULT '',
+    positive_opponent_path VARCHAR(255) NOT NULL DEFAULT '',
+    negative_self_path VARCHAR(255) NOT NULL DEFAULT '',
+    negative_opponent_path VARCHAR(255) NOT NULL DEFAULT '',
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_combo_gif_item_slot (set_id,slot_no),
+    KEY idx_combo_gif_items_set (set_id,is_active,slot_no),
+    CONSTRAINT fk_combo_gif_item_set FOREIGN KEY (set_id) REFERENCES combo_gif_sets(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_combo_gif_selections (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    user_id BIGINT UNSIGNED NOT NULL,
+    item_id BIGINT UNSIGNED NOT NULL,
+    outcome ENUM('positive','negative') NOT NULL,
+    weight TINYINT UNSIGNED NOT NULL DEFAULT 3,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_user_combo_gif_selection (user_id,item_id,outcome),
+    KEY idx_user_combo_gif_selection (user_id,outcome,weight),
+    CONSTRAINT fk_user_combo_gif_selection_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_user_combo_gif_selection_item FOREIGN KEY (item_id) REFERENCES combo_gif_items(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS room_invitations (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -196,6 +254,7 @@ CREATE TABLE IF NOT EXISTS game_round_scores (
     dice_json VARCHAR(64) NOT NULL,
     rolls_used TINYINT UNSIGNED NOT NULL DEFAULT 0,
     stage_key VARCHAR(16) NOT NULL DEFAULT 'legacy',
+    result_mode ENUM('positive','negative') NOT NULL DEFAULT 'positive',
     auto_scored TINYINT(1) NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),

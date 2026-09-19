@@ -274,6 +274,285 @@ function apply_stage1520_migration(PDO $pdo): void
     )->execute(['schema_version','1.5.20']);
 }
 
+function apply_stage1525_migration(PDO $pdo): void
+{
+    if (!database_column_exists($pdo, 'game_rooms', 'celebration_until')) {
+        $pdo->exec("ALTER TABLE game_rooms ADD COLUMN celebration_until DATETIME NULL AFTER current_player_id");
+    }
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS combo_gif_sets (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        name VARCHAR(120) NOT NULL,
+        description VARCHAR(500) NOT NULL DEFAULT '',
+        price_dice INT NOT NULL DEFAULT 0,
+        positive_self_path VARCHAR(255) NOT NULL DEFAULT '',
+        positive_opponent_path VARCHAR(255) NOT NULL DEFAULT '',
+        negative_self_path VARCHAR(255) NOT NULL DEFAULT '',
+        negative_opponent_path VARCHAR(255) NOT NULL DEFAULT '',
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        sort_order INT NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY idx_combo_gif_sets_active (is_active,sort_order,id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS user_combo_gif_sets (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        user_id BIGINT UNSIGNED NOT NULL,
+        set_id BIGINT UNSIGNED NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_user_combo_gif_set (user_id,set_id),
+        KEY idx_user_combo_gif_sets (user_id,created_at),
+        CONSTRAINT fk_user_combo_gif_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        CONSTRAINT fk_user_combo_gif_set FOREIGN KEY (set_id) REFERENCES combo_gif_sets(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $check = $pdo->query("SELECT COUNT(*) FROM combo_gif_sets WHERE name='Стартовые реакции'");
+    if ((int)$check->fetchColumn() === 0) {
+        $stmt = $pdo->prepare("INSERT INTO combo_gif_sets (name,description,price_dice,positive_self_path,positive_opponent_path,negative_self_path,negative_opponent_path,is_active,sort_order) VALUES (?,?,?,?,?,?,?,?,?)");
+        $stmt->execute([
+            'Стартовые реакции',
+            'Два пользовательских GIF-примера. В зависимости от исхода и того, чей ход, игра выбирает подходящий вариант.',
+            0,
+            '/assets/gifs/reaction_player.gif',
+            '/assets/gifs/reaction_opponent.gif',
+            '/assets/gifs/reaction_opponent.gif',
+            '/assets/gifs/reaction_player.gif',
+            1,
+            1
+        ]);
+    }
+
+    $stmt = $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)');
+    $stmt->execute(['combo_gif_delay_seconds','3']);
+    $stmt->execute(['schema_version','1.5.25']);
+}
+
+
+function apply_stage1526_migration(PDO $pdo): void
+{
+    if (!database_column_exists($pdo, 'game_round_scores', 'result_mode')) {
+        $pdo->exec("ALTER TABLE game_round_scores ADD COLUMN result_mode ENUM('positive','negative') NOT NULL DEFAULT 'positive' AFTER stage_key");
+    }
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS combo_gif_items (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        set_id BIGINT UNSIGNED NOT NULL,
+        slot_no TINYINT UNSIGNED NOT NULL,
+        positive_self_path VARCHAR(255) NOT NULL DEFAULT '',
+        positive_opponent_path VARCHAR(255) NOT NULL DEFAULT '',
+        negative_self_path VARCHAR(255) NOT NULL DEFAULT '',
+        negative_opponent_path VARCHAR(255) NOT NULL DEFAULT '',
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_combo_gif_item_slot (set_id,slot_no),
+        KEY idx_combo_gif_items_set (set_id,is_active,slot_no),
+        CONSTRAINT fk_combo_gif_item_set FOREIGN KEY (set_id) REFERENCES combo_gif_sets(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS user_combo_gif_selections (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        user_id BIGINT UNSIGNED NOT NULL,
+        item_id BIGINT UNSIGNED NOT NULL,
+        outcome ENUM('positive','negative') NOT NULL,
+        weight TINYINT UNSIGNED NOT NULL DEFAULT 3,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_user_combo_gif_selection (user_id,item_id,outcome),
+        KEY idx_user_combo_gif_selection (user_id,outcome,weight),
+        CONSTRAINT fk_user_combo_gif_selection_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        CONSTRAINT fk_user_combo_gif_selection_item FOREIGN KEY (item_id) REFERENCES combo_gif_items(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $sets = $pdo->query("SELECT * FROM combo_gif_sets ORDER BY id")->fetchAll();
+    foreach ($sets as $set) {
+        $exists = $pdo->prepare('SELECT COUNT(*) FROM combo_gif_items WHERE set_id=?');
+        $exists->execute([(int)$set['id']]);
+        if ((int)$exists->fetchColumn() > 0) continue;
+        $insert = $pdo->prepare('INSERT INTO combo_gif_items (set_id,slot_no,positive_self_path,positive_opponent_path,negative_self_path,negative_opponent_path) VALUES (?,?,?,?,?,?)');
+        $paths = [
+            [(string)$set['positive_self_path'],(string)$set['positive_opponent_path'],(string)$set['negative_self_path'],(string)$set['negative_opponent_path']],
+            [(string)$set['positive_opponent_path'],(string)$set['positive_self_path'],(string)$set['negative_opponent_path'],(string)$set['negative_self_path']],
+        ];
+        foreach ($paths as $slot => $row) {
+            if ($slot === 1 && trim(implode('', $row)) === '') continue;
+            $insert->execute([(int)$set['id'],$slot+1,$row[0],$row[1],$row[2],$row[3]]);
+        }
+    }
+
+    // Seed the requested catalog: one default pack + 20 paid packs. The two uploaded GIFs are
+    // used as the initial artwork until additional pack GIF files are uploaded through the catalog.
+    $default = $pdo->query("SELECT id FROM combo_gif_sets WHERE name='Классический набор. Покер' LIMIT 1")->fetchColumn();
+    if (!$default) {
+        $src = $pdo->query("SELECT * FROM combo_gif_sets WHERE price_dice=0 ORDER BY id LIMIT 1")->fetch();
+        if ($src) {
+            $pdo->prepare('UPDATE combo_gif_sets SET name=?,description=? WHERE id=?')->execute([
+                'Классический набор. Покер',
+                'Стартовый набор: 2 GIF. Используется сразу у всех игроков.',
+                (int)$src['id']
+            ]);
+            $default = (int)$src['id'];
+        }
+    }
+    $gifA='/assets/gifs/reaction_player.gif';
+    $gifB='/assets/gifs/reaction_opponent.gif';
+    $paidCount=(int)$pdo->query('SELECT COUNT(*) FROM combo_gif_sets WHERE price_dice>0')->fetchColumn();
+    $packNames=[
+        '67Покер — Старт','67Покер — Джекпот','Пак #3 — Азарт','Пак #4 — Победа','Пак #5 — Удача',
+        'Пак #6 — Риск','Пак #7 — Огни','Пак #8 — Казино','Пак #9 — Фишки','Пак #10 — Эмоции',
+        'Пак #11 — Блеф','Пак #12 — Рояль','Пак #13 — Турнир','Пак #14 — Вечеринка','Пак #15 — Бонус',
+        'Пак #16 — Удар','Пак #17 — Вау','Пак #18 — Чемпион','Пак #19 — Премиум','Пак #20 — Финал'
+    ];
+    for ($i=$paidCount; $i<20; $i++) {
+        $name=$packNames[$i] ?? ('Пак #'.($i+1));
+        $price=100+(($i%5)*50);
+        $pdo->prepare('INSERT INTO combo_gif_sets (name,description,price_dice,positive_self_path,positive_opponent_path,negative_self_path,negative_opponent_path,is_active,sort_order) VALUES (?,?,?,?,?,?,?,?,?)')
+            ->execute([$name,'Пак из 3 GIF-реакций. Выбирайте GIF в Мой игровой пак и задавайте частоту 1–5.',$price,$gifA,$gifB,$gifB,$gifA,1,100+$i]);
+        $setId=(int)$pdo->lastInsertId();
+        $ins=$pdo->prepare('INSERT INTO combo_gif_items (set_id,slot_no,positive_self_path,positive_opponent_path,negative_self_path,negative_opponent_path) VALUES (?,?,?,?,?,?)');
+        $ins->execute([$setId,1,$gifA,$gifB,$gifB,$gifA]);
+        $ins->execute([$setId,2,$gifB,$gifA,$gifA,$gifB]);
+        $ins->execute([$setId,3,$gifA,$gifB,$gifB,$gifA]);
+    }
+    // Ensure the default pack has its two requested GIFs represented as selectable items.
+    if ($default) {
+        $cnt=$pdo->prepare('SELECT COUNT(*) FROM combo_gif_items WHERE set_id=?');$cnt->execute([(int)$default]);
+        if ((int)$cnt->fetchColumn()===1) {
+            $ins=$pdo->prepare('INSERT INTO combo_gif_items (set_id,slot_no,positive_self_path,positive_opponent_path,negative_self_path,negative_opponent_path) VALUES (?,?,?,?,?,?)');
+            $ins->execute([(int)$default,2,$gifB,$gifA,$gifA,$gifB]);
+        }
+    }
+
+    $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)')
+        ->execute(['combo_gif_delay_seconds','3']);
+    $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)')
+        ->execute(['schema_version','1.5.26']);
+}
+
+/**
+ * Читает каталог assets/gifs и возвращает ['имя папки' => ['/assets/gifs/…/файл.gif', …]].
+ * Порядок файлов — натуральный, чтобы «giphy (2)» шёл раньше «giphy (10)».
+ */
+function combo_gif_scan_library(): array
+{
+    $root = dirname(__DIR__) . '/assets/gifs';
+    if (!is_dir($root)) return [];
+
+    $packs = [];
+    foreach (scandir($root) ?: [] as $entry) {
+        if ($entry === '.' || $entry === '..') continue;
+        $dir = $root . '/' . $entry;
+        if (!is_dir($dir)) continue;
+
+        $files = [];
+        foreach (scandir($dir) ?: [] as $file) {
+            if ($file === '.' || $file === '..') continue;
+            if (strtolower((string)pathinfo($file, PATHINFO_EXTENSION)) !== 'gif') continue;
+            if (!is_file($dir . '/' . $file)) continue;
+            $files[] = '/assets/gifs/' . $entry . '/' . $file;
+        }
+        if (!$files) continue;
+
+        natcasesort($files);
+        $packs[$entry] = array_values($files);
+    }
+
+    return $packs;
+}
+
+/**
+ * Прописывает в каталог реальные файлы из assets/gifs.
+ *
+ * Папка «Starter pack» — бесплатный набор, «Pack N …» — платный набор номер N в порядке
+ * sort_order. Один GIF пишется во все четыре слота (мой ход / ход соперника × плюс / минус):
+ * что считать победным, а что проигрышным, игрок выбирает сам в «Моём игровом паке».
+ * Наборы, для которых папки нет, отключаются, а не показываются с битыми картинками.
+ */
+function combo_gif_sync_library(PDO $pdo): void
+{
+    $packs = combo_gif_scan_library();
+    if (!$packs) return; // каталог пуст — лучше ничего не трогать, чем обнулить рабочие пути
+
+    $freeFolder = null;
+    foreach (array_keys($packs) as $name) {
+        if (preg_match('/^\s*(starter|стартов)/iu', $name)) { $freeFolder = $name; break; }
+    }
+
+    $paidFolders = [];
+    foreach ($packs as $name => $files) {
+        if ($name === $freeFolder) continue;
+        if (preg_match('/(\d+)/', $name, $match)) $paidFolders[(int)$match[1]] = $files;
+    }
+    ksort($paidFolders);
+
+    $assignments = [];
+    $freeId = (int)$pdo->query('SELECT id FROM combo_gif_sets WHERE price_dice=0 ORDER BY sort_order,id LIMIT 1')->fetchColumn();
+    if ($freeId && $freeFolder !== null) $assignments[$freeId] = $packs[$freeFolder];
+
+    $paidIds = $pdo->query('SELECT id FROM combo_gif_sets WHERE price_dice>0 ORDER BY sort_order,id')->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($paidFolders as $number => $files) {
+        $setId = (int)($paidIds[$number - 1] ?? 0);
+        if ($setId) $assignments[$setId] = $files;
+    }
+
+    $upsertItem = $pdo->prepare(
+        'INSERT INTO combo_gif_items (set_id,slot_no,positive_self_path,positive_opponent_path,negative_self_path,negative_opponent_path,is_active)
+         VALUES (?,?,?,?,?,?,1)
+         ON DUPLICATE KEY UPDATE positive_self_path=VALUES(positive_self_path),positive_opponent_path=VALUES(positive_opponent_path),
+             negative_self_path=VALUES(negative_self_path),negative_opponent_path=VALUES(negative_opponent_path),is_active=1'
+    );
+    $hideExtraItems = $pdo->prepare('UPDATE combo_gif_items SET is_active=0 WHERE set_id=? AND slot_no>?');
+    $updateSet = $pdo->prepare(
+        'UPDATE combo_gif_sets SET positive_self_path=?,positive_opponent_path=?,negative_self_path=?,negative_opponent_path=?,is_active=1 WHERE id=?'
+    );
+
+    foreach ($assignments as $setId => $files) {
+        $files = array_slice($files, 0, 3);
+        foreach ($files as $index => $path) {
+            // Один и тот же файл во всех четырёх слотах: смысл задаёт игрок, а не пак.
+            $upsertItem->execute([$setId, $index + 1, $path, $path, $path, $path]);
+        }
+        $hideExtraItems->execute([$setId, count($files)]);
+        $first = $files[0];
+        $second = $files[1] ?? $first;
+        $updateSet->execute([$first, $second, $second, $first, $setId]);
+    }
+
+    // Наборы без папки не должны висеть в магазине со ссылками на несуществующие файлы.
+    if ($assignments) {
+        $placeholders = implode(',', array_fill(0, count($assignments), '?'));
+        $pdo->prepare("UPDATE combo_gif_sets SET is_active=0 WHERE id NOT IN ($placeholders)")
+            ->execute(array_keys($assignments));
+    }
+}
+
+function apply_stage1527_migration(PDO $pdo): void
+{
+    combo_gif_sync_library($pdo);
+    $stamp = $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)');
+    $stamp->execute(['combo_gif_library_stamp', (string)@filemtime(dirname(__DIR__) . '/assets/gifs')]);
+    $stamp->execute(['schema_version', '1.5.27']);
+}
+
+/**
+ * Добавили или убрали папку пака — время изменения каталога assets/gifs меняется.
+ * Одна проверка stat на запрос, полное пересканирование только когда что-то поменялось.
+ */
+function combo_gif_refresh_if_changed(PDO $pdo): void
+{
+    $stamp = (string)@filemtime(dirname(__DIR__) . '/assets/gifs');
+    if ($stamp === '') return;
+
+    $stmt = $pdo->prepare('SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1');
+    $stmt->execute(['combo_gif_library_stamp']);
+    if ((string)$stmt->fetchColumn() === $stamp) return;
+
+    combo_gif_sync_library($pdo);
+    $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)')
+        ->execute(['combo_gif_library_stamp', $stamp]);
+}
+
 function run_migrations(): void
 {
     static $done = false;
@@ -288,8 +567,11 @@ function run_migrations(): void
         $versionStmt = $pdo->prepare('SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1');
         $versionStmt->execute(['schema_version']);
         $installedVersion = (string)($versionStmt->fetchColumn() ?: '0.0.0');
-        if(version_compare($installedVersion,'1.5.20','>=')) return;
-        if(version_compare($installedVersion,'1.5.13','>=')){apply_stage1520_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.27','>=')){combo_gif_refresh_if_changed($pdo);return;}
+        if(version_compare($installedVersion,'1.5.26','>=')){apply_stage1527_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.25','>=')){apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.21','>=')){apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.13','>=')){apply_stage1520_migration($pdo);apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.7','>=')){apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.3','>=')){apply_stage157_migration($pdo);apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.0','>=')){apply_stage153_migration($pdo);apply_stage157_migration($pdo);apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}
@@ -947,6 +1229,8 @@ function run_migrations(): void
     apply_stage1513_migration($pdo);
     apply_stage1520_migration($pdo);
     apply_stage1521_migration($pdo);
+    apply_stage1525_migration($pdo);
+    apply_stage1526_migration($pdo);
     $version = $pdo->prepare('INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
-    $version->execute(['schema_version','1.5.21']);
+    $version->execute(['schema_version','1.5.26']);
 }

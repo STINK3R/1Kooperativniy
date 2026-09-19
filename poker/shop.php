@@ -5,7 +5,7 @@ require __DIR__ . '/includes/layout.php';
 $user = require_auth();
 $error = '';
 $tab = (string)($_GET['tab'] ?? $_POST['return_tab'] ?? 'currency');
-if (!in_array($tab,['currency','dice','nicknames','collections'],true)) $tab='currency';
+if (!in_array($tab,['currency','dice','nicknames','gif','collections'],true)) $tab='currency';
 $page = max(1,(int)($_GET['page'] ?? $_POST['return_page'] ?? 1));
 
 if ($_SERVER['REQUEST_METHOD']==='POST') {
@@ -67,6 +67,23 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             $pdo->prepare('UPDATE users SET active_dice_skin_id=? WHERE id=?')->execute([$skinId,(int)$user['id']]);
             $pdo->commit();current_user(true);flash('success',$action==='buy_dice_skin'?'Скин куплен и установлен.':'Скин костей установлен.');redirect('/shop.php?tab=dice');
         }
+        if ($action==='buy_combo_gif_set') {
+            $setId=(int)($_POST['gif_set_id'] ?? 0);
+            $pdo->beginTransaction();
+            $stmt=$pdo->prepare('SELECT * FROM combo_gif_sets WHERE id=? AND is_active=1 FOR UPDATE');$stmt->execute([$setId]);$set=$stmt->fetch();
+            if(!$set) throw new RuntimeException('GIF-набор больше недоступен.');
+            $ownedStmt=$pdo->prepare('SELECT 1 FROM user_combo_gif_sets WHERE user_id=? AND set_id=?');$ownedStmt->execute([(int)$user['id'],$setId]);
+            if($ownedStmt->fetchColumn()) throw new RuntimeException('Этот GIF-набор уже добавлен в коллекцию.');
+            $price=(int)$set['price_dice'];
+            if($price>0){
+                $balanceStmt=$pdo->prepare('SELECT dice_currency FROM users WHERE id=? FOR UPDATE');$balanceStmt->execute([(int)$user['id']]);
+                if((int)$balanceStmt->fetchColumn()<$price) throw new RuntimeException('Недостаточно костей.');
+                $pdo->prepare('UPDATE users SET dice_currency=dice_currency-? WHERE id=?')->execute([$price,(int)$user['id']]);
+            }
+            $pdo->prepare('INSERT IGNORE INTO user_combo_gif_sets (user_id,set_id) VALUES (?,?)')->execute([(int)$user['id'],$setId]);
+            $pdo->commit(); current_user(true); flash('success',$price>0?'GIF-набор куплен и добавлен в коллекцию.':'GIF-набор добавлен в коллекцию.'); redirect('/shop.php?tab=gif');
+        }
+
         throw new RuntimeException('Неизвестное действие.');
     } catch(Throwable $exception){if(isset($pdo)&&$pdo instanceof PDO&&$pdo->inTransaction())$pdo->rollBack();$error=$exception->getMessage();}
 }
@@ -83,10 +100,12 @@ $styleStmt->execute([(int)$user['id']]);$nicknameStyles=$styleStmt->fetchAll();
 $ownedDiceStmt=db()->prepare('SELECT COUNT(*) FROM user_dice_skins WHERE user_id=?');$ownedDiceStmt->execute([(int)$user['id']]);$ownedDiceCount=(int)$ownedDiceStmt->fetchColumn();
 $ownedNickStmt=db()->prepare('SELECT COUNT(*) FROM user_nickname_colors WHERE user_id=?');$ownedNickStmt->execute([(int)$user['id']]);$ownedNickCount=(int)$ownedNickStmt->fetchColumn();
 $giftCatalog=db()->query('SELECT * FROM friend_gift_catalog WHERE is_active=1 ORDER BY sort_order,id')->fetchAll();
+$gifStmt=db()->prepare('SELECT gs.*,CASE WHEN ugs.id IS NULL THEN 0 ELSE 1 END owned FROM combo_gif_sets gs LEFT JOIN user_combo_gif_sets ugs ON ugs.set_id=gs.id AND ugs.user_id=? WHERE gs.is_active=1 ORDER BY gs.price_dice,gs.sort_order,gs.id');$gifStmt->execute([(int)$user['id']]);$gifSets=$gifStmt->fetchAll();
+$gifItemsStmt=db()->query('SELECT * FROM combo_gif_items WHERE is_active=1 ORDER BY set_id,slot_no');$gifItemsBySet=[];foreach($gifItemsStmt->fetchAll() as $item)$gifItemsBySet[(int)$item['set_id']][]=$item;
 render_header('Магазин','shop');
 ?>
 <section class="panel pw-store-hero">
-    <div><span class="eyebrow">Poker Wars Luxury Vault</span><h1>Магазин клуба</h1><p>Коллекционные кости, живые эффекты ника и игровые наборы. Все косметические предметы остаются на аккаунте навсегда.</p></div>
+    <div><span class="eyebrow">Магазин клуба</span><h1>Магазин клуба</h1><p>Коллекционные кости, живые эффекты ника и игровые наборы. Все косметические предметы остаются на аккаунте навсегда.</p></div>
     <div class="pw-store-wallets"><article><?= game_icon('coins') ?><span><small>Монеты</small><b><?= number_format((int)$user['coins'],0,',',' ') ?></b></span></article><article><?= game_icon('dice') ?><span><small>Кости</small><b><?= number_format((int)$user['dice_currency'],0,',',' ') ?></b></span></article></div>
 </section>
 <?php if($error): ?><div class="alert alert-error"><?= e($error) ?></div><?php endif; ?>
@@ -94,12 +113,13 @@ render_header('Магазин','shop');
     <a class="<?= $tab==='currency'?'active':'' ?>" href="<?= e(app_url('/shop.php?tab=currency')) ?>"><?= game_icon('coins') ?><span><b>Кости и монеты</b><small>Пополнение и обмен</small></span></a>
     <a class="<?= $tab==='dice'?'active':'' ?>" href="<?= e(app_url('/shop.php?tab=dice')) ?>"><?= game_icon('dice') ?><span><b>Скины костей</b><small>Материалы и свечение</small></span></a>
     <a class="<?= $tab==='nicknames'?'active':'' ?>" href="<?= e(app_url('/shop.php?tab=nicknames')) ?>"><?= game_icon('sparkles') ?><span><b>Эффекты ника</b><small>Анимация и переливы</small></span></a>
+    <a class="<?= $tab==='gif'?'active':'' ?>" href="<?= e(app_url('/shop.php?tab=gif')) ?>"><?= game_icon('gift') ?><span><b>GIF-реакции</b><small>Ход, победа и минус</small></span></a>
     <a class="<?= $tab==='collections'?'active':'' ?>" href="<?= e(app_url('/shop.php?tab=collections')) ?>"><?= game_icon('inventory') ?><span><b>Коллекции</b><small>Ваши предметы</small></span></a>
 </nav>
 
 <?php if($tab==='dice'): ?>
 <section class="panel pw-store-section">
-    <div class="pw-store-section-head"><div><span class="eyebrow">Dice Atelier</span><h2>Коллекционные кости</h2><p>Выбранный набор отображается во время вашего хода на игровом столе.</p></div><div class="pw-equipped-dice"><?= dice_skin_preview_html(active_dice_skin_for_user((int)$user['id'])) ?><span><small>Сейчас установлено</small><b><?= e(active_dice_skin_for_user((int)$user['id'])['name']) ?></b></span></div></div>
+    <div class="pw-store-section-head"><div><span class="eyebrow">Мастерская костей</span><h2>Коллекционные кости</h2><p>Выбранный набор отображается во время вашего хода на игровом столе.</p></div><div class="pw-equipped-dice"><?= dice_skin_preview_html(active_dice_skin_for_user((int)$user['id'])) ?><span><small>Сейчас установлено</small><b><?= e(active_dice_skin_for_user((int)$user['id'])['name']) ?></b></span></div></div>
     <div class="pw-dice-store-grid">
         <?php foreach($diceSkins as $skinRow): $skin=catalog_dice_skin($skinRow);$equipped=(int)$skinRow['id']===(int)($user['active_dice_skin_id']??0);$owned=(int)$skinRow['owned']===1||(int)$skinRow['price_dice']===0; ?>
         <article class="pw-dice-product rarity-<?= e((string)$skinRow['rarity']) ?> <?= $equipped?'is-equipped':'' ?>">
@@ -120,6 +140,23 @@ render_header('Магазин','shop');
     </div>
     <?php if($totalPages>1): ?><nav class="shop-pagination"><?php for($i=1;$i<=$totalPages;$i++): ?><a class="<?= $i===$page?'active':'' ?>" href="<?= e(app_url('/shop.php?tab=nicknames&page='.$i)) ?>"><?= $i ?></a><?php endfor; ?></nav><?php endif; ?>
 </section>
+<?php elseif($tab==='gif'): ?>
+<section class="panel pw-store-section">
+    <div class="pw-store-section-head"><div><span class="eyebrow">Реакции за столом</span><h2>GIF-реакции</h2><p>Купленные наборы автоматически участвуют в случайном выборе GIF. Группа 1 — положительный результат, группа 2 — отрицательный.</p></div></div>
+    <div class="pw-gif-pack-grid">
+    <?php foreach($gifSets as $gif): $owned=(int)$gif['owned']===1 || (int)$gif['price_dice']===0; $items=$gifItemsBySet[(int)$gif['id']]??[]; ?>
+      <article class="pw-gif-pack-card <?= $owned?'is-owned':'' ?>">
+        <div class="pw-gif-pack-previews">
+        <?php foreach(array_slice($items,0,3) as $item): ?><img src="<?= e(app_url((string)$item['positive_self_path'])) ?>" alt="" loading="lazy" decoding="async" width="160" height="160"><?php endforeach; ?>
+        </div>
+        <small><?= (int)$gif['price_dice']===0?'Дефолтный пак':'Платный пак' ?></small><h3><?= e((string)$gif['name']) ?></h3><p><?= e((string)$gif['description']) ?></p>
+        <div class="pw-gif-pack-price"><span>Стоимость</span><b><?= (int)$gif['price_dice']===0?'Бесплатно':number_format((int)$gif['price_dice'],0,',',' ').' ◆' ?></b></div>
+        <?php if($owned): ?><button class="btn btn-secondary btn-wide" disabled><?= (int)$gif['price_dice']===0?'Уже установлен':'Куплено' ?></button><?php else: ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="buy_combo_gif_set"><input type="hidden" name="gif_set_id" value="<?= (int)$gif['id'] ?>"><button class="btn btn-primary btn-wide">Купить пак</button></form><?php endif; ?>
+      </article>
+    <?php endforeach; ?>
+    </div>
+    <div class="pw-store-section-head" style="margin-top:22px"><div><span class="eyebrow">Мой игровой пак</span><h3>После покупки настройте свой набор в Инвентаре</h3><p>До 5 любых GIF отдельно для победы и проигрыша. Частота показа задаётся от 1 до 5.</p></div><a class="btn btn-secondary" href="<?= e(app_url('/inventory.php?tab=gif')) ?>">Настроить мой пак</a></div>
+</section>
 <?php elseif($tab==='collections'): ?>
 <section class="pw-collection-dashboard">
     <article class="panel pw-collection-summary"><span><?= game_icon('dice') ?></span><div><small>Скины костей</small><h2><?= $ownedDiceCount ?> в коллекции</h2><p>Меняйте материал костей без повторной покупки.</p></div><a class="btn btn-secondary" href="<?= e(app_url('/inventory.php?tab=dice')) ?>">Открыть</a></article>
@@ -130,8 +167,8 @@ render_header('Магазин','shop');
 <section class="pw-currency-store">
     <div class="panel pw-payment-strip"><span>Способы оплаты</span><div><?php foreach($providers as $provider): ?><b><i><?= e(payment_provider_mark($provider)) ?></i><?= e(payment_provider_label($provider)) ?></b><?php endforeach; ?><?php if(!$providers): ?><small><?= e((string)setting('payment_shop_text','Платёжные системы пока не настроены.')) ?></small><?php endif; ?></div></div>
     <?php /* Real-money top-ups stay hidden until a payment provider is
-       configured — otherwise the page advertises packages with a dead
-       "Оплата недоступна" button. */ ?>
+   configured — otherwise the page advertises packages behind a dead
+   "Оплата недоступна" button. */ ?>
     <?php if ($providers): ?>
     <section class="panel pw-store-section"><div class="pw-store-section-head"><div><span class="eyebrow">Пополнение за рубли</span><h2>Наборы костей</h2></div></div><div class="pw-currency-product-grid"><?php foreach($packages as $package): $total=(int)round((int)$package['dice_amount']*(1+(int)$package['bonus_percent']/100)); ?><article><span class="pw-currency-art"><?= game_icon('dice') ?></span><small>POKER WARS VAULT</small><h3><?= e((string)$package['title']) ?></h3><b><?= number_format($total,0,',',' ') ?> костей</b><?php if((int)$package['bonus_percent']>0): ?><em>+<?= (int)$package['bonus_percent'] ?>% бонус</em><?php endif; ?><strong><?= number_format((float)$package['price_rub'],0,',',' ') ?> ₽</strong><div><?php foreach($providers as $provider): ?><button class="btn <?= in_array($provider,['yookassa','bank_card','sbp_qr'],true)?'btn-primary':'btn-secondary' ?> btn-wide payment-provider-button" data-buy-package="<?= (int)$package['id'] ?>" data-provider="<?= e($provider) ?>"><?= e(payment_provider_label($provider)) ?></button><?php endforeach; ?><?php if(!$providers): ?><button class="btn btn-secondary btn-wide" disabled>Оплата недоступна</button><?php endif; ?></div></article><?php endforeach; ?></div></section>
     <?php endif; ?>

@@ -23,7 +23,7 @@ $stmt = db()->prepare(
 $stmt->execute([$roomId]);
 $players = $stmt->fetchAll();
 
-$stmt = db()->prepare('SELECT round_no,user_id,combination_key,combination_name,points,dice_json,rolls_used,stage_key,auto_scored,created_at FROM game_round_scores WHERE room_id=? ORDER BY round_no,id');
+$stmt = db()->prepare('SELECT round_no,user_id,combination_key,combination_name,points,dice_json,rolls_used,stage_key,result_mode,auto_scored,created_at FROM game_round_scores WHERE room_id=? ORDER BY round_no,id');
 $stmt->execute([$roomId]);
 $scores = $stmt->fetchAll();
 
@@ -68,7 +68,7 @@ if(room_uses_classic_rules($room)) {
         foreach(classic_category_previews(db(),$room,$ownerId,$previewDice,$rolls) as $preview) {
             $previewByKey[(string)$preview['key']]=$preview;
         }
-        $usedStmt=db()->prepare('SELECT combination_key,combination_name,points,rolls_used,stage_key FROM game_round_scores WHERE room_id=? AND user_id=?');
+        $usedStmt=db()->prepare('SELECT combination_key,combination_name,points,rolls_used,stage_key,result_mode FROM game_round_scores WHERE room_id=? AND user_id=?');
         $usedStmt->execute([$roomId,$ownerId]);
         $usedByKey=[];
         foreach($usedStmt->fetchAll() as $usedRow) $usedByKey[(string)$usedRow['combination_key']]=$usedRow;
@@ -81,7 +81,7 @@ if(room_uses_classic_rules($room)) {
                 $categories[]=[
                     'key'=>$key,'name'=>$meta['name'],'description'=>$meta['description'],'points'=>$points,
                     'valid'=>false,'stage'=>$meta['stage'],'first_roll'=>false,'played'=>true,
-                    'played_status'=>($meta['stage']==='poker' && $points===0)?'cross':'scored',
+                    'played_status'=>((string)($used['result_mode']??'positive')==='negative')?'cross':'scored',
                     'rolls_used'=>(int)($used['rolls_used']??0),'recorded_name'=>(string)($used['combination_name']??$meta['name']),
                 ];
             } else {
@@ -115,6 +115,21 @@ if ($room['status'] === 'finished') {
     }
 }
 
+// The reaction catalogue never changes during a match, so it is only sent when the client
+// asks for it (first poll, and again after a purchase). Shipping it on every 1800 ms poll
+// cost two extra JOINs and a few KB of JSON per player per poll for nothing.
+$wantsGifCatalog = ($_GET['gifs'] ?? '') === '1';
+$comboGifItems=[];
+$gifSelections=[];
+if ($wantsGifCatalog) {
+    $gifStmt=db()->prepare('SELECT gi.*,gs.name AS set_name,gs.price_dice FROM combo_gif_items gi JOIN combo_gif_sets gs ON gs.id=gi.set_id LEFT JOIN user_combo_gif_sets ugs ON ugs.set_id=gs.id AND ugs.user_id=? WHERE gs.is_active=1 AND (gs.price_dice=0 OR ugs.id IS NOT NULL) AND gi.is_active=1 ORDER BY gs.sort_order,gs.id,gi.slot_no');
+    $gifStmt->execute([(int)$user['id']]);
+    $comboGifItems=$gifStmt->fetchAll();
+    $selectionStmt=db()->prepare('SELECT ugs.item_id,ugs.outcome,ugs.weight FROM user_combo_gif_selections ugs JOIN combo_gif_items gi ON gi.id=ugs.item_id JOIN combo_gif_sets gs ON gs.id=gi.set_id LEFT JOIN user_combo_gif_sets owned ON owned.set_id=gs.id AND owned.user_id=? WHERE ugs.user_id=? AND (gs.price_dice=0 OR owned.id IS NOT NULL)');
+    $selectionStmt->execute([(int)$user['id'],(int)$user['id']]);
+    $gifSelections=$selectionStmt->fetchAll();
+}
+
 $rewardStmt = db()->prepare('SELECT COALESCE(SUM(ar.reward_coins), 0) FROM abandonment_rewards ar JOIN abandonment_events ae ON ae.id = ar.event_id WHERE ae.room_id = ? AND ar.recipient_id = ?');
 $rewardStmt->execute([$roomId, (int)$user['id']]);
 $myAbandonmentReward = (int)$rewardStmt->fetchColumn();
@@ -128,6 +143,7 @@ json_response([
         'current_round' => (int)$room['current_round'], 'current_player_id' => $room['current_player_id'] ? (int)$room['current_player_id'] : null,
         'entry_fee'=>(int)$room['entry_fee'],'ruleset'=>(string)($room['ruleset']??'legacy'),'max_players' => (int)($room['max_players'] ?? 2), 'total_rounds'=>room_effective_total_rounds($room), 'creator_id' => (int)$room['creator_id'],
         'finish_reason' => (string)($room['finish_reason'] ?? 'normal'),
+        'celebration_until' => !empty($room['celebration_until']) ? date(DATE_ATOM,strtotime((string)$room['celebration_until'])) : null,
         'started_at' => (string)($room['started_at'] ?? ''),
         'pot' => (int)$room['entry_fee'] * count($activePlayers),
     ],
@@ -138,11 +154,18 @@ json_response([
     'active_count' => count($activePlayers),
     'scores' => array_map(static fn($s) => [
         'round_no' => (int)$s['round_no'], 'user_id' => (int)$s['user_id'], 'combination_name' => $s['combination_name'],
-        'category_key'=>(string)($s['combination_key']??''),'points'=>(int)$s['points'],'rolls_used'=>(int)($s['rolls_used']??0),'stage'=>(string)($s['stage_key']??'legacy'),'auto_scored'=>(int)($s['auto_scored']??0),'dice'=>json_decode($s['dice_json'],true),'created_at'=>(string)($s['created_at']??''),
+        'category_key'=>(string)($s['combination_key']??''),'points'=>(int)$s['points'],'rolls_used'=>(int)($s['rolls_used']??0),'stage'=>(string)($s['stage_key']??'legacy'),'result_mode'=>(string)($s['result_mode']??((int)$s['points']<0?'negative':'positive')),'auto_scored'=>(int)($s['auto_scored']??0),'dice'=>json_decode($s['dice_json'],true),'created_at'=>(string)($s['created_at']??''),'outcome'=>(string)($s['result_mode']??((int)$s['points']<0?'negative':'positive')),
     ], $scores),
     'turn' => $turn,
     'rules'=>$classicState,
     'average_score'=>count($activePlayers)?round(array_sum(array_map(static fn($p)=>(int)$p['total_score'],$activePlayers))/count($activePlayers),2):0,
     'winner_ids' => $winnerIds,
     'my_abandonment_reward' => $myAbandonmentReward,
+    'gif_catalog_sent' => $wantsGifCatalog,
+    'combo_gif_items' => array_map(static fn($g) => [
+        'id'=>(int)$g['id'],'set_id'=>(int)$g['set_id'],'slot_no'=>(int)$g['slot_no'],'set_name'=>(string)$g['set_name'],'price_dice'=>(int)($g['price_dice']??0),
+        'positive_self'=>(string)$g['positive_self_path'],'positive_opponent'=>(string)$g['positive_opponent_path'],
+        'negative_self'=>(string)$g['negative_self_path'],'negative_opponent'=>(string)$g['negative_opponent_path'],
+    ], $comboGifItems),
+    'gif_selections' => array_map(static fn($s) => ['item_id'=>(int)$s['item_id'],'outcome'=>(string)$s['outcome'],'weight'=>(int)$s['weight']], $gifSelections),
 ]);

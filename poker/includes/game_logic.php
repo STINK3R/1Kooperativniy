@@ -854,6 +854,10 @@ function process_bot_game_turn(PDO $pdo, int $roomId, bool $force = false): bool
         }
 
         $currentId = (int)$room['current_player_id'];
+        if (celebration_lock_active($room)) {
+            if ($ownTransaction) $pdo->commit();
+            return false;
+        }
         if (!user_is_bot($pdo,$currentId)) {
             if ($ownTransaction) $pdo->commit();
             return false;
@@ -897,6 +901,8 @@ function process_bot_game_turn(PDO $pdo, int $roomId, bool $force = false): bool
             $held = $strategy['held'];
             $pdo->prepare('UPDATE game_turns SET dice_json=?,held_json=?,rolls_used=? WHERE id=?')
                 ->execute([json_encode($dice),json_encode(array_values(array_map('boolval',$held))),$rollsUsed,(int)$turn['id']]);
+            $lockUntil = date('Y-m-d H:i:s', time() + combo_gif_delay_seconds());
+            $pdo->prepare('UPDATE game_rooms SET celebration_until=? WHERE id=?')->execute([$lockUntil,$roomId]);
             if ($ownTransaction) $pdo->commit();
             return true;
         }
@@ -928,6 +934,10 @@ function process_expired_game_turn(PDO $pdo, int $roomId): bool
             return false;
         }
 
+        if (celebration_lock_active($room)) {
+            if ($ownTransaction) $pdo->commit();
+            return false;
+        }
         $turn = create_turn_if_missing($pdo,$roomId,(int)$room['current_round'],(int)$room['current_player_id']);
         $lock = $pdo->prepare('SELECT * FROM game_turns WHERE id=? FOR UPDATE');
         $lock->execute([(int)$turn['id']]);
@@ -1116,6 +1126,17 @@ function finish_room_by_forfeit(PDO $pdo, int $roomId): void
     )->execute([$roomId]);
 }
 
+function combo_gif_delay_seconds(): int
+{
+    return max(1, min(8, (int)setting_int('combo_gif_delay_seconds', 3, 1, 8)));
+}
+
+function celebration_lock_active(array $room): bool
+{
+    $until = trim((string)($room['celebration_until'] ?? ''));
+    return $until !== '' && strtotime($until) > time();
+}
+
 function advance_game(PDO $pdo, array $room): void
 {
     $playersStmt = $pdo->prepare('SELECT * FROM game_players WHERE room_id = ? AND left_at IS NULL ORDER BY seat_no');
@@ -1134,7 +1155,8 @@ function advance_game(PDO $pdo, array $room): void
     foreach ($players as $player) {
         if (!in_array((int)$player['user_id'], $scoredIds, true)) {
             $nextId = (int)$player['user_id'];
-            $pdo->prepare('UPDATE game_rooms SET current_player_id = ? WHERE id = ?')->execute([$nextId, (int)$room['id']]);
+            $lockUntil = date('Y-m-d H:i:s', time() + combo_gif_delay_seconds());
+            $pdo->prepare('UPDATE game_rooms SET current_player_id = ?, celebration_until = ? WHERE id = ?')->execute([$nextId, $lockUntil, (int)$room['id']]);
             create_turn_if_missing($pdo, (int)$room['id'], $round, $nextId);
             return;
         }
@@ -1151,8 +1173,9 @@ function advance_game(PDO $pdo, array $room): void
     }
 
     $firstId = (int)$players[0]['user_id'];
-    $pdo->prepare('UPDATE game_rooms SET current_round = ?, current_player_id = ? WHERE id = ?')
-        ->execute([$nextRound, $firstId, (int)$room['id']]);
+    $lockUntil = date('Y-m-d H:i:s', time() + combo_gif_delay_seconds());
+    $pdo->prepare('UPDATE game_rooms SET current_round = ?, current_player_id = ?, celebration_until = ? WHERE id = ?')
+        ->execute([$nextRound, $firstId, $lockUntil, (int)$room['id']]);
     create_turn_if_missing($pdo, (int)$room['id'], $nextRound, $firstId);
 }
 

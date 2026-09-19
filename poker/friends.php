@@ -78,12 +78,12 @@ $autoGift = isset($_GET['gift']) && (string)$_GET['gift']==='1';
 render_header('Друзья и сообщения', 'friends');
 ?>
 <section class="panel pw-social-hero">
-    <div><span class="eyebrow">Poker Wars Social Club</span><h1>Друзья и диалоги</h1><p>Личные сообщения, клубные подарки, заявки и приватность в одном центре.</p></div>
+    <div><span class="eyebrow">Клуб общения</span><h1>Друзья и диалоги</h1><p>Личные сообщения, клубные подарки, заявки и приватность в одном центре.</p></div>
     <div class="pw-social-metrics"><article><?= game_icon('friends') ?><span><b><?= count($friends) ?></b><small>друзей</small></span></article><article><?= game_icon('profile') ?><span><b><?= $onlineFriends ?></b><small>сейчас онлайн</small></span></article><article><?= game_icon('chat') ?><span><b><?= $unreadDialogs ?></b><small>непрочитано</small></span></article><article><?= game_icon('gift') ?><span><b><?= max(0,$giftDailyLimit-$sentToday) ?></b><small>подарков осталось</small></span></article></div>
 </section>
 <div class="friends-layout pw-social-layout" data-friends>
     <section class="panel friends-list-panel">
-        <div class="section-head"><div><span class="eyebrow">Social Hub 2026</span><h1>Друзья и сообщения</h1><p>Общайтесь, отправляйте подарки и управляйте приватностью.</p></div></div>
+        <div class="section-head"><div><h2>Список друзей</h2></div></div>
         <form id="addFriendForm" class="inline-form"><input name="username" maxlength="24" placeholder="Ник игрока" value="<?= e((string)($_GET['username'] ?? '')) ?>" required><button class="btn btn-primary">Добавить</button></form>
 
         <?php if ($requests): ?>
