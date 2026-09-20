@@ -901,8 +901,7 @@ function process_bot_game_turn(PDO $pdo, int $roomId, bool $force = false): bool
             $held = $strategy['held'];
             $pdo->prepare('UPDATE game_turns SET dice_json=?,held_json=?,rolls_used=? WHERE id=?')
                 ->execute([json_encode($dice),json_encode(array_values(array_map('boolval',$held))),$rollsUsed,(int)$turn['id']]);
-            $lockUntil = date('Y-m-d H:i:s', time() + combo_gif_delay_seconds());
-            $pdo->prepare('UPDATE game_rooms SET celebration_until=? WHERE id=?')->execute([$lockUntil,$roomId]);
+            // A bot's intermediate roll no longer holds the table either, to match api/game_roll.php.
             if ($ownTransaction) $pdo->commit();
             return true;
         }
@@ -1131,6 +1130,19 @@ function combo_gif_delay_seconds(): int
     return max(1, min(8, (int)setting_int('combo_gif_delay_seconds', 3, 1, 8)));
 }
 
+/**
+ * Сколько держать стол, когда ход переходит к следующему игроку.
+ *
+ * Это единственное место, где теперь играет гифка, поэтому к базовой задержке
+ * добавлены две секунды: реакцию нужно успеть рассмотреть. Плюс живёт здесь, а
+ * не в настройке, потому что миграции переписывают combo_gif_delay_seconds
+ * значением «3» при каждом обновлении игры.
+ */
+function turn_handover_delay_seconds(): int
+{
+    return combo_gif_delay_seconds() + 2;
+}
+
 function celebration_lock_active(array $room): bool
 {
     $until = trim((string)($room['celebration_until'] ?? ''));
@@ -1155,7 +1167,7 @@ function advance_game(PDO $pdo, array $room): void
     foreach ($players as $player) {
         if (!in_array((int)$player['user_id'], $scoredIds, true)) {
             $nextId = (int)$player['user_id'];
-            $lockUntil = date('Y-m-d H:i:s', time() + combo_gif_delay_seconds());
+            $lockUntil = date('Y-m-d H:i:s', time() + turn_handover_delay_seconds());
             $pdo->prepare('UPDATE game_rooms SET current_player_id = ?, celebration_until = ? WHERE id = ?')->execute([$nextId, $lockUntil, (int)$room['id']]);
             create_turn_if_missing($pdo, (int)$room['id'], $round, $nextId);
             return;
@@ -1173,7 +1185,7 @@ function advance_game(PDO $pdo, array $room): void
     }
 
     $firstId = (int)$players[0]['user_id'];
-    $lockUntil = date('Y-m-d H:i:s', time() + combo_gif_delay_seconds());
+    $lockUntil = date('Y-m-d H:i:s', time() + turn_handover_delay_seconds());
     $pdo->prepare('UPDATE game_rooms SET current_round = ?, current_player_id = ?, celebration_until = ? WHERE id = ?')
         ->execute([$nextRound, $firstId, $lockUntil, (int)$room['id']]);
     create_turn_if_missing($pdo, (int)$room['id'], $nextRound, $firstId);

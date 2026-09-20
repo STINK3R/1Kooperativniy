@@ -239,15 +239,11 @@ render_header('Игровой стол', 'game');
     </div>
 </div>
 
-<div class="pw-roll-reaction" id="rollReactionOverlay" hidden aria-live="polite" aria-atomic="true">
-    <div class="pw-roll-reaction-inner">
-        <small id="rollReactionOwner">Соперник · ход</small>
-        <div class="pw-roll-reaction-name" id="rollReactionPlayer">Игрок</div>
-        <div class="pw-roll-reaction-gif"><img id="rollReactionGif" src="" alt="" decoding="async"></div>
-        <div class="pw-roll-reaction-score"><b id="rollReactionPoints">0</b><span id="rollReactionFormula">1 + 2 + 3 + 4 + 5</span></div>
-    </div>
-</div>
-
+<?php
+// The per-roll reaction overlay used to live here. It fired on every one of the three rolls,
+// so the GIF that actually means something — the recorded combination — drowned in repeats.
+// Only the celebration overlay below is left; see assets/js/game.js.
+?>
 <div class="pw-game-celebration-overlay" id="comboCelebrateOverlay" hidden>
     <div class="pw-game-celebration-card" role="status" aria-live="assertive" aria-atomic="true">
         <small id="celebrateOwner">Комбинация записана</small>

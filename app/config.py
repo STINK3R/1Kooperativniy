@@ -23,10 +23,13 @@ if SECRET_KEY in _WEAK_SECRETS or len(SECRET_KEY) < 32:
     )
 
 # ── SMTP ──
-SMTP_HOST = os.environ.get("SMTP_HOST", "")
+SMTP_HOST = os.environ.get("SMTP_HOST", "").strip()
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
-SMTP_USER = os.environ.get("SMTP_USER", "")
-SMTP_PASS = os.environ.get("SMTP_PASS", "")
+SMTP_USER = os.environ.get("SMTP_USER", "").strip()
+# Gmail shows an app password as four groups of four, and it is routinely pasted
+# into .env with a space left on the end. Google tolerates it, other servers do
+# not — so trim the edges. Inner spaces stay: some passwords really contain them.
+SMTP_PASS = os.environ.get("SMTP_PASS", "").strip()
 SMTP_FROM = os.environ.get("SMTP_FROM", SMTP_USER or "noreply@1kooperativniy.ru")
 SMTP_ENABLED = bool(SMTP_HOST and SMTP_USER and SMTP_PASS)
 ADMIN_NOTIFY_EMAIL = os.environ.get("ADMIN_NOTIFY_EMAIL", "")

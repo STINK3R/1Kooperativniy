@@ -59,10 +59,6 @@
   let celebrationVisible = false;
   let celebrationTimer = 0;
   let celebrationReady = false;
-  let rollReactionVisible = false;
-  let rollReactionTimer = 0;
-  let lastRollReactionKey = '';
-  let rollReactionReady = false;
   let stopStatePolling = null;
   let stopChatPolling = null;
   let turnRingTimer = 0;
@@ -190,23 +186,6 @@
     return pool[pool.length - 1].path;
   }
 
-  function rollFormula(dice) {
-    const values = (dice || []).map(Number).filter(value => value >= 1 && value <= 6);
-    return values.length ? values.join(' + ') : '—';
-  }
-
-  function getRollPreview(data, self) {
-    const turn = data?.turn;
-    const categories = Array.isArray(data?.rules?.categories) ? data.rules.categories : [];
-    const open = categories.filter(item => !item.played);
-    // On my own roll the preview must follow the row I actually selected, not the first
-    // playable row of the plan. For an opponent show their best available result instead.
-    const mine = self ? open.find(item => item.key === selectedCategory) : null;
-    const best = open.filter(item => item.valid).sort((a, b) => Number(b.points || 0) - Number(a.points || 0))[0];
-    const current = mine || best || open[0] || turn?.combination;
-    return current || {points: 0, key: '', name: 'Результат броска', valid: false};
-  }
-
   // The reaction art is up to ~700 KB. Without warming the cache the overlay shows an empty
   // frame for most of its lifetime on a phone, so preload every path the player can actually draw.
   const preloadedReactions = new Set();
@@ -224,84 +203,10 @@
     });
   }
 
-  // The server holds the table (game_rooms.celebration_until) while the reaction plays. Keep the
-  // overlay on screen for exactly that long so the controls never sit dead behind a finished GIF.
-  function reactionHoldMs(data, fallback) {
-    const until = data?.room?.celebration_until ? Date.parse(data.room.celebration_until) : 0;
-    if (!until) return fallback;
-    const remaining = until - (Date.now() + serverClockOffsetMs);
-    return Math.max(1200, Math.min(8000, remaining + 180));
-  }
-
-  function hideRollReaction() {
-    const overlay = $('#rollReactionOverlay');
-    if (!overlay) return;
-    window.clearTimeout(rollReactionTimer);
-    rollReactionVisible = false;
-    overlay.classList.remove('is-visible');
-    window.setTimeout(() => {
-      if (rollReactionVisible) return;
-      overlay.hidden = true;
-      if (!lastState) return;
-      // The dice were disabled while the reaction was on screen. render() is skipped when the
-      // polled state has not changed, so they must be re-enabled here or holding becomes impossible.
-      const myTurn = lastState.room?.status === 'playing' && Number(lastState.room?.current_player_id) === userId;
-      renderDice(lastState.turn, myTurn);
-      renderControls(lastState.turn, myTurn, lastState.room?.status, lastState.rules);
-    }, 180);
-  }
-
-  function showRollReaction(data) {
-    const overlay = $('#rollReactionOverlay');
-    const img = $('#rollReactionGif');
-    const owner = $('#rollReactionOwner');
-    const playerName = $('#rollReactionPlayer');
-    const points = $('#rollReactionPoints');
-    const formula = $('#rollReactionFormula');
-    const turn = data?.turn;
-    const players = data?.players || [];
-    const player = players.find(item => Number(item.user_id) === Number(turn?.user_id));
-    if (!overlay || !img || !owner || !playerName || !points || !formula || !turn || Number(turn.rolls_used) < 1) return;
-
-    const self = Number(turn.user_id) === userId;
-    const preview = getRollPreview(data, self);
-    const numericPoints = Number(preview?.points || 0);
-    const outcome = numericPoints < 0 ? 'negative' : 'positive';
-    const gif = pickReactionGif(data, outcome, self);
-    owner.textContent = self ? 'Мой ход' : 'Соперник · ход';
-    playerName.textContent = String(player?.username || 'Игрок');
-    points.textContent = `${numericPoints > 0 ? '+' : ''}${numericPoints}`;
-    formula.textContent = rollFormula(turn.dice);
-    if (gif) { img.src = base + gif; img.alt = `${self ? 'Моя' : 'Соперника'} реакция`; img.hidden = false; } else img.hidden = true;
-    overlay.classList.toggle('is-negative', outcome === 'negative');
-    overlay.classList.toggle('is-self', self);
-    overlay.classList.toggle('is-opponent', !self);
-    overlay.hidden = false;
-    rollReactionVisible = true;
-    requestAnimationFrame(() => overlay.classList.add('is-visible'));
-    try { playRollReactionSound(outcome, self); } catch (_) {}
-    window.clearTimeout(rollReactionTimer);
-    rollReactionTimer = window.setTimeout(() => hideRollReaction(), reactionHoldMs(data, 2600));
-  }
-
-  function detectRollReaction(data) {
-    const turn = data?.turn;
-    if (!turn) return;
-    const key = `${turn.user_id}-${data.room?.current_round}-${turn.rolls_used}-${(turn.dice || []).join(',')}`;
-    if (!rollReactionReady) {
-      lastRollReactionKey = key;
-      rollReactionReady = true;
-      return;
-    }
-    if (Number(turn.rolls_used) < 1) {
-      lastRollReactionKey = key;
-      return;
-    }
-    if (key !== lastRollReactionKey) {
-      lastRollReactionKey = key;
-      showRollReaction(data);
-    }
-  }
+  // Upstream also showed a reaction after every single roll (#rollReactionOverlay), which meant
+  // three GIFs per turn on top of the one that matters. Removed on purpose: the reaction now
+  // plays once, when a combination is recorded and the turn passes — see showNextCelebration().
+  // The matching server-side hold after a roll was dropped in api/game_roll.php as well.
 
   function hideCelebration() {
     const overlay = $('#comboCelebrateOverlay');
@@ -354,7 +259,10 @@
     celebrationVisible = true;
     requestAnimationFrame(() => overlay.classList.add('is-visible'));
     try { playCelebrationSound(score); } catch (_) {}
-    const duration = tier === 'high' ? 4300 : tier === 'medium' ? 3600 : 3000;
+    // Two seconds longer than upstream, by request: this is now the only reaction in a turn,
+    // so it has to stay readable while the move passes to the opponent. The server holds the
+    // table for the same stretch — see turn_handover_delay_seconds() in includes/game_logic.php.
+    const duration = tier === 'high' ? 6300 : tier === 'medium' ? 5600 : 5000;
     celebrationTimer = window.setTimeout(() => hideCelebration(), duration);
   }
 
@@ -432,7 +340,6 @@
 
   function render(data) {
     const {room,players,scores,turn,rules}=data;
-    detectRollReaction(data);
     const activePlayers = players.filter(player => !player.left);
     const myTurn = room.status === 'playing' && Number(room.current_player_id) === userId;
     const currentPlayer = players.find(player => Number(player.user_id) === Number(room.current_player_id));
@@ -596,7 +503,7 @@
       const isHeld = Boolean(held[index]);
       button.dataset.value = String(value);
       button.classList.toggle('held', isHeld);
-      button.disabled = !myTurn || !turn || rollsUsed < 1 || rollsUsed >= 3 || rollReactionVisible;
+      button.disabled = !myTurn || !turn || rollsUsed < 1 || rollsUsed >= 3;
       button.querySelector('small').textContent = value < 1 ? 'Бросьте кость' : isHeld ? 'Нажмите, чтобы отпустить' : 'Нажмите, чтобы удержать';
       button.setAttribute('aria-label', `Кость ${index + 1}: ${value || 'ещё не брошена'}${isHeld ? ', удержана' : ''}`);
     });
@@ -680,12 +587,12 @@
     // A category that forbids a negative result must never leave the player stuck on "negative".
     if(!negativeAllowed&&selectedOutcome==='negative')selectedOutcome='positive';
     const invalidBeforeLast=Boolean(rules&&rules.stage==='poker'&&selected&&!selected.valid&&rollsUsed<3&&selectedOutcome==='positive');
-    if(rollButton)rollButton.disabled=roomStatus!=='playing'||!myTurn||rollsUsed>=3||expired||rollReactionVisible;
-    if(scoreButton)scoreButton.disabled=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||(needsCategory&&!selectedCategory)||invalidBeforeLast||expired||rollReactionVisible;
-    const outcomeLocked=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||(needsCategory&&!selectedCategory)||expired||rollReactionVisible;
+    if(rollButton)rollButton.disabled=roomStatus!=='playing'||!myTurn||rollsUsed>=3||expired;
+    if(scoreButton)scoreButton.disabled=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||(needsCategory&&!selectedCategory)||invalidBeforeLast||expired;
+    const outcomeLocked=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||(needsCategory&&!selectedCategory)||expired;
     if(positiveButton){ positiveButton.classList.toggle('is-selected', selectedOutcome==='positive'); positiveButton.setAttribute('aria-pressed', String(selectedOutcome==='positive')); positiveButton.disabled=outcomeLocked; }
     if(negativeButton){ negativeButton.classList.toggle('is-selected', selectedOutcome==='negative'); negativeButton.setAttribute('aria-pressed', String(selectedOutcome==='negative')); negativeButton.disabled=outcomeLocked||!negativeAllowed; }
-    if(autoButton)autoButton.disabled=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||rollsUsed>=3||expired||rollReactionVisible;
+    if(autoButton)autoButton.disabled=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||rollsUsed>=3||expired;
   }
 
   function renderActivePlayer(players, room) {
@@ -1235,18 +1142,6 @@
 
   function playChatSound() { playTone(720, 980, 0.18, 0.10); }
   function playDiceSound() { playTone(180, 95, 0.14, 0.06);window.setTimeout(() => playTone(240, 130, 0.11, 0.045), 80); }
-  function playRollReactionSound(outcome, self) {
-    if (!soundEnabled) return;
-    const basePitch = self ? 640 : 500;
-    if (outcome === 'negative') {
-      playTone(basePitch, Math.max(220, basePitch - 180), 0.18, 0.07);
-      window.setTimeout(() => playTone(Math.max(180, basePitch - 260), 180, 0.22, 0.06), 130);
-      return;
-    }
-    playTone(basePitch, basePitch + 120, 0.13, 0.075);
-    window.setTimeout(() => playTone(basePitch + 120, basePitch + 260, 0.16, 0.07), 120);
-  }
-
   function playCelebrationSound(score) {
     if (!soundEnabled) return;
     const key = String(score?.category_key || '');

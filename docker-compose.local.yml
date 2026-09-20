@@ -42,6 +42,13 @@ services:
       WEBSITE_URL: ${WEBSITE_URL:-http://localhost}
       SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      # Read-write access to the game database, for the poker section of the
+      # admin panel (balances, bans).
+      POKER_DB_HOST: poker-db
+      POKER_DB_PORT: "3306"
+      POKER_DB_NAME: ${POKER_DB_NAME:-poker}
+      POKER_DB_USER: ${POKER_DB_USER:-poker}
+      POKER_DB_PASSWORD: ${POKER_DB_PASSWORD:-poker}
     volumes:
       - uploads:/app/uploads
     ports:

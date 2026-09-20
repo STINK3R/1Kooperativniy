@@ -176,12 +176,14 @@ def create_app():
     from .routes.vip import bp as vip_bp
     from .routes.support import bp as support_bp
     from .routes.order_chat import bp as order_chat_bp
+    from .routes.poker_admin import bp as poker_admin_bp
 
     app.register_blueprint(public_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(vip_bp)
     app.register_blueprint(support_bp)
     app.register_blueprint(order_chat_bp)
+    app.register_blueprint(poker_admin_bp)
 
     _bootstrap_schema()
     _bootstrap_admin_password()

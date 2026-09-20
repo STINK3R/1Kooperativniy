@@ -216,6 +216,11 @@
                 <div class="section-title">Форумы</div>
                 <div class="section-desc">Модерация сообщений</div>
             </button>
+            <button onclick="enterSection('poker')" class="section-card">
+                <div class="section-icon" style="background:rgba(39,67,107,.1);color:#27436B"><i class="fas fa-dice"></i></div>
+                <div class="section-title">Покер на костях</div>
+                <div class="section-desc">Игроки, балансы монет и костей, блокировки</div>
+            </button>
             <button onclick="enterSection('sellers')" class="section-card" style="position:relative">
                 <span class="section-badge" id="sellersSectionBadge" style="display:none;position:absolute;top:10px;right:10px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#f59e0b;color:white;font-size:11px;font-weight:700;line-height:20px;text-align:center">0</span>
                 <div class="section-icon" style="background:rgba(59,130,246,.1);color:#3B82F6"><i class="fas fa-store"></i></div>
@@ -286,6 +291,10 @@
 <div class="tabs section-tabs" data-section="support" style="display:none">
     <button class="tab-btn active" data-tab="support"><i class="fas fa-headset"></i> Обращения <span class="badge-count" id="supportBadge" style="display:none">0</span></button>
     <button class="tab-btn" data-tab="order-chats"><i class="fas fa-comments-dollar"></i> Чаты заказов <span class="badge-count" id="orderChatsBadge" style="display:none">0</span></button>
+</div>
+<!-- Poker section tabs -->
+<div class="tabs section-tabs" data-section="poker" style="display:none">
+    <button class="tab-btn active" data-tab="poker-players"><i class="fas fa-dice"></i> Игроки</button>
 </div>
 <!-- Forums section tabs -->
 <div class="tabs section-tabs" data-section="forums" style="display:none">
@@ -957,6 +966,16 @@
             </div>
         </div>
     </div>
+</div>
+<!-- POKER PLAYERS TAB -->
+<div id="tab-poker-players" class="tab-content">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px">
+        <input id="pokerSearch" placeholder="Поиск по имени игрока..." oninput="pokerSearchDebounced()"
+               style="flex:1;min-width:220px;padding:10px 14px;border:1.5px solid #E5E7EB;border-radius:10px;font-size:14px">
+        <button class="btn btn-secondary btn-sm" onclick="loadPokerPlayers()"><i class="fas fa-sync-alt"></i> Обновить</button>
+    </div>
+    <div id="pokerStats" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px"></div>
+    <div id="pokerPlayers"><div style="padding:30px;text-align:center;color:#9CA3AF">Загрузка...</div></div>
 </div>
 <!-- FORUM MODERATION TAB -->
 <div id="tab-forum-mod" class="tab-content">
@@ -1748,12 +1767,13 @@ function enterSection(section){
     const ov=document.getElementById('alOverlay');
     if(ov)ov.classList.remove('hidden');
     // Update header label
-    const labels={basic:'Базовый сайт',vip:'VIP сайт',support:'Поддержка',forums:'Форумы',sellers:'Продавцы'};
+    const labels={basic:'Базовый сайт',vip:'VIP сайт',support:'Поддержка',forums:'Форумы',sellers:'Продавцы',poker:'Покер на костях'};
     document.getElementById('adminSectionLabel').textContent=labels[section]||'Админ-панель';
     // Show/hide stats grid (only for basic)
     document.getElementById('statsGrid').style.display=section==='basic'?'grid':'none';
     // Auto-load data for sellers section
     if(section==='sellers'){ setTimeout(()=>{ try{ refreshSellers(); refreshSellerProducts(); }catch(e){} }, 400); }
+    if(section==='poker'){ setTimeout(()=>{ try{ loadPokerPlayers(); }catch(e){} }, 400); }
     // Show correct tab set
     document.querySelectorAll('.section-tabs').forEach(el=>{
         el.style.display=el.dataset.section===section?'flex':'none';
@@ -2751,6 +2771,72 @@ async function deleteReviewHandler(id){
         renderReviewsTable();
         showAlert('Отзыв удалён!');
     }catch(e){showAlert('Ошибка удаления','error');}
+}
+
+
+// ═══════════ Покер: игроки и балансы ═══════════
+let _pokerTimer=null;
+function pokerSearchDebounced(){clearTimeout(_pokerTimer);_pokerTimer=setTimeout(loadPokerPlayers,300);}
+function pokerNum(n){return (n||0).toLocaleString('ru-RU');}
+function pokerEsc(t){return String(t).replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+async function loadPokerPlayers(){
+    const box=document.getElementById('pokerPlayers');
+    if(!box) return;
+    const q=(document.getElementById('pokerSearch')||{}).value||'';
+    try{
+        const d=await _api('/api/admin/poker/players'+(q?('?q='+encodeURIComponent(q)):''));
+        document.getElementById('pokerStats').innerHTML=
+            '<div class="kpi-soft" style="--kpi-color:39,67,107"><div class="kpi-lbl">Игроков</div><div class="kpi-val">'+pokerNum(d.total_players)+'</div></div>'+
+            '<div class="kpi-soft" style="--kpi-color:180,130,0"><div class="kpi-lbl">Монет в игре</div><div class="kpi-val">'+pokerNum(d.total_coins)+'</div></div>';
+        const rows=(d.players||[]);
+        if(!rows.length){box.innerHTML='<div style="padding:30px;text-align:center;color:#9CA3AF">Игроков нет</div>';return;}
+        box.innerHTML='<div class="table-wrap"><table><thead><tr>'+
+            '<th>Игрок</th><th>Монеты</th><th>Кости</th><th>Уровень</th><th>П/П</th><th>Начислить</th><th></th></tr></thead><tbody>'+
+            rows.map(p=>{
+                const banned=p.is_banned?' <span style="color:#e74c3c;font-size:11px;font-weight:700">заблокирован</span>':'';
+                const link=p.coop_user_id?('<small style="color:#9CA3AF">участник #'+p.coop_user_id+'</small>'):'<small style="color:#9CA3AF">без привязки</small>';
+                return '<tr data-pid="'+p.id+'">'+
+                  '<td><b>'+pokerEsc(p.username||'')+'</b>'+banned+'<br>'+link+'</td>'+
+                  '<td id="pc-'+p.id+'" style="font-weight:700">'+pokerNum(p.coins)+'</td>'+
+                  '<td id="pd-'+p.id+'">'+pokerNum(p.dice_currency)+'</td>'+
+                  '<td>'+(p.level||1)+'</td>'+
+                  '<td>'+(p.wins||0)+' / '+(p.losses||0)+'</td>'+
+                  '<td><div style="display:flex;gap:4px;align-items:center">'+
+                    '<input id="pa-'+p.id+'" type="number" value="1000" style="width:90px;padding:6px 8px;border:1.5px solid #E5E7EB;border-radius:8px">'+
+                    '<button class="btn btn-primary btn-sm" onclick="pokerAdjust('+p.id+',\'coins\',1)">+ монеты</button>'+
+                    '<button class="btn btn-secondary btn-sm" onclick="pokerAdjust('+p.id+',\'coins\',-1)">− монеты</button>'+
+                    '<button class="btn btn-secondary btn-sm" onclick="pokerAdjust('+p.id+',\'dice\',1)">+ кости</button>'+
+                  '</div></td>'+
+                  '<td><button class="btn '+(p.is_banned?'btn-secondary':'btn-danger')+' btn-sm" onclick="pokerBan('+p.id+','+(p.is_banned?0:1)+')">'+
+                    (p.is_banned?'Разблокировать':'Заблокировать')+'</button></td>'+
+                '</tr>';
+            }).join('')+'</tbody></table></div>';
+    }catch(e){
+        box.innerHTML='<div style="padding:30px;text-align:center;color:#e74c3c">'+pokerEsc(e.message||'Ошибка загрузки')+'</div>';
+    }
+}
+
+async function pokerAdjust(id,kind,sign){
+    const input=document.getElementById('pa-'+id);
+    const amount=Math.abs(parseInt(input&&input.value,10)||0);
+    if(!amount){showAlert('Укажите количество','error');return;}
+    const body={}; body['add_'+kind]=amount*sign;
+    try{
+        const d=await _patch('/api/admin/poker/players/'+id,body);
+        document.getElementById('pc-'+id).textContent=pokerNum(d.player.coins);
+        document.getElementById('pd-'+id).textContent=pokerNum(d.player.dice_currency);
+        showAlert((sign>0?'Начислено ':'Списано ')+pokerNum(amount)+(kind==='coins'?' монет':' костей'));
+    }catch(e){showAlert(e.message||'Не удалось изменить баланс','error');}
+}
+
+async function pokerBan(id,banned){
+    if(banned&&!confirm('Заблокировать игрока? Он не сможет войти в игру.'))return;
+    try{
+        await _patch('/api/admin/poker/players/'+id,{is_banned:banned});
+        showAlert(banned?'Игрок заблокирован':'Блокировка снята');
+        loadPokerPlayers();
+    }catch(e){showAlert(e.message||'Не удалось изменить статус','error');}
 }
 
 // ---- HERO VIDEO ----

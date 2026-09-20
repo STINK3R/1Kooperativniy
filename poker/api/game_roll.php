@@ -42,8 +42,9 @@ try {
     $stmt->execute([
         json_encode($dice), json_encode($held), $rollsUsed, $combo['key'], $combo['name'], $combo['points'], (int)$turn['id']
     ]);
-    $lockUntil = date('Y-m-d H:i:s', time() + combo_gif_delay_seconds());
-    $pdo->prepare('UPDATE game_rooms SET celebration_until=? WHERE id=?')->execute([$lockUntil,$roomId]);
+    // No hold after a roll any more: the reaction that went with it was removed, and freezing
+    // the table for three seconds between rolls only made a turn feel slow. The table is still
+    // held when the move actually passes — see advance_game().
     $pdo->commit();
     json_response(['ok' => true, 'dice' => $dice, 'held' => $held, 'rolls_used' => $rollsUsed, 'combination' => $combo]);
 } catch (Throwable $e) {
