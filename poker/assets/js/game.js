@@ -153,12 +153,18 @@
     return `${dice.join(' + ') || points || 0} = ${points}`;
   }
 
-  function reactionPools(data, outcome, self) {
+  // Whose reaction is this? Selections now arrive tagged with a user id, so a bot
+  // draws from its own packs instead of borrowing the local player's set — which is
+  // why every opponent used to react with the same art.
+  function reactionPools(data, outcome, self, actorId) {
     const items = Array.isArray(data?.combo_gif_items) ? data.combo_gif_items : [];
     const selections = Array.isArray(data?.gif_selections) ? data.gif_selections : [];
+    const owner = Number(actorId) || 0;
     const selected = new Map();
     selections.forEach(item => {
-      if (String(item.outcome) === outcome) selected.set(Number(item.item_id), Math.max(1, Math.min(5, Number(item.weight || 3))));
+      if (String(item.outcome) !== outcome) return;
+      if (owner && Number(item.user_id) !== owner) return;
+      selected.set(Number(item.item_id), Math.max(1, Math.min(5, Number(item.weight || 3))));
     });
     if (!selected.size) {
       const fallback = items.filter(item => Number(item.price_dice || 0) === 0).slice(0, 2);
@@ -174,8 +180,8 @@
     }).filter(Boolean);
   }
 
-  function pickReactionGif(data, outcome, self) {
-    const pool = reactionPools(data, outcome, self);
+  function pickReactionGif(data, outcome, self, actorId) {
+    const pool = reactionPools(data, outcome, self, actorId);
     if (!pool.length) return '';
     const total = pool.reduce((sum, item) => sum + item.chance, 0);
     let roll = Math.random() * total;
@@ -186,20 +192,39 @@
     return pool[pool.length - 1].path;
   }
 
-  // The reaction art is up to ~700 KB. Without warming the cache the overlay shows an empty
-  // frame for most of its lifetime on a phone, so preload every path the player can actually draw.
+  // Without warming the cache the overlay shows an empty frame for most of its life on
+  // a phone. But the art runs to megabytes a file and the catalogue now carries every
+  // player's packs, so warming all four variants of everything would pull tens of
+  // megabytes: only the pictures that can actually be drawn at this table are fetched —
+  // the selected items, each in the single variant that will be shown.
   const preloadedReactions = new Set();
   function preloadReactionArt(data) {
     const items = Array.isArray(data?.combo_gif_items) ? data.combo_gif_items : [];
-    items.forEach(item => {
+    const selections = Array.isArray(data?.gif_selections) ? data.gif_selections : [];
+    if (!items.length) return;
+    const byId = new Map(items.map(item => [Number(item.id), item]));
+    const wanted = new Set();
+    selections.forEach(selection => {
+      const item = byId.get(Number(selection.item_id));
+      if (!item) return;
+      const outcome = String(selection.outcome) === 'negative' ? 'negative' : 'positive';
+      const side = Number(selection.user_id) === userId ? 'self' : 'opponent';
+      const path = String(item[`${outcome}_${side}`] || '');
+      if (path) wanted.add(path);
+    });
+    // Anyone without a selection falls back to the free pack, so keep that warm too.
+    items.filter(item => Number(item.price_dice || 0) === 0).slice(0, 2).forEach(item => {
       ['positive_self', 'positive_opponent', 'negative_self', 'negative_opponent'].forEach(field => {
         const path = String(item?.[field] || '');
-        if (!path || preloadedReactions.has(path)) return;
-        preloadedReactions.add(path);
-        const image = new Image();
-        image.decoding = 'async';
-        image.src = base + path;
+        if (path) wanted.add(path);
       });
+    });
+    wanted.forEach(path => {
+      if (preloadedReactions.has(path)) return;
+      preloadedReactions.add(path);
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = base + path;
     });
   }
 
@@ -243,8 +268,13 @@
     if (!overlay || !card || !name || !formula || !total || !owner) return;
 
     const tier = celebrationTier(score);
-    const outcome = String(score.result_mode || '') === 'negative' ? 'negative' : 'positive';
-    const gifPath = pickReactionGif(lastState, outcome, Number(score.user_id) === userId);
+    // The outcome used to come from result_mode alone, which is only set when a
+    // combination is crossed out — so a score of minus five in the school stage
+    // celebrated like a win, and the losing reactions never showed until the second
+    // half of the match. Points decide it: above zero is a win, anything else is not.
+    const scored = Number(score.points || 0);
+    const outcome = (String(score.result_mode || '') === 'negative' || scored <= 0) ? 'negative' : 'positive';
+    const gifPath = pickReactionGif(lastState, outcome, Number(score.user_id) === userId, Number(score.user_id));
     owner.textContent = Number(score.user_id) === userId
       ? `Вы записали: ${celebrationLabel(score)}`
       : `${score.player_name || 'Игрок'} записал(а): ${celebrationLabel(score).toLowerCase()}`;

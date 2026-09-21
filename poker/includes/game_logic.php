@@ -346,12 +346,59 @@ function start_waiting_room(PDO $pdo, array $room): array
         $debit->execute([(int)$room['entry_fee'], (int)$player['user_id']]);
     }
 
+    // Раздаём ботам их собственные наборы реакций, пока стол ещё запускается:
+    // один раз на бота, дальше проверка стоит один индексный SELECT.
+    foreach ($players as $player) {
+        if (user_is_bot($pdo, (int)$player['user_id'])) {
+            ensure_bot_gif_packs($pdo, (int)$player['user_id']);
+        }
+    }
+
     $firstId = (int)$players[0]['user_id'];
     $stmt = $pdo->prepare("UPDATE game_rooms SET status='playing',current_round=1,current_player_id=?,started_at=NOW() WHERE id=? AND status='waiting'");
     $stmt->execute([$firstId,(int)$room['id']]);
     if ($stmt->rowCount() !== 1) throw new RuntimeException('Стол уже был запущен.');
     create_turn_if_missing($pdo,(int)$room['id'],1,$firstId);
     return $players;
+}
+
+/**
+ * Выдать боту два случайных набора реакций.
+ *
+ * Своих наборов у ботов не было вовсе, поэтому на их ход показывались гифки из
+ * набора живого игрока — все соперники выглядели одинаково. Берутся платные
+ * наборы: бесплатный есть у всех и ботов бы не различал.
+ *
+ * Функция идемпотентна и отрабатывает один раз на бота; дальше это один
+ * индексный SELECT на старте партии.
+ */
+function ensure_bot_gif_packs(PDO $pdo, int $botId): void
+{
+    $owned = $pdo->prepare('SELECT COUNT(*) FROM user_combo_gif_sets WHERE user_id = ?');
+    $owned->execute([$botId]);
+    if ((int)$owned->fetchColumn() > 0) return;
+
+    $sets = $pdo->query('SELECT id FROM combo_gif_sets WHERE is_active = 1 AND price_dice > 0 ORDER BY RAND() LIMIT 2')
+        ->fetchAll(PDO::FETCH_COLUMN);
+    if (!$sets) {
+        $sets = $pdo->query('SELECT id FROM combo_gif_sets WHERE is_active = 1 ORDER BY RAND() LIMIT 2')
+            ->fetchAll(PDO::FETCH_COLUMN);
+    }
+    if (!$sets) return;
+
+    $grant = $pdo->prepare('INSERT IGNORE INTO user_combo_gif_sets (user_id, set_id) VALUES (?, ?)');
+    $itemsStmt = $pdo->prepare('SELECT id FROM combo_gif_items WHERE set_id = ? AND is_active = 1');
+    $select = $pdo->prepare('INSERT IGNORE INTO user_combo_gif_selections (user_id, item_id, outcome, weight) VALUES (?, ?, ?, ?)');
+    foreach ($sets as $setId) {
+        $grant->execute([$botId, (int)$setId]);
+        $itemsStmt->execute([(int)$setId]);
+        foreach ($itemsStmt->fetchAll(PDO::FETCH_COLUMN) as $itemId) {
+            foreach (['positive', 'negative'] as $outcome) {
+                // 1 — очень часто, 5 — очень редко. Середина даёт ровную ротацию.
+                $select->execute([$botId, (int)$itemId, $outcome, random_int(2, 4)]);
+            }
+        }
+    }
 }
 
 function user_is_bot(PDO $pdo, int $userId): bool

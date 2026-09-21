@@ -122,11 +122,36 @@ $wantsGifCatalog = ($_GET['gifs'] ?? '') === '1';
 $comboGifItems=[];
 $gifSelections=[];
 if ($wantsGifCatalog) {
-    $gifStmt=db()->prepare('SELECT gi.*,gs.name AS set_name,gs.price_dice FROM combo_gif_items gi JOIN combo_gif_sets gs ON gs.id=gi.set_id LEFT JOIN user_combo_gif_sets ugs ON ugs.set_id=gs.id AND ugs.user_id=? WHERE gs.is_active=1 AND (gs.price_dice=0 OR ugs.id IS NOT NULL) AND gi.is_active=1 ORDER BY gs.sort_order,gs.id,gi.slot_no');
-    $gifStmt->execute([(int)$user['id']]);
+    // Раньше отдавались только мои наборы, поэтому реакция соперника рисовалась
+    // моими же гифками — просто «чужим» вариантом картинки, и все соперники
+    // выглядели одинаково. Теперь каталог покрывает наборы всех за столом, а
+    // выбор приходит с user_id, чтобы клиент брал набор того, кто ходил.
+    $playerIds = array_values(array_unique(array_map(static fn($p) => (int)$p['user_id'], $players)));
+    if (!$playerIds) $playerIds = [(int)$user['id']];
+    $slots = implode(',', array_fill(0, count($playerIds), '?'));
+
+    $gifStmt=db()->prepare(
+        "SELECT gi.*,gs.name AS set_name,gs.price_dice
+         FROM combo_gif_items gi
+         JOIN combo_gif_sets gs ON gs.id=gi.set_id
+         WHERE gs.is_active=1 AND gi.is_active=1
+           AND (gs.price_dice=0 OR gs.id IN (SELECT set_id FROM user_combo_gif_sets WHERE user_id IN ($slots)))
+         ORDER BY gs.sort_order,gs.id,gi.slot_no"
+    );
+    $gifStmt->execute($playerIds);
     $comboGifItems=$gifStmt->fetchAll();
-    $selectionStmt=db()->prepare('SELECT ugs.item_id,ugs.outcome,ugs.weight FROM user_combo_gif_selections ugs JOIN combo_gif_items gi ON gi.id=ugs.item_id JOIN combo_gif_sets gs ON gs.id=gi.set_id LEFT JOIN user_combo_gif_sets owned ON owned.set_id=gs.id AND owned.user_id=? WHERE ugs.user_id=? AND (gs.price_dice=0 OR owned.id IS NOT NULL)');
-    $selectionStmt->execute([(int)$user['id'],(int)$user['id']]);
+
+    $selectionStmt=db()->prepare(
+        "SELECT sel.user_id,sel.item_id,sel.outcome,sel.weight
+         FROM user_combo_gif_selections sel
+         JOIN combo_gif_items gi ON gi.id=sel.item_id
+         JOIN combo_gif_sets gs ON gs.id=gi.set_id
+         WHERE sel.user_id IN ($slots) AND gs.is_active=1 AND gi.is_active=1
+           AND (gs.price_dice=0 OR EXISTS (
+                 SELECT 1 FROM user_combo_gif_sets owned
+                 WHERE owned.set_id=gs.id AND owned.user_id=sel.user_id))"
+    );
+    $selectionStmt->execute($playerIds);
     $gifSelections=$selectionStmt->fetchAll();
 }
 
@@ -167,5 +192,5 @@ json_response([
         'positive_self'=>(string)$g['positive_self_path'],'positive_opponent'=>(string)$g['positive_opponent_path'],
         'negative_self'=>(string)$g['negative_self_path'],'negative_opponent'=>(string)$g['negative_opponent_path'],
     ], $comboGifItems),
-    'gif_selections' => array_map(static fn($s) => ['item_id'=>(int)$s['item_id'],'outcome'=>(string)$s['outcome'],'weight'=>(int)$s['weight']], $gifSelections),
+    'gif_selections' => array_map(static fn($s) => ['user_id'=>(int)$s['user_id'],'item_id'=>(int)$s['item_id'],'outcome'=>(string)$s['outcome'],'weight'=>(int)$s['weight']], $gifSelections),
 ]);
