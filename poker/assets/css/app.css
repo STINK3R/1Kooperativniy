@@ -4059,3 +4059,44 @@ body.page-shop{font-size:16px}
 .page-game .pw-combo-list ol#categoryList{scrollbar-width:none;-ms-overflow-style:none;align-items:center}
 .pw-combo-list ol#categoryList::-webkit-scrollbar,
 .page-game .pw-combo-list ol#categoryList::-webkit-scrollbar{width:0;height:0}
+
+/* ── Мобильная отделка ─────────────────────────────────────────────────────
+   Reported from a phone: the reaction window sat right of centre, the bot's
+   "CPU" tag hung off its avatar as a stray blob, the header balance was a bare
+   unlabelled number, and the bottom bar drew a dark panel behind every item. */
+
+/* The card asked for min(540px,96vw) inside an overlay that already pads 24px a
+   side: at 375px that is 360px of a 327px box. Grid centring gives up on an
+   oversized item and pins it to the start, which pushed the card 16px right and
+   9px off-screen. Sizing it against the content box centres it at every width. */
+.pw-game-celebration-card{width:min(540px,100%)}
+
+/* The seat already reads "Компьютер · рейтинг N" under the name and "Компьютер"
+   as its status, so the badge glued to the avatar corner said nothing new. */
+.page-game .pw-player-seat.is-bot .pw-seat-avatar:after{content:none}
+
+@media (max-width:760px){
+  /* The header dropped the coin balance outright and stripped both the icon and
+     the caption off the dice chip, leaving one small number with nothing to say
+     what it counted. Both balances are back, each with its own icon. */
+  .pw-club-header-main .wallet-chip.wallet-coins{display:flex}
+  .pw-header-wallets .wallet-coins .wallet-symbol,
+  .pw-header-wallets .wallet-dice .wallet-symbol{display:grid;width:26px;height:26px;border-radius:8px}
+  .pw-header-wallets .wallet-symbol .game-icon{width:15px;height:15px}
+  .pw-header-wallets{gap:7px}
+  .pw-header-wallets .wallet-chip{min-width:0;gap:7px;padding:6px 9px;height:44px}
+  .pw-header-wallets .wallet-chip b{font-size:14px;line-height:1}
+
+  /* Every item painted a near-opaque panel of its own on top of an already
+     opaque bar — that is what read as odd backings. The bar keeps one surface,
+     and only the section you are in is marked. */
+  .mobile-dock a:before,.mobile-dock summary:before{display:none}
+  .mobile-dock a,.mobile-dock summary{padding-block:5px;border-radius:12px}
+  .mobile-dock a.active{color:#f1d392}
+  .mobile-dock a.active:after{
+    content:"";position:absolute;left:50%;top:0;width:18px;height:2px;
+    transform:translateX(-50%);border-radius:2px;
+    background:linear-gradient(90deg,transparent,#dfb053,transparent)
+  }
+  .mobile-dock a.mobile-play.active:after{display:none}
+}

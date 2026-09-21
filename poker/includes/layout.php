@@ -16,6 +16,7 @@ function render_header(string $title, string $active = ''): void
     $flashes = pull_flashes();
     $pageClass = $active !== '' ? 'page-' . $active : 'page-public';
     $navActive = $active === 'game' ? 'lobby' : $active;
+    pokerwars_nav_active($navActive);
     $friendRequests = $user ? friend_request_count((int)$user['id']) : 0;
     $notificationCount = 0;
     $notificationItems = [];
@@ -153,9 +154,26 @@ function render_header(string $title, string $active = ''): void
 <?php
 }
 
+/**
+ * Какой раздел сейчас открыт.
+ *
+ * Нижняя панель рисуется в render_footer(), куда локальная $navActive из
+ * render_header() не попадает, — поэтому значение запоминается один раз здесь,
+ * и обе навигации подсвечивают один и тот же пункт.
+ */
+function pokerwars_nav_active(?string $set = null): string
+{
+    static $current = '';
+    if ($set !== null) {
+        $current = $set;
+    }
+    return $current;
+}
+
 function render_footer(): void
 {
     $user = current_user();
+    $navActive = pokerwars_nav_active();
     $friendRequests = $user ? friend_request_count((int)$user['id']) : 0;
     $appName = (string)setting('site_name', 'Poker Wars');
     ?>
@@ -175,10 +193,12 @@ function render_footer(): void
             <?php if ((int)$user['is_admin'] === 1): ?><a href="<?= e(admin_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
         </div>
     </details>
-    <a class="mobile-friend-link" href="<?= e(app_url('/friends.php')) ?>"><?= game_icon('friends') ?><small>Друзья</small><?php if ($friendRequests > 0): ?><i class="nav-badge"><?= min(99, $friendRequests) ?></i><?php endif; ?></a>
+    <?php /* The bottom bar marked nothing as current, so on a phone there was no telling
+             which section you were in. The desktop dock already tracks $navActive. */ ?>
+    <a class="mobile-friend-link <?= $navActive === 'friends' ? 'active' : '' ?>" href="<?= e(app_url('/friends.php')) ?>"><?= game_icon('friends') ?><small>Друзья</small><?php if ($friendRequests > 0): ?><i class="nav-badge"><?= min(99, $friendRequests) ?></i><?php endif; ?></a>
     <a class="mobile-play" href="<?= e(app_url('/lobby.php')) ?>" aria-label="Играть"><?= game_icon('dice') ?></a>
-    <a href="<?= e(app_url('/profile.php')) ?>"><?= game_icon('profile') ?><small>Профиль</small></a>
-    <a href="<?= e(app_url('/shop.php')) ?>"><?= game_icon('shop') ?><small>Магазин</small></a>
+    <a class="<?= $navActive === 'profile' ? 'active' : '' ?>" href="<?= e(app_url('/profile.php')) ?>"><?= game_icon('profile') ?><small>Профиль</small></a>
+    <a class="<?= $navActive === 'shop' ? 'active' : '' ?>" href="<?= e(app_url('/shop.php')) ?>"><?= game_icon('shop') ?><small>Магазин</small></a>
 </nav>
 <?php endif; ?>
 <?php pokerwars_run_hook('before_footer', $user); ?>

@@ -165,7 +165,13 @@ render_header('Магазин','shop');
 </section>
 <?php else: ?>
 <section class="pw-currency-store">
-    <div class="panel pw-payment-strip"><span>Способы оплаты</span><div><?php foreach($providers as $provider): ?><b><i><?= e(payment_provider_mark($provider)) ?></i><?= e(payment_provider_label($provider)) ?></b><?php endforeach; ?><?php if(!$providers): ?><small><?= e((string)setting('payment_shop_text','Платёжные системы пока не настроены.')) ?></small><?php endif; ?></div></div>
+    <?php /* Without a provider this strip only told the player that the payment
+             module is not set up — a message for the owner, shown to everyone, on
+             a page where the rouble packages below already hide for the same
+             reason. Same condition, same result. */ ?>
+    <?php if ($providers): ?>
+    <div class="panel pw-payment-strip"><span>Способы оплаты</span><div><?php foreach($providers as $provider): ?><b><i><?= e(payment_provider_mark($provider)) ?></i><?= e(payment_provider_label($provider)) ?></b><?php endforeach; ?></div></div>
+    <?php endif; ?>
     <?php /* Real-money top-ups stay hidden until a payment provider is
    configured — otherwise the page advertises packages behind a dead
    "Оплата недоступна" button. */ ?>
