@@ -4023,3 +4023,39 @@ body.page-shop{font-size:16px}
 
 /* Stop double-tap zoom on the dice and the action bar. */
 .pw-die,.pw-control-button,.pw-score-action,.pw-tool-button,.mobile-dock a,.mobile-dock summary{touch-action:manipulation}
+
+/* A GIF preview here is a multi-megabyte file, and until it arrives the grid shows
+   holes. A shimmer sits behind every preview and is switched off by
+   assets/js/media.js once the picture has painted. The tints are the same
+   translucent whites the surrounding cards use, so it reads as part of the table
+   rather than a grey stock placeholder. */
+.pw-gif-skeleton{
+  background-color:rgba(255,255,255,.045);
+  background-image:linear-gradient(100deg,
+    rgba(255,255,255,0) 20%,
+    rgba(255,255,255,.10) 42%,
+    rgba(255,255,255,0) 64%);
+  background-size:220% 100%;
+  background-repeat:no-repeat;
+  animation:pw-skeleton-sweep 1.35s linear infinite;
+}
+.pw-gif-skeleton.is-loaded{background:none;animation:none}
+/* Missing or blocked file: stop pretending something is still on its way. */
+.pw-gif-skeleton.is-failed{background-image:none;animation:none}
+@keyframes pw-skeleton-sweep{from{background-position:140% 0}to{background-position:-40% 0}}
+@media (prefers-reduced-motion:reduce){
+  .pw-gif-skeleton{animation:none}
+}
+
+/* The combination rail is a carousel with its own arrows, so the native horizontal
+   scrollbar was pure loss: it ran across the bottom of the cards and took 10 of the
+   82 pixels the rail has, which is what sliced the hint line under every
+   combination. Wheel, swipe, keyboard and the arrows all still scroll it.
+   The responsive overrides re-declare "scrollbar-width: thin" on a more specific
+   selector, so both selectors are listed here and this block stays last in the file.
+   With the bar gone the cards are centred in the rail instead of being pinned to its
+   top edge with all the slack left underneath. */
+.pw-combo-list ol#categoryList,
+.page-game .pw-combo-list ol#categoryList{scrollbar-width:none;-ms-overflow-style:none;align-items:center}
+.pw-combo-list ol#categoryList::-webkit-scrollbar,
+.page-game .pw-combo-list ol#categoryList::-webkit-scrollbar{width:0;height:0}

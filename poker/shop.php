@@ -147,7 +147,7 @@ render_header('Магазин','shop');
     <?php foreach($gifSets as $gif): $owned=(int)$gif['owned']===1 || (int)$gif['price_dice']===0; $items=$gifItemsBySet[(int)$gif['id']]??[]; ?>
       <article class="pw-gif-pack-card <?= $owned?'is-owned':'' ?>">
         <div class="pw-gif-pack-previews">
-        <?php foreach(array_slice($items,0,3) as $item): ?><img src="<?= e(app_url((string)$item['positive_self_path'])) ?>" alt="" loading="lazy" decoding="async" width="160" height="160"><?php endforeach; ?>
+        <?php foreach(array_slice($items,0,3) as $item): ?><img class="pw-gif-skeleton" src="<?= e(app_url((string)$item['positive_self_path'])) ?>" alt="" loading="lazy" decoding="async" width="160" height="160"><?php endforeach; ?>
         </div>
         <small><?= (int)$gif['price_dice']===0?'Дефолтный пак':'Платный пак' ?></small><h3><?= e((string)$gif['name']) ?></h3><p><?= e((string)$gif['description']) ?></p>
         <div class="pw-gif-pack-price"><span>Стоимость</span><b><?= (int)$gif['price_dice']===0?'Бесплатно':number_format((int)$gif['price_dice'],0,',',' ').' ◆' ?></b></div>
@@ -176,4 +176,5 @@ render_header('Магазин','shop');
 </section>
 <?php endif; ?>
 <script src="<?= e(app_url('/assets/js/shop.js')) ?>?v=<?= e(asset_version()) ?>"></script>
+<script src="<?= e(app_url('/assets/js/media.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <?php render_footer(); ?>

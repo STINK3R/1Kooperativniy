@@ -123,7 +123,9 @@ function render_header(string $title, string $active = ''): void
             </div>
         <?php endif; ?>
     </div>
-    <?php if ($user): ?>
+    <?php /* The dock lives after </header> on purpose — see the note below it. */ ?>
+</header>
+<?php if ($user): ?>
         <nav class="pw-desktop-dock" aria-label="Основная навигация">
             <div>
                 <a class="<?= $navActive === 'lobby' ? 'active' : '' ?>" href="<?= e(app_url('/lobby.php')) ?>"><?= game_icon('lobby') ?><span>Лобби</span></a>
@@ -137,8 +139,12 @@ function render_header(string $title, string $active = ''): void
                 <?php if ((int)$user['is_admin'] === 1): ?><a class="admin-nav-link" href="<?= e(admin_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
             </div>
         </nav>
-    <?php endif; ?>
-</header>
+<?php endif; ?>
+<?php /* Upstream nests this nav inside <header>, which carries a backdrop-filter.
+         That makes the header a containing block for fixed descendants, so the bar
+         anchored with "bottom:0" landed under the header at the top of the page and
+         sliced through the logo and the wallet chips instead of sitting at the foot
+         of the screen. Moving it out of the header is the whole fix. */ ?>
 <?php pokerwars_run_hook('after_header', $user); ?>
 <main class="page-shell">
     <?php foreach ($flashes as $flash): ?>
