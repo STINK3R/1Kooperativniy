@@ -271,9 +271,14 @@
     // The outcome used to come from result_mode alone, which is only set when a
     // combination is crossed out — so a score of minus five in the school stage
     // celebrated like a win, and the losing reactions never showed until the second
-    // half of the match. Points decide it: above zero is a win, anything else is not.
+    // half of the match. The points decide it now, and what a zero means depends on
+    // the stage: in the school par is zero ("3 единицы = 0"), so meeting the norm is
+    // a success and only going under is a loss; in the poker half a zero means the
+    // combination was not made at all.
     const scored = Number(score.points || 0);
-    const outcome = (String(score.result_mode || '') === 'negative' || scored <= 0) ? 'negative' : 'positive';
+    const failed = String(score.result_mode || '') === 'negative'
+      || (String(score.stage || '') === 'school' ? scored < 0 : scored <= 0);
+    const outcome = failed ? 'negative' : 'positive';
     const gifPath = pickReactionGif(lastState, outcome, Number(score.user_id) === userId, Number(score.user_id));
     owner.textContent = Number(score.user_id) === userId
       ? `Вы записали: ${celebrationLabel(score)}`
