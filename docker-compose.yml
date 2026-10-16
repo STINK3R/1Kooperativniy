@@ -81,6 +81,10 @@ services:
       # php-fpm, which mounts the very same directory.
       - ./poker:/var/www/poker:ro
       - poker_storage:/var/www/poker/storage
+    networks:
+      - default
+      # Shared with the RefSale stack: this nginx proxies refsale.ru to it.
+      - edge
 
   bot:
     build:
@@ -157,3 +161,8 @@ volumes:
   uploads:
   pokerdata:
   poker_storage:
+
+networks:
+  # Fixed name so the RefSale stack can join it as an external network.
+  edge:
+    name: edge

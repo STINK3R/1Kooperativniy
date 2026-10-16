@@ -22,17 +22,21 @@ certbot certonly --webroot -w /var/www/certbot --cert-name 1koop.ru \
     -d 1koop.ru -d www.1koop.ru --force-renewal --non-interactive || echo "!! 1koop.ru failed (DNS?) — continuing"
 certbot certonly --webroot -w /var/www/certbot --cert-name onecooperative.ru \
     -d onecooperative.ru -d www.onecooperative.ru --force-renewal --non-interactive || echo "!! onecooperative.ru failed (DNS?) — continuing"
+certbot certonly --webroot -w /var/www/certbot --cert-name refsale.ru \
+    -d refsale.ru -d www.refsale.ru --force-renewal --non-interactive || echo "!! refsale.ru failed (DNS?) — continuing"
 
 echo "── 3/5 Deploy hook: reload nginx after every future renewal ──"
 mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+# Every frontend container: the cooperative's nginx holds the certs, and
+# "head -1" could have picked RefSale's container (refsale-frontend-1) instead.
 cat > /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh <<'HOOK'
 #!/bin/sh
-docker exec "$(docker ps -qf name=frontend | head -1)" nginx -s reload
+for c in $(docker ps -qf name=frontend); do docker exec "$c" nginx -s reload; done
 HOOK
 chmod +x /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
 
 echo "── 4/5 Reload nginx with the fresh certs ──"
-docker exec "$(docker ps -qf name=frontend | head -1)" nginx -s reload
+for c in $(docker ps -qf name=frontend); do docker exec "$c" nginx -s reload; done
 
 echo "── 5/5 Auto-renewal timer check + dry run ──"
 if systemctl list-timers 2>/dev/null | grep -qi certbot; then
