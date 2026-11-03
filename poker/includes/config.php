@@ -18,7 +18,7 @@ return [
     'installed' => true,
     'app' => [
         'name' => 'Кокон Кости',
-        // Served under /poker on the cooperative's domain.
+        // Served under /poker (POKER_BASE_URL: /kokonkoop/poker under refsale.ru).
         'base_url' => $env('POKER_BASE_URL', '/poker'),
         'timezone' => 'Europe/Moscow',
         // Distinct from the main site's cookies, scoped to /poker.
@@ -39,6 +39,8 @@ return [
     // Shared with the Flask backend — this is what makes single sign-on work.
     'sso' => [
         'secret' => $env('SERVER_SECRET', ''),
-        'login_url' => $env('SITE_DOMAIN', '') . '/?login=1',
+        // Where a player without a session is sent: the cooperative's page
+        // (refsale.ru/kokonkoop/), which signs in with RefSale and starts the game
+        'login_url' => $env('POKER_LOGIN_URL', $env('SITE_DOMAIN', '') . '/?login=1'),
     ],
 ];

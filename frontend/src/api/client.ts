@@ -1,7 +1,8 @@
 import type { Category, Subcategory, Product, Supplier, MusicTrack, User, Order, Review, Admin } from '../types';
 import { setToken } from './authToken';
 
-export const API_BASE = import.meta.env.VITE_API_URL || '';
+// Under refsale.ru/kokonkoop the API is /kokonkoop/api/…
+export const API_BASE = import.meta.env.VITE_API_URL || import.meta.env.BASE_URL.replace(/\/$/, '');
 
 async function _api<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(API_BASE + path, options);
@@ -94,6 +95,33 @@ export async function updateUser(id: number, updates: Partial<User & { password?
     return res;
   } catch (e: unknown) {
     return { error: (e as Error).message };
+  }
+}
+
+/** The member behind the RefSale token (made on the first visit). */
+export async function fetchMe(): Promise<User | null> {
+  try {
+    const d = await _api<{ user: User }>('/api/me');
+    return d.user || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function joinCooperative(data: { address: string; phone: string; telegram_username: string; referral_code: string }): Promise<{ user?: User; error?: string }> {
+  try {
+    return await _post<{ user: User }>('/api/join', data);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/** A token of ours for the dice game (it checks our signature). */
+export async function fetchPokerToken(): Promise<{ token: string; name: string } | null> {
+  try {
+    return await _post<{ token: string; name: string }>('/api/poker/token', {});
+  } catch {
+    return null;
   }
 }
 

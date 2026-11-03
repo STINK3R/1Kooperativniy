@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Dices, ArrowRight, Lock, Trophy, Users } from 'lucide-react';
 import { useAuthStore } from '../../store';
-import { getToken } from '../../api/authToken';
+import { fetchPokerToken } from '../../api/client';
 
 /**
  * Entry point to the dice game, which runs as a separate PHP app at /poker.
@@ -15,9 +15,16 @@ import { getToken } from '../../api/authToken';
 export default function DiceGameBanner() {
   const { user, openAuth } = useAuthStore();
   const formRef = useRef<HTMLFormElement>(null);
+  const tokenRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
 
-  const play = () => {
+  const play = async () => {
     if (!user) { openAuth('register'); return; }
+    const t = await fetchPokerToken();
+    if (!t || !tokenRef.current || !nameRef.current) { openAuth('register'); return; }
+    // Set straight on the form: it is posted right away, before any re-render
+    tokenRef.current.value = t.token;
+    nameRef.current.value = t.name || user.full_name || '';
     formRef.current?.submit();
   };
 
@@ -28,10 +35,10 @@ export default function DiceGameBanner() {
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: '-60px' }}
         transition={{ duration: 0.4 }}
-        onClick={play}
+        onClick={() => void play()}
         role="button"
         tabIndex={0}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(); } }}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void play(); } }}
         className="group relative overflow-hidden rounded-2xl cursor-pointer border-[1.5px] border-primary/25 bg-gradient-to-br from-[#1E3050] via-[#27436B] to-[#33587F] shadow-[0_8px_30px_rgba(30,48,80,0.25)] hover:shadow-[0_12px_40px_rgba(30,48,80,0.35)] hover:-translate-y-0.5 transition-all duration-300"
       >
         {/* Decorative pips */}
@@ -72,9 +79,9 @@ export default function DiceGameBanner() {
       </motion.div>
 
       {/* Token travels in the body, not the URL. */}
-      <form ref={formRef} action="/poker/sso.php" method="POST" className="hidden">
-        <input type="hidden" name="token" value={getToken() || ''} />
-        <input type="hidden" name="name" value={user?.full_name || ''} />
+      <form ref={formRef} action={`${import.meta.env.BASE_URL}poker/sso.php`} method="POST" className="hidden">
+        <input ref={tokenRef} type="hidden" name="token" defaultValue="" />
+        <input ref={nameRef} type="hidden" name="name" defaultValue="" />
       </form>
     </section>
   );

@@ -13,6 +13,12 @@ from .config import UPLOAD_DIR, FRONTEND_DIST, BASE_DIR
 from .auth import admin_token_refresh, ADMIN_TOKEN_REFRESH, _create_admin_token, _verify_admin_token
 
 
+_CLOSED_AUTH_PATHS = {
+    "/api/login", "/api/register", "/api/email/send-code", "/api/email/verify-code",
+    "/api/forgot-password", "/api/reset-password",
+}
+
+
 def _bootstrap_schema():
     """Idempotent columns added after the initial schema."""
     from .db import get_db
@@ -23,6 +29,8 @@ def _bootstrap_schema():
         "ALTER TABLE coop_reviews ADD COLUMN images TEXT DEFAULT '[]'",
         "ALTER TABLE coop_support_messages ADD COLUMN images TEXT DEFAULT '[]'",
         "ALTER TABLE coop_order_messages ADD COLUMN images TEXT DEFAULT '[]'",
+        # The RefSale account a member signs in with (refsale.ru/kokonkoop)
+        "ALTER TABLE coop_users ADD COLUMN refsale_user_id INTEGER DEFAULT NULL",
     ]
     try:
         with get_db() as cur:
@@ -30,6 +38,7 @@ def _bootstrap_schema():
                 cur.execute(
                     f"DO $$ BEGIN {sql}; EXCEPTION WHEN duplicate_column THEN NULL; END $$;"
                 )
+            cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_refsale ON coop_users(refsale_user_id) WHERE refsale_user_id IS NOT NULL")
     except Exception as e:
         print(f"⚠️  Schema migration skipped: {e}")
 
@@ -120,6 +129,10 @@ def create_app():
         if path.startswith("/api/admin") and path != "/api/admin/login":
             if not _verify_admin_token():
                 return jsonify({"error": "Unauthorized"}), 401
+        # Accounts are RefSale's now: the cooperative's own sign-in and sign-up
+        # are closed (the old members are not carried over)
+        if path in _CLOSED_AUTH_PATHS:
+            return jsonify({"error": "Вход и регистрация — через аккаунт RefSale", "refsale_login": True}), 410
 
     # ── Static file routes ─────────────────────────
     @app.route("/")
@@ -184,6 +197,8 @@ def create_app():
     app.register_blueprint(support_bp)
     app.register_blueprint(order_chat_bp)
     app.register_blueprint(poker_admin_bp)
+    from .routes.membership import bp as membership_bp
+    app.register_blueprint(membership_bp)
 
     _bootstrap_schema()
     _bootstrap_admin_password()

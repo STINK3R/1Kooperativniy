@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Category, Subcategory, Product, Supplier, MusicTrack, User, CartItem, Order, Review } from '../types';
-import { loadAllData, fetchSettings, fetchUserById, fetchUserOrders, fetchReviews, fetchStats } from '../api/client';
+import { loadAllData, fetchSettings, fetchMe, fetchUserOrders, fetchReviews, fetchStats } from '../api/client';
 import { getToken, clearToken } from '../api/authToken';
 
 // ==================== APP STORE ====================
@@ -75,6 +75,11 @@ interface AuthState {
   closeForgotPassword: () => void;
   logout: () => void;
   refreshUser: () => Promise<void>;
+  /** Signed in on RefSale, not an approved member yet */
+  applicant: User | null;
+  joinOpen: boolean;
+  setApplicant: (u: User | null) => void;
+  closeJoin: () => void;
 }
 
 const savedUser = localStorage.getItem('coop_user');
@@ -94,7 +99,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     set({ user });
   },
-  openAuth: (tab = 'login') => set({ authModalOpen: true, authTab: tab }),
+  // No account here: RefSale's sign-in, then back to this page. Signed in
+  // but not a member: the application.
+  openAuth: (tab = 'login') => {
+    if (getToken()) { set({ joinOpen: true }); return; }
+    const next = window.location.pathname + window.location.search;
+    window.location.assign(`/?auth=${tab}&next=${encodeURIComponent(next)}`);
+  },
+  applicant: null,
+  joinOpen: false,
+  setApplicant: (u) => {
+    if (u?.is_approved) { get().setUser(u); set({ applicant: null, joinOpen: false }); return; }
+    set({ applicant: u });
+  },
+  closeJoin: () => set({ joinOpen: false }),
   closeAuth: () => set({ authModalOpen: false }),
   openProfile: () => set({ profileModalOpen: true }),
   closeProfile: () => set({ profileModalOpen: false }),
@@ -106,20 +124,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ user: null });
     useCartStore.getState().clearCart();
   },
+  // The member behind RefSale's token: approved — signed in; not yet — an
+  // applicant; no token — a guest
   refreshUser: async () => {
-    const { user } = get();
-    if (!user?.id) return;
-    // No token (expired, or a session cached from before token auth) — the
-    // profile can't be fetched any more, so drop the stale local user.
     if (!getToken()) {
       localStorage.removeItem('coop_user');
-      set({ user: null });
+      set({ user: null, applicant: null });
       return;
     }
-    const fresh = await fetchUserById(user.id);
-    if (fresh) {
-      localStorage.setItem('coop_user', JSON.stringify(fresh));
-      set({ user: fresh });
+    const me = await fetchMe();
+    if (!me) {
+      localStorage.removeItem('coop_user');
+      set({ user: null, applicant: null });
+      return;
+    }
+    if (me.is_approved) {
+      localStorage.setItem('coop_user', JSON.stringify(me));
+      set({ user: me, applicant: null });
+    } else {
+      localStorage.removeItem('coop_user');
+      set({ user: null, applicant: me });
     }
   },
 }));

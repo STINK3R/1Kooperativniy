@@ -17,7 +17,7 @@ import ContactSellerSnackbar from './components/ui/ContactSellerSnackbar';
 import InstallPrompt from './components/pwa/InstallPrompt';
 import SWUpdateToast from './components/pwa/SWUpdateToast';
 
-const AuthModal = lazy(() => import('./components/auth/AuthModal'));
+const JoinModal = lazy(() => import('./components/auth/JoinModal'));
 const ForgotPassword = lazy(() => import('./components/auth/ForgotPassword'));
 const CartSidebar = lazy(() => import('./components/cart/CartSidebar'));
 const OrderModal = lazy(() => import('./components/order/OrderModal'));
@@ -112,7 +112,7 @@ function App() {
       </Routes>
       <Footer />
       <Suspense fallback={null}>
-        <AuthModal />
+        <JoinModal />
         <ForgotPassword />
         <CartSidebar />
         <OrderModal />
@@ -125,8 +125,8 @@ function App() {
       <SupportWidget />
       <SupportChatModal />
       <ContactSellerSnackbar />
-      <InstallPrompt />
-      <SWUpdateToast />
+      {/* Under refsale.ru/kokonkoop the installable app is RefSale's */}
+      {import.meta.env.BASE_URL === '/' && <><InstallPrompt /><SWUpdateToast /></>}
     </>
   );
 }

@@ -50,6 +50,8 @@ services:
       POKER_DB_NAME: ${POKER_DB_NAME:-poker}
       POKER_DB_USER: ${POKER_DB_USER:-poker}
       POKER_DB_PASSWORD: '${POKER_DB_PASSWORD:?set POKER_DB_PASSWORD in .env}'
+      # Members sign in with RefSale: the backend asks RefSale whose token it is
+      REFSALE_API: ${REFSALE_API:-http://refsale-api:5000}
     volumes:
       - uploads:/app/uploads
     ports:
@@ -58,6 +60,12 @@ services:
       # expose the API and /admin.html over plain HTTP, bypassing TLS, the nginx
       # rate limits and the /admin block.
       - "127.0.0.1:5000:5000"
+    networks:
+      - default
+      # Only the two backends are on it: ours asks RefSale's (refsale-api)
+      # whose token a member holds. Not "edge": there both stacks' services
+      # named "backend" would answer for each other.
+      - refsale-sso
 
   frontend:
     build:
@@ -137,7 +145,9 @@ services:
       POKER_DB_USER: ${POKER_DB_USER:-poker}
       POKER_DB_PASSWORD: '${POKER_DB_PASSWORD:?set POKER_DB_PASSWORD in .env}'
       POKER_APP_KEY: '${POKER_APP_KEY:?set POKER_APP_KEY in .env}'
-      POKER_BASE_URL: /poker
+      # The game lives at refsale.ru/kokonkoop/poker (kokonkoop.ru redirects there)
+      POKER_BASE_URL: ${POKER_BASE_URL:-/kokonkoop/poker}
+      POKER_LOGIN_URL: ${POKER_LOGIN_URL:-/kokonkoop/}
       # Shared with the backend so the game can verify member tokens.
       SERVER_SECRET: '${SERVER_SECRET:?set SERVER_SECRET in .env, see .env.example}'
       SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost}
@@ -166,3 +176,8 @@ networks:
   # Fixed name so the RefSale stack can join it as an external network.
   edge:
     name: edge
+  # The two backends only (see the backend service). Created once by hand,
+  # before either stack: docker network create refsale-sso
+  refsale-sso:
+    external: true
+    name: refsale-sso

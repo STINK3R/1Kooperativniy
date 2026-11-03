@@ -13,6 +13,9 @@ RUN mkdir -p /app/.. && touch /app/../.env 2>/dev/null || true
 
 # Build - VITE_API_URL empty means same-origin (proxied via nginx)
 ENV VITE_API_URL=""
+# The site is served at refsale.ru/kokonkoop (the edge nginx, nginx.conf)
+ARG VITE_BASE="/kokonkoop/"
+ENV VITE_BASE=${VITE_BASE}
 ARG VITE_DADATA_TOKEN=""
 ENV VITE_DADATA_TOKEN=${VITE_DADATA_TOKEN}
 RUN npm run build

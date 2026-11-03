@@ -11,7 +11,7 @@ import OrdersHistoryModal from '../order/OrdersHistoryModal';
 import InstallGuideModal from '../pwa/InstallGuideModal';
 
 export default function Header() {
-  const { user, openAuth, openProfile, logout } = useAuthStore();
+  const { user, applicant, openAuth, openProfile, logout } = useAuthStore();
   const show = useNotificationStore((s) => s.show);
   const quickOrdersEnabled = useAppStore((s) => s.settings.quick_orders_enabled !== 'false');
   const { isQuickSession, openCodeModal, endQuickSession } = useQuickOrderStore();
@@ -100,7 +100,7 @@ export default function Header() {
                 <Link to="/" className="flex items-center gap-1.5 text-amber-700 hover:text-amber-900 transition shrink-0 mr-1">
                   <ArrowLeft size={18} />
                 </Link>
-                <img src="/logo-vip.png" alt="VIP" className="w-9 h-9 shrink-0" />
+                <img src={`${import.meta.env.BASE_URL}logo-vip.png`} alt="VIP" className="w-9 h-9 shrink-0" />
                 <div className="min-w-0">
                   <h1 className="text-[17px] font-extrabold leading-none max-sm:text-[13px] truncate" style={{ background: 'linear-gradient(135deg, #B8860B, #D4A017, #F5C842, #D4A017)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Кооператив Кокон</h1>
                   <p className="text-[10px] text-amber-700/70 font-medium tracking-wide uppercase max-sm:text-[9px] max-sm:hidden">Премиальный закрытый кооператив</p>
@@ -115,7 +115,7 @@ export default function Header() {
                  and wrapped the phone number character by character. */
               <div className="flex items-center gap-2 shrink-0 max-sm:shrink max-sm:min-w-0">
                 <Link to="/" className="shrink-0" aria-label="На главную">
-                  <img src="/logo.svg" alt="Кооператив Кокон" className="w-9 h-9" />
+                  <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="Кооператив Кокон" className="w-9 h-9" />
                 </Link>
                 <div className="max-sm:min-w-0">
                   <Link to="/" className="block">
@@ -316,7 +316,7 @@ export default function Header() {
                     className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-br from-primary to-primary-dark text-white border-none rounded-full text-sm font-semibold shadow-[0_4px_20px_rgba(107,165,215,0.3)] hover:-translate-y-0.5 hover:shadow-[0_6px_24px_rgba(107,165,215,0.45)] transition-all cursor-pointer max-sm:px-3 max-sm:py-1.5 max-sm:text-xs"
                   >
                     <LogIn size={16} />
-                    <span>Войти</span>
+                    <span>{applicant ? 'Вступить' : 'Войти через RefSale'}</span>
                   </button>
                 </div>
               )}
@@ -428,7 +428,7 @@ export default function Header() {
                   </button>
                 )}
                 <button onClick={() => { setMenuOpen(false); openAuth('register'); }} className="w-full flex items-center gap-2 px-4 py-3 text-sm font-semibold bg-gradient-to-br from-primary to-primary-light text-white rounded-lg cursor-pointer">
-                  <LogIn size={16} /> Войти / Вступить
+                  <LogIn size={16} /> {applicant ? 'Вступить в кооператив' : 'Войти через RefSale'}
                 </button>
               </>
             )}

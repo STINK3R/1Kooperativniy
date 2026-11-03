@@ -38,7 +38,9 @@ function isOwnApi(url: string): boolean {
       const base = import.meta.env.VITE_API_URL;
       if (!base || new URL(base, window.location.origin).origin !== resolved.origin) return false;
     }
-    return resolved.pathname.startsWith('/api/') || resolved.pathname === '/api';
+    // Under refsale.ru/kokonkoop the API is /kokonkoop/api/…
+    const prefix = (import.meta.env.VITE_API_URL ? new URL(import.meta.env.VITE_API_URL, window.location.origin).pathname : import.meta.env.BASE_URL).replace(/\/$/, '');
+    return resolved.pathname.startsWith(`${prefix}/api/`) || resolved.pathname === `${prefix}/api`;
   } catch {
     return false;
   }

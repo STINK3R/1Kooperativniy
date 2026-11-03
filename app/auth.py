@@ -107,8 +107,14 @@ def admin_token_refresh(response):
 # ══════════════════════════════════════════════════
 # USER TOKENS
 # ══════════════════════════════════════════════════
+# Our tokens say who issued them. RefSale's are built the same way (the two
+# sites share their origins), so without the mark a RefSale token signed with
+# an equal key would pass for one of ours — and its uid is not our member's.
+TOKEN_ISSUER = "kokonkoop"
+
+
 def create_user_token(user_id: int) -> str:
-    return _encode({"typ": "user", "uid": int(user_id), "ts": int(time.time())})
+    return _encode({"typ": "user", "uid": int(user_id), "ts": int(time.time()), "iss": TOKEN_ISSUER})
 
 
 # Tokens are stateless, so a password change can't delete them. Instead every
@@ -159,6 +165,10 @@ def auth_user_id() -> int | None:
     token_str = _bearer_token("X-User-Token")
     if token_str:
         payload = _decode(token_str)
+        if payload and payload.get("iss") != TOKEN_ISSUER:
+            # Signed with our key but not issued by us: a token from before
+            # the move (old accounts are not carried over) or RefSale's own
+            payload = None
         if payload and payload.get("typ") == "user" and time.time() - payload.get("ts", 0) <= USER_TOKEN_TTL:
             try:
                 uid = int(payload.get("uid"))
@@ -169,6 +179,15 @@ def auth_user_id() -> int | None:
                 if blocked or payload.get("ts", 0) < changed_at:
                     # Issued before the password changed, or the account was
                     # blocked since. Either way the session is over.
+                    uid = None
+        elif not payload:
+            # Not ours: at refsale.ru/kokonkoop the browser holds RefSale's
+            # token. RefSale says whose it is; the member is tied to that account.
+            from .refsale_sso import APPLICANT_PATHS, is_approved, member_id_from_refsale_token
+            uid = member_id_from_refsale_token(token_str)
+            if uid is not None:
+                _changed, blocked = _account_state(uid)
+                if blocked or (request.path not in APPLICANT_PATHS and not is_approved(uid)):
                     uid = None
     g._auth_uid = uid
     return uid

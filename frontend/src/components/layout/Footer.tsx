@@ -24,10 +24,10 @@ export default function Footer() {
           <div>
             <h4 className="text-[13px] font-bold uppercase tracking-wider mb-3.5 text-text">Навигация</h4>
             <div className="flex flex-col gap-2.5">
-              <a href="/#products" className="text-muted text-sm hover:text-primary transition-colors">Каталог</a>
-              <a href="/#features" className="text-muted text-sm hover:text-primary transition-colors">О кооперативе</a>
+              <a href={`${import.meta.env.BASE_URL}#products`} className="text-muted text-sm hover:text-primary transition-colors">Каталог</a>
+              <a href={`${import.meta.env.BASE_URL}#features`} className="text-muted text-sm hover:text-primary transition-colors">О кооперативе</a>
               <Link to="/forums" className="text-muted text-sm hover:text-primary transition-colors">Форумы</Link>
-              <a href="/#reviews" className="text-muted text-sm hover:text-primary transition-colors">Отзывы</a>
+              <a href={`${import.meta.env.BASE_URL}#reviews`} className="text-muted text-sm hover:text-primary transition-colors">Отзывы</a>
             </div>
           </div>
           <div className="max-sm:hidden">

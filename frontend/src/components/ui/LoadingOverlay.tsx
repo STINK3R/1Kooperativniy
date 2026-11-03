@@ -16,7 +16,7 @@ export default function LoadingOverlay({ visible }: Props) {
         >
           <div className="flex items-center gap-3.5">
             <img
-              src="/logo.svg"
+              src={`${import.meta.env.BASE_URL}logo.svg`}
               alt=""
               className="w-10 h-10 animate-pulse"
             />

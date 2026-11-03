@@ -9,6 +9,8 @@ const EVENT_APPLY = 'pwa:apply-update';
 export function registerServiceWorker() {
   if (typeof window === 'undefined') return;
   if (!('serviceWorker' in navigator)) return;
+  // Under refsale.ru/kokonkoop the origin's service worker is RefSale's
+  if (import.meta.env.BASE_URL !== '/') return;
   // Only register on secure origins (https or localhost). On http production it would no-op.
   const isSecure =
     window.isSecureContext ||

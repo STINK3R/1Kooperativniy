@@ -1519,7 +1519,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 // ── Admin API Client (inline) ──
-const API_BASE='';
+// Under refsale.ru/kokonkoop the API is /kokonkoop/api/…
+const API_BASE=location.pathname.startsWith('/kokonkoop')?'/kokonkoop':'';
 let _adminToken='';
 function _getAdminToken(){
     if(_adminToken) return _adminToken;
@@ -2842,7 +2843,7 @@ async function pokerBan(id,banned){
 // ---- HERO VIDEO ----
 function loadHeroVideoPreview(){
     const preview=document.getElementById('heroVideoPreview');
-    fetch('/api/settings').then(r=>r.json()).then(data=>{
+    fetch(API_BASE+'/api/settings').then(r=>r.json()).then(data=>{
         const url=data.hero_video_url||'';
         window._currentHeroVideoUrl=url;
         if(preview&&url){
@@ -4907,7 +4908,7 @@ async function createVipUserHandler(){
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){showAlert('Введите корректный email','error');return;}
     if(password.length<6){showAlert('Пароль минимум 6 символов','error');return;}
     try{
-        const res=await fetch('/api/admin/users/create-vip',{
+        const res=await fetch(API_BASE+'/api/admin/users/create-vip',{
             method:'POST',
             headers:{'Content-Type':'application/json'},
             body:JSON.stringify({full_name:name,email,password,phone,address})

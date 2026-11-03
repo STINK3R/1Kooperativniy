@@ -22,6 +22,7 @@ function sso_fail(string $message, int $code = 403): never
     http_response_code($code);
     header('Content-Type: text/html; charset=utf-8');
     $safe = htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
+    $back = htmlspecialchars((string)(app_config()['sso']['login_url'] ?? '/'), ENT_QUOTES, 'UTF-8');
     echo <<<HTML
 <!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -30,7 +31,7 @@ function sso_fail(string $message, int $code = 403): never
 min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center}
 a{color:#6BA5D7}</style></head>
 <body><div><h1 style="font-size:20px">{$safe}</h1>
-<p><a href="/">Вернуться на сайт кооператива</a></p></div></body></html>
+<p><a href="{$back}">Вернуться на сайт кооператива</a></p></div></body></html>
 HTML;
     exit;
 }
@@ -57,7 +58,9 @@ function sso_user_id_from_token(string $token, string $secret): ?int
         return null;
     }
     $data = json_decode($payload, true);
-    if (!is_array($data) || ($data['typ'] ?? '') !== 'user') {
+    // Only tokens the cooperative issued for the game (refsale.ru/kokonkoop):
+    // older ones, and RefSale's own, carry no such mark
+    if (!is_array($data) || ($data['typ'] ?? '') !== 'user' || ($data['iss'] ?? '') !== 'kokonkoop') {
         return null;
     }
     $ts = (int)($data['ts'] ?? 0);
