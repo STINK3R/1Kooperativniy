@@ -84,7 +84,16 @@ def api_user_tickets(user_id):
         return err
     try:
         with get_db() as cur:
-            cur.execute("SELECT * FROM coop_support_tickets WHERE user_id = %s ORDER BY updated_at DESC", (user_id,))
+            cur.execute("""
+                SELECT t.*,
+                       EXISTS (
+                           SELECT 1 FROM coop_support_messages m
+                           WHERE m.ticket_id = t.id AND m.sender_type = 'admin'
+                             AND m.id = (SELECT MAX(m2.id) FROM coop_support_messages m2 WHERE m2.ticket_id = t.id)
+                             AND m.id > COALESCE(t.buyer_seen_message_id, 0)
+                       ) AS unread
+                FROM coop_support_tickets t WHERE t.user_id = %s ORDER BY t.updated_at DESC
+            """, (user_id,))
             tickets = _rows_to_list(cur.fetchall())
         return jsonify(tickets or [])
     except:
@@ -100,6 +109,12 @@ def api_ticket_messages(tid):
                 return err
             cur.execute("SELECT * FROM coop_support_messages WHERE ticket_id = %s ORDER BY created_at ASC", (tid,))
             msgs = _rows_to_list(cur.fetchall())
+            if not is_admin_request() and msgs:
+                last_seen_id = max(int(m.get("id") or 0) for m in msgs)
+                cur.execute(
+                    "UPDATE coop_support_tickets SET buyer_seen_message_id = GREATEST(COALESCE(buyer_seen_message_id, 0), %s) WHERE id = %s",
+                    (last_seen_id, tid),
+                )
         return jsonify(msgs or [])
     except:
         return jsonify([])
@@ -142,13 +157,14 @@ def api_support_unread_count(user_id):
         return err
     try:
         with get_db() as cur:
-            # Count tickets where the latest message is from admin (i.e. user hasn't seen it)
+            # Opening the thread clears the buyer's notice; a reply is not required.
             cur.execute("""
                 SELECT COUNT(*) as cnt FROM coop_support_tickets t
                 WHERE t.user_id = %s AND t.status != 'closed'
                 AND EXISTS (
                     SELECT 1 FROM coop_support_messages m
                     WHERE m.ticket_id = t.id AND m.sender_type = 'admin'
+                    AND m.id > COALESCE(t.buyer_seen_message_id, 0)
                     AND m.id = (SELECT MAX(m2.id) FROM coop_support_messages m2 WHERE m2.ticket_id = t.id)
                 )
             """, (user_id,))
@@ -163,7 +179,15 @@ def api_support_unread_count(user_id):
 def api_admin_support_tickets():
     try:
         with get_db() as cur:
-            cur.execute("SELECT * FROM coop_support_tickets ORDER BY updated_at DESC")
+            cur.execute("""
+                SELECT t.*,
+                       EXISTS (
+                           SELECT 1 FROM coop_support_messages m
+                           WHERE m.ticket_id = t.id AND m.sender_type = 'user'
+                             AND m.id = (SELECT MAX(m2.id) FROM coop_support_messages m2 WHERE m2.ticket_id = t.id)
+                       ) AS admin_unread
+                FROM coop_support_tickets t ORDER BY t.updated_at DESC
+            """)
             tickets = _rows_to_list(cur.fetchall())
         return jsonify(tickets or [])
     except:
@@ -174,6 +198,8 @@ def api_admin_support_tickets():
 def api_admin_update_ticket_status(tid):
     d = request.json or {}
     status = d.get("status", "open")
+    if status not in ("open", "in_progress", "closed"):
+        return jsonify({"error": "Недопустимый статус обращения"}), 400
     try:
         with get_db() as cur:
             cur.execute("UPDATE coop_support_tickets SET status = %s, updated_at = NOW() WHERE id = %s RETURNING *",

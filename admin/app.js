@@ -95,7 +95,7 @@ function grantAdminAccess(btn){
     document.getElementById('sectionChooser').style.display='block';
 }
 function adminLogout(){
-    localStorage.removeItem('admin_session');_adminToken='';
+    localStorage.removeItem('kokonkoop_admin_legacy_session');_adminToken='';
     document.getElementById('sectionChooser').style.display='none';
     document.getElementById('adminContent').style.display='none';
     document.getElementById('passGate').style.display='flex';
@@ -158,7 +158,7 @@ async function checkPass(){
         const result=await loginAdmin(username,val);
         if(result&&result.admin){
             // Save session with token for 4 hours
-            localStorage.setItem('admin_session',JSON.stringify({ts:Date.now(),user:result.admin,token:result.token||''}));
+            localStorage.setItem('kokonkoop_admin_legacy_session',JSON.stringify({ts:Date.now(),user:result.admin,token:result.token||''}));
             _adminToken=result.token||'';
             grantAdminAccess(btn); return;
         }
@@ -171,14 +171,14 @@ async function checkPass(){
 // Auto-restore admin session (1 hour inactivity window)
 (function(){
     try{
-        const sess=JSON.parse(localStorage.getItem('admin_session')||'null');
+        const sess=JSON.parse(localStorage.getItem('kokonkoop_admin_legacy_session')||'null');
         if(sess&&sess.ts&&(Date.now()-sess.ts)<3600000&&sess.token){
             _adminToken=sess.token;
             document.getElementById('passGate').style.display='none';
             // Show section chooser instead of auto-loading admin
             document.getElementById('sectionChooser').style.display='block';
         }else{
-            localStorage.removeItem('admin_session');
+            localStorage.removeItem('kokonkoop_admin_legacy_session');
         }
     }catch(e){}
 })();
@@ -204,7 +204,7 @@ async function initAdmin(){
                 await new Promise(r=>setTimeout(r,800));
                 return initAdmin();
             }
-            localStorage.removeItem('admin_session');_adminToken='';
+            localStorage.removeItem('kokonkoop_admin_legacy_session');_adminToken='';
             document.getElementById('passGate').style.display='flex';
             if(overlay) overlay.classList.add('hidden');
             showAdminToast('РЎРµСЃСЃРёСЏ РёСЃС‚РµРєР»Р°. Р’РѕР№РґРёС‚Рµ СЃРЅРѕРІР°.','error');
@@ -2291,7 +2291,7 @@ async function sendAdminReply(){
     const text=document.getElementById('supportReplyText')?.value?.trim();
     if(!text||!_currentSupportTicketId) return;
     try{
-        const sess=JSON.parse(localStorage.getItem('admin_session')||'{}');
+        const sess=JSON.parse(localStorage.getItem('kokonkoop_admin_legacy_session')||'{}');
         const adminName=sess.user?.display_name||sess.user?.username||'РђРґРјРёРЅРёСЃС‚СЂР°С‚РѕСЂ';
         const msg=await _post('/api/support/tickets/'+_currentSupportTicketId+'/messages',{sender_type:'admin',sender_name:adminName,text});
         if(msg){

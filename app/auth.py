@@ -60,6 +60,7 @@ def _bearer_token(fallback_header: str) -> str:
 def _create_admin_token(admin_info: dict) -> str:
     return _encode({
         "typ": "admin",
+        "iss": "refsale_sso",
         "id": admin_info.get("id", 0),
         "u": admin_info.get("username", "admin"),
         "ts": int(time.time()),
@@ -67,11 +68,11 @@ def _create_admin_token(admin_info: dict) -> str:
 
 
 def _verify_admin_token() -> bool:
-    token_str = _bearer_token("X-Admin-Token")
+    token_str = _bearer_token("X-Admin-Token") or request.cookies.get("kokonkoop_admin_session", "")
     if not token_str:
         return False
     payload = _decode(token_str)
-    if not payload or payload.get("typ") != "admin":
+    if not payload or payload.get("typ") != "admin" or payload.get("iss") != "refsale_sso":
         return False
     if time.time() - payload.get("ts", 0) > ADMIN_TOKEN_TTL:
         return False
@@ -98,7 +99,15 @@ def admin_token_refresh(response):
             age = time.time() - payload.get("ts", 0)
             if age > ADMIN_TOKEN_REFRESH:
                 new_token = _create_admin_token(payload)
-                response.headers['X-Admin-Token-Refresh'] = new_token
+                if request.cookies.get("kokonkoop_admin_session"):
+                    response.set_cookie(
+                        "kokonkoop_admin_session", new_token,
+                        max_age=ADMIN_TOKEN_TTL, httponly=True,
+                        secure=bool(request.is_secure or request.headers.get("X-Forwarded-Proto") == "https"),
+                        samesite="Strict", path="/kokonkoop/",
+                    )
+                else:
+                    response.headers['X-Admin-Token-Refresh'] = new_token
     except Exception:
         pass
     return response

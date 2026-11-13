@@ -103,10 +103,9 @@ nano .env
 | `TELEGRAM_BOT_TOKEN` | Токен Telegram бота |
 | `TELEGRAM_ADMIN_CHAT_IDS` | Chat ID администратора |
 | `SERVER_SECRET` | **Обязателен.** Подписывает токены админа и пользователей. Минимум 32 символа, иначе бэкенд не стартует: `openssl rand -hex 32` |
-| `ADMIN_PASSWORD` | Только для чистой установки — начальный пароль админки. Если не задан, генерируется и печатается в лог один раз |
-| `WEBSITE_URL` | **`https://kokonkoop.ru`** |
-| `SITE_DOMAIN` | **`https://kokonkoop.ru`** — база для ссылок сброса пароля |
-| `CORS_ORIGINS` | **`https://kokonkoop.ru`** — по умолчанию `*` |
+| `WEBSITE_URL` | **`https://refsale.ru/kokonkoop`** |
+| `SITE_DOMAIN` | **`https://refsale.ru/kokonkoop`** — база для ссылок сайта |
+| `CORS_ORIGINS` | `https://refsale.ru,https://www.refsale.ru`; для локальной разработки wildcard задан отдельно в `docker-compose.local.yml` |
 | `VITE_DADATA_TOKEN` | Токен DaData для подсказок адресов (build-arg фронта) |
 
 ---
@@ -275,10 +274,9 @@ server {
 ### Шаг 4: Обновить .env
 
 ```bash
-WEBSITE_URL=https://kokonkoop.ru
-SITE_DOMAIN=https://kokonkoop.ru
-# CORS_ORIGINS — если у вас был явный список, замените 1koop.ru на kokonkoop.ru
-# CORS_ORIGINS=https://kokonkoop.ru,https://www.kokonkoop.ru
+WEBSITE_URL=https://refsale.ru/kokonkoop
+SITE_DOMAIN=https://refsale.ru/kokonkoop
+CORS_ORIGINS=https://refsale.ru,https://www.refsale.ru
 ```
 
 ### Шаг 5: Перезапуск
@@ -333,9 +331,13 @@ rate-limit'ов nginx, с подделываемым `X-Real-IP`.
 Чтобы пускать только со своего адреса — раскомментируйте `allow/deny`
 в блоке `location = /admin` в `nginx.conf`.
 
-Логин: `admin` / пароль из настроек (меняется в админке). На чистой установке
-пароль генерируется при первом старте бэкенда и печатается в лог один раз
-(`docker compose logs backend`), либо задаётся через `ADMIN_PASSWORD` в `.env`.
+Админка — React-приложение. Она проверяет текущую сессию администратора RefSale
+через backend-to-backend endpoint и устанавливает краткоживущую сессию кооператива
+в cookie `HttpOnly`, `Secure` (на HTTPS) и `SameSite=Strict`. Токен кооператива
+недоступен JavaScript-коду браузера. Повторно вводить пароль кооператива не нужно; если сессии RefSale нет, сначала
+войдите в админку RefSale в этом же браузере, затем откройте `/kokonkoop/admin`.
+Старый HTML-файл не выдаётся сервером; его можно использовать только как справочник
+при проверке полноты переноса функций.
 
 **Новые функции админки:**
 - Промокоды: `/api/admin/promo-codes` — создание, редактирование, удаление

@@ -5,6 +5,7 @@
 import os
 import gzip as _gzip
 from io import BytesIO
+from urllib.parse import urlsplit
 
 from flask import Flask, request, send_from_directory, g
 from flask_cors import CORS
@@ -29,50 +30,40 @@ def _bootstrap_schema():
         "ALTER TABLE coop_reviews ADD COLUMN images TEXT DEFAULT '[]'",
         "ALTER TABLE coop_support_messages ADD COLUMN images TEXT DEFAULT '[]'",
         "ALTER TABLE coop_order_messages ADD COLUMN images TEXT DEFAULT '[]'",
+        "ALTER TABLE coop_support_tickets ADD COLUMN buyer_seen_message_id BIGINT DEFAULT 0",
         # The RefSale account a member signs in with (refsale.ru/kokonkoop)
         "ALTER TABLE coop_users ADD COLUMN refsale_user_id INTEGER DEFAULT NULL",
+        # Seller flags used to appear only on the first "make seller" click,
+        # so the Sellers admin pages failed on a database without them.
+        "ALTER TABLE coop_users ADD COLUMN is_seller BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE coop_users ADD COLUMN is_vip_seller BOOLEAN DEFAULT FALSE",
     ]
     try:
         with get_db() as cur:
+            # Gunicorn runs this bootstrap in every worker; serialize DDL.
+            cur.execute("SELECT pg_advisory_xact_lock(724916230461)")
             for sql in migrations:
                 cur.execute(
                     f"DO $$ BEGIN {sql}; EXCEPTION WHEN duplicate_column THEN NULL; END $$;"
                 )
             cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_refsale ON coop_users(refsale_user_id) WHERE refsale_user_id IS NOT NULL")
+            # "Latest message of a thread" lookups (unread badges, admin queues)
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_order_messages_order_id ON coop_order_messages(order_id, id DESC)")
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_support_messages_ticket_id ON coop_support_messages(ticket_id, id DESC)")
+            # Read receipts moved from timestamps to message ids: carry the old
+            # "seen at" over so already-read order chats stay read. The table
+            # is created lazily by the order chat, so it may not exist yet.
+            cur.execute("""DO $$ BEGIN
+                ALTER TABLE coop_order_chat_seen ADD COLUMN IF NOT EXISTS seen_message_id BIGINT DEFAULT 0;
+                UPDATE coop_order_chat_seen s SET seen_message_id = x.mid
+                FROM (SELECT s2.order_id, MAX(m.id) AS mid
+                      FROM coop_order_chat_seen s2
+                      JOIN coop_order_messages m ON m.order_id = s2.order_id AND m.created_at <= s2.seen_at
+                      GROUP BY s2.order_id) x
+                WHERE x.order_id = s.order_id AND x.mid > COALESCE(s.seen_message_id, 0);
+            EXCEPTION WHEN undefined_table THEN NULL; END $$;""")
     except Exception as e:
         print(f"⚠️  Schema migration skipped: {e}")
-
-
-def _bootstrap_admin_password():
-    """Make sure a fresh install has an admin password nobody else knows.
-
-    Historically db/init.sql seeded a plaintext default that is public in this
-    repository. Now the row is created on first boot: from ADMIN_PASSWORD when
-    provided, otherwise a random one printed once to the container log.
-    """
-    import secrets
-    from .db import get_db
-    from .utils import hash_password
-    try:
-        with get_db() as cur:
-            cur.execute("SELECT value FROM coop_settings WHERE key = 'admin_password' LIMIT 1")
-            row = cur.fetchone()
-            if row and (row.get("value") or "").strip():
-                return
-            plain = os.environ.get("ADMIN_PASSWORD", "").strip() or secrets.token_urlsafe(12)
-            cur.execute(
-                "INSERT INTO coop_settings (key, value) VALUES ('admin_password', %s) "
-                "ON CONFLICT (key) DO NOTHING",
-                (hash_password(plain),)
-            )
-            created = cur.rowcount == 1
-        if created and not os.environ.get("ADMIN_PASSWORD"):
-            print("=" * 62)
-            print(f"🔑 Admin password generated: {plain}")
-            print("   Log in at /admin as 'admin' and change it. Shown once.")
-            print("=" * 62)
-    except Exception as e:
-        print(f"⚠️  Admin password bootstrap skipped: {e}")
 
 
 def create_app():
@@ -126,9 +117,21 @@ def create_app():
     def admin_auth_guard():
         from flask import jsonify
         path = request.path
-        if path.startswith("/api/admin") and path != "/api/admin/login":
+        if path.startswith("/api/admin") and path not in (
+            "/api/admin/login", "/api/admin/sso/exchange", "/api/admin/sso/logout"
+        ):
             if not _verify_admin_token():
                 return jsonify({"error": "Unauthorized"}), 401
+            # Admin APIs use an HttpOnly cookie in the React panel. SameSite
+            # helps, and this origin check closes CSRF from sibling origins
+            # and clients that can otherwise attach that cookie.
+            if request.cookies.get("kokonkoop_admin_session") and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+                origin = request.headers.get("Origin", "")
+                parsed = urlsplit(origin)
+                forwarded_proto = request.headers.get("X-Forwarded-Proto", "").split(",", 1)[0].strip()
+                expected_scheme = forwarded_proto or request.scheme
+                if not origin or parsed.scheme != expected_scheme or parsed.netloc.casefold() != request.host.casefold():
+                    return jsonify({"error": "Запрос отклонён: проверьте источник запроса"}), 403
         # Accounts are RefSale's now: the cooperative's own sign-in and sign-up
         # are closed (the old members are not carried over)
         if path in _CLOSED_AUTH_PATHS:
@@ -160,7 +163,7 @@ def create_app():
     @app.route("/admin")
     @app.route("/admin.html")
     def serve_admin():
-        return send_from_directory(BASE_DIR, "admin.html")
+        return send_from_directory(FRONTEND_DIST, "index.html")
 
     @app.route("/logo.png")
     def serve_logo():
@@ -201,6 +204,4 @@ def create_app():
     app.register_blueprint(membership_bp)
 
     _bootstrap_schema()
-    _bootstrap_admin_password()
-
     return app

@@ -39,8 +39,9 @@ def _ensure_table(cur):
     cur.execute(
         "CREATE TABLE IF NOT EXISTS coop_order_chat_seen ("
         "order_id INTEGER PRIMARY KEY REFERENCES coop_orders(id) ON DELETE CASCADE, "
-        "seen_at TIMESTAMPTZ DEFAULT NOW())"
+        "seen_at TIMESTAMPTZ DEFAULT NOW(), seen_message_id BIGINT DEFAULT 0)"
     )
+    cur.execute("ALTER TABLE coop_order_chat_seen ADD COLUMN IF NOT EXISTS seen_message_id BIGINT DEFAULT 0")
 
 
 # ── Buyer (public) ─────────────────────────────────────
@@ -65,10 +66,12 @@ def get_order_messages(order_id):
             )
             msgs = _rows_to_list(cur.fetchall())
             # Mark the thread as seen by the buyer (drives the unread badge).
+            last_seen_id = max((int(m.get("id") or 0) for m in msgs), default=0)
             cur.execute(
-                "INSERT INTO coop_order_chat_seen (order_id, seen_at) VALUES (%s, NOW()) "
-                "ON CONFLICT (order_id) DO UPDATE SET seen_at = NOW()",
-                (order_id,)
+                "INSERT INTO coop_order_chat_seen (order_id, seen_at, seen_message_id) VALUES (%s, NOW(), %s) "
+                "ON CONFLICT (order_id) DO UPDATE SET seen_at = NOW(), "
+                "seen_message_id = GREATEST(COALESCE(coop_order_chat_seen.seen_message_id, 0), EXCLUDED.seen_message_id)",
+                (order_id, last_seen_id)
             )
         return jsonify({"messages": msgs, "status": order["status"]})
     except Exception:
@@ -129,7 +132,10 @@ def list_user_order_chats(user_id):
                         ORDER BY m.id DESC LIMIT 1) AS last_sender,
                        (SELECT created_at FROM coop_order_messages m WHERE m.order_id = o.id
                         ORDER BY m.id DESC LIMIT 1) AS last_at,
-                       (SELECT seen_at FROM coop_order_chat_seen s WHERE s.order_id = o.id) AS seen_at
+                       (SELECT id FROM coop_order_messages m WHERE m.order_id = o.id
+                        ORDER BY m.id DESC LIMIT 1) AS last_message_id,
+                       (SELECT seen_at FROM coop_order_chat_seen s WHERE s.order_id = o.id) AS seen_at,
+                       (SELECT seen_message_id FROM coop_order_chat_seen s WHERE s.order_id = o.id) AS seen_message_id
                 FROM coop_orders o
                 WHERE o.user_id = %s
                 ORDER BY COALESCE((SELECT MAX(m.created_at) FROM coop_order_messages m WHERE m.order_id = o.id), o.created_at) DESC
@@ -139,8 +145,8 @@ def list_user_order_chats(user_id):
             rows = _rows_to_list(cur.fetchall())
             for r in rows:
                 r["unread"] = (
-                    r.get("last_sender") == "admin"
-                    and (not r.get("seen_at") or (r.get("last_at") or "") > (r.get("seen_at") or ""))
+                    r.get("last_sender") in ("admin", "supplier", "leader")
+                    and int(r.get("last_message_id") or 0) > int(r.get("seen_message_id") or 0)
                 )
         return jsonify(rows or [])
     except Exception:
@@ -162,11 +168,10 @@ def order_chats_unread_count(user_id):
                 WHERE o.user_id = %s
                 AND EXISTS (
                     SELECT 1 FROM coop_order_messages m
-                    WHERE m.order_id = o.id AND m.sender_type = 'admin'
+                    WHERE m.order_id = o.id AND m.sender_type IN ('admin', 'supplier', 'leader')
                     AND m.id = (SELECT MAX(m2.id) FROM coop_order_messages m2 WHERE m2.order_id = o.id)
-                    AND m.created_at > COALESCE(
-                        (SELECT seen_at FROM coop_order_chat_seen s WHERE s.order_id = o.id),
-                        'epoch'::timestamptz
+                    AND m.id > COALESCE(
+                        (SELECT seen_message_id FROM coop_order_chat_seen s WHERE s.order_id = o.id), 0
                     )
                 )
                 """,
@@ -202,7 +207,9 @@ def admin_list_order_chats():
             )
             rows = _rows_to_list(cur.fetchall())
             for r in rows:
-                r["needs_reply"] = (r.get("last_sender") == "user")
+                # The admin reply queue includes suppliers and leaders too;
+                # merely opening a thread does not dismiss the reminder.
+                r["needs_reply"] = r.get("last_sender") in ("user", "supplier", "leader")
         return jsonify(rows or [])
     except Exception:
         return jsonify([])

@@ -1069,9 +1069,8 @@ def api_turnover():
 
 
 # Keys that must never leave the server through the public settings endpoint.
-# coop_settings holds the admin master password alongside harmless UI flags, so
-# anything secret-looking is filtered out by name — a blocklist by pattern keeps
-# future keys safe too.
+# Secret-looking configuration is filtered out by name; the pattern list also
+# protects future secret keys from the public settings endpoint.
 _SECRET_SETTING_KEYS = {"telegram_admin_chat_ids"}
 _SECRET_SETTING_PATTERNS = ("password", "secret", "token", "api_key", "apikey")
 

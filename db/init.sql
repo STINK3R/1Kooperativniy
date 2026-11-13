@@ -137,9 +137,8 @@ CREATE TABLE IF NOT EXISTS coop_forum_posts (
 );
 
 -- Default settings
--- Admin password is NOT seeded here on purpose: a default committed to the
--- repository is a public credential. The backend creates it on first boot
--- (from ADMIN_PASSWORD, or a random one printed to the log once).
+-- Cooperative admin access is provided by the RefSale SSO session. No local
+-- cooperative admin password is seeded or generated.
 
 -- Default general forum
 INSERT INTO coop_forums (name, address_key, description) VALUES ('Общий форум', 'general', 'Общий форум для всех участников кооператива') ON CONFLICT DO NOTHING;

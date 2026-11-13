@@ -1,8 +1,8 @@
-flask==3.1.0
-flask-cors==5.0.1
+flask==3.1.3
+flask-cors==6.0.5
 gunicorn==23.0.0
-psycopg2-binary==2.9.9
-python-dotenv==1.0.1
+psycopg2-binary==2.9.13
+python-dotenv==1.2.2
 bcrypt==4.2.1
 # The game's MySQL 8 authenticates with caching_sha2_password. Its fast path works
 # off a server-side cache, so a plain PyMySQL connects fine — until the database

@@ -6,13 +6,12 @@ Login endpoint is public; everything else requires token auth.
 import os
 import json
 import time
-import hmac
 
 from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
-from ..utils import rate_limited, rate_limited_auth, check_brute_force, record_login_fail, record_login_success, hash_password, verify_password, safe_update, safe_insert, sanitize_string, validate_upload
-from ..auth import _create_admin_token, _verify_admin_token, invalidate_user_tokens
+from ..utils import rate_limited, rate_limited_auth, hash_password, safe_update, safe_insert, sanitize_string, validate_upload
+from ..auth import ADMIN_TOKEN_TTL, _create_admin_token, _verify_admin_token, invalidate_user_tokens
 from ..email_service import email_order_status_change, email_user_approved, email_user_blocked
 from ..config import UPLOAD_DIR
 
@@ -79,58 +78,64 @@ def _deactivate_order_subscriptions(cur, order_id, user_id):
 
 
 # ── Login ──────────────────────────────────────
-@bp.route("/api/admin/login", methods=["POST"])
-def api_admin_login():
+@bp.route("/api/admin/sso/exchange", methods=["POST"])
+def api_admin_sso_exchange():
+    """Exchange a RefSale admin session for a short-lived HttpOnly coop cookie.
+
+    The RefSale token is verified by RefSale itself over the private backend
+    network. Browser-supplied identity or role fields are never trusted.
+    """
     if rate_limited_auth():
         return jsonify({"error": "Слишком много попыток. Подождите минуту."}), 429
-    if check_brute_force():
-        return jsonify({"error": "IP заблокирован на 5 минут из-за множества неудачных попыток входа."}), 429
-    d = request.json or {}
-    username = sanitize_string(d.get("username") or "", 100)
-    password = (d.get("password") or "").strip()
-    if not username or not password:
-        return jsonify({"error": "Введите логин и пароль"}), 400
+    source_token = str((request.json or {}).get("source_token") or "").strip()
+    if not source_token or len(source_token) > 8192:
+        return jsonify({"error": "Откройте админку RefSale в этом браузере"}), 401
     try:
-        with get_db() as cur:
-            cur.execute("SELECT * FROM coop_admins WHERE username = %s LIMIT 1", (username,))
-            admin = cur.fetchone()
-            if admin:
-                stored_pw = admin.get("password", "")
-                if verify_password(password, stored_pw):
-                    if not stored_pw.startswith('$2b$') and not stored_pw.startswith('$2a$'):
-                        cur.execute("UPDATE coop_admins SET password = %s WHERE id = %s", (hash_password(password), admin['id']))
-                    info = _row_to_dict(admin)
-                    info.pop("password", None)
-                    token = _create_admin_token(info)
-                    record_login_success()
-                    return jsonify({"admin": info, "token": token})
-            if username == "admin":
-                # Master password kept in coop_settings. No hardcoded fallback:
-                # the old one shipped in this repo and in db/init.sql.
-                cur.execute("SELECT value FROM coop_settings WHERE key = 'admin_password' LIMIT 1")
-                row = cur.fetchone()
-                master = (row["value"] if row else "") or ""
-                ok = False
-                if master.startswith('$2b$') or master.startswith('$2a$'):
-                    ok = verify_password(password, master)
-                elif master:
-                    ok = hmac.compare_digest(password, master)
-                if ok:
-                    # Upgrade the stored plaintext to a bcrypt hash on first use,
-                    # so a future settings leak can't hand over the account.
-                    if not (master.startswith('$2b$') or master.startswith('$2a$')):
-                        cur.execute(
-                            "UPDATE coop_settings SET value = %s WHERE key = 'admin_password'",
-                            (hash_password(password),)
-                        )
-                    info = {"id": 0, "username": "admin", "display_name": "Администратор"}
-                    token = _create_admin_token(info)
-                    record_login_success()
-                    return jsonify({"admin": info, "token": token})
-        record_login_fail()
-        return jsonify({"error": "Неверный логин или пароль"}), 401
+        import urllib.request
+        import urllib.error
+        from ..refsale_sso import REFSALE_API
+        req = urllib.request.Request(
+            f"{REFSALE_API}/api/admin/sso/me",
+            headers={"Authorization": f"Bearer {source_token}", "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as response:
+            result = json.loads(response.read() or b"{}")
+        source_admin = result.get("admin") if isinstance(result, dict) else None
+        if not isinstance(source_admin, dict) or not source_admin.get("username"):
+            return jsonify({"error": "Сессия администратора RefSale недействительна"}), 401
+        admin = {
+            "id": 0,
+            "username": str(source_admin["username"])[:100],
+            "display_name": str(source_admin.get("display_name") or source_admin["username"])[:255],
+            "source": "refsale",
+        }
+        response = jsonify({"admin": admin})
+        response.set_cookie(
+            "kokonkoop_admin_session", _create_admin_token(admin),
+            max_age=ADMIN_TOKEN_TTL, httponly=True,
+            secure=bool(request.is_secure or request.headers.get("X-Forwarded-Proto") == "https"),
+            samesite="Strict", path="/kokonkoop/",
+        )
+        return response
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            return jsonify({"error": "Войдите в админку RefSale"}), 401
+        return jsonify({"error": "Не удалось проверить сессию RefSale"}), 502
     except Exception as e:
-        return jsonify({"error": "Ошибка входа"}), 500
+        print(f"[admin sso] RefSale verification failed: {e}")
+        return jsonify({"error": "Админка RefSale сейчас недоступна"}), 503
+
+
+@bp.route("/api/admin/sso/logout", methods=["POST"])
+def api_admin_sso_logout():
+    response = jsonify({"ok": True})
+    response.delete_cookie("kokonkoop_admin_session", path="/kokonkoop/")
+    return response
+
+
+@bp.route("/api/admin/login", methods=["POST"])
+def api_admin_login():
+    return jsonify({"error": "Вход в админку кооператива выполняется через сессию администратора RefSale"}), 410
 
 
 # ── Bulk data ──────────────────────────────────
@@ -225,6 +230,22 @@ def api_delete_category(cid):
 
 
 # ── CRUD: subcategories ────────────────────────
+@bp.route("/api/admin/subcategories", methods=["GET"])
+def api_get_subcategories():
+    try:
+        with get_db() as cur:
+            cur.execute("""
+                SELECT s.*, c.name AS category_name
+                FROM coop_subcategories s
+                LEFT JOIN coop_categories c ON c.id = s.category_id
+                ORDER BY c.name, s.name
+            """)
+            return jsonify(_rows_to_list(cur.fetchall()))
+    except Exception as e:
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
+
+
 @bp.route("/api/admin/subcategories", methods=["POST"])
 def api_add_subcategory():
     d = request.json or {}

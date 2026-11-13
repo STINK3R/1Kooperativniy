@@ -42,7 +42,9 @@ services:
       SERVER_SECRET: '${SERVER_SECRET:?set SERVER_SECRET in .env, see .env.example}'
       WEBSITE_URL: ${WEBSITE_URL:-http://localhost}
       SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost}
-      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      # Same-origin deployment needs no wildcard CORS. Set an explicit list
+      # in .env only if a separately hosted frontend is intentionally used.
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://refsale.ru,https://www.refsale.ru}
       # Read-write access to the game database, for the poker section of the
       # admin panel (balances, bans).
       POKER_DB_HOST: poker-db

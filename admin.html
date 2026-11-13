@@ -1524,7 +1524,7 @@ const API_BASE=location.pathname.startsWith('/kokonkoop')?'/kokonkoop':'';
 let _adminToken='';
 function _getAdminToken(){
     if(_adminToken) return _adminToken;
-    try{const s=JSON.parse(localStorage.getItem('admin_session')||'null');if(s&&s.token) return s.token;}catch(e){}
+    try{const s=JSON.parse(localStorage.getItem('kokonkoop_admin_legacy_session')||'null');if(s&&s.token) return s.token;}catch(e){}
     return '';
 }
 async function _api(path,options={}){
@@ -1539,7 +1539,7 @@ async function _api(path,options={}){
     const newToken=res.headers.get('X-Admin-Token-Refresh');
     if(newToken){
         _adminToken=newToken;
-        try{const sess=JSON.parse(localStorage.getItem('admin_session')||'{}');sess.token=newToken;sess.ts=Date.now();localStorage.setItem('admin_session',JSON.stringify(sess));}catch(e){}
+        try{const sess=JSON.parse(localStorage.getItem('kokonkoop_admin_legacy_session')||'{}');sess.token=newToken;sess.ts=Date.now();localStorage.setItem('kokonkoop_admin_legacy_session',JSON.stringify(sess));}catch(e){}
     }
     if(!res.ok){const err=await res.json().catch(()=>({error:res.statusText}));throw new Error(err.error||'Ошибка сервера');}
     return res.json();
@@ -1751,7 +1751,7 @@ function grantAdminAccess(btn){
     document.getElementById('sectionChooser').style.display='block';
 }
 function adminLogout(){
-    localStorage.removeItem('admin_session');_adminToken='';
+    localStorage.removeItem('kokonkoop_admin_legacy_session');_adminToken='';
     document.getElementById('sectionChooser').style.display='none';
     document.getElementById('adminContent').style.display='none';
     document.getElementById('passGate').style.display='flex';
@@ -1817,7 +1817,7 @@ async function checkPass(){
         const result=await loginAdmin(username,val);
         if(result&&result.admin){
             // Save session with token for 4 hours
-            localStorage.setItem('admin_session',JSON.stringify({ts:Date.now(),user:result.admin,token:result.token||''}));
+            localStorage.setItem('kokonkoop_admin_legacy_session',JSON.stringify({ts:Date.now(),user:result.admin,token:result.token||''}));
             _adminToken=result.token||'';
             grantAdminAccess(btn); return;
         }
@@ -1830,14 +1830,14 @@ async function checkPass(){
 // Auto-restore admin session (1 hour inactivity window)
 (function(){
     try{
-        const sess=JSON.parse(localStorage.getItem('admin_session')||'null');
+        const sess=JSON.parse(localStorage.getItem('kokonkoop_admin_legacy_session')||'null');
         if(sess&&sess.ts&&(Date.now()-sess.ts)<3600000&&sess.token){
             _adminToken=sess.token;
             document.getElementById('passGate').style.display='none';
             // Show section chooser instead of auto-loading admin
             document.getElementById('sectionChooser').style.display='block';
         }else{
-            localStorage.removeItem('admin_session');
+            localStorage.removeItem('kokonkoop_admin_legacy_session');
         }
     }catch(e){}
 })();
@@ -1863,7 +1863,7 @@ async function initAdmin(){
                 await new Promise(r=>setTimeout(r,800));
                 return initAdmin();
             }
-            localStorage.removeItem('admin_session');_adminToken='';
+            localStorage.removeItem('kokonkoop_admin_legacy_session');_adminToken='';
             document.getElementById('passGate').style.display='flex';
             if(overlay) overlay.classList.add('hidden');
             showAdminToast('Сессия истекла. Войдите снова.','error');
@@ -4420,7 +4420,7 @@ async function sendAdminReply(){
     const text=document.getElementById('supportReplyText')?.value?.trim();
     if(!text||!_currentSupportTicketId) return;
     try{
-        const sess=JSON.parse(localStorage.getItem('admin_session')||'{}');
+        const sess=JSON.parse(localStorage.getItem('kokonkoop_admin_legacy_session')||'{}');
         const adminName=sess.user?.display_name||sess.user?.username||'Администратор';
         const msg=await _post('/api/support/tickets/'+_currentSupportTicketId+'/messages',{sender_type:'admin',sender_name:adminName,text});
         if(msg){
@@ -4567,7 +4567,7 @@ async function sendOrderChatReply(){
     const text=document.getElementById('orderChatReplyText')?.value?.trim();
     if(!text||!_currentOrderChatId) return;
     try{
-        const sess=JSON.parse(localStorage.getItem('admin_session')||'{}');
+        const sess=JSON.parse(localStorage.getItem('kokonkoop_admin_legacy_session')||'{}');
         const adminName=sess.user?.display_name||sess.user?.username||'Администрация';
         const msg=await _post('/api/admin/orders/'+_currentOrderChatId+'/messages',{sender_name:adminName,text});
         if(msg){
