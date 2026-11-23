@@ -1,9 +1,10 @@
 """Membership with a RefSale account (refsale.ru/kokonkoop).
 
 - GET  /api/me          the member behind the token (made on first visit);
+- GET  /api/charter     the cooperative's charter (устав) the applicant accepts;
 - POST /api/join        the application: address (for the local forum),
-                        phone, Telegram, a referral code — the admin approves
-                        it, as before;
+                        phone, Telegram, a referral code and the accepted
+                        charter — the admin approves it, as before;
 - POST /api/poker/token a token of ours for the dice game: the game checks our
                         signature and keys players by the member id.
 """
@@ -44,12 +45,40 @@ def api_me():
     return jsonify({"user": user})
 
 
+# Shown when the admin has not put the charter in yet
+DEFAULT_CHARTER = (
+    "Устав потребительского кооператива «Кокон».\n\n"
+    "Полный текст устава размещает администратор кооператива. Вступая, участник "
+    "подтверждает, что ознакомился с уставом, принимает его положения, обязуется "
+    "соблюдать решения общего собрания и порядок совместных закупок."
+)
+
+
+def charter(cur) -> dict:
+    cur.execute("SELECT key, value FROM coop_settings WHERE key IN ('coop_charter_text', 'coop_charter_url', 'coop_charter_version')")
+    vals = {r["key"]: r["value"] or "" for r in cur.fetchall()}
+    return {
+        "text": vals.get("coop_charter_text", "").strip() or DEFAULT_CHARTER,
+        "url": vals.get("coop_charter_url", "").strip(),
+        "version": vals.get("coop_charter_version", "").strip() or "1",
+    }
+
+
+@bp.route("/api/charter")
+def api_charter():
+    with get_db() as cur:
+        return jsonify(charter(cur))
+
+
 @bp.route("/api/join", methods=["POST"])
 def api_join():
     uid, err = require_auth()
     if err:
         return err
     d = request.json or {}
+    # The application is a request to join under the charter: no tick, no application
+    if d.get("charter_accepted") is not True:
+        return jsonify({"error": "Чтобы вступить, примите устав кооператива"}), 400
     address = sanitize_string(d.get("address") or "", 500)
     phone = sanitize_string(d.get("phone") or "", 30) or None
     telegram = sanitize_string(d.get("telegram_username") or "", 100).lstrip("@")
@@ -67,9 +96,12 @@ def api_join():
                 cur.execute("SELECT 1 FROM coop_users WHERE phone = %s AND id <> %s LIMIT 1", (phone, uid))
                 if cur.fetchone():
                     phone = None
+            version = charter(cur)["version"][:40]
             cur.execute(
-                "UPDATE coop_users SET address = %s, phone = COALESCE(%s, phone), telegram_username = %s WHERE id = %s",
-                (address, phone, telegram, uid),
+                """UPDATE coop_users SET address = %s, phone = COALESCE(%s, phone), telegram_username = %s,
+                          charter_accepted_at = NOW(), charter_version = %s
+                   WHERE id = %s""",
+                (address, phone, telegram, version, uid),
             )
             # Who invited them — on databases that have the referral columns
             if referral and _has_column(cur, "coop_users", "referred_by"):

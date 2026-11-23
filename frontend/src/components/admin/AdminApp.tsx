@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowLeft, Box, Check, CircleAlert, Coins, CreditCard, Headset, Loader2, LogOut, MessageCircle, Music2, Package, Paperclip, RefreshCw, Search, ShieldCheck, ShoppingBag, Tag, Ticket, Truck, Users, X } from 'lucide-react';
+import { Activity, ArrowLeft, Box, Check, CircleAlert, Coins, CreditCard, FileText, Headset, Loader2, LogOut, MessageCircle, Music2, Package, Paperclip, RefreshCw, Search, ShieldCheck, ShoppingBag, Tag, Ticket, Truck, Users, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import ResourcePanel, { RESOURCE_KEYS } from './ResourcePanel';
 import ForumsPanel from './ForumsPanel';
 import PokerPanel from './PokerPanel';
 import SellerAnalyticsPanel from './SellerAnalyticsPanel';
+import CharterPanel from './CharterPanel';
 import cooperativeLogo from './kokonkoop-logo.png';
 import type { Row } from './types';
 
@@ -195,7 +196,7 @@ export default function AdminApp() {
   type NavItem = [string, string, LucideIcon, number];
   const groups: Array<[string, NavItem[]]> = [
     ['Работа', [['overview', 'Обзор', Activity, 0], ['orders', 'Заказы', ShoppingBag, orderChats.filter((c) => c.needs_reply).length],
-      ['support', 'Обращения', Headset, tickets.filter((t) => t.admin_unread).length], ['users', 'Участники', Users, 0]]],
+      ['support', 'Обращения', Headset, tickets.filter((t) => t.admin_unread).length], ['users', 'Участники', Users, (data.users || []).filter((u: Row) => !u.is_approved && !u.is_blocked && u.address).length], ['charter', 'Устав', FileText, 0]]],
     ['Каталог', [['categories', 'Категории', Box, 0], ['subcategories', 'Подкатегории', Box, 0], ['products', 'Товары', Package, 0],
       ['suppliers', 'Поставщики', Truck, 0], ['reviews', 'Отзывы', MessageCircle, 0]]],
     ['Сообщество', [['forums', 'Форум', MessageCircle, 0], ['publicChat', 'Общий чат', MessageCircle, 0], ['music', 'Музыка', Music2, 0]]],
@@ -244,13 +245,14 @@ export default function AdminApp() {
 
           {tab === 'support' && <div className="overflow-hidden rounded-2xl border border-[#C5D4EB] bg-white"><div className="divide-y divide-slate-100">{tickets.length ? tickets.map((ticket) => <button key={ticket.id} onClick={() => void openTicket(ticket)} className={`flex w-full items-center gap-3 p-4 text-left hover:bg-[#F7FAFD] ${ticket.admin_unread ? 'bg-red-50' : ''}`}><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EDF3FA] text-[#6BA5D7]"><Headset size={18} /></span><span className="min-w-0 flex-1"><span className="flex min-w-0 items-center gap-2 font-bold"><span className="truncate">{unescapeHtml(ticket.subject)}</span>{ticket.admin_unread && <i className="h-2.5 w-2.5 rounded-full bg-red-500" />}</span><span className="block text-sm text-slate-500">{ticket.user_name || 'Покупатель'} · {TICKET_STATUS[ticket.status] || ticket.status}</span></span><span className="text-xs text-slate-400">{dateLabel(ticket.updated_at)}</span></button>) : <div className="p-10 text-center text-slate-500">Обращений пока нет</div>}</div></div>}
 
-          {tab === 'users' && <div className="overflow-hidden rounded-2xl border border-[#C5D4EB] bg-white"><div className="divide-y divide-slate-100">{(data.users || []).map((user: Row) => <div key={user.id} className="flex flex-wrap items-center gap-3 p-4"><span className="grid h-10 w-10 place-items-center rounded-full bg-[#EDF3FA] font-bold text-[#42688B]">{(user.full_name || '?').slice(0, 1)}</span><div className="min-w-0 flex-1"><div className="font-bold">{user.full_name}</div><div className="text-sm text-slate-500">{user.email || user.phone || '—'} · {user.is_approved ? 'Участник' : 'На рассмотрении'}</div></div>{!user.is_approved && <button disabled={busy} onClick={() => void changeUser(user, 'approve')} className="rounded-lg bg-emerald-100 px-3 py-2 text-sm font-bold text-emerald-800">Одобрить</button>}<button disabled={busy} onClick={() => void changeUser(user, user.is_blocked ? 'unblock' : 'block')} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold">{user.is_blocked ? 'Разблокировать' : 'Заблокировать'}</button></div>)}</div></div>}
+          {tab === 'users' && <div className="overflow-hidden rounded-2xl border border-[#C5D4EB] bg-white"><div className="divide-y divide-slate-100">{(data.users || []).map((user: Row) => <div key={user.id} className="flex flex-wrap items-center gap-3 p-4"><span className="grid h-10 w-10 place-items-center rounded-full bg-[#EDF3FA] font-bold text-[#42688B]">{(user.full_name || '?').slice(0, 1)}</span><div className="min-w-0 flex-1"><div className="font-bold">{user.full_name}</div><div className="text-sm text-slate-500">{user.email || user.phone || '—'} · {user.is_approved ? 'Участник' : user.address ? 'Заявка на рассмотрении' : 'Не подавал заявку'}</div>{user.address && <div className="text-xs text-slate-500 mt-0.5">{user.address}</div>}<div className={`text-xs mt-0.5 ${user.charter_accepted_at ? 'text-emerald-700' : 'text-amber-700'}`}>{user.charter_accepted_at ? `Устав принят ${dateLabel(user.charter_accepted_at)}${user.charter_version ? ` · версия ${user.charter_version}` : ''}` : 'Устав не принят'}</div></div>{!user.is_approved && <button disabled={busy} onClick={() => void changeUser(user, 'approve')} className="rounded-lg bg-emerald-100 px-3 py-2 text-sm font-bold text-emerald-800">Одобрить</button>}<button disabled={busy} onClick={() => void changeUser(user, user.is_blocked ? 'unblock' : 'block')} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold">{user.is_blocked ? 'Разблокировать' : 'Заблокировать'}</button></div>)}</div></div>}
 
           {tab === 'catalog' && <div className="overflow-hidden rounded-2xl border border-[#C5D4EB] bg-white"><div className="border-b border-slate-100 p-3"><label className="flex items-center gap-2 rounded-xl border border-[#C5D4EB] px-3"><Search size={17} className="text-slate-400" /><input value={search} onChange={(e) => setSearch(e.target.value)} className="h-11 w-full outline-none" placeholder="Найти товар" /></label></div><div className="divide-y divide-slate-100">{filteredProducts.map((product: Row) => <div key={product.id} className="flex items-center gap-3 p-4"><img src={product.image_url || cooperativeLogo} className="h-12 w-12 rounded-xl border border-slate-100 object-cover" alt="" /><div className="min-w-0 flex-1"><div className="truncate font-bold">{product.name}</div><div className="text-sm text-slate-500">{product.category_name || 'Без категории'} · {product.price}</div></div><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${product.is_available ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>{product.is_available ? 'В каталоге' : 'Скрыт'}</span></div>)}</div></div>}
           {RESOURCE_KEYS.includes(tab) && <ResourcePanel kind={tab} data={data} api={api} onRefresh={load} />}
           {tab === 'forums' && <ForumsPanel api={api} />}
           {tab === 'poker' && <PokerPanel api={api} />}
           {tab === 'sellerAnalytics' && <SellerAnalyticsPanel api={api} />}
+          {tab === 'charter' && <CharterPanel api={api} />}
         </main>
       </div>
 

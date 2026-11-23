@@ -1,6 +1,6 @@
-import { useEffect, lazy, Suspense } from 'react';
+import { useEffect, useRef, lazy, Suspense } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
-import { useAppStore, useAuthStore, useMusicStore } from './store';
+import { useAppStore, useAuthStore, useMusicStore, useQuickOrderStore } from './store';
 import Header from './components/layout/Header';
 import Footer from './components/layout/Footer';
 import Hero from './components/sections/Hero';
@@ -46,6 +46,16 @@ function App() {
     };
     init();
   }, [loadData, loadStats, refreshUser]);
+
+  // A quick-order code opens the prices (and closing the session hides them):
+  // the catalog is fetched again with or without it
+  const isQuickSession = useQuickOrderStore((s) => s.isQuickSession);
+  const quickSeen = useRef(isQuickSession);
+  useEffect(() => {
+    if (quickSeen.current === isQuickSession) return;
+    quickSeen.current = isQuickSession;
+    void loadData();
+  }, [isQuickSession, loadData]);
 
   useEffect(() => {
     if (musicTracks.length > 0) {

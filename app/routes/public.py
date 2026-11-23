@@ -76,6 +76,48 @@ def api_public_upload():
     return jsonify({"url": public_url})
 
 
+# ── Who sees prices ────────────────────────────
+# Prices are for members only: someone whose application the admin approved
+# (and who is a RefSale user — the sign-in is RefSale's), or a guest holding a
+# working quick-order code. Everyone else — a visitor who only followed the
+# «Кооператив» button on RefSale, an applicant still waiting — gets the
+# catalog with the prices taken out on the server, not merely hidden on screen.
+_PRICE_KEYS = ("price",)
+
+
+def _quick_code_ok(cur, code: str) -> bool:
+    code = (code or "").strip().upper()[:50]
+    if not code:
+        return False
+    try:
+        cur.execute(
+            """SELECT 1 FROM coop_quick_order_codes
+               WHERE code = %s AND is_active = TRUE
+                 AND (expires_at IS NULL OR expires_at > NOW())
+                 AND (max_uses IS NULL OR COALESCE(current_uses, 0) < max_uses)
+               LIMIT 1""",
+            (code,),
+        )
+        return cur.fetchone() is not None
+    except Exception:
+        return False
+
+
+def can_see_prices(cur) -> bool:
+    from ..auth import auth_user_id
+    if auth_user_id() is not None:
+        return True
+    return _quick_code_ok(cur, request.headers.get("X-Quick-Code", ""))
+
+
+def _hide_prices(products: list):
+    for p in products:
+        for key in _PRICE_KEYS:
+            if key in p:
+                p[key] = None
+        p["prices_hidden"] = True
+
+
 # ── Main data endpoint ─────────────────────────
 @bp.route("/api/data")
 def api_data():
@@ -224,12 +266,22 @@ def api_data():
             except Exception as e:
                 print(f"[/api/data] music failed: {e}")
 
+        prices_open = False
+        try:
+            with get_db() as cur:
+                prices_open = can_see_prices(cur)
+        except Exception as e:
+            print(f"[/api/data] price access check failed: {e}")
+        if not prices_open:
+            _hide_prices(prods)
+
         return jsonify({
             "categories": cats,
             "subcategories": subcats,
             "products": prods,
             "suppliers": supps,
             "music": music,
+            "prices_open": prices_open,
         })
     except Exception as e:
         # Even if the DB connection itself fails, return a structurally-valid

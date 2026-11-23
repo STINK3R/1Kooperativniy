@@ -42,9 +42,16 @@ interface AllData {
   subcategories: Subcategory[];
 }
 
+function quickCodeHeader(): RequestInit {
+  let code = '';
+  try { code = sessionStorage.getItem('coop_quick_code') || ''; } catch { /* private mode */ }
+  return code ? { headers: { 'X-Quick-Code': code } } : {};
+}
+
 export async function loadAllData(): Promise<AllData> {
   const [data, subcategories] = await Promise.all([
-    _api<AllData>('/api/data'),
+    // Prices come only to members, or to a guest with a working quick-order code
+    _api<AllData>('/api/data', quickCodeHeader()),
     _api<Subcategory[]>('/api/subcategories').catch(() => []),
   ]);
   return {
@@ -108,7 +115,14 @@ export async function fetchMe(): Promise<User | null> {
   }
 }
 
-export async function joinCooperative(data: { address: string; phone: string; telegram_username: string; referral_code: string }): Promise<{ user?: User; error?: string }> {
+export interface Charter { text: string; url: string; version: string }
+
+/** The cooperative's charter an applicant accepts. */
+export async function fetchCharter(): Promise<Charter | null> {
+  try { return await _api<Charter>('/api/charter'); } catch { return null; }
+}
+
+export async function joinCooperative(data: { address: string; phone: string; telegram_username: string; referral_code: string; charter_accepted: boolean }): Promise<{ user?: User; error?: string }> {
   try {
     return await _post<{ user: User }>('/api/join', data);
   } catch (e) {

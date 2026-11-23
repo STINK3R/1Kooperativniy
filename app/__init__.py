@@ -37,6 +37,9 @@ def _bootstrap_schema():
         # so the Sellers admin pages failed on a database without them.
         "ALTER TABLE coop_users ADD COLUMN is_seller BOOLEAN DEFAULT FALSE",
         "ALTER TABLE coop_users ADD COLUMN is_vip_seller BOOLEAN DEFAULT FALSE",
+        # Joining asks to accept the cooperative's charter: when, which version
+        "ALTER TABLE coop_users ADD COLUMN charter_accepted_at TIMESTAMPTZ DEFAULT NULL",
+        "ALTER TABLE coop_users ADD COLUMN charter_version VARCHAR(40) DEFAULT NULL",
     ]
     try:
         with get_db() as cur:
