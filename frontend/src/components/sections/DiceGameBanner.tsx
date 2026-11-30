@@ -1,32 +1,18 @@
-import { useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Dices, ArrowRight, Lock, Trophy, Users } from 'lucide-react';
-import { useAuthStore } from '../../store';
-import { fetchPokerToken } from '../../api/client';
+import { Dices, ArrowRight, Trophy, Users } from 'lucide-react';
 
 /**
  * Entry point to the dice game, which runs as a separate PHP app at /poker.
  *
- * Members are signed in with the same account: we POST the site's member token
- * to the game's SSO bridge, which starts a game session. A hidden form is used
- * rather than a link with ?token= — a query string ends up in nginx logs and in
- * the Referer of every asset the next page loads.
+ * The game signs the player in by itself with the RefSale account
+ * (poker/enter.php posts a game token to its SSO bridge).
  */
 export default function DiceGameBanner() {
-  const { user, openAuth } = useAuthStore();
-  const formRef = useRef<HTMLFormElement>(null);
-  const tokenRef = useRef<HTMLInputElement>(null);
-  const nameRef = useRef<HTMLInputElement>(null);
 
-  const play = async () => {
-    if (!user) { openAuth('register'); return; }
-    const t = await fetchPokerToken();
-    if (!t || !tokenRef.current || !nameRef.current) { openAuth('register'); return; }
-    // Set straight on the form: it is posted right away, before any re-render
-    tokenRef.current.value = t.token;
-    nameRef.current.value = t.name || user.full_name || '';
-    formRef.current?.submit();
-  };
+  // The game signs in by itself with the RefSale account (poker/enter.php):
+  // any RefSale user plays, membership is not needed; without an account
+  // RefSale's sign-in opens and brings the player back to the game
+  const play = () => { window.location.assign(`${import.meta.env.BASE_URL}poker/`); };
 
   return (
     <section className="max-w-[1200px] mx-auto px-5 max-sm:px-4 -mt-2 mb-2">
@@ -35,10 +21,10 @@ export default function DiceGameBanner() {
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: '-60px' }}
         transition={{ duration: 0.4 }}
-        onClick={() => void play()}
+        onClick={play}
         role="button"
         tabIndex={0}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void play(); } }}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(); } }}
         className="group relative overflow-hidden rounded-2xl cursor-pointer border-[1.5px] border-primary/25 bg-gradient-to-br from-[#1E3050] via-[#27436B] to-[#33587F] shadow-[0_8px_30px_rgba(30,48,80,0.25)] hover:shadow-[0_12px_40px_rgba(30,48,80,0.35)] hover:-translate-y-0.5 transition-all duration-300"
       >
         {/* Decorative pips */}
@@ -60,7 +46,7 @@ export default function DiceGameBanner() {
               </span>
             </div>
             <p className="text-[13px] max-sm:text-[12px] text-white/70 mt-1 leading-snug">
-              Играйте с другими участниками кооператива — турниры, лиги и рейтинг.
+              Играйте с другими участниками — турниры, лиги и рейтинг.
             </p>
             <div className="flex items-center gap-4 mt-2 text-[11px] text-white/55 max-sm:hidden">
               <span className="flex items-center gap-1.5"><Users size={12} /> Игра с участниками</span>
@@ -69,20 +55,11 @@ export default function DiceGameBanner() {
           </div>
 
           <div className="shrink-0 flex items-center gap-2 px-5 py-2.5 max-sm:px-3.5 max-sm:py-2 rounded-full bg-white text-[#27436B] text-sm max-sm:text-[13px] font-bold whitespace-nowrap group-hover:gap-3 transition-all">
-            {user ? (
-              <>Играть <ArrowRight size={16} /></>
-            ) : (
-              <><Lock size={14} className="opacity-70" /> Вступить</>
-            )}
+            <>Играть <ArrowRight size={16} /></>
           </div>
         </div>
       </motion.div>
 
-      {/* Token travels in the body, not the URL. */}
-      <form ref={formRef} action={`${import.meta.env.BASE_URL}poker/sso.php`} method="POST" className="hidden">
-        <input ref={tokenRef} type="hidden" name="token" defaultValue="" />
-        <input ref={nameRef} type="hidden" name="name" defaultValue="" />
-      </form>
     </section>
   );
 }

@@ -6,6 +6,9 @@ require __DIR__ . '/includes/layout.php';
 if (current_user()) {
     redirect('/lobby.php');
 }
+// The game has no login of its own: a visitor without a session (a link
+// from RefSale's catalog, a bookmark) is signed in with the RefSale account
+redirect('/enter.php');
 
 render_header('Главная');
 ?>
