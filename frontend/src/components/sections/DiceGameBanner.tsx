@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
-import { Dices, ArrowRight, Trophy, Users } from 'lucide-react';
+import { Dices, ArrowRight, Lock, Trophy, Users } from 'lucide-react';
+import { useAuthStore } from '../../store';
 
 /**
  * Entry point to the dice game, which runs as a separate PHP app at /poker.
@@ -9,10 +10,13 @@ import { Dices, ArrowRight, Trophy, Users } from 'lucide-react';
  */
 export default function DiceGameBanner() {
 
-  // The game signs in by itself with the RefSale account (poker/enter.php):
-  // any RefSale user plays, membership is not needed; without an account
-  // RefSale's sign-in opens and brings the player back to the game
-  const play = () => { window.location.assign(`${import.meta.env.BASE_URL}poker/`); };
+  // The game is for approved members: they go straight in (poker/enter.php
+  // signs them in with the RefSale account); anyone else is offered to apply
+  const { user, openAuth } = useAuthStore();
+  const play = () => {
+    if (!user) { openAuth('register'); return; }
+    window.location.assign(`${import.meta.env.BASE_URL}poker/`);
+  };
 
   return (
     <section className="max-w-[1200px] mx-auto px-5 max-sm:px-4 -mt-2 mb-2">
@@ -46,7 +50,7 @@ export default function DiceGameBanner() {
               </span>
             </div>
             <p className="text-[13px] max-sm:text-[12px] text-white/70 mt-1 leading-snug">
-              Играйте с другими участниками — турниры, лиги и рейтинг.
+              Играйте с другими участниками кооператива — турниры, лиги и рейтинг.
             </p>
             <div className="flex items-center gap-4 mt-2 text-[11px] text-white/55 max-sm:hidden">
               <span className="flex items-center gap-1.5"><Users size={12} /> Игра с участниками</span>
@@ -55,7 +59,7 @@ export default function DiceGameBanner() {
           </div>
 
           <div className="shrink-0 flex items-center gap-2 px-5 py-2.5 max-sm:px-3.5 max-sm:py-2 rounded-full bg-white text-[#27436B] text-sm max-sm:text-[13px] font-bold whitespace-nowrap group-hover:gap-3 transition-all">
-            <>Играть <ArrowRight size={16} /></>
+            {user ? <>Играть <ArrowRight size={16} /></> : <><Lock size={14} className="opacity-70" /> Вступить</>}
           </div>
         </div>
       </motion.div>

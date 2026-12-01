@@ -3,8 +3,8 @@ declare(strict_types=1);
 
 /**
  * The way into the game from anywhere (a link in RefSale's catalog, a
- * bookmark, an expired session): signs the player in with their RefSale
- * account without a click.
+ * bookmark, an expired session): signs an approved member in with their
+ * RefSale account without a click; anyone else is told to apply first.
  *
  * The page reads RefSale's token from the browser (refsale.ru and the game
  * share one origin), asks the cooperative for a game token
@@ -78,6 +78,11 @@ a.alt{background:transparent;color:#f7f4ea;border:1px solid #ffffff44}
         return;
       }
       if (res.status === 401) { location.replace(login); return; }
+      if (res.d.need_approval) {
+        show(res.d.applied ? 'Заявка на рассмотрении' : 'Игра — для участников кооператива', res.d.error,
+          res.d.applied ? [['На сайт кооператива', coop], ['На RefSale', '/']] : [['Подать заявку', coop + '?join=1'], ['На RefSale', '/']]);
+        return;
+      }
       show('Не получилось войти в игру', res.d.error || 'Попробуйте ещё раз чуть позже.', [['Попробовать снова', location.href], ['На сайт кооператива', coop]]);
     })
     .catch(function () { show('Нет связи с сайтом', 'Проверьте интернет и попробуйте ещё раз.', [['Попробовать снова', location.href]]); });

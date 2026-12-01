@@ -130,9 +130,9 @@ def member_id_from_refsale_token(token: str) -> int | None:
 _approved: dict[int, tuple[bool, float]] = {}
 APPROVED_TTL = 30
 # What an applicant (signed in, not yet approved) may call: their own state,
-# the application and the dice game — the game is open to every RefSale
-# account, membership only opens the prices. Everything else treats them as
-# a guest, as before, when only approved members could sign in at all.
+# the application, and the game's token request — which answers them «apply
+# first» instead of treating them as signed out (that would loop back to the
+# sign-in). Everything else treats them as a guest.
 APPLICANT_PATHS = {"/api/me", "/api/join", "/api/poker/token"}
 
 

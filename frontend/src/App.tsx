@@ -42,7 +42,16 @@ function App() {
     const init = async () => {
       await loadData();
       loadStats();
-      refreshUser();
+      await refreshUser();
+      // ?join=1 (from the game's «Подать заявку»): straight to the application,
+      // or to RefSale's sign-in first and back here
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('join') === '1') {
+        params.delete('join');
+        const rest = params.toString();
+        window.history.replaceState(null, '', window.location.pathname + (rest ? `?${rest}` : ''));
+        if (!useAuthStore.getState().user) useAuthStore.getState().openAuth('register');
+      }
     };
     init();
   }, [loadData, loadStats, refreshUser]);

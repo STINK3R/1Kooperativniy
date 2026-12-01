@@ -6,8 +6,8 @@
                         phone, Telegram, a referral code and the accepted
                         charter — the admin approves it, as before;
 - POST /api/poker/token a token of ours for the dice game: the game checks our
-                        signature and keys players by the member id. Open to
-                        every RefSale account, not only approved members.
+                        signature and keys players by the member id. Only
+                        for approved members, like the cooperative itself.
 """
 from flask import Blueprint, jsonify, request
 
@@ -125,7 +125,15 @@ def api_poker_token():
         return err
     with get_db() as cur:
         user = _member(cur, uid)
-    # Any RefSale account plays (a blocked one never gets this far)
+    # The game is for members: the same approval as the cooperative. An
+    # applicant gets a clear answer (not a sign-in loop) and the way to apply.
     if not user or user.get("is_blocked"):
         return jsonify({"error": "Аккаунт не найден или заблокирован"}), 403
+    if not user.get("is_approved"):
+        waiting = bool((user.get("address") or "").strip())
+        return jsonify({
+            "error": ("Ваша заявка в кооператив на рассмотрении — игра откроется после одобрения."
+                      if waiting else "Игра доступна участникам кооператива. Подайте заявку — после одобрения откроются и кооператив, и игра."),
+            "need_approval": True, "applied": waiting,
+        }), 403
     return jsonify({"token": create_user_token(uid), "name": user.get("full_name") or ""})
