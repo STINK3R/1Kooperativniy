@@ -24,6 +24,6 @@
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось выполнить действие.');
       location.reload();
-    } catch (error) { alert(error.message); }
+    } catch (error) { window.PokerUI.toast(error.message, 'error'); }
   });
 })();

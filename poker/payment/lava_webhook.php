@@ -3,6 +3,8 @@ declare(strict_types=1);
 require __DIR__ . '/../includes/bootstrap.php';
 header('Content-Type: application/json; charset=utf-8');
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo '{"ok":false}'; exit; }
+// An empty key would make the HMAC computable by anyone: refuse until it is configured.
+if ((string)setting('payment_lava_webhook_key', '') === '') { http_response_code(503); echo '{"ok":false,"error":"not configured"}'; exit; }
 $raw=(string)file_get_contents('php://input');
 $data=json_decode($raw,true);
 if(!is_array($data)){http_response_code(400);echo '{"ok":false}';exit;}

@@ -60,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         redirect('/game.php?room='.(int)$room['id']);
     } catch(Throwable $e) {
         if($pdo->inTransaction())$pdo->rollBack();
-        flash('error',$e->getMessage());
+        flash('error',public_error_message($e));
         redirect('/room_invite.php?token='.rawurlencode($token));
     }
 }

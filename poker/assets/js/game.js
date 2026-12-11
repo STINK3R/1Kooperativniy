@@ -79,6 +79,8 @@
     return data;
   }
 
+  const askConfirm = (message, options) => window.PokerUI ? window.PokerUI.confirm(message, options) : Promise.resolve(window.confirm(message));
+
   function showToast(message, type = 'info') {
     let toast = document.getElementById('pwGameToast');
     if (!toast) {
@@ -874,7 +876,7 @@
     const selected = Array.isArray(rules?.categories) ? rules.categories.find(item => item.key === selectedCategory && !item.played) : null;
     // Crossing out with rolls still in hand is final and easy to hit by accident.
     if (selectedOutcome === 'negative' && selected && Number(lastState?.turn?.rolls_used || 0) < 3
-      && !window.confirm(`Вычеркнуть «${selected.name}»? В строку запишется 0, а броски ещё остались.`)) return;
+      && !await askConfirm('В строку запишется 0, хотя броски ещё остались.', { title: `Вычеркнуть «${selected.name}»?`, ok: 'Вычеркнуть', danger: true })) return;
     button.disabled = true;
     try {
       await api('/api/game_score.php', {method: 'POST', body:JSON.stringify({room_id:roomId,category_key:selectedCategory,result_mode:selectedOutcome})});
@@ -905,11 +907,11 @@
     if (finished) { location.href = base + '/lobby.php'; return; }
     const message = playing
       ? `Покинуть начавшуюся партию? Вы потеряете ставку и заплатите штраф ${leavePenaltyPercent}% ставки.`
-      : 'Выйти из стола и вернуться в лобби?';
-    if (!window.confirm(message)) return;
+      : 'Вы вернётесь в лобби, а место за столом освободится.';
+    if (!await askConfirm(message, { title: playing ? 'Сдаться и выйти?' : 'Выйти из-за стола?', ok: playing ? 'Выйти со штрафом' : 'Выйти', danger: playing })) return;
     try {
       const result = await api('/api/room_leave.php', {method: 'POST', body:JSON.stringify({room_id:roomId})});
-      if (Number(result.extra_penalty) > 0) window.alert('Штраф за досрочный выход: ' + formatNumber(result.extra_penalty) + ' монет.');
+      if (Number(result.extra_penalty) > 0) window.PokerUI?.flashNext('Штраф за досрочный выход: ' + formatNumber(result.extra_penalty) + ' монет.', 'info');
       location.href = base + '/lobby.php';
     } catch (error) {
       showToast(error.message, 'error');

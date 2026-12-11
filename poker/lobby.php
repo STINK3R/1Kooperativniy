@@ -45,7 +45,7 @@ $tournamentStatus = $tournamentAlerts['live'] > 0 ? 'live' : ($tournamentAlerts[
     <?php endif; ?>
 
     <div class="cl-cols">
-        <section class="cl-card">
+        <section class="cl-card cl-rooms-card">
             <div class="cl-card-head cl-rooms-tools">
                 <h2>Открытые столы</h2>
                 <div class="cl-tabs is-compact" role="group" aria-label="Длина партии">

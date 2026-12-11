@@ -15,7 +15,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/includes/bootstrap.php';
 
-const SSO_MAX_TOKEN_AGE = 30 * 24 * 3600; // must match USER_TOKEN_TTL in app/auth.py
+const SSO_MAX_TOKEN_AGE = 120; // must match POKER_TOKEN_TTL in app/auth.py
 
 function sso_fail(string $message, int $code = 403): never
 {
@@ -36,8 +36,13 @@ HTML;
     exit;
 }
 
-/** Verify a token minted by app/auth.py:create_user_token(). */
-function sso_user_id_from_token(string $token, string $secret): ?int
+/**
+ * Verify a game pass minted by app/auth.py:create_poker_token() and return its payload.
+ * Only "typ": "poker" passes are accepted: the cooperative mints them in /api/poker/token
+ * after checking that the member is approved and not blocked. Its ordinary session
+ * tokens ("typ": "user") are refused, so those checks cannot be skipped.
+ */
+function sso_payload_from_token(string $token, string $secret): ?array
 {
     if ($token === '' || $secret === '') {
         return null;
@@ -60,15 +65,55 @@ function sso_user_id_from_token(string $token, string $secret): ?int
     $data = json_decode($payload, true);
     // Only tokens the cooperative issued for the game (refsale.ru/kokonkoop):
     // older ones, and RefSale's own, carry no such mark
-    if (!is_array($data) || ($data['typ'] ?? '') !== 'user' || ($data['iss'] ?? '') !== 'kokonkoop') {
+    if (!is_array($data) || ($data['typ'] ?? '') !== 'poker' || ($data['iss'] ?? '') !== 'kokonkoop') {
         return null;
     }
     $ts = (int)($data['ts'] ?? 0);
-    if ($ts <= 0 || (time() - $ts) > SSO_MAX_TOKEN_AGE) {
+    $age = time() - $ts;
+    if ($ts <= 0 || $age > SSO_MAX_TOKEN_AGE || $age < -60) {
         return null;
     }
-    $uid = (int)($data['uid'] ?? 0);
-    return $uid > 0 ? $uid : null;
+    $jti = (string)($data['jti'] ?? '');
+    if ((int)($data['uid'] ?? 0) <= 0 || !preg_match('/^[a-f0-9]{32}$/', $jti)) {
+        return null;
+    }
+    return $data;
+}
+
+/** A pass works once: its jti is recorded, and a second use is refused. */
+function sso_consume_jti(PDO $pdo, string $jti): bool
+{
+    $pdo->exec('CREATE TABLE IF NOT EXISTS sso_used_tokens (
+        jti CHAR(32) NOT NULL PRIMARY KEY,
+        used_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_sso_used_tokens_used_at (used_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    try {
+        $pdo->prepare('INSERT INTO sso_used_tokens (jti) VALUES (?)')->execute([$jti]);
+    } catch (PDOException $e) {
+        if ($e->getCode() === '23000') {
+            return false;
+        }
+        throw $e;
+    }
+    if (random_int(1, 50) === 1) {
+        $pdo->exec('DELETE FROM sso_used_tokens WHERE used_at < NOW() - INTERVAL 1 DAY');
+    }
+    return true;
+}
+
+/** The form must come from our own pages, not from another site (login CSRF). */
+function sso_same_origin(): bool
+{
+    $origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+    if ($origin === '' || $origin === 'null') {
+        // Browsers send Origin on every cross-site POST; a missing one is same-origin or a non-browser client.
+        return $origin === '';
+    }
+    $host = parse_url($origin, PHP_URL_HOST);
+    $port = parse_url($origin, PHP_URL_PORT);
+    $originHost = strtolower((string)$host) . ($port ? ':' . $port : '');
+    return $originHost !== '' && hash_equals(strtolower((string)($_SERVER['HTTP_HOST'] ?? '')), $originHost);
 }
 
 /** Make the display name unique — the game has UNIQUE(username). */
@@ -118,14 +163,24 @@ $config = app_config();
 $secret = (string)($config['sso']['secret'] ?? '');
 $token = (string)($_POST['token'] ?? '');
 
-$coopUserId = sso_user_id_from_token($token, $secret);
-if ($coopUserId === null) {
-    sso_fail('Сессия истекла. Войдите на сайте кооператива и откройте игру снова.', 401);
+if (!sso_same_origin()) {
+    sso_fail('Откройте игру кнопкой на сайте кооператива.', 403);
 }
 
-$displayName = trim((string)($_POST['name'] ?? ''));
+$pass = sso_payload_from_token($token, $secret);
+if ($pass === null) {
+    sso_fail('Сессия истекла. Войдите на сайте кооператива и откройте игру снова.', 401);
+}
+$coopUserId = (int)$pass['uid'];
+
+// The name comes from the signed pass, never from the form. Invisible and
+// direction-changing characters are dropped so nobody can look like someone else.
+$displayName = trim((string)preg_replace('/[\p{Cc}\p{Cf}]+/u', '', (string)($pass['name'] ?? '')));
 
 $pdo = db();
+if (!sso_consume_jti($pdo, (string)$pass['jti'])) {
+    sso_fail('Эта ссылка входа уже использована. Откройте игру снова с сайта кооператива.', 401);
+}
 sso_ensure_link_column($pdo);
 
 $stmt = $pdo->prepare('SELECT id, is_banned FROM users WHERE coop_user_id = ? LIMIT 1');

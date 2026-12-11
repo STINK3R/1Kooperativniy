@@ -48,7 +48,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         throw new RuntimeException('Неизвестное действие.');
     }catch(Throwable $exception){
         if(isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction())$pdo->rollBack();
-        $error=$exception->getMessage();
+        $error=public_error_message($exception);
     }
 }
 $user=current_user(true);

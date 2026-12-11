@@ -131,7 +131,8 @@ body.cl-lock { overflow: hidden; }
 .cl-me-copy .nickname-fx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
 .cl-me-copy small { color: var(--cl-faint); font-size: 12.5px; }
 .cl-side-links { display: flex; gap: 4px; }
-.cl-side-links a {
+.cl-logout-form { display: contents; }
+.cl-side-links a, .cl-side-links button {
   flex: 1;
   display: flex;
   align-items: center;
@@ -142,7 +143,8 @@ body.cl-lock { overflow: hidden; }
   color: var(--cl-faint);
   font-size: 13px;
 }
-.cl-side-links a:hover { background: rgba(255, 255, 255, .04); color: var(--cl-text); }
+.cl-side-links button { border: 0; background: none; font-family: inherit; cursor: pointer; }
+.cl-side-links a:hover, .cl-side-links button:hover { background: rgba(255, 255, 255, .04); color: var(--cl-text); }
 .cl-side-links .game-icon { width: 16px; height: 16px; }
 
 .cl-main { min-width: 0; }
@@ -324,7 +326,8 @@ body.cl-lock { overflow: hidden; }
 .cl-more-grid .game-icon { width: 22px; height: 22px; }
 .cl-more-grid .cl-badge { position: absolute; top: 8px; right: 10px; }
 .cl-more-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; color: var(--cl-faint); font-size: 12.5px; }
-.cl-more-foot a { display: inline-flex; align-items: center; gap: 6px; color: var(--cl-muted); }
+.cl-more-foot button { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
+.cl-more-foot a, .cl-more-foot button { display: inline-flex; align-items: center; gap: 6px; color: var(--cl-muted); }
 @keyframes cl-sheet-in { from { transform: translateY(30px); opacity: 0; } }
 
 /* Уведомления */
@@ -732,7 +735,7 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
 .cl-room-cell .is-coin { color: var(--cl-gold); }
 .cl-room .cl-btn { justify-self: end; }
 .cl-room-meta { display: none; }
-@media (max-width: 760px) {
+@container rooms (max-width: 660px) {
   .cl-room { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 12px 16px; gap: 12px; }
   .cl-room-cell { display: none; }
   .cl-room-meta { display: flex; align-items: center; gap: 10px; color: var(--cl-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -763,7 +766,7 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
 .cl-chat .chat-message > div { display: flex; align-items: baseline; gap: 8px; }
 .cl-chat .chat-message small { color: var(--cl-faint); font-size: 12px; }
 .cl-chat .chat-message p { color: rgba(244, 239, 226, .86); font-size: 14.5px; overflow-wrap: anywhere; }
-.cl-chat .chat-profile-link { padding: 0; border: 0; background: none; font-size: 14px; cursor: pointer; }
+.cl-chat .chat-profile-link { appearance: none; padding: 0; border: 0; background-color: transparent; font-family: inherit; font-size: 14px; cursor: pointer; }
 .cl-chat-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--cl-line); }
 .cl-chat-form .cl-input { flex: 1; min-width: 0; }
 .cl-chat-form .cl-btn { width: 44px; padding: 0; }
@@ -1093,12 +1096,13 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
 
 /* Ник создателя стола рисуется в <i> — без курсива */
 .cl-room-name i { font-style: normal; }
-@media (max-width: 760px) {
+@container rooms (max-width: 660px) {
   .cl-rooms-tools { flex-direction: column; align-items: stretch; }
   .cl-rooms-tools .cl-tabs { display: flex; }
   .cl-rooms-tools .cl-tabs button { flex: 1; }
-  .cl-room-name small { display: none; }
 }
+@container rooms (max-width: 460px) { .cl-room-name small { display: none; } }
+.cl-rooms-card { container: rooms / inline-size; }
 
 /* Подсветка строк (текущая лига, готовое задание) не вылезает за скруглённые углы */
 .cl-card:not(.cl-notify) { overflow: hidden; }
@@ -1122,7 +1126,19 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
 
 /* Атрибут hidden сильнее любых display у компонентов */
 .page-club [hidden] { display: none !important; }
-@media (max-width: 760px) {
+@container rooms (max-width: 660px) {
   .cl-room-meta { flex-wrap: wrap; row-gap: 2px; }
   .cl-room-meta span { white-space: nowrap; }
+}
+
+/* --- UX pass: keyboard focus, busy buttons, scrollable tab hint --- */
+.page-club .cl-input:focus-visible, .page-club .cl-select:focus-visible, .page-club .cl-textarea:focus-visible { outline-offset: 0; }
+.cl-btn.is-busy { position: relative; color: transparent !important; pointer-events: none; }
+.cl-btn.is-busy > * { visibility: hidden; }
+.cl-btn.is-busy::after { content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; border: 2px solid currentColor; border-color: var(--cl-text) var(--cl-text) transparent transparent; border-radius: 50%; animation: cl-spin .7s linear infinite; }
+.cl-btn.is-primary.is-busy::after { border-color: #1a1405 #1a1405 transparent transparent; }
+@keyframes cl-spin { to { transform: rotate(360deg); } }
+@media (max-width: 1023px) {
+  .cl-tabs.is-overflowing { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+  .cl-tabs.is-overflowing.is-end { -webkit-mask-image: none; mask-image: none; }
 }

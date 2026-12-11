@@ -3,6 +3,8 @@ declare(strict_types=1);
 require __DIR__ . '/../includes/bootstrap.php';
 header('Content-Type: text/plain; charset=utf-8');
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo 'POST required'; exit; }
+// An empty Secret Key would make the hash computable by anyone: refuse until it is configured.
+if ((string)setting('payment_webmoney_secret_key', '') === '') { http_response_code(503); echo 'Not configured'; exit; }
 $orderId = (int)($_POST['LMI_PAYMENT_NO'] ?? 0);
 $stmt = db()->prepare("SELECT * FROM payment_orders WHERE id=? AND provider='webmoney' LIMIT 1");
 $stmt->execute([$orderId]);

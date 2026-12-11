@@ -22,16 +22,22 @@
   addForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const username = new FormData(addForm).get('username');
-    try { const r = await api('/api/friend_action.php', {method:'POST', body:JSON.stringify({action:'send',username})}); alert(r.message); addForm.reset(); }
-    catch (e) { alert(e.message); }
+    try { const r = await api('/api/friend_action.php', {method:'POST', body:JSON.stringify({action:'send',username})}); window.PokerUI.toast(r.message, 'success'); addForm.reset(); }
+    catch (e) { window.PokerUI.toast(e.message, 'error'); }
   });
 
   root.addEventListener('click', async (event) => {
     const actionButton = event.target.closest('[data-friend-action]');
     if (actionButton) {
       const row = actionButton.closest('[data-request-id]');
-      try { await api('/api/friend_action.php',{method:'POST',body:JSON.stringify({action:actionButton.dataset.friendAction,friendship_id:Number(row.dataset.requestId)})}); location.reload(); }
-      catch(e){ alert(e.message); }
+      actionButton.disabled = true;
+      try {
+        const accepting = actionButton.dataset.friendAction === 'accept';
+        await api('/api/friend_action.php',{method:'POST',body:JSON.stringify({action:actionButton.dataset.friendAction,friendship_id:Number(row.dataset.requestId)})});
+        window.PokerUI.flashNext(accepting ? 'Заявка принята — теперь вы друзья.' : 'Заявка отклонена.', accepting ? 'success' : 'info');
+        location.reload();
+      }
+      catch(e){ window.PokerUI.toast(e.message, 'error'); actionButton.disabled = false; }
       return;
     }
     const unblockButton = event.target.closest('[data-unblock-player]');
@@ -41,7 +47,7 @@
       try {
         await api('/api/player_action.php',{method:'POST',body:JSON.stringify({action:'unblock',target_user_id:Number(row.dataset.blockedUserId)})});
         row.remove();
-      } catch(e) { alert(e.message); }
+      } catch(e) { window.PokerUI.toast(e.message, 'error'); }
       return;
     }
     const giftButton = event.target.closest('[data-send-gift]');
@@ -58,17 +64,17 @@
       catalogButton.disabled = true;
       try {
         const result = await api('/api/gift_send.php',{method:'POST',body:JSON.stringify({friend_id:giftFriendId,gift_id:Number(catalogButton.dataset.giftId),message:document.getElementById('giftMessage')?.value||''})});
-        alert(result.message); location.reload();
-      } catch(e) { alert(e.message); catalogButton.disabled = false; }
+        window.PokerUI.flashNext(result.message || 'Подарок отправлен.', 'success'); location.reload();
+      } catch(e) { window.PokerUI.toast(e.message, 'error'); catalogButton.disabled = false; }
       return;
     }
     const removeButton = event.target.closest('[data-remove-friend]');
     if (removeButton) {
       event.stopPropagation();
       const row = removeButton.closest('[data-friend-id]');
-      if (!confirm('Удалить игрока из друзей?')) return;
-      try { await api('/api/friend_action.php',{method:'POST',body:JSON.stringify({action:'remove',friendship_id:Number(row.dataset.friendshipId)})}); location.reload(); }
-      catch(e){ alert(e.message); }
+      if (!await window.PokerUI.confirm('Переписка сохранится, но дарить подарки и видеть его в списке друзей вы больше не сможете.', { title: 'Удалить ' + (row.dataset.friendName || 'игрока') + ' из друзей?', ok: 'Удалить', danger: true })) return;
+      try { await api('/api/friend_action.php',{method:'POST',body:JSON.stringify({action:'remove',friendship_id:Number(row.dataset.friendshipId)})}); window.PokerUI.flashNext('Игрок удалён из друзей.', 'info'); location.reload(); }
+      catch(e){ window.PokerUI.toast(e.message, 'error'); }
       return;
     }
     const row = event.target.closest('[data-friend-id]');
@@ -146,6 +152,6 @@
     const input = document.getElementById('privateMessageInput');
     const message = input.value.trim(); if (!message) return;
     try { await api('/api/message_send.php',{method:'POST',body:JSON.stringify({friend_id:activeFriendId,message})}); input.value=''; await loadMessages(); }
-    catch(e){ alert(e.message); }
+    catch(e){ window.PokerUI.toast(e.message, 'error'); }
   });
 })();

@@ -12,6 +12,8 @@ if(mb_strlen($message)>180) json_response(['ok'=>false,'error'=>'Сообщен�
 $pdo=db();
 try{
     $pdo->beginTransaction();
+    // Lock the sender first: the daily limit below is then counted with no parallel gift in flight.
+    $stmt=$pdo->prepare('SELECT dice_currency FROM users WHERE id=? FOR UPDATE');$stmt->execute([(int)$user['id']]);$senderDice=(int)$stmt->fetchColumn();
     if(!are_friends($pdo,(int)$user['id'],$friendId)) throw new RuntimeException('Подарки можно отправлять только друзьям.');
     if(users_have_block_relation((int)$user['id'],$friendId)) throw new RuntimeException('Подарок недоступен из-за чёрного списка.');
     $limit=setting_int('friend_gift_daily_limit',10,1,100);
@@ -19,8 +21,7 @@ try{
     if((int)$stmt->fetchColumn()>=$limit) throw new RuntimeException('Сегодня вы уже отправили максимальное количество подарков.');
     $stmt=$pdo->prepare('SELECT * FROM friend_gift_catalog WHERE id=? AND is_active=1 FOR UPDATE');$stmt->execute([$giftId]);$gift=$stmt->fetch();
     if(!$gift) throw new RuntimeException('Подарок недоступен.');
-    $stmt=$pdo->prepare('SELECT dice_currency FROM users WHERE id=? FOR UPDATE');$stmt->execute([(int)$user['id']]);
-    if((int)$stmt->fetchColumn()<(int)$gift['price_dice']) throw new RuntimeException('Недостаточно костей.');
+    if($senderDice<(int)$gift['price_dice']) throw new RuntimeException('Недостаточно костей.');
     $pdo->prepare('UPDATE users SET dice_currency=dice_currency-? WHERE id=?')->execute([(int)$gift['price_dice'],(int)$user['id']]);
     $pdo->prepare('UPDATE users SET coins=coins+?,dice_currency=dice_currency+? WHERE id=?')->execute([(int)$gift['reward_coins'],(int)$gift['reward_dice'],$friendId]);
     $pdo->prepare('INSERT INTO friend_gifts (catalog_id,sender_id,receiver_id,gift_title,price_dice,reward_coins,reward_dice,message) VALUES (?,?,?,?,?,?,?,?)')->execute([$giftId,(int)$user['id'],$friendId,(string)$gift['title'],(int)$gift['price_dice'],(int)$gift['reward_coins'],(int)$gift['reward_dice'],$message]);
@@ -28,4 +29,4 @@ try{
     $pdo->commit();
     current_user(true);
     json_response(['ok'=>true,'message'=>'Подарок отправлен.']);
-}catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();json_response(['ok'=>false,'error'=>$e->getMessage()],422);}
+}catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();json_response(['ok'=>false,'error'=>public_error_message($e)],422);}

@@ -12,6 +12,7 @@ would validate as an admin token (same signature, same secret).
 """
 
 import json
+import secrets
 import time
 import hmac
 import hashlib
@@ -124,6 +125,20 @@ TOKEN_ISSUER = "kokonkoop"
 
 def create_user_token(user_id: int) -> str:
     return _encode({"typ": "user", "uid": int(user_id), "ts": int(time.time()), "iss": TOKEN_ISSUER})
+
+
+# The dice game (poker/sso.php) accepts only these: a short-lived, single-use
+# pass minted by /api/poker/token after the membership checks. A session token
+# ("typ": "user") is refused there, so an applicant or a blocked member cannot
+# skip those checks, and a pass is useless as a session token here.
+POKER_TOKEN_TTL = 120
+
+
+def create_poker_token(user_id: int, name: str = "") -> str:
+    return _encode({
+        "typ": "poker", "uid": int(user_id), "ts": int(time.time()), "iss": TOKEN_ISSUER,
+        "name": (name or "")[:64], "jti": secrets.token_hex(16),
+    })
 
 
 # Tokens are stateless, so a password change can't delete them. Instead every

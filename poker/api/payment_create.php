@@ -80,5 +80,5 @@ try {
                 ->execute([json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $orderId]);
         } catch (Throwable $ignored) {}
     }
-    json_response(['ok' => false, 'error' => $e->getMessage()], 422);
+    json_response(['ok' => false, 'error' => public_error_message($e)], 422);
 }

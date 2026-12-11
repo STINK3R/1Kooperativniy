@@ -23,7 +23,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $pdo->prepare('INSERT INTO tournament_entries (tournament_id,user_id) VALUES (?,?)')->execute([$id,(int)$user['id']]);
         if((int)$t['entry_fee']>0)$pdo->prepare('UPDATE users SET coins=coins-? WHERE id=?')->execute([(int)$t['entry_fee'],(int)$user['id']]);
         $pdo->commit();flash('success','Вы зарегистрированы на турнир.');redirect('/tournaments.php');
-    }catch(Throwable $e){if(isset($pdo)&&$pdo instanceof PDO&&$pdo->inTransaction())$pdo->rollBack();$error=$e->getMessage();}
+    }catch(Throwable $e){if(isset($pdo)&&$pdo instanceof PDO&&$pdo->inTransaction())$pdo->rollBack();$error=public_error_message($e);}
 }
 $stmt=db()->prepare("SELECT t.*,(SELECT COUNT(*) FROM tournament_entries te WHERE te.tournament_id=t.id) joined,EXISTS(SELECT 1 FROM tournament_entries me WHERE me.tournament_id=t.id AND me.user_id=?) registered FROM tournaments t WHERE t.status IN ('scheduled','registration','running') ORDER BY CASE WHEN t.status='running' THEN 0 ELSE 1 END,t.starts_at LIMIT 30");
 $stmt->execute([(int)$user['id']]);$tournaments=$stmt->fetchAll();

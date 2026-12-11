@@ -103,5 +103,5 @@ try {
     );
     json_response(['ok'=>true,'message'=>'Приглашение отправлено игроку '.$friend['username'].'.']);
 } catch (Throwable $e) {
-    json_response(['ok'=>false,'error'=>$e->getMessage()],422);
+    json_response(['ok'=>false,'error'=>public_error_message($e)],422);
 }

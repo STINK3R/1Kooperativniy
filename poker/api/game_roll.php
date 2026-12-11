@@ -49,5 +49,5 @@ try {
     json_response(['ok' => true, 'dice' => $dice, 'held' => $held, 'rolls_used' => $rollsUsed, 'combination' => $combo]);
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
-    json_response(['ok' => false, 'error' => $e->getMessage()], 422);
+    json_response(['ok' => false, 'error' => public_error_message($e)], 422);
 }

@@ -273,7 +273,9 @@ html body.page-table { padding: 0 !important; margin: 0 !important; min-height: 
   max-width: 150px;
   padding: 0;
   border: 0;
-  background: none;
+  appearance: none;
+  background-color: transparent;
+  font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   text-align: left;
@@ -748,7 +750,7 @@ body.is-offline .gt-turn-sub { color: #ffb4b4; }
 /* История */
 .gt-history { display: grid; gap: 4px; }
 .gt-history-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 9px 10px; border-radius: 12px; background: rgba(255, 255, 255, .025); }
-.gt-history-item .player-action-trigger { padding: 0; border: 0; background: none; font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left; }
+.gt-history-item .player-action-trigger { padding: 0; border: 0; appearance: none; background-color: transparent; font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left; }
 .gt-history-item p { grid-column: 1; margin: 0; font-size: 12.5px; color: var(--gt-muted); }
 .gt-history-item p mark { padding: 0 5px; border-radius: 5px; background: rgba(255, 255, 255, .08); color: var(--gt-muted); font-size: 11px; }
 .gt-history-item strong { grid-row: 1 / span 2; grid-column: 2; font-size: 17px; font-variant-numeric: tabular-nums; }
@@ -760,7 +762,7 @@ body.is-offline .gt-turn-sub { color: #ffb4b4; }
 .gt-chat:not([hidden]) { display: grid; }
 .gt-chat-messages { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; scrollbar-width: thin; }
 .gt-chat-msg header { display: flex; align-items: baseline; gap: 8px; }
-.gt-chat-msg .player-action-trigger { padding: 0; border: 0; background: none; font-size: 13px; font-weight: 700; cursor: pointer; }
+.gt-chat-msg .player-action-trigger { padding: 0; border: 0; appearance: none; background-color: transparent; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .gt-chat-msg time { font-size: 11px; color: var(--gt-faint); }
 .gt-chat-msg p { margin: 2px 0 0; font-size: 14px; line-height: 1.4; color: var(--gt-text); overflow-wrap: anywhere; }
 .gt-chat-form { display: flex; gap: 8px; }
@@ -997,3 +999,6 @@ body.is-offline .gt-turn-sub { color: #ffb4b4; }
   .gt-seat.is-empty { flex: 0 0 auto; padding: 5px; }
   .gt-seat.is-empty .gt-seat-copy { display: none; }
 }
+
+/* Атрибут hidden сильнее любых display у компонентов стола (точка непрочитанного чата и т. п.) */
+body.page-table [hidden] { display: none !important; }

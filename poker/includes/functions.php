@@ -57,6 +57,30 @@ function redirect(string $path): void
     exit;
 }
 
+/**
+ * Text that is safe to show a player for a caught exception. Game rules throw
+ * RuntimeException with a message written for players; anything else (a PDO
+ * error with SQL in it, a TypeError…) is logged and replaced by a neutral text.
+ */
+function public_error_message(Throwable $e): string
+{
+    if (($e instanceof RuntimeException || $e instanceof InvalidArgumentException) && !($e instanceof PDOException)) {
+        return $e->getMessage();
+    }
+    error_log('[poker] ' . get_class($e) . ': ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+    return 'Что-то пошло не так. Попробуйте ещё раз.';
+}
+
+/** A link an admin may put on the announcement: a site path ("/x", not "//x") or an https:// URL. */
+function safe_link_url(string $url): string
+{
+    $url = trim($url);
+    if ($url === '') return '';
+    if ($url[0] === '/' && !str_starts_with($url, '//') && !str_contains($url, '\\')) return $url;
+    if (preg_match('~^https://[^\s/]+~i', $url) === 1 && filter_var($url, FILTER_VALIDATE_URL)) return $url;
+    return '';
+}
+
 function json_response(array $payload, int $status = 200): void
 {
     http_response_code($status);

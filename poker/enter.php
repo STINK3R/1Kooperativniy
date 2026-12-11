@@ -51,7 +51,7 @@ a.alt{background:transparent;color:#f7f4ea;border:1px solid #ffffff2a}
   <div id="actions"></div>
 </div>
 <form id="sso" method="POST" action="<?= e($ssoUrl) ?>" style="display:none">
-  <input type="hidden" name="token" id="t"><input type="hidden" name="name" id="n">
+  <input type="hidden" name="token" id="t">
 </form>
 <script>
 (function () {
@@ -73,7 +73,6 @@ a.alt{background:transparent;color:#f7f4ea;border:1px solid #ffffff2a}
     .then(function (res) {
       if (res.ok && res.d.token) {
         document.getElementById('t').value = res.d.token;
-        document.getElementById('n').value = res.d.name || '';
         document.getElementById('sso').submit();
         return;
       }

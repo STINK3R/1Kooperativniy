@@ -30,6 +30,8 @@ if ((int)$user['coins'] < $entryFee) {
 $pdo = db();
 try {
     $pdo->beginTransaction();
+    // Lock the player so two parallel "create" requests can't both pass the check below.
+    $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([(int)$user['id']]);
     if (user_room((int)$user['id'])) {
         throw new RuntimeException('Сначала покиньте текущий стол.');
     }
@@ -43,5 +45,5 @@ try {
     json_response(['ok' => true, 'room_id' => $roomId]);
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
-    json_response(['ok' => false, 'error' => $e->getMessage()], 422);
+    json_response(['ok' => false, 'error' => public_error_message($e)], 422);
 }

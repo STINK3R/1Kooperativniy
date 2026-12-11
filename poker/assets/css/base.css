@@ -115,3 +115,27 @@
 .chat-moderation-banner>button:hover{background:rgba(255,255,255,.14)}
 
 @media (prefers-reduced-motion:reduce){.nickname-fx,.nickname-fx *{animation:none!important}}
+
+/* Уведомления и подтверждения вместо alert/confirm (app.js → window.PokerUI) */
+.ui-toast-stack{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));z-index:5000;display:grid;gap:8px;width:min(420px,calc(100vw - 24px));transform:translateX(-50%);pointer-events:none}
+.ui-toast{display:grid;grid-template-columns:26px 1fr;align-items:center;gap:10px;padding:11px 14px 11px 11px;border:1px solid rgba(255,255,255,.1);border-radius:14px;background:rgba(20,28,26,.96);color:#f4efe2;box-shadow:0 18px 50px rgba(0,0,0,.5);font:14px/1.4 Inter,"Segoe UI",system-ui,-apple-system,Arial,sans-serif;opacity:0;transform:translateY(-8px);transition:opacity .2s ease,transform .2s ease;pointer-events:auto;cursor:pointer;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.ui-toast.show{opacity:1;transform:none}
+.ui-toast>i{width:26px;height:26px;display:grid;place-items:center;border-radius:8px;background:rgba(255,255,255,.1);font-style:normal;font-weight:800;font-size:13px}
+.ui-toast.is-success>i{background:#3ccf91;color:#052016}
+.ui-toast.is-error{border-color:rgba(255,138,122,.35)}
+.ui-toast.is-error>i{background:#ff8a7a;color:#2a0908}
+.ui-confirm{position:fixed;inset:0;z-index:5100;display:grid;place-items:center;padding:20px;opacity:0;transition:opacity .16s ease;font:15px/1.45 Inter,"Segoe UI",system-ui,-apple-system,Arial,sans-serif}
+.ui-confirm.show{opacity:1}
+.ui-confirm-backdrop{position:absolute;inset:0;background:rgba(3,6,5,.7);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.ui-confirm-card{position:relative;width:min(400px,100%);padding:22px;border:1px solid rgba(255,255,255,.1);border-radius:18px;background:#121a18;color:#f4efe2;box-shadow:0 30px 80px rgba(0,0,0,.6);transform:translateY(8px) scale(.98);transition:transform .16s ease}
+.ui-confirm.show .ui-confirm-card{transform:none}
+.ui-confirm-card>b{display:block;font-size:17px;font-weight:700;line-height:1.3}
+.ui-confirm-card>p{margin:8px 0 0;color:rgba(244,239,226,.68)}
+.ui-confirm-card>p:empty{display:none}
+.ui-confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
+.ui-confirm-actions button{height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:inherit;font:inherit;font-weight:650;cursor:pointer}
+.ui-confirm-actions button:hover{background:rgba(255,255,255,.09)}
+.ui-confirm-actions button:focus-visible{outline:2px solid #e2b85c;outline-offset:2px}
+.ui-confirm-ok{border:0!important;background:linear-gradient(180deg,#f0d088,#d6a548)!important;color:#1a1405!important}
+.ui-confirm-ok.is-danger{background:#e0614f!important;color:#fff!important}
+@media (prefers-reduced-motion:reduce){.ui-toast,.ui-confirm,.ui-confirm-card{transition:none}}

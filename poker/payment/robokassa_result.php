@@ -2,6 +2,8 @@
 declare(strict_types=1);
 require __DIR__ . '/../includes/bootstrap.php';
 header('Content-Type: text/plain; charset=utf-8');
+// An empty Password #2 would make the signature computable by anyone: refuse until it is configured.
+if ((string)setting('payment_robokassa_password2', '') === '') { http_response_code(503); echo 'Not configured'; exit; }
 $outSum=number_format((float)($_REQUEST['OutSum']??0),2,'.','');
 $invId=(string)($_REQUEST['InvId']??'');
 $received=strtoupper(trim((string)($_REQUEST['SignatureValue']??'')));

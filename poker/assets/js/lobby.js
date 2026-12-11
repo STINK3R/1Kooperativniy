@@ -80,7 +80,7 @@
         try {
           await api('/api/room_join.php', {method:'POST', body:JSON.stringify({room_id:room.id})});
           location.href = base + '/game.php?room=' + room.id;
-        } catch (error) { alert(error.message); button.disabled = false; loadRooms(); }
+        } catch (error) { window.PokerUI.toast(error.message, 'error'); button.disabled = false; loadRooms(); }
       });
       fragment.appendChild(card);
     });
@@ -177,7 +177,7 @@
     try {
       const data = await api('/api/room_create.php', {method:'POST',body:JSON.stringify(values)});
       location.href = base + '/game.php?room=' + data.room_id;
-    } catch (error) { alert(error.message); }
+    } catch (error) { window.PokerUI.toast(error.message, 'error'); }
   });
 
   async function loadChat() {
@@ -212,7 +212,7 @@
     const input = document.getElementById('chatInput');
     const message = input.value.trim(); if (!message) return;
     try { await api('/api/chat_send.php',{method:'POST',body:JSON.stringify({channel:'lobby',message})}); input.value=''; await loadChat(); }
-    catch(error){ alert(error.message); }
+    catch(error){ window.PokerUI.toast(error.message, 'error'); }
   });
 
 

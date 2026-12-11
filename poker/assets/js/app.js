@@ -1,4 +1,81 @@
 (() => {
+  /** In-page replacements for window.alert / window.confirm: they keep the page's look,
+   *  work inside fullscreen and never block polling or timers. */
+  const ensureStack = () => {
+    let stack = document.getElementById('uiToastStack');
+    if (!stack) {
+      stack = document.createElement('div');
+      stack.id = 'uiToastStack';
+      stack.className = 'ui-toast-stack';
+      stack.setAttribute('role', 'status');
+      stack.setAttribute('aria-live', 'polite');
+      document.body.appendChild(stack);
+    }
+    return stack;
+  };
+  const toast = (message, type = 'info') => {
+    if (!message) return;
+    const item = document.createElement('div');
+    item.className = 'ui-toast is-' + type;
+    item.innerHTML = '<i aria-hidden="true"></i><span></span>';
+    item.querySelector('i').textContent = type === 'error' ? '!' : type === 'success' ? '✓' : 'i';
+    item.querySelector('span').textContent = String(message);
+    const stack = ensureStack();
+    stack.appendChild(item);
+    while (stack.children.length > 3) stack.firstElementChild.remove();
+    requestAnimationFrame(() => item.classList.add('show'));
+    const hide = () => { item.classList.remove('show'); setTimeout(() => item.remove(), 250); };
+    const timer = setTimeout(hide, type === 'error' ? 6000 : 3800);
+    item.addEventListener('click', () => { clearTimeout(timer); hide(); });
+  };
+  const confirmDialog = (message, options = {}) => new Promise(resolve => {
+    const previous = document.activeElement;
+    const root = document.createElement('div');
+    root.className = 'ui-confirm';
+    root.innerHTML = '<div class="ui-confirm-backdrop"></div><div class="ui-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="uiConfirmTitle" aria-describedby="uiConfirmText"><b id="uiConfirmTitle"></b><p id="uiConfirmText"></p><div class="ui-confirm-actions"><button type="button" class="ui-confirm-cancel"></button><button type="button" class="ui-confirm-ok"></button></div></div>';
+    root.querySelector('b').textContent = options.title || 'Подтвердите действие';
+    root.querySelector('p').textContent = String(message || '');
+    const ok = root.querySelector('.ui-confirm-ok');
+    const cancel = root.querySelector('.ui-confirm-cancel');
+    ok.textContent = options.ok || 'Да';
+    cancel.textContent = options.cancel || 'Отмена';
+    if (options.danger) ok.classList.add('is-danger');
+    const close = value => {
+      document.removeEventListener('keydown', onKey, true);
+      root.classList.remove('show');
+      setTimeout(() => root.remove(), 180);
+      if (previous && previous.focus) previous.focus();
+      resolve(value);
+    };
+    const onKey = event => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(false); }
+      if (event.key === 'Tab') { event.preventDefault(); (document.activeElement === ok ? cancel : ok).focus(); }
+    };
+    ok.addEventListener('click', () => close(true));
+    cancel.addEventListener('click', () => close(false));
+    root.querySelector('.ui-confirm-backdrop').addEventListener('click', () => close(false));
+    document.addEventListener('keydown', onKey, true);
+    (document.fullscreenElement || document.body).appendChild(root);
+    requestAnimationFrame(() => { root.classList.add('show'); (options.danger ? cancel : ok).focus(); });
+  });
+  // A message that must survive a reload or redirect (e.g. after "accept friend" reloads the page).
+  const flashNext = (message, type = 'success') => {
+    try { sessionStorage.setItem('pokerFlash', JSON.stringify({ message, type })); } catch (_) {}
+  };
+  const showPendingFlash = () => {
+    try {
+      const raw = sessionStorage.getItem('pokerFlash');
+      if (!raw) return;
+      sessionStorage.removeItem('pokerFlash');
+      const data = JSON.parse(raw);
+      toast(data.message, data.type);
+    } catch (_) {}
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showPendingFlash); else showPendingFlash();
+  window.PokerUI = { toast, confirm: confirmDialog, flashNext };
+})();
+
+(() => {
   /** Visibility-aware polling prevents duplicate requests and reduces load in background tabs. */
   window.PokerWarsScheduler = (task, visibleDelay = 5000, hiddenDelay = 30000) => {
     let timer = 0;
@@ -319,29 +396,34 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     if (action === 'block') {
-      if (!confirm('Добавить ' + activeData.username + ' в чёрный список? Его сообщения исчезнут из чата, а личная переписка будет отключена.')) return;
+      const target = { ...activeData };
+      menu.hidden = true;
+      if (!await window.PokerUI.confirm('Его сообщения исчезнут из чата, а личная переписка будет отключена.', { title: 'Добавить ' + target.username + ' в чёрный список?', ok: 'В чёрный список', danger: true })) { closeMenu(); return; }
+      activeData = target;
       try {
-        const targetId = activeData.id;
+        const targetId = target.id;
         const result = await requestAction('block');
         closeMenu();
         document.querySelectorAll('.chat-message [data-player-id="' + targetId + '"]').forEach(name => name.closest('.chat-message')?.remove());
-        alert(result.message);
-      } catch (error) { alert(error.message); }
+        window.PokerUI.toast(result.message, 'success');
+      } catch (error) { window.PokerUI.toast(error.message, 'error'); }
       return;
     }
     if (['warn','mute','ban'].includes(action)) {
       const labels = {warn:'предупреждение',mute:'мут на 30 минут',ban:'постоянный бан'};
       const reason = prompt('Причина: ' + labels[action], 'Нарушение правил общения.');
       if (reason === null) return;
-      if (action === 'ban' && !confirm('Заблокировать игрока ' + activeData.username + '? Он потеряет доступ к игре.')) return;
+      const target = { ...activeData };
+      if (action === 'ban' && !await window.PokerUI.confirm('Заблокировать игрока ' + activeData.username + '? Он потеряет доступ к игре.', { ok: 'Заблокировать', danger: true })) return;
       button.disabled = true;
       try {
-        const targetId = activeData.id;
+        activeData = target;
+        const targetId = target.id;
         const result = await requestAction(action,{reason,minutes:30});
         closeMenu();
-        alert(result.message);
+        window.PokerUI.toast(result.message, 'success');
         if (action === 'ban') document.querySelectorAll('.chat-message [data-player-id="' + targetId + '"]').forEach(name => name.closest('.chat-message')?.remove());
-      } catch (error) { alert(error.message); }
+      } catch (error) { window.PokerUI.toast(error.message, 'error'); }
       finally { button.disabled = false; }
     }
   });
@@ -383,3 +465,30 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !sheet.hidden) close(); });
   window.matchMedia('(min-width: 1024px)').addEventListener?.('change', close);
 });
+
+(() => {
+  // Club pages: a POST form shows a spinner and cannot be sent twice (double purchases, double claims).
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !document.body.classList.contains('page-club')) return;
+    if ((form.getAttribute('method') || '').toLowerCase() !== 'post' || event.defaultPrevented) return;
+    if (form.dataset.busy === '1') { event.preventDefault(); return; }
+    form.dataset.busy = '1';
+    const button = event.submitter || form.querySelector('button[type="submit"], button:not([type])');
+    if (button) { button.classList.add('is-busy'); button.setAttribute('aria-busy', 'true'); }
+    // Back/forward cache restores the page as it was: make the form usable again.
+    window.addEventListener('pageshow', () => { form.dataset.busy = ''; button?.classList.remove('is-busy'); button?.removeAttribute('aria-busy'); }, { once: true });
+  });
+  // Tab strips that scroll sideways on phones fade at the edge so the hidden tabs are discoverable.
+  const markTabs = () => document.querySelectorAll('.cl-tabs').forEach(tabs => {
+    const overflow = tabs.scrollWidth > tabs.clientWidth + 2;
+    tabs.classList.toggle('is-overflowing', overflow);
+    tabs.classList.toggle('is-end', overflow && tabs.scrollLeft + tabs.clientWidth >= tabs.scrollWidth - 4);
+  });
+  const init = () => {
+    markTabs();
+    document.querySelectorAll('.cl-tabs').forEach(tabs => tabs.addEventListener('scroll', markTabs, { passive: true }));
+    window.addEventListener('resize', markTabs);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();

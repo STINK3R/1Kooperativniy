@@ -115,7 +115,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
                 'header_brand_title'=>mb_substr(trim((string)($_POST['header_brand_title']??'Poker Wars')),0,40),
                 'header_brand_subtitle'=>mb_substr(trim((string)($_POST['header_brand_subtitle']??'PRIVATE DICE CLUB')),0,60),
                 'header_announcement'=>mb_substr(trim((string)($_POST['header_announcement']??'')),0,120),
-                'header_announcement_url'=>mb_substr(trim((string)($_POST['header_announcement_url']??'')),0,255),
+                'header_announcement_url'=>mb_substr(safe_link_url((string)($_POST['header_announcement_url']??'')),0,255),
                 'header_accent'=>$accent,'header_accent_secondary'=>$accent2,
                 'header_show_wallets'=>isset($_POST['header_show_wallets'])?'1':'0','header_show_profile'=>isset($_POST['header_show_profile'])?'1':'0',
             ]);

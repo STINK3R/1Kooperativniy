@@ -11,7 +11,7 @@
 """
 from flask import Blueprint, jsonify, request
 
-from ..auth import create_user_token, require_auth
+from ..auth import create_poker_token, require_auth
 from ..db import _row_to_dict, get_db
 from ..utils import _ensure_local_forum, sanitize_string
 
@@ -136,4 +136,5 @@ def api_poker_token():
                       if waiting else "Игра доступна участникам кооператива. Подайте заявку — после одобрения откроются и кооператив, и игра."),
             "need_approval": True, "applied": waiting,
         }), 403
-    return jsonify({"token": create_user_token(uid), "name": user.get("full_name") or ""})
+    name = user.get("full_name") or ""
+    return jsonify({"token": create_poker_token(uid, name), "name": name})

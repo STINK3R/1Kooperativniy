@@ -289,17 +289,18 @@ function join_waiting_room(PDO $pdo, array $room, int $userId): int
 {
     if (($room['status'] ?? '') !== 'waiting') throw new RuntimeException('Стол уже недоступен.');
 
+    // Lock the player first, so two parallel joins can't both pass the "already seated" check.
+    $wallet = $pdo->prepare('SELECT coins FROM users WHERE id=? AND is_banned=0 FOR UPDATE');
+    $wallet->execute([$userId]);
+    $coins = $wallet->fetchColumn();
+    if ($coins === false) throw new RuntimeException('Игрок недоступен.');
+
     $active = $pdo->prepare(
         "SELECT gr.id FROM game_rooms gr JOIN game_players gp ON gp.room_id=gr.id
          WHERE gp.user_id=? AND gp.left_at IS NULL AND gr.status IN ('waiting','playing') LIMIT 1"
     );
     $active->execute([$userId]);
     if ($active->fetchColumn()) throw new RuntimeException('Вы уже находитесь за другим столом.');
-
-    $wallet = $pdo->prepare('SELECT coins FROM users WHERE id=? AND is_banned=0 FOR UPDATE');
-    $wallet->execute([$userId]);
-    $coins = $wallet->fetchColumn();
-    if ($coins === false) throw new RuntimeException('Игрок недоступен.');
     if ((int)$coins < (int)$room['entry_fee']) throw new RuntimeException('Недостаточно монет для ставки.');
 
     $stmt = $pdo->prepare('SELECT seat_no FROM game_players WHERE room_id=? AND left_at IS NULL ORDER BY seat_no FOR UPDATE');

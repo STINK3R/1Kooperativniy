@@ -26,9 +26,9 @@
       if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось создать заказ.');
       if (data.redirect_url) { location.href = data.redirect_url; return; }
       if (data.form_action && data.form_fields) { submitProviderForm(data.form_action, data.form_fields); return; }
-      alert((data.message || 'Заказ создан.') + '\nНомер заказа: ' + data.order_no);
+      window.PokerUI.toast((data.message || 'Заказ создан.') + ' Номер заказа: ' + data.order_no, 'success');
     } catch (error) {
-      alert(error.message);
+      window.PokerUI.toast(error.message, 'error');
     } finally {
       packageCard?.querySelectorAll('[data-buy-package]').forEach(item => item.disabled = false);
     }

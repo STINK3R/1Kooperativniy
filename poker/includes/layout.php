@@ -48,7 +48,7 @@ function render_header(string $title, string $active = ''): void
     $appName = (string)setting('site_name', app_config()['app']['name'] ?? 'Poker Wars');
     $brandTitle = trim((string)setting('header_brand_title', $appName)) ?: $appName;
     $announcement = trim((string)setting('header_announcement', ''));
-    $announcementUrl = trim((string)setting('header_announcement_url', ''));
+    $announcementUrl = safe_link_url((string)setting('header_announcement_url', ''));
     $accent = safe_nickname_color((string)setting('header_accent', '#E6BE68'));
     $accentSecondary = safe_nickname_color((string)setting('header_accent_secondary', '#2CCB91'));
     $showWallets = setting('header_show_wallets', '1') === '1';
@@ -117,7 +117,7 @@ function render_header(string $title, string $active = ''): void
             </a>
             <div class="cl-side-links">
                 <a href="<?= e(app_url('/profile.php')) ?>"><?= game_icon('profile') ?>Профиль</a>
-                <a href="<?= e(app_url('/logout.php')) ?>"><?= game_icon('logout') ?>Выйти</a>
+                <form method="post" action="<?= e(app_url('/logout.php')) ?>" class="cl-logout-form"><?= csrf_field() ?><button type="submit"><?= game_icon('logout') ?>Выйти</button></form>
             </div>
         </div>
     </aside>
@@ -262,7 +262,7 @@ function render_footer(): void
             <?php endforeach; ?>
             <?php if ((int)$user['is_admin'] === 1): ?><a href="<?= e(admin_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
         </div>
-        <div class="cl-more-foot"><span>Версия <?= e(app_version()) ?></span><a href="<?= e(app_url('/logout.php')) ?>"><?= game_icon('logout') ?>Выйти</a></div>
+        <div class="cl-more-foot"><span>Версия <?= e(app_version()) ?></span><form method="post" action="<?= e(app_url('/logout.php')) ?>" class="cl-logout-form"><?= csrf_field() ?><button type="submit"><?= game_icon('logout') ?>Выйти</button></form></div>
     </div>
 </div>
 <?php endif; ?>
@@ -282,7 +282,7 @@ function render_legacy_header(string $title, string $active = ''): void
     $brandTitle = trim((string)setting('header_brand_title', $appName)) ?: $appName;
     $brandSubtitle = trim((string)setting('header_brand_subtitle', 'IMPERIAL DICE CLUB')) ?: 'IMPERIAL DICE CLUB';
     $announcement = trim((string)setting('header_announcement', ''));
-    $announcementUrl = trim((string)setting('header_announcement_url', ''));
+    $announcementUrl = safe_link_url((string)setting('header_announcement_url', ''));
     $accent = safe_nickname_color((string)setting('header_accent', '#E6BE68'));
     $accentSecondary = safe_nickname_color((string)setting('header_accent_secondary', '#2CCB91'));
     $showWallets = setting('header_show_wallets', '1') === '1';
@@ -390,7 +390,7 @@ function render_legacy_header(string $title, string $active = ''): void
                     <?= game_icon('chevron') ?>
                 </a>
             <?php endif; ?>
-            <a class="logout-link" title="Выйти" aria-label="Выйти" href="<?= e(app_url('/logout.php')) ?>"><?= game_icon('logout') ?></a>
+            <form method="post" action="<?= e(app_url('/logout.php')) ?>" style="display:contents"><?= csrf_field() ?><button type="submit" class="logout-link" title="Выйти" aria-label="Выйти" style="border:0;cursor:pointer;font:inherit"><?= game_icon('logout') ?></button></form>
         <?php else: ?>
             <div class="public-actions">
                 <a class="btn btn-ghost btn-small" href="<?= e(app_url('/login.php')) ?>">Войти</a>

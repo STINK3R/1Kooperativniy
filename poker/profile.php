@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('success','Профиль обновлён.');
         redirect('/profile.php');
     } catch (Throwable $exception) {
-        $error = $exception->getMessage();
+        $error = public_error_message($exception);
     }
 }
 

@@ -24,6 +24,11 @@ try {
         if ($existing) {
             if ($existing['status'] === 'accepted') throw new RuntimeException('Этот игрок уже в друзьях.');
             if ($existing['status'] === 'pending') throw new RuntimeException('Заявка уже отправлена или ожидает вашего ответа.');
+            // After a decline the same sender waits a day, so a request can't be re-sent over and over.
+            if ($existing['status'] === 'declined' && (int)$existing['requester_id'] === $uid
+                && strtotime((string)$existing['updated_at']) > time() - 86400) {
+                throw new RuntimeException('Игрок отклонил заявку. Отправить её снова можно через сутки.');
+            }
             $stmt = $pdo->prepare("UPDATE friendships SET requester_id = ?, addressee_id = ?, status = 'pending', updated_at=NOW() WHERE id = ?");
             $stmt->execute([$uid,$targetId,(int)$existing['id']]);
             $friendshipId=(int)$existing['id'];
@@ -60,7 +65,7 @@ try {
     }
     if ($action === 'decline') {
         if ((int)$friendship['addressee_id'] !== $uid || $friendship['status'] !== 'pending') throw new RuntimeException('Нельзя отклонить эту заявку.');
-        $pdo->prepare("UPDATE friendships SET status = 'declined' WHERE id = ?")->execute([$friendshipId]);
+        $pdo->prepare("UPDATE friendships SET status = 'declined', updated_at = NOW() WHERE id = ?")->execute([$friendshipId]);
         $pdo->prepare("UPDATE notifications SET is_read=1 WHERE user_id=? AND event_key=?")->execute([$uid,'friend_request:'.$friendshipId]);
         json_response(['ok'=>true,'message'=>'Заявка отклонена.']);
     }
@@ -72,5 +77,5 @@ try {
 
     throw new RuntimeException('Неизвестное действие.');
 } catch (Throwable $e) {
-    json_response(['ok'=>false,'error'=>$e->getMessage()],422);
+    json_response(['ok'=>false,'error'=>public_error_message($e)],422);
 }
