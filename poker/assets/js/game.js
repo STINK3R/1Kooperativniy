@@ -84,13 +84,13 @@
     if (!toast) {
       toast = document.createElement('div');
       toast.id = 'pwGameToast';
-      toast.className = 'pw-game-toast';
+      toast.className = 'gt-toast';
       toast.setAttribute('role', 'status');
       toast.setAttribute('aria-live', 'polite');
       toast.innerHTML = '<span></span><b></b>';
       document.body.appendChild(toast);
     }
-    toast.className = `pw-game-toast is-${type}`;
+    toast.className = `gt-toast is-${type}`;
     toast.querySelector('span').innerHTML = iconSvg(type === 'error' ? 'warning' : type === 'success' ? 'trophy' : 'dice');
     toast.querySelector('b').textContent = message;
     requestAnimationFrame(() => toast.classList.add('show'));
@@ -235,7 +235,7 @@
 
   function hideCelebration() {
     const overlay = $('#comboCelebrateOverlay');
-    const card = overlay?.querySelector('.pw-game-celebration-card');
+    const card = overlay?.querySelector('.gt-celebrate-card');
     if (!overlay) return;
     window.clearTimeout(celebrationTimer);
     celebrationVisible = false;
@@ -249,17 +249,17 @@
     }, 220);
   }
 
-  // A full-screen overlay must always be dismissible: the button, a tap outside, or Escape.
-  $('#comboCelebrateOverlay')?.addEventListener('click', event => {
-    if (!celebrationVisible) return;
-    if (event.target.closest('[data-close-celebration]') || !event.target.closest('.pw-game-celebration-card')) hideCelebration();
+  // The reaction covers only the table, never the whole screen, and any tap on it
+  // (or Escape) puts the table back.
+  $('#comboCelebrateOverlay')?.addEventListener('click', () => {
+    if (celebrationVisible) hideCelebration();
   });
 
   function showNextCelebration() {
     if (celebrationVisible || !celebrationQueue.length) return;
     const score = celebrationQueue.shift();
     const overlay = $('#comboCelebrateOverlay');
-    const card = overlay?.querySelector('.pw-game-celebration-card');
+    const card = overlay?.querySelector('.gt-celebrate-card');
     const name = $('#celebrateComboName');
     const formula = $('#celebrateComboFormula');
     const total = $('#celebrateComboTotal');
@@ -280,12 +280,11 @@
       || (String(score.stage || '') === 'school' ? scored < 0 : scored <= 0);
     const outcome = failed ? 'negative' : 'positive';
     const gifPath = pickReactionGif(lastState, outcome, Number(score.user_id) === userId, Number(score.user_id));
-    owner.textContent = Number(score.user_id) === userId
-      ? `Вы записали: ${celebrationLabel(score)}`
-      : `${score.player_name || 'Игрок'} записал(а): ${celebrationLabel(score).toLowerCase()}`;
+    const label = tier === 'simple' ? '' : ` · ${celebrationLabel(score).toLowerCase()}`;
+    owner.textContent = (Number(score.user_id) === userId ? 'Ваш ход' : (score.player_name || 'Игрок')) + label;
     name.textContent = String(score.combination_name || 'Комбинация');
-    formula.textContent = buildCelebrationBreakdown(score);
-    total.textContent = formatNumber(score.points || 0);
+    formula.textContent = buildCelebrationBreakdown(score).replace(/-/g, '\u2212');
+    total.textContent = `${Number(score.points || 0) > 0 ? '+' : ''}${formatNumber(score.points || 0).replace('-', '\u2212')}`;
     if (gif) { if (gifPath) { gif.src = base + gifPath; gif.hidden = false; } else gif.hidden = true; }
     card.classList.remove('is-tier-high', 'is-tier-medium', 'is-tier-simple');
     card.classList.toggle('is-outcome-negative', outcome === 'negative');
@@ -372,6 +371,12 @@
       if (stateRequest === controller) stateRequest = null;
     }
   }
+  const maxPlayers = Math.max(2, Math.min(4, Number(root.dataset.maxPlayers || 2)));
+  const categoryLabels = {ones:'Единицы',twos:'Двойки',threes:'Тройки',fours:'Четвёрки',fives:'Пятёрки',sixes:'Шестёрки',poker:'Покер',four_kind:'Каре',full_house:'Фул-хаус',large_straight:'Длинный стрит',small_straight:'Короткий стрит',chance:'Любая'};
+  // A real minus sign: the hyphen from toLocaleString() reads as a dash next to big digits.
+  const num = value => formatNumber(value).replace('-', '\u2212');
+  const signed = value => `${Number(value) > 0 ? '+' : ''}${num(value)}`;
+  const initialOf = name => String(name || '?').trim().charAt(0).toUpperCase() || '?';
 
   function render(data) {
     const {room,players,scores,turn,rules}=data;
@@ -404,9 +409,8 @@
 
     setText('#roomName', room.name);
     setText('#roundNo', room.current_round);
-    setText('#roundTotal',room.total_rounds||12);
-    setText('#tableRoundFormat',room.total_rounds||12);
-    setText('#tableRuleset',room.ruleset==='classic_school'?'Только школа':room.ruleset==='legacy'?'Клубный формат':'Полная игра');
+    setText('#roundTotal', room.total_rounds || 12);
+    setText('#stageName', rules ? (Number(room.current_round) <= 6 ? 'Школа' : 'Комбинации') : 'Клубный формат');
     setText('#potValue', formatNumber(room.pot));
     setText('#activePlayersCount', data.active_count);
 
@@ -414,14 +418,12 @@
     renderDiceSkin(players, room);
     renderRoundHud(turn);
     renderDice(turn, myTurn);
-    renderCombination(turn,room.status,rules,myTurn);
-    renderControls(turn,myTurn,room.status,rules);
-    renderActivePlayer(activePlayers, room);
-    renderScoreRanking(players, room);
-    renderScoreTable(players,scores,room.total_rounds||12,rules,data.average_score||0);
-    renderMoveHistory(players, scores, room.current_round);
+    renderCombination(turn, room.status, rules, myTurn, currentPlayer);
+    renderControls(turn, myTurn, room.status, rules);
+    renderScoreTable(players, scores, room.total_rounds || 12, rules, data.average_score || 0, room);
+    renderMoveHistory(players, scores);
     renderWaitingLayer(data);
-    renderTurnStatus(activePlayers, room, myTurn);
+    renderTurnStatus(activePlayers, room, myTurn, turn);
     captureNewCelebrations(activePlayers, scores);
 
     if (botRolled) {
@@ -440,68 +442,39 @@
     if (element) element.textContent = String(value ?? '');
   }
 
-  function seatAssignment(players) {
-    const active = players.filter(player => !player.left);
-    const self = active.find(player => Number(player.user_id) === userId) || players.find(player => Number(player.user_id) === userId);
-    const others = active.filter(player => Number(player.user_id) !== userId).sort((a, b) => Number(a.seat_no) - Number(b.seat_no));
-    const assignment = {self: self || null, west: null, north: null, east: null};
-    if (others.length === 1) assignment.north = others[0];
-    if (others.length === 2) {
-      assignment.west = others[0];
-      assignment.east = others[1];
-    }
-    if (others.length >= 3) {
-      assignment.west = others[0];
-      assignment.north = others[1];
-      assignment.east = others[2];
-    }
-    return assignment;
-  }
-
+  // Players sit in one row in seat order. Each one is shown once: no separate
+  // "active player" card, ranking list or coin stacks repeating the same people.
   function renderSeats(players, room) {
-    const assignments = seatAssignment(players);
-    Object.entries(assignments).forEach(([position, player]) => {
-      const seat = document.querySelector(`[data-seat-position="${position}"]`);
-      if (!seat) return;
-      const trigger = seat.querySelector('.pw-seat-profile');
-      const avatar = seat.querySelector('.pw-seat-avatar');
-      const name = seat.querySelector('.pw-seat-copy strong');
-      const detail = seat.querySelector('.pw-seat-copy small');
-      const score = seat.querySelector('.pw-seat-score');
-      const stack = seat.querySelector('.pw-seat-stack b');
-      const status = seat.querySelector('.pw-seat-status');
-
-      if (!player) {
-        seat.className = `pw-player-seat seat-${position} is-empty`;
-        trigger.hidden = true;
-        trigger.removeAttribute('data-player-id');
-        name.textContent = 'Свободное место';
-        detail.textContent = 'Ожидание игрока';
-        score.textContent = '—';
-        stack.textContent = '0';
-        status.textContent = 'Свободно';
-        return;
-      }
-
+    const box = $('#playerSeats');
+    if (!box) return;
+    const seated = players.filter(player => !player.left).sort((a, b) => Number(a.seat_no) - Number(b.seat_no));
+    const empty = room.status === 'waiting' ? Math.max(0, maxPlayers - seated.length) : 0;
+    box.dataset.count = String(seated.length + empty);
+    box.innerHTML = '';
+    seated.forEach(player => {
       const active = room.status === 'playing' && Number(room.current_player_id) === Number(player.user_id);
       const isSelf = Number(player.user_id) === userId;
-      const initial = String(player.username || '?').trim().charAt(0).toUpperCase();
-      const league = player.league || {short: 'Новичок', class: 'bronze'};
-
-      seat.className = `pw-player-seat seat-${position}${active ? ' is-active' : ''}${isSelf ? ' is-self' : ''}${player.is_bot ? ' is-bot' : ''}${player.left ? ' is-left' : ''} league-${league.class || 'bronze'}`;
-      trigger.hidden = false;
-      trigger.dataset.playerId = String(player.user_id);
-      trigger.dataset.playerName = player.username;
-      trigger.dataset.mentionTarget = '#roomChatInput';
-      avatar.querySelector('b').textContent = initial;
-      avatar.querySelector('i').textContent = player.level;
+      const seat = document.createElement('article');
+      seat.className = `gt-seat${active ? ' is-active' : ''}${isSelf ? ' is-self' : ''}${player.is_bot ? ' is-bot' : ''}`;
+      seat.dataset.userId = String(player.user_id);
+      const tag = active ? (isSelf ? 'Ваш ход' : 'Ходит') : isSelf ? 'Вы' : player.is_bot ? 'Компьютер' : (player.league?.short || 'Игрок');
+      const total = Number(player.total_score || 0);
+      seat.innerHTML = `<span class="gt-avatar" aria-hidden="true">${escapeHtml(initialOf(player.username))}</span><span class="gt-seat-copy"><button class="gt-seat-name player-action-trigger" type="button" aria-haspopup="menu" aria-expanded="false"></button><span class="gt-seat-tag">${escapeHtml(tag)}</span></span><b class="gt-seat-score${total < 0 ? ' is-negative' : ''}" title="Очки">${num(total)}</b>`;
+      const name = seat.querySelector('.gt-seat-name');
       name.textContent = player.username;
+      name.dataset.playerId = String(player.user_id);
+      name.dataset.playerName = player.username;
+      name.dataset.mentionTarget = '#roomChatInput';
       applyNicknameStyle(name, player.nickname_style || {primary: player.nickname_color});
-      detail.textContent = `${player.is_bot ? 'Компьютер' : (league.short || 'Новичок')} · рейтинг ${formatNumber(player.rating)}`;
-      score.textContent = `${formatNumber(player.total_score)} оч.`;
-      stack.textContent = formatNumber(player.coins);
-      status.textContent = active ? (player.is_bot ? 'Ход соперника' : 'Ход игрока') : isSelf ? 'Вы за столом' : (player.is_bot ? 'Компьютер' : 'В игре');
+      box.appendChild(seat);
     });
+    for (let i = 0; i < empty; i += 1) {
+      const seat = document.createElement('article');
+      seat.className = 'gt-seat is-empty';
+      seat.innerHTML = '<span class="gt-avatar" aria-hidden="true">+</span><span class="gt-seat-copy"><span class="gt-seat-tag">Свободное место</span></span>';
+      box.appendChild(seat);
+    }
+    updateTurnRing();
   }
 
   function renderDiceSkin(players, room) {
@@ -522,160 +495,150 @@
 
   function renderRoundHud(turn) {
     const rollsUsed = Number(turn?.rolls_used || 0);
-    setText('#throwNo', rollsUsed);
     setText('#rollsLeft', Math.max(0, 3 - rollsUsed));
-    $$('.pw-throw-dots i').forEach((dot, index) => {
-      dot.classList.toggle('is-used', index < rollsUsed);
-      dot.classList.toggle('is-current', index === rollsUsed && rollsUsed < 3);
-    });
+    $$('.gt-roll-pips i').forEach((dot, index) => dot.classList.toggle('is-used', index < rollsUsed));
   }
 
   function renderDice(turn, myTurn) {
     const dice = turn?.dice || [0, 0, 0, 0, 0];
     const rollsUsed = Number(turn?.rolls_used || 0);
-    $$('.pw-die').forEach((button, index) => {
+    const canHold = Boolean(myTurn && turn && rollsUsed >= 1 && rollsUsed < 3);
+    $$('.gt-die').forEach((button, index) => {
       const value = Number(dice[index] || 0);
       const isHeld = Boolean(held[index]);
       button.dataset.value = String(value);
       button.classList.toggle('held', isHeld);
-      button.disabled = !myTurn || !turn || rollsUsed < 1 || rollsUsed >= 3;
-      button.querySelector('small').textContent = value < 1 ? 'Бросьте кость' : isHeld ? 'Нажмите, чтобы отпустить' : 'Нажмите, чтобы удержать';
-      button.setAttribute('aria-label', `Кость ${index + 1}: ${value || 'ещё не брошена'}${isHeld ? ', удержана' : ''}`);
+      button.disabled = !canHold;
+      button.setAttribute('aria-pressed', isHeld ? 'true' : 'false');
+      button.setAttribute('aria-label', `Кость ${index + 1}: ${value || 'ещё не брошена'}${isHeld ? ', оставлена' : ''}`);
     });
+    // One quiet line instead of a caption under every die, and only while it helps:
+    // the first holdable roll of a turn, before anything is held.
+    const hint = $('#diceHint');
+    if (hint) hint.hidden = !(canHold && rollsUsed === 1 && !held.some(Boolean));
   }
 
-  function categoryPattern(category) {
-    const fixed = {
-      poker:[6,6,6,6,6], four_kind:[6,6,6,6,5], full_house:[6,6,6,5,5],
-      large_straight:[2,3,4,5,6], small_straight:[1,2,3,4,1], chance:[1,3,3,6,4]
-    };
-    const school = {ones:1,twos:2,threes:3,fours:4,fives:5,sixes:6};
-    if (fixed[category.key]) return fixed[category.key];
-    if (school[category.key]) return [school[category.key],school[category.key],school[category.key],2,5];
-    return [1,2,3,4,5];
+  function categoryPoints(category, rules, rollsUsed) {
+    const points = Number(category.points || 0);
+    if (category.played) return {text: num(points), tone: points < 0 ? 'is-minus' : ''};
+    if (rollsUsed < 1) return {text: '—', tone: ''};
+    if (rules?.stage === 'school') return {text: signed(points), tone: points > 0 ? 'is-plus' : points < 0 ? 'is-minus' : 'is-even'};
+    return category.valid ? {text: signed(points), tone: 'is-plus'} : {text: '0', tone: ''};
   }
 
-  function renderCombination(turn,roomStatus,rules,myTurn) {
-    const categories=Array.isArray(rules?.categories)?rules.categories:[];
-    const available=categories.filter(item=>!item.played);
-    if(available.length && (!selectedCategory || !available.some(item=>item.key===selectedCategory))) {
-      const valid=available.find(item=>item.valid);
-      selectedCategory=(valid||available[0]).key;
+  function renderCombination(turn, roomStatus, rules, myTurn, currentPlayer) {
+    const categories = Array.isArray(rules?.categories) ? rules.categories : [];
+    const available = categories.filter(item => !item.played);
+    const rollsUsed = Number(turn?.rolls_used || 0);
+    if (available.length && (!selectedCategory || !available.some(item => item.key === selectedCategory))) {
+      const valid = available.find(item => item.valid);
+      selectedCategory = (valid || available[0]).key;
     }
-    if(!available.length) selectedCategory='';
-    const selected=available.find(item=>item.key===selectedCategory) || turn?.combination || null;
-    const playedCount=categories.filter(item=>item.played).length;
-    const stageLabel=rules?.stage_name || 'Текущая комбинация';
-    setText('#currentStageName',categories.length?`${stageLabel} · сыграно ${playedCount}/${categories.length}`:stageLabel);
-    const name=selected?.name || (roomStatus==='waiting'?'Ожидание старта':available.length?'Сделайте первый бросок':'Все категории этапа заполнены');
-    setText('#comboName',name);
-    setText('#comboDescription',selected ? (selected.description||comboDescriptions[selected.key]||'Категория готова к записи') : available.length?'Бросьте кости и выберите доступную строку таблицы':'Переход к следующему этапу выполняется автоматически');
-    const points=Number(selected?.points||0);
-    setText('#comboPoints',`${points>0?'+':''}${points}`);
-    const list=$('#categoryList');
-    if(!list)return;
-    const previousScroll=list.scrollLeft;
-    const fragment=document.createDocumentFragment();
-    list.innerHTML='';
-    if(!categories.length){list.innerHTML='<li class="is-placeholder"><span>Ожидание доступных категорий</span><b>—</b></li>';return;}
-    categories.forEach(category=>{
-      const item=document.createElement('li');
-      const played=Boolean(category.played);
-      const crossed=played && category.played_status==='cross';
-      item.dataset.comboKey=category.key;
-      item.dataset.categoryState=played?(crossed?'cross':'played'):'available';
-      item.className=[
-        category.key===selectedCategory&&!played?'is-current':'',
-        played?'is-played':'',
-        crossed?'is-crossed':'',
-        !played&&category.valid?'is-valid':'',
-        !played&&!category.valid?'is-zero':''
+    if (!available.length) selectedCategory = '';
+    const selected = available.find(item => item.key === selectedCategory) || null;
+    const playedCount = categories.filter(item => item.played).length;
+    const school = rules?.stage === 'school';
+    const owner = !myTurn && currentPlayer ? ` · ${currentPlayer.username}` : '';
+    setText('#categoriesTitle', (rules ? (school ? 'Школа' : 'Комбинации') : 'Комбинация') + owner);
+    setText('#categoriesProgress', categories.length ? `сыграно ${playedCount} из ${categories.length}` : '');
+    setText('#comboDescription', selected && myTurn ? (selected.description || comboDescriptions[selected.key] || '') : '');
+
+    const list = $('#categoryList');
+    if (!list) return;
+    list.innerHTML = '';
+    if (!categories.length) {
+      const text = roomStatus === 'waiting' ? 'Строки таблицы появятся после старта партии' : roomStatus === 'playing' ? 'Загружаем строки таблицы…' : 'Партия завершена';
+      list.innerHTML = `<li class="is-placeholder">${escapeHtml(text)}</li>`;
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    categories.forEach(category => {
+      const item = document.createElement('li');
+      const played = Boolean(category.played);
+      const crossed = played && category.played_status === 'cross';
+      const shown = categoryPoints(category, rules, rollsUsed);
+      item.dataset.comboKey = category.key;
+      item.className = [
+        myTurn && category.key === selectedCategory && !played ? 'is-current' : '',
+        played ? 'is-played' : '',
+        crossed ? 'is-crossed' : '',
+        !played && !school && category.valid && rollsUsed > 0 ? 'is-valid' : '',
+        shown.tone
       ].filter(Boolean).join(' ');
-      const values=categoryPattern(category).map(value=>`<i>${value}</i>`).join('');
-      const numericPoints=Number(category.points||0);
-      const score=played?String(numericPoints):(category.valid||rules?.stage==='school'?(numericPoints>0?'+':'')+numericPoints:'—');
-      const status=played?(crossed?'Прочерк':'Сыграно'):(category.valid?'Готово':'Доступно');
-      item.innerHTML=`<button type="button" aria-label="${escapeHtml(category.name)}: ${status}"><span class="pw-category-copy"><span class="pw-category-title"><strong>${escapeHtml(category.name)}</strong><em>${escapeHtml(status)}</em></span><span class="pw-mini-dice" aria-hidden="true">${values}</span><small>${escapeHtml(played?(crossed?'Комбинация закрыта без очков':`Записано за ${Number(category.rolls_used||0)||'—'} бросок`):(category.description||''))}</small></span><b>${score}</b></button>`;
-      const button=item.querySelector('button');
-      button.disabled=played||!myTurn||Number(turn?.rolls_used||0)<1;
-      if(!played) button.addEventListener('click',()=>{
-        selectedCategory=category.key;
-        renderCombination(turn,roomStatus,rules,myTurn);
-        renderControls(turn,myTurn,roomStatus,rules);
-        requestAnimationFrame(()=>document.querySelector(`[data-combo-key="${CSS.escape(category.key)}"]`)?.scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'}));
+      const status = played ? (crossed ? 'вычеркнута' : 'записана') : 'свободна';
+      item.innerHTML = `<button class="gt-cat" type="button" title="${escapeHtml(category.description || comboDescriptions[category.key] || '')}" aria-label="${escapeHtml(category.name)}: ${status}, ${escapeHtml(shown.text)}"><span class="gt-cat-name">${escapeHtml(category.name)}</span><span class="gt-cat-points">${escapeHtml(shown.text)}</span></button>`;
+      const button = item.querySelector('button');
+      button.disabled = played || !myTurn || rollsUsed < 1;
+      button.setAttribute('aria-pressed', category.key === selectedCategory && !played ? 'true' : 'false');
+      if (!played) button.addEventListener('click', () => {
+        selectedCategory = category.key;
+        renderCombination(turn, roomStatus, rules, myTurn, currentPlayer);
+        renderControls(turn, myTurn, roomStatus, rules);
+        if (lastState) renderScoreTable(lastState.players, lastState.scores, lastState.room.total_rounds || 12, lastState.rules, lastState.average_score || 0, lastState.room);
       });
       fragment.appendChild(item);
     });
     list.appendChild(fragment);
-    requestAnimationFrame(()=>{list.scrollLeft=previousScroll;});
   }
 
-  function renderControls(turn,myTurn,roomStatus,rules) {
-    const rollsUsed=Number(turn?.rolls_used||0);
-    const rollButton=$('#rollButton'),scoreButton=$('#scoreButton'),autoButton=$('#autoSelectButton');
-    const positiveButton=$('#positiveScoreButton'),negativeButton=$('#negativeScoreButton');
-    const needsCategory=Boolean(rules);
-    const selected=Array.isArray(rules?.categories)?rules.categories.find(item=>item.key===selectedCategory&&!item.played):null;
-    const expired=Boolean(turn && Number(turn.remaining_seconds)<=0);
-    const selectedPreview=Array.isArray(rules?.categories)?rules.categories.find(item=>item.key===selectedCategory&&!item.played):null;
-    const negativeAllowed=Boolean(selectedPreview && (rules?.stage==='school' ? Number(selectedPreview.points||0)<0 : true));
-    // A category that forbids a negative result must never leave the player stuck on "negative".
-    if(!negativeAllowed&&selectedOutcome==='negative')selectedOutcome='positive';
-    const invalidBeforeLast=Boolean(rules&&rules.stage==='poker'&&selected&&!selected.valid&&rollsUsed<3&&selectedOutcome==='positive');
-    if(rollButton)rollButton.disabled=roomStatus!=='playing'||!myTurn||rollsUsed>=3||expired;
-    if(scoreButton)scoreButton.disabled=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||(needsCategory&&!selectedCategory)||invalidBeforeLast||expired;
-    const outcomeLocked=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||(needsCategory&&!selectedCategory)||expired;
-    if(positiveButton){ positiveButton.classList.toggle('is-selected', selectedOutcome==='positive'); positiveButton.setAttribute('aria-pressed', String(selectedOutcome==='positive')); positiveButton.disabled=outcomeLocked; }
-    if(negativeButton){ negativeButton.classList.toggle('is-selected', selectedOutcome==='negative'); negativeButton.setAttribute('aria-pressed', String(selectedOutcome==='negative')); negativeButton.disabled=outcomeLocked||!negativeAllowed; }
-    if(autoButton)autoButton.disabled=roomStatus!=='playing'||!myTurn||!turn||rollsUsed<1||rollsUsed>=3||expired;
+  // One button records the result. The old Plus / Minus switch asked the player to
+  // pick an outcome the game can work out itself: in the school the points are what
+  // they are, and in the poker half an unmade combination can only be crossed out.
+  function renderControls(turn, myTurn, roomStatus, rules) {
+    const rollsUsed = Number(turn?.rolls_used || 0);
+    const rollButton = $('#rollButton'), scoreButton = $('#scoreButton'), autoButton = $('#autoSelectButton');
+    const expired = Boolean(turn && Number(turn.remaining_seconds) <= 0);
+    const playing = roomStatus === 'playing';
+    const selected = Array.isArray(rules?.categories) ? rules.categories.find(item => item.key === selectedCategory && !item.played) : null;
+    const crossing = Boolean(rules && rules.stage === 'poker' && selected && !selected.valid);
+    selectedOutcome = crossing ? 'negative' : 'positive';
+
+    if (rollButton) rollButton.disabled = !playing || !myTurn || rollsUsed >= 3 || expired;
+    if (autoButton) autoButton.disabled = !playing || !myTurn || !turn || rollsUsed < 1 || rollsUsed >= 3 || expired;
+    if (!scoreButton) return;
+    const canScore = playing && myTurn && Boolean(turn) && rollsUsed >= 1 && (!rules || Boolean(selected)) && !expired;
+    scoreButton.disabled = !canScore;
+    scoreButton.classList.toggle('is-cross', crossing && canScore);
+    scoreButton.classList.toggle('is-primary', canScore && rollsUsed >= 3);
+    const label = $('#scoreButtonLabel'), detail = $('#scoreButtonDetail');
+    if (!label || !detail) return;
+    if (!myTurn || !playing) { label.textContent = 'Записать'; detail.textContent = playing ? 'ход соперника' : '—'; return; }
+    if (rollsUsed < 1) { label.textContent = 'Записать'; detail.textContent = 'сначала бросьте'; return; }
+    if (rules && !selected) { label.textContent = 'Записать'; detail.textContent = 'выберите строку'; return; }
+    if (!rules) { label.textContent = 'Записать'; detail.textContent = 'результат броска'; return; }
+    if (crossing) { label.textContent = 'Вычеркнуть'; detail.textContent = `${selected.name} · 0`; return; }
+    label.textContent = `Записать ${signed(selected.points || 0)}`;
+    detail.textContent = selected.name;
   }
 
-  function renderActivePlayer(players, room) {
-    const player = players.find(item => Number(item.user_id) === userId) || players[0];
-    const card = $('#activePlayerCard');
-    if (!card || !player) return;
-    const active = room.status === 'playing' && Number(room.current_player_id) === userId;
-    const isSelf = Number(player.user_id) === userId;
-    const league = player.league || {short: 'Новичок'};
-    card.classList.toggle('is-active', active);
-    card.classList.toggle('is-self', isSelf);
-    card.querySelector('.pw-active-avatar b').textContent = String(player.username || '?').charAt(0).toUpperCase();
-    card.querySelector('.pw-active-avatar i').textContent = player.level;
-    const name = $('#activePlayerName');
-    name.textContent = player.username + (isSelf ? ' (Вы)' : '');
-    applyNicknameStyle(name, player.nickname_style || {primary: player.nickname_color});
-    setText('#activePlayerCaption', active ? 'Ваш ход' : room.status === 'playing' ? 'Ожидайте хода' : 'Вы за столом');
-    const leagueBox = $('#activePlayerLeague');
-    leagueBox.innerHTML = iconSvg('league') + escapeHtml(league.short || 'Новичок');
-    setText('#activePlayerRating', formatNumber(player.rating));
-    updateTurnRing(active);
-  }
-
-  function updateTurnRing(activeOverride = null) {
-    const ring = $('#activeTurnRing');
+  function updateTurnRing() {
+    const state = lastState;
     const label = $('#turnTimerLabel');
-    if (!ring || !label) return;
-    const active = activeOverride ?? Boolean(lastState?.room?.status === 'playing' && Number(lastState?.room?.current_player_id) === userId);
-    ring.classList.toggle('is-active', active);
-    if (!active) {
-      ring.style.setProperty('--turn-progress', '0deg');
-      label.textContent = '—';
+    const seat = $('.gt-seat.is-active');
+    const playing = state?.room?.status === 'playing';
+    const banner = $('#turnBanner');
+    if (!playing) {
+      if (label) label.textContent = '';
+      banner?.classList.remove('is-urgent');
       return;
     }
     const nowOnServer = Date.now() + serverClockOffsetMs;
     const remaining = turnDeadlineMs > 0
       ? Math.max(0, Math.ceil((turnDeadlineMs - nowOnServer) / 1000))
       : Math.max(0, turnDisplaySeconds - Math.floor((Date.now() - turnVisualStartedAt) / 1000));
-    const progress = Math.max(0, remaining / turnDisplaySeconds) * 360;
-    ring.style.setProperty('--turn-progress', `${progress}deg`);
-    label.textContent = `${remaining}с`;
-    ring.classList.toggle('is-urgent', remaining > 0 && remaining <= 8);
+    const urgent = remaining > 0 && remaining <= 10;
+    if (label) label.textContent = `${remaining} с`;
+    banner?.classList.toggle('is-urgent', urgent);
+    if (seat) {
+      seat.querySelector('.gt-avatar')?.style.setProperty('--turn-progress', `${Math.max(0, remaining / turnDisplaySeconds) * 360}deg`);
+      seat.classList.toggle('is-urgent', urgent);
+    }
+    const mine = Number(state.room.current_player_id) === userId;
     if (remaining <= 0) {
-      $('#rollButton') && ($('#rollButton').disabled = true);
-      $('#scoreButton') && ($('#scoreButton').disabled = true);
-      $('#autoSelectButton') && ($('#autoSelectButton').disabled = true);
-      const status=$('#turnStatus');
-      if(status && Number(lastState?.room?.current_player_id)===userId) status.textContent='Время хода истекло. Сервер автоматически записывает лучший доступный результат…';
+      if (mine) {
+        ['#rollButton', '#scoreButton', '#autoSelectButton'].forEach(id => { const node = $(id); if (node) node.disabled = true; });
+        setText('#turnStatus', 'Время вышло — сервер записывает лучший доступный результат…');
+      }
       if (!timeoutRefreshPending) {
         timeoutRefreshPending = true;
         window.setTimeout(() => loadState(), 350);
@@ -683,73 +646,89 @@
     }
   }
 
-  function renderScoreRanking(players, room) {
-    const box = $('#scoreRanking');
-    if (!box) return;
-    const sorted = [...players].sort((a, b) => Number(b.total_score) - Number(a.total_score) || Number(a.seat_no) - Number(b.seat_no));
-    box.innerHTML = '';
-    sorted.forEach((player, index) => {
-      const row = document.createElement('article');
-      const active = room.status === 'playing' && Number(room.current_player_id) === Number(player.user_id);
-      row.className = `pw-score-rank-row${active ? ' is-active' : ''}${player.left ? ' is-left' : ''}`;
-      row.innerHTML = `<span class="pw-score-place">${index + 1}</span><span class="pw-score-mini-avatar">${escapeHtml(String(player.username || '?').charAt(0).toUpperCase())}</span><button class="player-action-trigger" type="button" aria-haspopup="menu" aria-expanded="false"><b></b><small></small></button><strong>${formatNumber(player.total_score)}</strong>`;
-      const trigger = row.querySelector('button');
-      trigger.dataset.playerId = String(player.user_id);
-      trigger.dataset.playerName = player.username;
-      trigger.dataset.mentionTarget = '#roomChatInput';
-      const name = trigger.querySelector('b');
-      name.textContent = player.username + (Number(player.user_id) === userId ? ' (Вы)' : '');
-      applyNicknameStyle(name, player.nickname_style || {primary: player.nickname_color});
-      trigger.querySelector('small').textContent = player.league?.short || 'Новичок';
-      box.appendChild(row);
-    });
-  }
-
-  function renderScoreTable(players,scores,totalRounds,rules,averageScore) {
-    const table=$('#scoreTable');if(!table)return;table.innerHTML='';
-    const columns=`128px repeat(${players.length},minmax(64px,1fr))`;
-    const head=document.createElement('div');head.className='score-row score-head';head.style.gridTemplateColumns=columns;head.append(cell(rules?'Категория':'Раунд'));
-    players.forEach(player=>{const item=cell(player.username);applyNicknameStyle(item,player.nickname_style||{primary:player.nickname_color});head.append(item);});table.appendChild(head);
-    if(rules&&Array.isArray(rules.plan)) {
-      const labels={ones:'Единицы',twos:'Двойки',threes:'Тройки',fours:'Четвёрки',fives:'Пятёрки',sixes:'Шестёрки',poker:'Покер',four_kind:'Каре',full_house:'Фул-хаус',large_straight:'Длинный стрит',small_straight:'Короткий стрит',chance:'Любая'};
-      rules.plan.forEach((key,index)=>{const row=document.createElement('div');row.className=`score-row ${index===6?'stage-divider':''}`;row.style.gridTemplateColumns=columns;row.append(cell(labels[key]||key));players.forEach(player=>{const score=scores.find(item=>item.category_key===key&&Number(item.user_id)===Number(player.user_id));const item=cell(score?(Number(score.points)===0&&score.stage==='poker'?'—':String(score.points)):'—');if(score)item.title=`${score.combination_name} · ${score.rolls_used} бросок`;row.append(item);});table.appendChild(row);});
-
+  function renderScoreTable(players, scores, totalRounds, rules, averageScore, room) {
+    const table = $('#scoreTable');
+    if (!table) return;
+    table.innerHTML = '';
+    const columns = `minmax(92px, 1.4fr) repeat(${players.length}, minmax(44px, 1fr))`;
+    const activeIndex = players.findIndex(player => room?.status === 'playing' && Number(player.user_id) === Number(room.current_player_id));
+    const makeRow = (className, first, cells) => {
+      const row = document.createElement('div');
+      row.className = `gt-sheet-row ${className}`.trim();
+      row.style.gridTemplateColumns = columns;
+      row.append(cell(first));
+      cells.forEach((node, index) => { if (index === activeIndex) node.classList.add('is-active-col'); row.append(node); });
+      table.appendChild(row);
+      return row;
+    };
+    makeRow('gt-sheet-head', '', players.map(player => {
+      const item = cell(Number(player.user_id) === userId ? 'Вы' : player.username);
+      item.title = player.username;
+      if (Number(player.user_id) !== userId) applyNicknameStyle(item, player.nickname_style || {primary: player.nickname_color});
+      return item;
+    }));
+    const scoreCell = score => {
+      if (!score) { const item = cell('·'); item.classList.add('is-empty'); return item; }
+      const crossed = String(score.result_mode || '') === 'negative' && score.stage === 'poker';
+      const item = cell(crossed ? '—' : num(score.points));
+      if (Number(score.points) < 0) item.classList.add('is-minus');
+      item.title = `${score.combination_name} · ${score.rolls_used} бросок`;
+      return item;
+    };
+    if (rules && Array.isArray(rules.plan)) {
+      rules.plan.forEach((key, index) => {
+        if (index === 0) makeRow('gt-sheet-section', 'Школа', players.map(() => cell('')));
+        if (index === 6) makeRow('gt-sheet-section', 'Комбинации', players.map(() => cell('')));
+        makeRow(key === selectedCategory && Number(room?.current_player_id) === userId ? 'is-current-row' : '', categoryLabels[key] || key, players.map(player =>
+          scoreCell(scores.find(item => item.category_key === key && Number(item.user_id) === Number(player.user_id)))));
+      });
     } else {
-      for(let round=1;round<=totalRounds;round+=1){const row=document.createElement('div');row.className='score-row';row.style.gridTemplateColumns=columns;row.append(cell(String(round)));players.forEach(player=>{const score=scores.find(item=>Number(item.round_no)===round&&Number(item.user_id)===Number(player.user_id));const item=cell(score?String(score.points):'—');if(score)item.title=score.combination_name;row.append(item);});table.appendChild(row);}
+      for (let round = 1; round <= totalRounds; round += 1) {
+        makeRow('', `Раунд ${round}`, players.map(player => scoreCell(scores.find(item => Number(item.round_no) === round && Number(item.user_id) === Number(player.user_id)))));
+      }
     }
-    const total=document.createElement('div');total.className='score-row score-total';total.style.gridTemplateColumns=columns;total.append(cell('Итого'));players.forEach(player=>total.append(cell(formatNumber(player.total_score))));table.appendChild(total);
-    if(Number.isFinite(Number(averageScore))&&players.length>1){const avg=document.createElement('div');avg.className='score-row score-average';avg.style.gridTemplateColumns=columns;avg.append(cell('От среднего'));players.forEach(player=>{const delta=Number(player.total_score)-Number(averageScore);avg.append(cell(`${delta>0?'+':''}${delta.toFixed(delta%1?1:0)}`));});table.appendChild(avg);}
+    makeRow('gt-sheet-total', 'Итого', players.map(player => {
+      const item = cell(num(player.total_score));
+      if (Number(player.total_score) < 0) item.classList.add('is-minus');
+      return item;
+    }));
+    if (Number.isFinite(Number(averageScore)) && players.length > 1) {
+      makeRow('gt-sheet-average', 'От среднего', players.map(player => {
+        const delta = Number(player.total_score) - Number(averageScore);
+        const item = cell(`${delta > 0 ? '+' : ''}${delta.toFixed(delta % 1 ? 1 : 0).replace('-', '\u2212').replace('.', ',')}`);
+        if (delta > 0) item.classList.add('is-plus'); else if (delta < 0) item.classList.add('is-minus');
+        return item;
+      }));
+    }
   }
 
-  function renderMoveHistory(players, scores, currentRound) {
+  function renderMoveHistory(players, scores) {
     const box = $('#moveHistory');
     if (!box) return;
-    setText('#historyRoundLabel', `Раунд ${currentRound || '—'}`);
     const playerMap = new Map(players.map(player => [Number(player.user_id), player]));
     const history = [...scores].sort((a, b) => {
       const dateA = Date.parse(String(a.created_at || '').replace(' ', 'T')) || 0;
       const dateB = Date.parse(String(b.created_at || '').replace(' ', 'T')) || 0;
       return dateB - dateA || Number(b.round_no) - Number(a.round_no);
-    }).slice(0, 7);
+    }).slice(0, 24);
     box.innerHTML = '';
     if (!history.length) {
-      box.innerHTML = '<p>История появится после первого завершённого хода.</p>';
+      box.innerHTML = '<p class="gt-empty">История появится после первого хода.</p>';
       return;
     }
     history.forEach(score => {
       const player = playerMap.get(Number(score.user_id));
       if (!player) return;
       const item = document.createElement('article');
-      const createdAt = String(score.created_at || '');
-      const time = createdAt ? new Date(createdAt.replace(' ', 'T')).toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'}) : `Р.${score.round_no}`;
-      item.innerHTML = `<span>${escapeHtml(String(player.username || '?').charAt(0).toUpperCase())}</span><div><button class="player-action-trigger" type="button" aria-haspopup="menu" aria-expanded="false"><b></b></button><p>записал <em>${escapeHtml(score.combination_name)}</em>${Number(score.auto_scored)===1?' <mark>авто</mark>':''} · ${formatNumber(score.points)} оч.</p></div><time>${escapeHtml(time)}</time>`;
+      item.className = 'gt-history-item';
+      const points = Number(score.points || 0);
+      item.innerHTML = `<button class="player-action-trigger" type="button" aria-haspopup="menu" aria-expanded="false"></button><p>Р.${Number(score.round_no)} · ${escapeHtml(score.combination_name)}${Number(score.auto_scored) === 1 ? ' <mark>авто</mark>' : ''}</p><strong class="${points < 0 ? 'is-minus' : ''}">${num(points)}</strong>`;
       const trigger = item.querySelector('button');
+      trigger.textContent = player.username;
       trigger.dataset.playerId = String(player.user_id);
       trigger.dataset.playerName = player.username;
       trigger.dataset.mentionTarget = '#roomChatInput';
-      const name = trigger.querySelector('b');
-      name.textContent = player.username;
-      applyNicknameStyle(name, player.nickname_style || {primary: player.nickname_color});
+      applyNicknameStyle(trigger, player.nickname_style || {primary: player.nickname_color});
       box.appendChild(item);
     });
   }
@@ -761,8 +740,10 @@
     layer.hidden = !waiting;
     if (!waiting) return;
     const enoughPlayers = Number(data.active_count) >= 2;
-    setText('#waitingTitle', enoughPlayers ? 'Стол готов к началу' : 'Ожидаем игроков');
-    setText('#waitingText', enoughPlayers ? 'Создатель стола может запустить партию. Можно пригласить ещё друзей, пока есть места.' : 'Для старта требуется минимум два участника. Пригласите друга или дождитесь игрока из лобби.');
+    setText('#waitingTitle', enoughPlayers ? 'Стол готов к игре' : 'Ожидаем игроков');
+    setText('#waitingText', enoughPlayers
+      ? (Number(data.room.creator_id) === userId ? 'Можно начинать. Пока есть места, можно позвать ещё друзей.' : 'Ждём, когда создатель стола начнёт партию.')
+      : 'Нужен ещё хотя бы один игрок. Позовите друга или дождитесь игрока из лобби.');
     const start = $('#startGame');
     if (start) {
       start.hidden = false;
@@ -771,23 +752,34 @@
     }
   }
 
-  function renderTurnStatus(players, room, myTurn) {
+  function renderTurnStatus(players, room, myTurn, turn) {
+    const banner = $('#turnBanner');
+    const title = $('#turnTitle');
     const status = $('#turnStatus');
-    if (!status) return;
+    if (!banner || !title || !status) return;
     const currentPlayer = players.find(player => Number(player.user_id) === Number(room.current_player_id));
-    status.className = 'pw-turn-status';
-    if (room.status === 'waiting') status.textContent = 'Стол готовится к началу партии.';
-    else if (room.status === 'playing' && myTurn) {
-      status.textContent = 'Ваш ход: бросьте кости, выберите удерживаемые и зафиксируйте результат.';
-      status.classList.add('is-your-turn');
-    } else if (room.status === 'playing' && currentPlayer?.is_bot) {
-      const rollsUsed = Number(lastState?.turn?.rolls_used || 0);
-      if (rollsUsed < 1) status.textContent = `${currentPlayer.username} обдумывает первый бросок…`;
-      else if (rollsUsed < 3) status.textContent = `${currentPlayer.username} бросил кости (${rollsUsed}/3), удерживает выгодные и готовит следующий бросок…`;
-      else status.textContent = `${currentPlayer.username} завершил третий бросок и выбирает лучшую комбинацию…`;
-    } else if (room.status === 'playing') status.textContent = `Ход игрока ${currentPlayer?.username || '…'}`;
-    else if (room.status === 'cancelled') status.textContent = 'Партия отменена. Ставки возвращены.';
-    else status.textContent = 'Партия завершена.';
+    const rollsUsed = Number(turn?.rolls_used || 0);
+    const timer = ' · <b id="turnTimerLabel"></b>';
+    banner.classList.toggle('is-mine', room.status === 'playing' && myTurn);
+    if (room.status === 'waiting') {
+      title.textContent = 'Ожидание старта';
+      status.textContent = '';
+    } else if (room.status === 'playing' && myTurn) {
+      title.textContent = 'Ваш ход';
+      const step = rollsUsed < 1 ? 'Бросьте кости' : rollsUsed < 3 ? `Бросок ${rollsUsed} из 3` : 'Броски закончились — запишите результат';
+      status.innerHTML = escapeHtml(step) + timer;
+    } else if (room.status === 'playing') {
+      title.textContent = `Ходит ${currentPlayer?.username || 'соперник'}`;
+      const step = rollsUsed < 1 ? (currentPlayer?.is_bot ? 'думает…' : 'готовится к броску') : rollsUsed < 3 ? `бросок ${rollsUsed} из 3` : 'выбирает строку';
+      status.innerHTML = escapeHtml(step) + timer;
+    } else if (room.status === 'cancelled') {
+      title.textContent = 'Партия отменена';
+      status.textContent = 'Ставки возвращены.';
+    } else {
+      title.textContent = 'Партия завершена';
+      status.textContent = '';
+    }
+    updateTurnRing();
   }
 
   function cell(text) {
@@ -801,7 +793,7 @@
     if (dice.length !== 5 || dice.some(value => value < 1)) return;
     const counts=new Map();dice.forEach(value=>counts.set(value,(counts.get(value)||0)+1));
     const schoolFaces={ones:1,twos:2,threes:3,fours:4,fives:5,sixes:6};
-    if(schoolFaces[selectedCategory]){const face=schoolFaces[selectedCategory];held=dice.map(value=>value===face);heldDirty=true;renderDice(lastState.turn,true);showToast('Удержаны кости выбранной строки школы.','success');return;}
+    if(schoolFaces[selectedCategory]){const face=schoolFaces[selectedCategory];held=dice.map(value=>value===face);heldDirty=true;renderDice(lastState.turn,true);showToast('Оставлены кости для выбранной строки.','success');return;}
     const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0]);
     if(selectedCategory==='poker'||selectedCategory==='four_kind'){
       const target=ranked[0]?.[0];held=dice.map(value=>value===target);
@@ -819,10 +811,10 @@
     }
     heldDirty = true;
     renderDice(lastState.turn, true);
-    showToast('Подсказка выбрала наиболее перспективные кости.', 'success');
+    showToast('Подсказка оставила самые перспективные кости.', 'success');
   }
 
-  $$('.pw-die').forEach(button => {
+  $$('.gt-die').forEach(button => {
     button.addEventListener('click', () => {
       if (button.disabled) return;
       const index = Number(button.dataset.dieIndex);
@@ -836,7 +828,7 @@
 
   function beginDiceRollAnimation() {
     const tray=$('#diceArea');tray?.classList.add('is-rolling');
-    $$('.pw-die:not(.held)').forEach((die,index)=>{
+    $$('.gt-die:not(.held)').forEach((die,index)=>{
       die.style.setProperty('--roll-delay',`${index*34}ms`);
       die.style.setProperty('--roll-x',`${(Math.random()*34-17).toFixed(1)}px`);
       die.style.setProperty('--roll-r',`${Math.round(300+Math.random()*520)}deg`);
@@ -845,8 +837,8 @@
   }
   function finishDiceRollAnimation(){
     const tray=$('#diceArea');tray?.classList.remove('is-rolling');tray?.classList.add('has-landed');
-    $$('.pw-die').forEach(die=>{die.classList.remove('rolling');die.classList.add('is-settling');});
-    window.setTimeout(()=>{$$('.pw-die').forEach(die=>die.classList.remove('is-settling'));tray?.classList.remove('has-landed');},420);
+    $$('.gt-die').forEach(die=>{die.classList.remove('rolling');die.classList.add('is-settling');});
+    window.setTimeout(()=>{$$('.gt-die').forEach(die=>die.classList.remove('is-settling'));tray?.classList.remove('has-landed');},420);
   }
 
   $('#rollButton')?.addEventListener('click', async () => {
@@ -875,23 +867,18 @@
     }
   });
 
-  $('#positiveScoreButton')?.addEventListener('click', () => {
-    selectedOutcome='positive';
-    renderControls(lastState?.turn, true, lastState?.room?.status, lastState?.rules);
-  });
-  $('#negativeScoreButton')?.addEventListener('click', () => {
-    selectedOutcome='negative';
-    renderControls(lastState?.turn, true, lastState?.room?.status, lastState?.rules);
-  });
-
   $('#scoreButton')?.addEventListener('click', async () => {
     const button = $('#scoreButton');
     if (!button || button.disabled) return;
+    const rules = lastState?.rules;
+    const selected = Array.isArray(rules?.categories) ? rules.categories.find(item => item.key === selectedCategory && !item.played) : null;
+    // Crossing out with rolls still in hand is final and easy to hit by accident.
+    if (selectedOutcome === 'negative' && selected && Number(lastState?.turn?.rolls_used || 0) < 3
+      && !window.confirm(`Вычеркнуть «${selected.name}»? В строку запишется 0, а броски ещё остались.`)) return;
     button.disabled = true;
     try {
       await api('/api/game_score.php', {method: 'POST', body:JSON.stringify({room_id:roomId,category_key:selectedCategory,result_mode:selectedOutcome})});
       held=[false,false,false,false,false];heldDirty=false;selectedCategory='';selectedOutcome='positive';
-      showToast('Очки записаны. Ход передан следующему игроку.', 'success');
       await loadState();
     } catch (error) {
       showToast(error.message, 'error');
@@ -904,7 +891,7 @@
     button.disabled = true;
     try {
       await api('/api/room_start.php', {method: 'POST', body:JSON.stringify({room_id:roomId})});
-      showToast('Партия началась. Удачи за столом!', 'success');
+      showToast('Партия началась. Удачи!', 'success');
       await loadState();
     } catch (error) {
       showToast(error.message, 'error');
@@ -914,9 +901,11 @@
 
   async function leaveCurrentRoom() {
     const playing = lastState?.room?.status === 'playing';
+    const finished = ['finished', 'cancelled'].includes(String(lastState?.room?.status || ''));
+    if (finished) { location.href = base + '/lobby.php'; return; }
     const message = playing
-      ? `Покинуть начавшуюся партию? Вы потеряете ставку и заплатите дополнительный штраф ${leavePenaltyPercent}% ставки.`
-      : 'Выйти из ожидающего стола и вернуться в лобби?';
+      ? `Покинуть начавшуюся партию? Вы потеряете ставку и заплатите штраф ${leavePenaltyPercent}% ставки.`
+      : 'Выйти из стола и вернуться в лобби?';
     if (!window.confirm(message)) return;
     try {
       const result = await api('/api/room_leave.php', {method: 'POST', body:JSON.stringify({room_id:roomId})});
@@ -934,15 +923,15 @@
     const list=$('#inviteFriendList');
     if(!modal||!list)return;
     openGameModal('#inviteFriendModal');
-    list.innerHTML='<div class="pw-invite-loading">Загружаем список друзей…</div>';
+    list.innerHTML='<div class="gt-empty">Загружаем список друзей…</div>';
     try {
       const data=await api('/api/room_invite.php',{method:'POST',body:JSON.stringify({action:'list',room_id:roomId})});
       list.innerHTML='';
-      if(!data.friends?.length){list.innerHTML='<div class="pw-invite-empty">В списке друзей пока нет игроков, которых можно пригласить.</div>';return;}
+      if(!data.friends?.length){list.innerHTML='<div class="gt-empty">Пока некого пригласить: добавьте игроков в друзья.</div>';return;}
       data.friends.forEach(friend=>{
         const row=document.createElement('article');
-        row.className='pw-invite-friend-row'+(friend.available?'':' is-disabled');
-        row.innerHTML=`<span>${escapeHtml(friend.username.charAt(0).toUpperCase())}</span><div><b>${escapeHtml(friend.username)}</b><small>${friend.online?'Онлайн':'Не в сети'} · ур. ${friend.level} · рейтинг ${formatNumber(friend.rating)}</small>${friend.reason?`<em>${escapeHtml(friend.reason)}</em>`:''}</div><button class="btn btn-primary btn-small" type="button" ${friend.available?'':'disabled'}>Пригласить</button>`;
+        row.className='gt-invite-row'+(friend.available?'':' is-disabled');
+        row.innerHTML=`<span class="gt-avatar" aria-hidden="true">${escapeHtml(initialOf(friend.username))}</span><div><b>${escapeHtml(friend.username)}</b><small>${friend.online?'онлайн':'не в сети'} · ур. ${Number(friend.level)}</small>${friend.reason?`<em>${escapeHtml(friend.reason)}</em>`:''}</div><button class="gt-btn gt-btn-roll" type="button" ${friend.available?'':'disabled'}>Позвать</button>`;
         row.querySelector('button').addEventListener('click',async event=>{
           const button=event.currentTarget;button.disabled=true;
           try{const result=await api('/api/room_invite.php',{method:'POST',body:JSON.stringify({action:'send',room_id:roomId,friend_id:friend.id})});showToast(result.message,'success');button.textContent='Отправлено';}
@@ -950,25 +939,19 @@
         });
         list.appendChild(row);
       });
-    } catch(error) { list.innerHTML=`<div class="pw-invite-empty">${escapeHtml(error.message)}</div>`; }
+    } catch(error) { list.innerHTML=`<div class="gt-empty">${escapeHtml(error.message)}</div>`; }
   }
   $('#inviteFriendButton')?.addEventListener('click',openInviteFriends);
-  $$('[data-close-invite-friends]').forEach(button=>button.addEventListener('click',()=>{$('#inviteFriendModal').hidden=true;lastModalOpener?.focus();}));
-  $('#inviteFriendModal')?.addEventListener('click',event=>{if(event.target.id==='inviteFriendModal')event.currentTarget.hidden=true;});
-
-  $('#roundTableToggle')?.addEventListener('click', event => {
-    const drawer = $('#roundScoreDrawer');
-    const open = drawer.hidden;
-    drawer.hidden = !open;
-    event.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
-    event.currentTarget.textContent = open ? 'Скрыть раунды' : 'По раундам';
-  });
+  $$('[data-close-invite-friends]').forEach(button=>button.addEventListener('click',()=>closeGameModal('#inviteFriendModal')));
+  $('#inviteFriendModal')?.addEventListener('click',event=>{if(event.target.id==='inviteFriendModal')closeGameModal('#inviteFriendModal');});
 
   $('#rulesButton')?.addEventListener('click', event => openGameModal('#rulesModal', event.currentTarget));
-  $$('[data-close-rules]').forEach(button => button.addEventListener('click', () => { $('#rulesModal').hidden = true; lastModalOpener?.focus(); }));
-  $('#rulesModal')?.addEventListener('click', event => { if (event.target.id === 'rulesModal') event.currentTarget.hidden = true; });
+  $$('[data-open-rules]').forEach(button => button.addEventListener('click', () => { closeTableMenu(); openGameModal('#rulesModal', menuToggle); }));
+  $$('[data-close-rules]').forEach(button => button.addEventListener('click', () => closeGameModal('#rulesModal')));
+  $('#rulesModal')?.addEventListener('click', event => { if (event.target.id === 'rulesModal') closeGameModal('#rulesModal'); });
 
   $('#fullscreenButton')?.addEventListener('click', async () => {
+    closeTableMenu();
     try {
       if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
       else await document.exitFullscreen();
@@ -986,12 +969,12 @@
 
     if (data.room.status === 'cancelled') {
       title.textContent = 'Партия отменена';
-      text.textContent = 'Администратор закрыл стол. Активным игрокам возвращены ставки.';
+      text.textContent = 'Администратор закрыл стол. Ставки возвращены.';
     } else if (data.room.finish_reason === 'abandonment') {
       const won = data.winner_ids.includes(userId);
       title.textContent = won ? 'Победа без боя' : 'Партия завершена';
       text.textContent = won
-        ? 'Соперник покинул стол. Ваша ставка возвращена, компенсация: ' + formatNumber(data.my_abandonment_reward || 0) + ' монет.'
+        ? 'Соперник покинул стол. Ставка возвращена, компенсация: ' + formatNumber(data.my_abandonment_reward || 0) + ' монет.'
         : 'Партия завершена из-за досрочного выхода игрока.';
     } else {
       const won = data.winner_ids.includes(userId);
@@ -999,15 +982,15 @@
       title.textContent = won ? 'Победа!' : 'Партия завершена';
       const average=Number(data.average_score||0);
       const me=data.players.find(player=>Number(player.user_id)===userId);const delta=Number(me?.total_score||0)-average;
-      text.textContent=(won?'Вы набрали лучший результат и получили свою долю банка.':'Победитель: '+names+'. Попробуйте взять реванш.')+` Среднее за столом: ${formatNumber(average)}; ваш результат: ${delta>=0?'+':''}${formatNumber(delta)}.`;
+      text.textContent=(won?'Лучший результат за столом — ваша доля банка начислена.':'Победитель: '+names+'.')+` Ваш итог от среднего: ${delta>=0?'+':''}${formatNumber(delta)}.`;
     }
 
     standings.innerHTML = '';
     [...data.players].sort((a, b) => Number(b.total_score) - Number(a.total_score)).forEach((player, index) => {
       const item = document.createElement('div');
-      item.innerHTML = `<span>${index + 1}</span><b></b><strong>${formatNumber(player.total_score)} оч.</strong>`;
+      item.innerHTML = `<span>${index + 1}</span><b></b><strong>${formatNumber(player.total_score)}</strong>`;
       const name = item.querySelector('b');
-      name.textContent = player.username + (Number(player.user_id) === userId ? ' (Вы)' : '');
+      name.textContent = player.username + (Number(player.user_id) === userId ? ' (вы)' : '');
       applyNicknameStyle(name, player.nickname_style || {primary: player.nickname_color});
       standings.appendChild(item);
     });
@@ -1036,13 +1019,14 @@
       let newestId = lastChatId;
       let shouldNotify = false;
 
+      if (!data.messages.length) box.innerHTML = '<p class="gt-empty">Сообщений пока нет. Поздоровайтесь!</p>';
       data.messages.forEach(message => {
         const messageId = Number(message.id || 0);
         newestId = Math.max(newestId, messageId);
         if (chatInitialized && messageId > lastChatId && Number(message.user_id) !== userId) shouldNotify = true;
         const item = document.createElement('article');
-        item.className = 'chat-message pw-table-chat-message';
-        item.innerHTML = `<span class="pw-chat-avatar">${escapeHtml(String(message.username || '?').charAt(0).toUpperCase())}</span><div><header><button class="chat-profile-link player-action-trigger" type="button" aria-haspopup="menu" aria-expanded="false"></button><time></time></header><p></p></div>`;
+        item.className = 'chat-message gt-chat-msg';
+        item.innerHTML = `<header><button class="chat-profile-link player-action-trigger" type="button" aria-haspopup="menu" aria-expanded="false"></button><time></time></header><p></p>`;
         const name = item.querySelector('button');
         name.textContent = message.username;
         name.dataset.playerId = String(message.user_id);
@@ -1054,10 +1038,13 @@
         box.appendChild(item);
       });
 
-      if (shouldNotify) playChatSound();
+      if (shouldNotify) {
+        playChatSound();
+        if (!chatIsVisible()) setChatUnread(true);
+      }
       lastChatId = newestId;
       chatInitialized = true;
-      if (nearBottom) box.scrollTop = box.scrollHeight;
+      if (nearBottom || !chatIsVisible()) box.scrollTop = box.scrollHeight;
     } catch (error) {
       if (error.name !== 'AbortError') console.warn('Poker Wars chat:', error);
     } finally {
@@ -1109,7 +1096,7 @@
     button.setAttribute('aria-pressed', soundEnabled ? 'true' : 'false');
     button.classList.toggle('is-muted', !soundEnabled);
     const label = button.querySelector('span');
-    if (label) label.textContent = soundEnabled ? 'Эффекты' : 'Без эффектов';
+    if (label) label.textContent = soundEnabled ? 'Звуки: включены' : 'Звуки: выключены';
     const use = button.querySelector('use');
     if (use) use.setAttribute('href', `${base}/assets/icons.svg#icon-${soundEnabled ? 'sound' : 'muted'}`);
   }
@@ -1126,8 +1113,8 @@
     const label = button.querySelector('span');
     if (label) {
       label.textContent = playing
-        ? 'Музыка включена'
-        : (musicEnabled ? 'Музыка после касания' : 'Включить музыку');
+        ? 'Музыка: играет'
+        : (musicEnabled ? 'Музыка: после касания' : 'Музыка: выключена');
     }
   }
 
@@ -1307,12 +1294,77 @@
     return String(value ?? '').replace(/[&<>'"]/g, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;'}[character]));
   }
 
+  // ───── Panel: score sheet, chat and moves are tabs of one panel; on narrow screens a sheet ─────
+  const compactQuery = window.matchMedia('(max-width: 1099px)');
+  const sidePanel = $('#sidePanel');
+  const sheetBackdrop = $('.gt-sheet-backdrop');
+  let activeTab = 'score';
+  let sheetOpen = false;
+
+  function chatIsVisible() {
+    return activeTab === 'chat' && (!compactQuery.matches || sheetOpen) && !document.hidden;
+  }
+  function setChatUnread(on) {
+    $$('[data-chat-unread]').forEach(dot => { dot.hidden = !on; });
+  }
+  function selectTab(name) {
+    activeTab = name;
+    $$('.gt-tabs [data-tab]').forEach(tab => tab.setAttribute('aria-selected', tab.dataset.tab === name ? 'true' : 'false'));
+    $$('.gt-tab-panel').forEach(panel => { panel.hidden = panel.dataset.panel !== name; });
+    if (name === 'chat') {
+      setChatUnread(false);
+      const box = $('#roomChatMessages');
+      if (box) box.scrollTop = box.scrollHeight;
+    }
+  }
+  function openSheet(name) {
+    if (name) selectTab(name);
+    if (!compactQuery.matches) { if (name === 'chat') $('#roomChatInput')?.focus(); return; }
+    sheetOpen = true;
+    sidePanel?.classList.add('is-open');
+    if (sheetBackdrop) sheetBackdrop.hidden = false;
+    if (activeTab === 'chat') setChatUnread(false);
+  }
+  function closeSheet() {
+    sheetOpen = false;
+    sidePanel?.classList.remove('is-open');
+    if (sheetBackdrop) sheetBackdrop.hidden = true;
+  }
+  $$('.gt-tabs [data-tab]').forEach(tab => tab.addEventListener('click', () => selectTab(tab.dataset.tab)));
+  $$('[data-sheet-open]').forEach(button => button.addEventListener('click', () => openSheet(button.dataset.sheetOpen)));
+  $$('[data-sheet-close]').forEach(button => button.addEventListener('click', closeSheet));
+  compactQuery.addEventListener?.('change', () => { if (!compactQuery.matches) closeSheet(); });
+  // "Mention" in the player menu writes into the chat box — make sure it can be seen.
+  document.addEventListener('click', event => {
+    if (event.target.closest('[data-player-action="mention"]')) openSheet('chat');
+  }, true);
+
+  // ───── Settings menu ─────
+  const menuToggle = $('#tableMenuToggle');
+  const tableMenu = $('#tableMenu');
+  function closeTableMenu() {
+    if (!tableMenu || tableMenu.hidden) return;
+    tableMenu.hidden = true;
+    menuToggle?.setAttribute('aria-expanded', 'false');
+  }
+  menuToggle?.addEventListener('click', event => {
+    event.stopPropagation();
+    const open = tableMenu.hidden;
+    tableMenu.hidden = !open;
+    menuToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  document.addEventListener('click', event => {
+    if (tableMenu && !tableMenu.hidden && !event.target.closest('.gt-menu')) closeTableMenu();
+  });
+
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
     if (celebrationVisible) { hideCelebration(); return; }
     // Every dialog on this page has to close the same way a player expects it to.
     const open = ['#rulesModal', '#inviteFriendModal'].map(id => $(id)).find(node => node && !node.hidden);
-    if (open) { open.hidden = true; lastModalOpener?.focus(); }
+    if (open) { closeGameModal('#' + open.id); return; }
+    if (tableMenu && !tableMenu.hidden) { closeTableMenu(); menuToggle?.focus(); return; }
+    if (sheetOpen) closeSheet();
   });
 
   let lastModalOpener = null;
@@ -1322,17 +1374,13 @@
     lastModalOpener = opener || document.activeElement;
     modal.hidden = false;
     // Move focus into the dialog so keyboard and screen-reader users land inside it.
-    modal.querySelector('.pw-modal-close, button, a, input')?.focus();
+    modal.querySelector('.gt-modal-close, button, a, input')?.focus();
   }
-
-  $$('[data-category-scroll]').forEach(button => button.addEventListener('click', () => {
-    const list = $('#categoryList');
-    if (!list) return;
-    const direction = Number(button.dataset.categoryScroll || 1);
-    const card = list.querySelector('li:not(.is-placeholder)');
-    const distance = Math.max(180, (card?.getBoundingClientRect().width || 150) * 3);
-    list.scrollBy({left: direction * distance, behavior: 'smooth'});
-  }));
+  function closeGameModal(selector) {
+    const modal = $(selector);
+    if (modal) modal.hidden = true;
+    lastModalOpener?.focus?.();
+  }
 
   turnRingTimer = window.setInterval(() => updateTurnRing(), 1000);
 

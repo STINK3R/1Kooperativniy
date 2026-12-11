@@ -155,6 +155,55 @@ function render_header(string $title, string $active = ''): void
 }
 
 /**
+ * Игровой стол открывается без шапки клуба, нижнего меню и подвала.
+ *
+ * Раньше стол рисовался внутри обычной страницы: шапка с кошельками, меню из восьми
+ * пунктов снизу и подвал отнимали у стола треть экрана, и даже на мониторе 1440×900
+ * кости и кнопка «Бросить» уходили под прокрутку. За столом нужен только стол —
+ * всё остальное доступно после выхода в лобби.
+ */
+function render_table_header(string $title): void
+{
+    $user = current_user();
+    $appName = (string)setting('site_name', app_config()['app']['name'] ?? 'Poker Wars');
+    $accent = safe_nickname_color((string)setting('header_accent', '#E6BE68'));
+    $accentSecondary = safe_nickname_color((string)setting('header_accent_secondary', '#2CCB91'));
+    pokerwars_nav_active('lobby');
+    ?>
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#06120d">
+    <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
+    <title><?= e($title) ?> — <?= e($appName) ?></title>
+    <link rel="icon" href="<?= e(app_url('/favicon.ico')) ?>?v=<?= e(asset_version()) ?>" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="<?= e(app_url('/assets/favicon.svg')) ?>?v=<?= e(asset_version()) ?>">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= e(app_url('/assets/apple-touch-icon.png')) ?>?v=<?= e(asset_version()) ?>">
+    <?php /* app.css still carries the shared pieces the table reuses (player menu,
+       nickname effects, notification toasts); the table itself lives in table.css. */ ?>
+    <link rel="stylesheet" href="<?= e(app_url('/assets/css/app.css')) ?>?v=<?= e(asset_version()) ?>">
+    <link rel="stylesheet" href="<?= e(app_url('/assets/css/table.css')) ?>?v=<?= e(asset_version()) ?>">
+    <script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
+    <script src="<?= e(app_url('/assets/js/app.js')) ?>?v=<?= e(asset_version()) ?>"></script>
+    <?php pokerwars_run_hook('head', $user); ?>
+</head>
+<body class="page-table" style="--club-accent:<?= e($accent) ?>;--club-accent-2:<?= e($accentSecondary) ?>">
+<?php
+}
+
+function render_table_footer(): void
+{
+    $user = current_user();
+    pokerwars_run_hook('after_footer', $user);
+    ?>
+</body>
+</html>
+<?php
+}
+
+/**
  * Какой раздел сейчас открыт.
  *
  * Нижняя панель рисуется в render_footer(), куда локальная $navActive из
