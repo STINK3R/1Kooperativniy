@@ -14,7 +14,7 @@
   }
 
   buttons.forEach(button => button.addEventListener('click', async () => {
-    const packageCard = button.closest('.pw-currency-product-grid article, .package-card');
+    const packageCard = button.closest('.cl-product, .pw-currency-product-grid article, .package-card');
     packageCard?.querySelectorAll('[data-buy-package]').forEach(item => item.disabled = true);
     try {
       const response = await fetch(base + '/api/payment_create.php', {

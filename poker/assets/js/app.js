@@ -117,12 +117,12 @@ document.addEventListener('DOMContentLoaded', () => {
   let lastCount = Number(document.querySelector('[data-notification-count]')?.textContent || 0);
   let lastNotificationId = Number(center.dataset.latestNotificationId || 0);
 
-  const setBadge = (host, count, className = 'feature-notice-badge') => {
+  const setBadge = (host, count, className = 'feature-notice-badge', tag = 'span') => {
     if (!host) return;
     let badge = host.querySelector('.' + className);
     if (count > 0) {
       if (!badge) {
-        badge = document.createElement('span');
+        badge = document.createElement(tag);
         badge.className = className;
         host.appendChild(badge);
       }
@@ -137,7 +137,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (count > 0) {
       if (!badge) {
         badge = document.createElement('i');
-        badge.className = 'nav-badge notification-badge';
+        badge.className = trigger.classList.contains('cl-icon-btn') ? 'cl-badge' : 'nav-badge notification-badge';
         badge.dataset.notificationCount = '';
         trigger.appendChild(badge);
       }
@@ -178,6 +178,13 @@ document.addEventListener('DOMContentLoaded', () => {
       missionFeature?.classList.toggle('has-reward', missionCount > 0);
       leagueFeature?.classList.toggle('has-promotion', leagueCount > 0);
       document.querySelectorAll('.nav-with-badge, .mobile-friend-link').forEach(link => setBadge(link, Number(data.counts?.friends || 0), 'nav-badge'));
+      // Новое меню: у каждого пункта data-nav-badge с именем счётчика из ответа.
+      document.querySelectorAll('[data-nav-badge]').forEach(link => {
+        const key = link.dataset.navBadge;
+        if (key) setBadge(link, Number(data.counts?.[key] || 0), 'cl-badge', 'i');
+      });
+      const moreButton = document.querySelector('[data-more-open]');
+      if (moreButton) setBadge(moreButton, Number(data.counts?.tournament || 0) + Number(data.counts?.leagues || 0), 'cl-badge', 'i');
 
       const tournamentCard = tournamentFeature;
       if (tournamentCard) {
@@ -352,10 +359,27 @@ document.addEventListener('DOMContentLoaded', () => {
 /* Tab strips (shop, inventory) scroll horizontally on phones. Bring the active tab into
    view, otherwise a player who lands on ?tab=gif sees an unrelated tab highlighted off-screen. */
 document.addEventListener('DOMContentLoaded', () => {
-  document.querySelectorAll('.pw-store-tabs, .pw-inventory-tabs').forEach(strip => {
-    const active = strip.querySelector('.active');
+  document.querySelectorAll('.pw-store-tabs, .pw-inventory-tabs, .cl-tabs').forEach(strip => {
+    const active = strip.querySelector('.active, .is-active');
     if (!active || strip.scrollWidth <= strip.clientWidth + 2) return;
     const offset = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
     strip.scrollTo({left: Math.max(0, offset), behavior: 'instant' in window ? 'instant' : 'auto'});
   });
+});
+
+/* Лист «Ещё» в нижней панели телефона: остальные разделы, версия и выход. */
+document.addEventListener('DOMContentLoaded', () => {
+  const sheet = document.getElementById('clMore');
+  const button = document.querySelector('[data-more-open]');
+  if (!sheet || !button) return;
+  const close = () => { sheet.hidden = true; button.setAttribute('aria-expanded', 'false'); document.body.classList.remove('cl-lock'); };
+  button.addEventListener('click', () => {
+    if (!sheet.hidden) { close(); return; }
+    sheet.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('cl-lock');
+  });
+  sheet.querySelectorAll('[data-more-close]').forEach(el => el.addEventListener('click', close));
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !sheet.hidden) close(); });
+  window.matchMedia('(min-width: 1024px)').addEventListener?.('change', close);
 });

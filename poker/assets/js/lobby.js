@@ -29,7 +29,8 @@
       const response = await fetch(base + '/api/rooms_list.php', {cache:'no-store'});
       const data = await response.json();
       if (!data.ok) throw new Error(data.error);
-      onlineCount.textContent = 'Онлайн: ' + data.online;
+      onlineCount.innerHTML = '<span class="cl-dot is-on"></span>';
+      onlineCount.append('Онлайн: ' + data.online);
       const signature = JSON.stringify([data.rooms, data.active_room_id]);
       if (signature === roomsSignature) return;
       roomsSignature = signature;
@@ -37,7 +38,7 @@
       latestActiveRoomId = data.active_room_id;
       renderRooms(latestRooms, latestActiveRoomId);
     } catch (error) {
-      roomList.innerHTML = '<div class="empty-state">Не удалось загрузить столы.</div>';
+      roomList.innerHTML = '<div class="cl-empty"><b>Не удалось загрузить столы</b><small>Проверьте связь — список обновится сам.</small></div>';
     }
   }
 
@@ -45,7 +46,7 @@
     const filtered = rooms.filter(room => roomFilter === 'all' || Number(room.total_rounds) === Number(roomFilter));
     roomList.innerHTML = '';
     if (!filtered.length) {
-      roomList.innerHTML = `<div class="empty-state"><span>${iconSvg('dice')}</span><b>${rooms.length ? 'В этом формате пока нет столов' : 'Свободных столов пока нет'}</b><small>${rooms.length ? 'Выберите другой формат или создайте собственную комнату.' : 'Создайте первый стол и пригласите друзей.'}</small></div>`;
+      roomList.innerHTML = `<div class="cl-empty">${iconSvg('dice')}<b>${rooms.length ? 'В этом формате столов нет' : 'Открытых столов пока нет'}</b><small>${rooms.length ? 'Выберите другой формат или создайте стол.' : 'Создайте стол — он сразу появится здесь.'}</small></div>`;
       return;
     }
     const fragment = document.createDocumentFragment();
@@ -53,27 +54,33 @@
       const card = document.createElement('article');
       const full = room.player_count >= room.max_players;
       const active = Number(activeRoomId) === Number(room.id);
-      card.className = `pw-room-v151${active ? ' is-active' : ''}${full && !active ? ' is-full' : ''}`;
+      const fee = Number(room.entry_fee).toLocaleString('ru-RU');
+      card.className = `cl-room${active ? ' is-active' : ''}${full && !active ? ' is-full' : ''}`;
       card.dataset.rounds = String(room.total_rounds);
       card.innerHTML = `
-        <div class="pw-room-mark">${iconSvg('dice')}</div>
-        <div class="pw-room-title"><b></b><small>${room.creator_is_bot ? '<span class="pw-bot-room-badge">Компьютер</span>' : 'Создал:'} <i></i></small></div>
-        <div class="pw-room-stat"><small>Игроки</small><b>${iconSvg('friends')} ${room.player_count} / ${room.max_players}</b></div>
-        <div class="pw-room-stat pw-room-format"><small>Формат</small><b>${room.total_rounds} раундов</b></div>
-        <div class="pw-room-stat"><small>Ставка</small><b>${iconSvg('coins')} ${Number(room.entry_fee).toLocaleString('ru-RU')}</b></div>
-        <button class="btn ${active ? 'btn-secondary' : 'btn-primary'} btn-small" ${full && !active ? 'disabled' : ''}></button>`;
-      card.querySelector('.pw-room-title b').textContent = room.name;
-      const creatorName = card.querySelector('.pw-room-title i');
+        <span class="cl-room-mark">${iconSvg('dice')}</span>
+        <div class="cl-room-name">
+          <b></b>
+          <small>${room.creator_is_bot ? '<span class="cl-room-bot">бот</span>' : ''}<i></i></small>
+          <span class="cl-room-meta">${room.creator_is_bot ? '<span class="cl-room-bot">бот</span>' : ''}<span>${iconSvg('friends')}${room.player_count}/${room.max_players}</span><span>${room.total_rounds} раундов</span><span class="is-coin">${iconSvg('coins')}${fee}</span></span>
+        </div>
+        <span class="cl-room-cell" title="Игроки">${iconSvg('friends')}<b>${room.player_count}/${room.max_players}</b></span>
+        <span class="cl-room-cell"><b>${room.total_rounds}</b>раундов</span>
+        <span class="cl-room-cell" title="Ставка"><span class="is-coin">${iconSvg('coins')}</span><b>${fee}</b></span>
+        <button class="cl-btn is-sm ${active || full ? '' : 'is-primary'}" type="button" ${full && !active ? 'disabled' : ''}></button>`;
+      card.querySelector('.cl-room-name b').textContent = room.name;
+      const creatorName = card.querySelector('.cl-room-name i');
       creatorName.textContent = room.creator_name;
       applyNicknameStyle(creatorName, room.creator_style || {primary:room.creator_color});
       const button = card.querySelector('button');
-      button.textContent = active ? 'Открыть' : (full ? 'Заполнен' : 'Войти');
+      button.textContent = active ? 'Открыть' : (full ? 'Мест нет' : 'Играть');
       button.addEventListener('click', async () => {
         if (active) { location.href = base + '/game.php?room=' + room.id; return; }
+        button.disabled = true;
         try {
           await api('/api/room_join.php', {method:'POST', body:JSON.stringify({room_id:room.id})});
           location.href = base + '/game.php?room=' + room.id;
-        } catch (error) { alert(error.message); loadRooms(); }
+        } catch (error) { alert(error.message); button.disabled = false; loadRooms(); }
       });
       fragment.appendChild(card);
     });
@@ -83,7 +90,7 @@
   document.querySelectorAll('[data-room-filter]').forEach(button => {
     button.addEventListener('click', () => {
       roomFilter = button.dataset.roomFilter || 'all';
-      document.querySelectorAll('[data-room-filter]').forEach(item => item.classList.toggle('active', item === button));
+      document.querySelectorAll('[data-room-filter]').forEach(item => item.classList.toggle('is-active', item === button));
       renderRooms(latestRooms, latestActiveRoomId);
     });
   });
@@ -91,14 +98,14 @@
   function openCreateModal() {
     if (!modal) return;
     modal.hidden = false;
-    document.body.classList.add('modal-open');
+    document.body.classList.add('cl-lock');
     window.setTimeout(() => modal.querySelector('input[name="name"]')?.focus(), 40);
   }
 
   function closeCreateModal() {
     if (!modal) return;
     modal.hidden = true;
-    document.body.classList.remove('modal-open');
+    document.body.classList.remove('cl-lock');
   }
 
   document.querySelectorAll('[data-open-create]').forEach(button => {
@@ -116,7 +123,7 @@
 
   let tutorialStep = 0;
   const tutorialSteps = tutorialModal ? Array.from(tutorialModal.querySelectorAll('[data-tutorial-step]')) : [];
-  const tutorialDots = tutorialModal ? Array.from(tutorialModal.querySelectorAll('.pw-tutorial-progress i')) : [];
+  const tutorialDots = tutorialModal ? Array.from(tutorialModal.querySelectorAll('.cl-steps i')) : [];
   const tutorialBack = tutorialModal?.querySelector('[data-tutorial-back]');
   const tutorialNext = tutorialModal?.querySelector('[data-tutorial-next]');
 
@@ -134,14 +141,14 @@
   async function closeTutorial() {
     if (!tutorialModal) return;
     tutorialModal.hidden = true;
-    if (!modal || modal.hidden) document.body.classList.remove('modal-open');
+    if (!modal || modal.hidden) document.body.classList.remove('cl-lock');
     try {
       await api('/api/tutorial_complete.php', {method:'POST', body:JSON.stringify({})});
     } catch (_) {}
   }
 
   if (tutorialModal) {
-    document.body.classList.add('modal-open');
+    document.body.classList.add('cl-lock');
     renderTutorialStep();
     tutorialNext?.addEventListener('click', () => {
       if (tutorialStep >= tutorialSteps.length - 1) {
@@ -185,12 +192,13 @@
       const box = document.getElementById('chatMessages');
       const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 70;
       box.innerHTML = '';
+      if (!data.messages.length) { box.innerHTML = '<div class="cl-chat-empty">Сообщений пока нет — напишите первым.</div>'; return; }
       const fragment = document.createDocumentFragment();
       data.messages.forEach(message => {
         const item = document.createElement('div'); item.className = 'chat-message';
         const head = document.createElement('div');
         const name = document.createElement('button'); name.type = 'button'; name.className = 'chat-profile-link player-action-trigger'; name.textContent = message.username; name.dataset.playerId = String(message.user_id); name.dataset.playerName = message.username; name.dataset.mentionTarget = '#chatInput'; name.setAttribute('aria-haspopup','menu'); name.setAttribute('aria-expanded','false'); applyNicknameStyle(name, message.nickname_style || {primary:message.nickname_color});
-        const time = document.createElement('small'); time.textContent = new Date(message.created_at.replace(' ','T')).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+        const time = document.createElement('small'); time.textContent = new Date(message.created_at.replace(' ','T')).toLocaleTimeString('ru-RU', {hour:'2-digit',minute:'2-digit'});
         const text = document.createElement('p'); text.textContent = message.message;
         head.append(name,time); item.append(head,text); fragment.appendChild(item);
       });

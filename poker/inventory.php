@@ -63,33 +63,123 @@ $gifItemStmt=db()->prepare('SELECT gi.*,gs.name AS set_name FROM combo_gif_items
 $gifItemStmt->execute([(int)$user['id']]);$gifItems=$gifItemStmt->fetchAll();
 $gifSelStmt=db()->prepare('SELECT item_id,outcome,weight FROM user_combo_gif_selections WHERE user_id=?');$gifSelStmt->execute([(int)$user['id']]);$gifSelections=[];foreach($gifSelStmt->fetchAll() as $sel)$gifSelections[(string)$sel['outcome']][(int)$sel['item_id']]=(int)$sel['weight'];
 render_header('Инвентарь','inventory');
+$achievementsDone = count(array_filter($achievements, static fn(array $item): bool => (bool)$item['complete']));
+$tabs = [
+    'dice' => ['dice', 'Кости', count($diceSkins)],
+    'nicknames' => ['sparkles', 'Эффекты ника', count($nicknameStyles)],
+    'gif' => ['gift', 'GIF-пак', null],
+    'achievements' => ['trophy', 'Достижения', $achievementsDone . '/' . count($achievements)],
+    'gifts' => ['friends', 'Подарки', count($gifts)],
+];
 ?>
-<section class="panel pw-inventory-hero"><div><span class="eyebrow">Личная коллекция</span><h1>Инвентарь игрока</h1><p>Все купленные косметические предметы, достижения и подарки находятся здесь.</p></div><div><article><?= game_icon('dice') ?><b><?= count($diceSkins) ?></b><small>скинов костей</small></article><article><?= game_icon('sparkles') ?><b><?= count($nicknameStyles) ?></b><small>эффектов ника</small></article><article><?= game_icon('gift') ?><b><?= count($gifts) ?></b><small>подарков</small></article></div></section>
-<?php if($error):?><div class="alert alert-error"><?= e($error) ?></div><?php endif;?>
-<nav class="panel pw-inventory-tabs"><a class="<?= $tab==='dice'?'active':'' ?>" href="<?= e(app_url('/inventory.php?tab=dice')) ?>"><?= game_icon('dice') ?> Кости</a><a class="<?= $tab==='nicknames'?'active':'' ?>" href="<?= e(app_url('/inventory.php?tab=nicknames')) ?>"><?= game_icon('sparkles') ?> Эффекты ника</a><a class="<?= $tab==='achievements'?'active':'' ?>" href="<?= e(app_url('/inventory.php?tab=achievements')) ?>"><?= game_icon('trophy') ?> Достижения</a><a class="<?= $tab==='gifts'?'active':'' ?>" href="<?= e(app_url('/inventory.php?tab=gifts')) ?>"><?= game_icon('gift') ?> Подарки</a><a class="<?= $tab==='gif'?'active':'' ?>" href="<?= e(app_url('/inventory.php?tab=gif')) ?>"><?= game_icon('gift') ?> GIF-пак</a></nav>
-<section class="panel pw-inventory-content">
+<header class="cl-head">
+    <div>
+        <h1>Инвентарь</h1>
+        <p>Всё, что у вас есть: скины, эффекты, реакции, достижения и подарки.</p>
+    </div>
+</header>
+<?php if($error):?><div class="cl-alert is-error" style="margin-bottom:16px"><?= e($error) ?></div><?php endif;?>
+<nav class="cl-tabs" aria-label="Разделы инвентаря">
+    <?php foreach ($tabs as $key => [$icon, $label, $count]): ?>
+        <a class="<?= $tab===$key?'is-active':'' ?>" href="<?= e(app_url('/inventory.php?tab='.$key)) ?>"<?= $tab===$key?' aria-current="page"':'' ?>><?= game_icon($icon) ?><?= e($label) ?><?php if($count!==null): ?> <small><?= e((string)$count) ?></small><?php endif; ?></a>
+    <?php endforeach; ?>
+</nav>
+
 <?php if($tab==='dice'): ?>
-<div class="pw-inventory-heading"><div><span class="eyebrow">Скины костей</span><h2>Скины костей</h2></div><a class="btn btn-primary" href="<?= e(app_url('/shop.php?tab=dice')) ?>">Новые скины</a></div><div class="pw-inventory-dice-grid"><?php foreach($diceSkins as $row):$skin=catalog_dice_skin($row);$active=(int)$row['id']===(int)($user['active_dice_skin_id']??0);?><article class="rarity-<?= e((string)$row['rarity']) ?> <?= $active?'is-equipped':'' ?>"><div><?= dice_skin_preview_html($skin,'large') ?></div><small><?= e((string)$row['badge']) ?></small><h3><?= e((string)$row['name']) ?></h3><p><?= e((string)$row['description']) ?></p><?php if($active):?><button class="btn btn-secondary btn-wide" disabled>Используется</button><?php else:?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="equip_dice_skin"><input type="hidden" name="skin_id" value="<?= (int)$row['id'] ?>"><button class="btn btn-primary btn-wide">Установить</button></form><?php endif;?></article><?php endforeach;?></div>
+    <?php if(!$diceSkins): ?>
+        <div class="cl-card"><div class="cl-empty"><?= game_icon('dice') ?><b>Скинов пока нет</b><small>Купленные скины появятся здесь.</small><a class="cl-btn is-sm is-primary" style="margin-top:8px" href="<?= e(app_url('/shop.php?tab=dice')) ?>">В магазин</a></div></div>
+    <?php else: ?>
+    <div class="cl-grid">
+        <?php foreach($diceSkins as $row):$skin=catalog_dice_skin($row);$active=(int)$row['id']===(int)($user['active_dice_skin_id']??0);?>
+        <article class="cl-product rarity-<?= e((string)$row['rarity']) ?> <?= $active?'is-equipped':'' ?>">
+            <div class="cl-product-stage"><?php if($active): ?><span class="cl-tag is-gold">Установлен</span><?php endif; ?><?= dice_skin_preview_html($skin,'large') ?></div>
+            <div class="cl-product-body"><span class="cl-rarity"><?= e(rarity_label((string)$row['rarity'])) ?></span><h3><?= e((string)$row['name']) ?></h3><p><?= e((string)$row['description']) ?></p></div>
+            <div class="cl-product-foot"><span></span><?php if($active):?><span class="cl-btn is-sm is-done">Используется</span><?php else:?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="equip_dice_skin"><input type="hidden" name="skin_id" value="<?= (int)$row['id'] ?>"><button class="cl-btn is-sm">Установить</button></form><?php endif;?></div>
+        </article>
+        <?php endforeach;?>
+    </div>
+    <div class="cl-note"><span>Больше скинов — в магазине.</span><a class="cl-btn is-sm" href="<?= e(app_url('/shop.php?tab=dice')) ?>">Магазин скинов</a></div>
+    <?php endif; ?>
+
 <?php elseif($tab==='nicknames'): ?>
-<div class="pw-inventory-heading"><div><span class="eyebrow">Эффекты ника</span><h2>Эффекты ника</h2></div><a class="btn btn-primary" href="<?= e(app_url('/shop.php?tab=nicknames')) ?>">Новые эффекты</a></div><div class="pw-inventory-nick-grid"><?php foreach($nicknameStyles as $row):$style=catalog_nickname_style($row);$active=(int)$row['id']===(int)($user['nickname_style_id']??0);?><article class="rarity-<?= e((string)$row['rarity']) ?> <?= $active?'is-equipped':'' ?>" style="<?= e(nickname_style_vars($style)) ?>"><div><span class="<?= e(nickname_style_class($style)) ?>" style="<?= e(nickname_style_vars($style)) ?>"><?= e((string)$user['username']) ?></span></div><small><?= e((string)$row['badge']) ?></small><h3><?= e((string)$row['name']) ?></h3><p><?= e((string)$row['description']) ?></p><?php if($active):?><button class="btn btn-secondary btn-wide" disabled>Используется</button><?php else:?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="equip_nickname"><input type="hidden" name="style_id" value="<?= (int)$row['id'] ?>"><button class="btn btn-primary btn-wide">Активировать</button></form><?php endif;?></article><?php endforeach;?></div>
+    <?php if(!$nicknameStyles): ?>
+        <div class="cl-card"><div class="cl-empty"><?= game_icon('sparkles') ?><b>Эффектов пока нет</b><small>Купленные эффекты ника появятся здесь.</small><a class="cl-btn is-sm is-primary" style="margin-top:8px" href="<?= e(app_url('/shop.php?tab=nicknames')) ?>">В магазин</a></div></div>
+    <?php else: ?>
+    <div class="cl-grid">
+        <?php foreach($nicknameStyles as $row):$style=catalog_nickname_style($row);$active=(int)$row['id']===(int)($user['nickname_style_id']??0);?>
+        <article class="cl-product rarity-<?= e((string)$row['rarity']) ?> <?= $active?'is-equipped':'' ?>">
+            <div class="cl-product-stage"><?php if($active): ?><span class="cl-tag is-gold">Активен</span><?php endif; ?><span class="cl-product-nick <?= e(nickname_style_class($style)) ?>" style="<?= e(nickname_style_vars($style)) ?>"><?= e((string)$user['username']) ?></span></div>
+            <div class="cl-product-body"><span class="cl-rarity"><?= e(rarity_label((string)$row['rarity'])) ?></span><h3><?= e((string)$row['name']) ?></h3><p><?= e((string)$row['description']) ?></p></div>
+            <div class="cl-product-foot"><span></span><?php if($active):?><span class="cl-btn is-sm is-done">Активен</span><?php else:?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="equip_nickname"><input type="hidden" name="style_id" value="<?= (int)$row['id'] ?>"><button class="cl-btn is-sm">Включить</button></form><?php endif;?></div>
+        </article>
+        <?php endforeach;?>
+    </div>
+    <?php endif; ?>
+
 <?php elseif($tab==='achievements'): ?>
-<div class="pw-inventory-heading"><div><span class="eyebrow">Прогресс карьеры</span><h2>Достижения</h2></div></div><div class="pw-full-achievement-grid"><?php foreach($achievements as $item):?><article class="<?= $item['complete']?'is-complete':'' ?>"><span><?= game_icon((string)$item['icon']) ?></span><div><small><?= $item['complete']?'ВЫПОЛНЕНО':'В ПРОЦЕССЕ' ?></small><h3><?= e((string)$item['title']) ?></h3><p><?= e((string)$item['description']) ?></p><i><u style="width:<?= (int)$item['percent'] ?>%"></u></i><b><?= min((int)$item['value'],(int)$item['target']) ?> / <?= (int)$item['target'] ?></b></div></article><?php endforeach;?></div>
+    <section class="cl-card">
+        <div class="cl-list">
+            <?php foreach($achievements as $item):?>
+                <div class="cl-row cl-achv <?= $item['complete']?'is-complete':'' ?>">
+                    <span class="cl-row-icon"><?= game_icon((string)$item['icon']) ?></span>
+                    <span class="cl-achv-main"><b><?= e((string)$item['title']) ?></b><p><?= e((string)$item['description']) ?></p><span class="cl-bar is-gold" style="max-width:360px"><i style="width:<?= (int)$item['percent'] ?>%"></i></span></span>
+                    <?php if($item['complete']): ?><span class="cl-tag is-gold">Получено</span><?php else: ?><span class="cl-achv-count"><?= min((int)$item['value'],(int)$item['target']) ?> / <?= (int)$item['target'] ?></span><?php endif; ?>
+                </div>
+            <?php endforeach;?>
+        </div>
+    </section>
+
 <?php elseif($tab==='gif'): ?>
-<div class="pw-inventory-heading"><div><h2>Мой игровой пак</h2><p>Выберите до 5 GIF отдельно для победы и проигрыша. Частота: 1 — очень часто, 5 — очень редко.</p></div><a class="btn btn-primary" href="<?= e(app_url('/shop.php?tab=gif')) ?>">Купить GIF-паки</a></div>
-<form method="post">
-<?= csrf_field() ?><input type="hidden" name="action" value="save_gif_loadout">
-<div class="pw-gif-loadout">
-<?php foreach(['positive'=>'Победа / положительный исход','negative'=>'Проигрыш / отрицательный исход'] as $outcome=>$title): ?>
-<article class="pw-gif-loadout-card"><h3><?= e($title) ?></h3><p>Выбранные GIF случайно чередуются. Чем меньше число, тем чаще GIF встречается.</p><div class="pw-gif-loadout-list">
-<?php $selectedCount=count($gifSelections[$outcome]??[]); foreach($gifItems as $item): $field=$outcome==='positive'?'positive_self_path':'negative_self_path'; $path=(string)$item[$field]; $checked=array_key_exists((int)$item['id'],$gifSelections[$outcome]??[]); $weight=$gifSelections[$outcome][(int)$item['id']]??3; ?>
-<label class="pw-gif-loadout-item"><img class="pw-gif-skeleton" src="<?= e(app_url($path)) ?>" alt="" loading="lazy" decoding="async" width="72" height="72"><span class="gif-meta"><label><input type="checkbox" name="<?= e($outcome) ?>[<?= (int)$item['id'] ?>]" value="<?= (int)$weight ?>" <?= $checked?'checked':'' ?>><span><b><?= e((string)$item['set_name']) ?> · GIF #<?= (int)$item['slot_no'] ?></b><small>Выбрать в мой игровой пак</small></span></label></span><span class="pw-gif-weight"><select name="<?= e($outcome) ?>_weight[<?= (int)$item['id'] ?>]" aria-label="Частота GIF"><option value="1" <?= $weight===1?'selected':'' ?>>1 · часто</option><option value="2" <?= $weight===2?'selected':'' ?>>2</option><option value="3" <?= $weight===3?'selected':'' ?>>3</option><option value="4" <?= $weight===4?'selected':'' ?>>4</option><option value="5" <?= $weight===5?'selected':'' ?>>5 · редко</option></select></span></label>
-<?php endforeach; ?></div><div class="pw-gif-count">Сейчас выбрано: <?= $selectedCount ?> / 5</div></article>
-<?php endforeach; ?>
-</div><button class="btn btn-primary btn-wide" style="margin-top:18px">Сохранить мой игровой пак</button></form>
+    <div class="cl-section-title"><h2>Мой GIF-пак</h2><a class="cl-link" href="<?= e(app_url('/shop.php?tab=gif')) ?>">Ещё наборы<?= game_icon('arrow') ?></a></div>
+    <p class="cl-muted" style="margin:-4px 0 16px">Отметьте до 5 GIF для каждого исхода. Частота: 1 — показывать часто, 5 — редко. Если ничего не выбрано, GIF берутся случайно из ваших наборов.</p>
+    <form method="post" data-gif-loadout>
+        <?= csrf_field() ?><input type="hidden" name="action" value="save_gif_loadout">
+        <div class="cl-cols-2">
+        <?php foreach(['positive'=>'Удачный ход','negative'=>'Неудачный ход'] as $outcome=>$title): $selectedCount=count($gifSelections[$outcome]??[]); ?>
+            <section class="cl-card" data-gif-outcome>
+                <div class="cl-card-head"><h2><?= e($title) ?></h2><span class="cl-muted" style="font-size:13.5px">выбрано <b data-gif-count class="<?= $selectedCount>5?'cl-count-over':'cl-count-ok' ?>"><?= $selectedCount ?></b> из 5</span></div>
+                <div class="cl-loadout-list">
+                <?php foreach($gifItems as $item): $field=$outcome==='positive'?'positive_self_path':'negative_self_path'; $path=(string)$item[$field]; $checked=array_key_exists((int)$item['id'],$gifSelections[$outcome]??[]); $weight=$gifSelections[$outcome][(int)$item['id']]??3; ?>
+                    <label class="cl-loadout-item">
+                        <input type="checkbox" name="<?= e($outcome) ?>[<?= (int)$item['id'] ?>]" value="<?= (int)$weight ?>" <?= $checked?'checked':'' ?>>
+                        <img class="pw-gif-skeleton" src="<?= e(app_url($path)) ?>" alt="" loading="lazy" decoding="async" width="56" height="56">
+                        <span class="cl-row-main"><b><?= e((string)$item['set_name']) ?></b><small>GIF №<?= (int)$item['slot_no'] ?></small></span>
+                        <select class="cl-select" name="<?= e($outcome) ?>_weight[<?= (int)$item['id'] ?>]" aria-label="Как часто показывать"><?php for($w=1;$w<=5;$w++): ?><option value="<?= $w ?>" <?= $weight===$w?'selected':'' ?>><?= $w ?><?= $w===1?' · часто':($w===5?' · редко':'') ?></option><?php endfor; ?></select>
+                    </label>
+                <?php endforeach; ?>
+                <?php if(!$gifItems): ?><div class="cl-empty"><b>Нет доступных GIF</b></div><?php endif; ?>
+                </div>
+            </section>
+        <?php endforeach; ?>
+        </div>
+        <div class="cl-sticky-save"><button class="cl-btn is-primary">Сохранить GIF-пак</button></div>
+    </form>
+    <script>
+    document.querySelectorAll('[data-gif-outcome]').forEach(card => {
+      const count = card.querySelector('[data-gif-count]');
+      const boxes = card.querySelectorAll('input[type="checkbox"]');
+      const update = () => {
+        const n = [...boxes].filter(box => box.checked).length;
+        count.textContent = n;
+        count.className = n > 5 ? 'cl-count-over' : 'cl-count-ok';
+      };
+      boxes.forEach(box => box.addEventListener('change', update));
+    });
+    </script>
 
 <?php else: ?>
-<div class="pw-inventory-heading"><div><span class="eyebrow">Подарки от друзей</span><h2>Подарки от друзей</h2></div><a class="btn btn-primary" href="<?= e(app_url('/friends.php')) ?>">Друзья</a></div><div class="pw-inventory-gift-grid"><?php foreach($gifts as $gift):?><article><span><?= game_icon('gift') ?></span><div><small><?= e(date('d.m.Y H:i',strtotime((string)$gift['created_at']))) ?></small><h3><?= e((string)$gift['gift_title']) ?></h3><p>От <?= nickname_html((string)$gift['username'],$gift) ?></p><?php if((string)$gift['message']!==''):?><blockquote>«<?= e((string)$gift['message']) ?>»</blockquote><?php endif;?></div><strong><?= game_icon('coins') ?> +<?= number_format((int)$gift['reward_coins'],0,',',' ') ?><?php if((int)$gift['reward_dice']>0):?> · <?= game_icon('dice') ?> +<?= (int)$gift['reward_dice'] ?><?php endif;?></strong></article><?php endforeach;?><?php if(!$gifts):?><div class="empty-state">Подарков пока нет.</div><?php endif;?></div>
+    <section class="cl-card">
+        <div class="cl-list">
+            <?php foreach($gifts as $gift):?>
+                <div class="cl-row cl-gift-row">
+                    <span class="cl-row-icon is-gold"><?= game_icon('gift') ?></span>
+                    <span class="cl-row-main"><b><?= e((string)$gift['gift_title']) ?></b><span class="cl-row-sub">от <?= nickname_html((string)$gift['username'],$gift) ?> · <?= e(date('d.m.Y',strtotime((string)$gift['created_at']))) ?></span><?php if((string)$gift['message']!==''):?><p>«<?= e((string)$gift['message']) ?>»</p><?php endif;?></span>
+                    <span class="cl-task-reward"><span class="is-coin"><?= game_icon('coins') ?>+<?= number_format((int)$gift['reward_coins'],0,',',' ') ?></span><?php if((int)$gift['reward_dice']>0):?><span class="is-dice"><?= game_icon('dice') ?>+<?= (int)$gift['reward_dice'] ?></span><?php endif;?></span>
+                </div>
+            <?php endforeach;?>
+            <?php if(!$gifts):?><div class="cl-empty"><?= game_icon('gift') ?><b>Подарков пока нет</b><small>Здесь появятся подарки от друзей.</small></div><?php endif;?>
+        </div>
+    </section>
 <?php endif;?>
-</section>
 <script src="<?= e(app_url('/assets/js/media.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <?php render_footer(); ?>

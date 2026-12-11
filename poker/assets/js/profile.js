@@ -3,13 +3,15 @@
   if (!root) return;
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
   const base = window.APP_BASE || '';
-  const editorButton = root.querySelector('[data-profile-edit]');
   const editor = document.querySelector('[data-profile-editor]');
-  editorButton?.addEventListener('click', () => {
+  root.querySelectorAll('[data-profile-edit]').forEach(button => button.addEventListener('click', () => {
     if (!editor) return;
     editor.hidden = !editor.hidden;
-    if (!editor.hidden) editor.scrollIntoView({behavior:'smooth', block:'center'});
-  });
+    if (!editor.hidden) {
+      editor.scrollIntoView({behavior:'smooth', block:'center'});
+      editor.querySelector('textarea')?.focus({preventScroll:true});
+    }
+  }));
 
   root.querySelector('[data-profile-block]')?.addEventListener('click', async event => {
     const button = event.currentTarget;

@@ -78,10 +78,19 @@
   function openGift(friendId, name) {
     giftFriendId = friendId; giftFriendName = name || 'друга';
     const drawer = document.getElementById('giftDrawer');
-    if (drawer) { drawer.hidden = false; drawer.scrollIntoView({behavior:'smooth',block:'nearest'}); }
+    if (drawer) { drawer.hidden = false; document.body.classList.add('cl-lock'); }
     const label = document.getElementById('giftFriendName'); if (label) label.textContent = giftFriendName;
   }
-  document.getElementById('giftClose')?.addEventListener('click',()=>{document.getElementById('giftDrawer').hidden=true;});
+  const giftDrawer = document.getElementById('giftDrawer');
+  const closeGift = () => { if (!giftDrawer) return; giftDrawer.hidden = true; if (!root.classList.contains('is-dialog-open') || window.innerWidth > 900) document.body.classList.remove('cl-lock'); };
+  document.getElementById('giftClose')?.addEventListener('click', closeGift);
+  giftDrawer?.addEventListener('click', event => { if (event.target === giftDrawer) closeGift(); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && giftDrawer && !giftDrawer.hidden) closeGift(); });
+  // На телефоне переписка открывается поверх списка; «назад» возвращает к списку.
+  root.querySelector('[data-dialog-back]')?.addEventListener('click', () => {
+    root.classList.remove('is-dialog-open');
+    document.body.classList.remove('cl-lock');
+  });
   document.getElementById('dialogGiftButton')?.addEventListener('click',()=>{ if(activeFriendId) openGift(activeFriendId,document.getElementById('dialogName')?.textContent||'друга'); });
 
   async function openDialog(friendId, name, nicknameStyle, canGift = false) {
@@ -91,7 +100,9 @@
     document.getElementById('dialogView').hidden = false;
     const dialogName = document.getElementById('dialogName'); dialogName.textContent = name; dialogName.href = (window.APP_BASE || '') + '/profile.php?id=' + friendId; applyNicknameStyle(dialogName, nicknameStyle || {});
     const giftButton = document.getElementById('dialogGiftButton'); if (giftButton) giftButton.hidden = !canGift;
-    document.querySelectorAll('[data-friend-id]').forEach(el => el.classList.toggle('active', Number(el.dataset.friendId) === friendId));
+    document.querySelectorAll('[data-friend-id]').forEach(el => el.classList.toggle('is-active', Number(el.dataset.friendId) === friendId));
+    root.classList.add('is-dialog-open');
+    if (window.innerWidth <= 900) document.body.classList.add('cl-lock');
     await loadMessages();
     if (typeof timer === 'function') timer();
     else clearInterval(timer);
@@ -116,7 +127,7 @@
         const item = document.createElement('div');
         item.className = 'private-message ' + (Number(message.sender_id) === activeFriendId ? 'incoming' : 'outgoing');
         const text = document.createElement('span'); text.textContent = message.message;
-        const time = document.createElement('small'); time.textContent = new Date(message.created_at.replace(' ','T')).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+        const time = document.createElement('small'); time.textContent = new Date(message.created_at.replace(' ','T')).toLocaleTimeString('ru-RU', {hour:'2-digit',minute:'2-digit'});
         item.append(text,time); box.appendChild(item);
       });
       if (nearBottom) box.scrollTop = box.scrollHeight;

@@ -36,11 +36,11 @@ header('Cache-Control: no-store');
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Вход в игру</title>
 <style>
-body{font-family:system-ui,-apple-system,sans-serif;background:#0f1420;color:#f7f4ea;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center}
-.box{max-width:420px}.spin{width:34px;height:34px;border:3px solid #ffffff33;border-top-color:#f5c542;border-radius:50%;margin:0 auto 18px;animation:s 0.9s linear infinite}
+body{font-family:system-ui,-apple-system,sans-serif;background:radial-gradient(120% 80% at 50% 0%,#11201a 0%,#070b0a 60%);color:#f3efe4;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center}
+.box{max-width:420px}.spin{width:34px;height:34px;border:3px solid #ffffff33;border-top-color:#e2b85c;border-radius:50%;margin:0 auto 18px;animation:s 0.9s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}h1{font-size:19px;margin:0 0 8px}p{color:#f7f4eaaa;font-size:14px;line-height:1.5}
-a.btn{display:inline-block;margin:6px;padding:11px 18px;border-radius:12px;background:#f5c542;color:#111;font-weight:700;text-decoration:none}
-a.alt{background:transparent;color:#f7f4ea;border:1px solid #ffffff44}
+a.btn{display:inline-block;margin:6px;padding:11px 18px;border-radius:12px;background:linear-gradient(180deg,#f0d088,#d6a548);color:#1a1405;font-weight:700;text-decoration:none}
+a.alt{background:transparent;color:#f7f4ea;border:1px solid #ffffff2a}
 </style>
 </head>
 <body>

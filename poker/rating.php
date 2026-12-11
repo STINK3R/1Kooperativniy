@@ -23,50 +23,41 @@ $currentRank = (int)$rankStmt->fetchColumn();
 $podium = array_slice($leaders, 0, 3);
 
 render_header('Рейтинг игроков', 'rating');
+$initial = static fn(array $row): string => e(mb_strtoupper(mb_substr((string)$row['username'], 0, 1)));
 ?>
-<section class="rating-hero panel">
+<header class="cl-head">
     <div>
-        <span class="eyebrow">Зал славы Poker Wars</span>
-        <h1>Рейтинг лучших игроков</h1>
-        <p>Побеждайте за столами, повышайте рейтинг и занимайте место среди сильнейших игроков Poker Wars.</p>
+        <h1>Рейтинг</h1>
+        <p>Сто сильнейших игроков клуба. Рейтинг растёт за победы за столом.</p>
     </div>
-    <div class="current-rank-card">
-        <small>Ваше место</small>
-        <b>#<?= $currentRank ?></b>
-        <?= nickname_html((string)$user['username'], $user) ?>
-        <strong><?= number_format((int)$user['rating'], 0, ',', ' ') ?> рейтинга</strong>
-    </div>
-</section>
+    <div class="cl-head-actions"><span class="cl-tag is-gold" style="height:34px;padding:0 14px;font-size:14px">Ваше место #<?= $currentRank ?> · <?= number_format((int)$user['rating'], 0, ',', ' ') ?></span></div>
+</header>
 
-<?php if ($podium): ?>
-<section class="rating-podium">
-    <?php foreach ($podium as $index => $leader): ?>
-        <article class="podium-card podium-<?= $index + 1 ?>">
-            <span class="podium-medal"><?= game_icon($index === 0 ? 'trophy' : 'league') ?></span>
-            <span class="podium-place">#<?= $index + 1 ?></span>
-            <div class="podium-avatar"><?= game_icon('profile') ?></div>
-            <h2><a class="player-profile-link" href="<?= e(app_url('/profile.php?id=' . (int)$leader['id'])) ?>"><?= nickname_html((string)$leader['username'], $leader) ?></a></h2>
-            <p>Уровень <?= (int)$leader['level'] ?> · <?= (int)$leader['wins'] ?> побед</p>
-            <b><?= number_format((int)$leader['rating'], 0, ',', ' ') ?></b>
-        </article>
+<?php if (count($podium) === 3): ?>
+<section class="cl-podium">
+    <?php foreach ($podium as $index => $leader): $lg = league_info((int)$leader['rating']); ?>
+        <a href="<?= e(app_url('/profile.php?id=' . (int)$leader['id'])) ?>">
+            <span class="cl-place is-<?= $index + 1 ?>"><?= $index + 1 ?></span>
+            <span class="cl-avatar league-<?= e((string)$lg['class']) ?>"><?= $initial($leader) ?><i><?= (int)$leader['level'] ?></i></span>
+            <?= nickname_html((string)$leader['username'], $leader) ?>
+            <small><?= (int)$leader['wins'] ?> побед</small>
+            <strong><?= number_format((int)$leader['rating'], 0, ',', ' ') ?></strong>
+        </a>
     <?php endforeach; ?>
 </section>
 <?php endif; ?>
 
-<section class="panel rating-table-panel">
-    <div class="section-head"><div><span class="eyebrow">Топ-100</span><h2>Таблица лидеров</h2></div><a class="btn btn-secondary btn-small" href="<?= e(app_url('/lobby.php')) ?>">Вернуться в лобби</a></div>
-    <div class="rating-table">
-        <div class="rating-row rating-head-row"><span>Место</span><span>Игрок</span><span>Уровень</span><span>Победы</span><span>Поражения</span><span>Рейтинг</span></div>
-        <?php foreach ($leaders as $index => $leader): ?>
-            <div class="rating-row <?= (int)$leader['id'] === (int)$user['id'] ? 'is-me' : '' ?>">
-                <span class="rating-position">#<?= $index + 1 ?></span>
-                <span class="rating-player"><i class="status-dot <?= (int)$leader['online'] === 1 ? 'online' : '' ?>"></i><a class="player-profile-link" href="<?= e(app_url('/profile.php?id=' . (int)$leader['id'])) ?>"><?= nickname_html((string)$leader['username'], $leader) ?></a></span>
-                <span><?= (int)$leader['level'] ?></span>
-                <span><?= (int)$leader['wins'] ?></span>
-                <span><?= (int)$leader['losses'] ?></span>
-                <strong><?= number_format((int)$leader['rating'], 0, ',', ' ') ?></strong>
-            </div>
-        <?php endforeach; ?>
-    </div>
+<section class="cl-card">
+    <div class="cl-table-head"><span>#</span><span>Игрок</span><span>Уровень</span><span>Победы / пор.</span><span>Рейтинг</span></div>
+    <?php foreach ($leaders as $index => $leader): ?>
+        <a class="cl-rank-row <?= (int)$leader['id'] === (int)$user['id'] ? 'is-me' : '' ?>" href="<?= e(app_url('/profile.php?id=' . (int)$leader['id'])) ?>">
+            <span><span class="cl-place <?= $index < 3 ? 'is-' . ($index + 1) : '' ?>"><?= $index + 1 ?></span></span>
+            <span class="cl-rank-player"><span class="cl-dot <?= (int)$leader['online'] === 1 ? 'is-on' : '' ?>" title="<?= (int)$leader['online'] === 1 ? 'в сети' : 'не в сети' ?>"></span><?= nickname_html((string)$leader['username'], $leader) ?></span>
+            <span><?= (int)$leader['level'] ?></span>
+            <span class="cl-wl"><span class="cl-plus"><?= (int)$leader['wins'] ?></span> / <span class="cl-minus"><?= (int)$leader['losses'] ?></span></span>
+            <span><?= number_format((int)$leader['rating'], 0, ',', ' ') ?></span>
+        </a>
+    <?php endforeach; ?>
+    <?php if (!$leaders): ?><div class="cl-empty"><b>Рейтинг пока пуст</b></div><?php endif; ?>
 </section>
 <?php render_footer(); ?>

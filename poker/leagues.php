@@ -14,36 +14,49 @@ $stmt->execute([(int)$user['id'],$seasonId]);
 $received = [];
 foreach ($stmt->fetchAll() as $row) $received[(string)$row['league_key']] = $row;
 render_header('Лиги', 'leagues');
+$leagueMark = static function (array $row): string {
+    $icon = (string)($row['icon'] ?? '');
+    return preg_match('/^[a-z_-]+$/', $icon) ? game_icon($icon) : e($icon !== '' ? $icon : '◆');
+};
+$currentRow = null;
+foreach ($definitions as $row) if ((string)$row['league_key'] === $current['key']) $currentRow = $row;
 ?>
-<section class="system-hero panel league-hero premium-league-hero">
-    <div><span class="eyebrow">Сезонная лестница</span><h1>Лиги Poker Wars</h1><p>Каждый новый дивизион приносит монеты, кости и опыт. В новом сезоне награды лиг снова становятся доступными.</p><?php if($season): ?><a class="season-inline-link" href="<?= e(app_url('/seasons.php')) ?>"><?= game_icon('rating') ?><span><b><?= e((string)$season['name']) ?></b><small>до <?= e(date('d.m.Y',strtotime((string)$season['ends_at']))) ?></small></span><?= game_icon('arrow') ?></a><?php endif; ?></div>
-    <div class="league-emblem league-<?= e($current['class']) ?>"><span><?= game_icon('league') ?></span><b><?= e($current['name']) ?></b><small><?= number_format((int)$user['rating'],0,',',' ') ?> рейтинга</small></div>
+<header class="cl-head">
+    <div>
+        <h1>Лиги</h1>
+        <p>Повышение лиги приносит монеты, кости и опыт. В каждом сезоне награды можно получить заново.</p>
+    </div>
+    <?php if($season): ?><div class="cl-head-actions"><a class="cl-btn" href="<?= e(app_url('/seasons.php')) ?>"><?= game_icon('calendar') ?><?= e((string)$season['name']) ?> · до <?= e(date('d.m', strtotime((string)$season['ends_at']))) ?></a></div><?php endif; ?>
+</header>
+
+<section class="cl-card cl-league-now league-<?= e($current['class']) ?>" style="margin-bottom:18px">
+    <span class="cl-league-badge"><?= $currentRow ? $leagueMark($currentRow) : game_icon('league') ?></span>
+    <div>
+        <h2><?= e($current['name']) ?></h2>
+        <p>Ваш рейтинг: <b style="color:var(--cl-text)"><?= number_format((int)$user['rating'],0,',',' ') ?></b></p>
+        <span class="cl-bar" style="max-width:460px"><i style="width:<?= (int)$current['progress'] ?>%"></i></span>
+        <p><?= $current['next'] ? 'Следующая — ' . e($current['next']['name']) . ': ещё ' . number_format(max(0,(int)$current['next']['min']-(int)$user['rating']),0,',',' ') . ' рейтинга' : 'Это высшая лига' ?></p>
+    </div>
 </section>
-<section class="panel league-progress-panel">
-    <div><span>Прогресс текущей лиги</span><b><?= e($current['name']) ?></b></div>
-    <div class="league-progress"><i style="width:<?= (int)$current['progress'] ?>%"></i></div>
-    <small><?= $current['next'] ? 'До «'.e($current['next']['name']).'»: '.max(0,(int)$current['next']['min']-(int)$user['rating']).' рейтинга' : 'Вы достигли высшей лиги' ?></small>
-</section>
-<section class="league-grid premium-league-grid">
-<?php foreach ($definitions as $index => $row):
-    $min = (int)$row['min_rating'];
-    $next = $definitions[$index + 1] ?? null;
-    $max = $next ? (int)$next['min_rating'] - 1 : null;
-    $unlocked = (int)$user['rating'] >= $min;
-    $claim = $received[(string)$row['league_key']] ?? null;
-?>
-    <article class="panel league-card league-<?= e((string)$row['css_class']) ?> <?= $current['key']===(string)$row['league_key']?'active':'' ?> <?= $unlocked?'is-unlocked':'is-locked' ?>">
-        <div class="league-card-top">
-            <span class="league-card-icon"><?= game_icon('league') ?><i><?= e((string)$row['icon']) ?></i></span>
-            <span class="league-state"><?= $claim ? 'Награда получена' : ($unlocked && $min === 0 ? 'Стартовая лига' : ($unlocked ? 'Открыта' : 'Закрыта')) ?></span>
+
+<section class="cl-card">
+    <div class="cl-list">
+    <?php foreach ($definitions as $index => $row):
+        $min = (int)$row['min_rating'];
+        $next = $definitions[$index + 1] ?? null;
+        $max = $next ? (int)$next['min_rating'] - 1 : null;
+        $unlocked = (int)$user['rating'] >= $min;
+        $claim = $received[(string)$row['league_key']] ?? null;
+        $isCurrent = $current['key'] === (string)$row['league_key'];
+        $hasReward = (int)$row['reward_coins'] + (int)$row['reward_dice'] + (int)$row['reward_xp'] > 0;
+    ?>
+        <div class="cl-league-row league-<?= e((string)$row['css_class']) ?> <?= $isCurrent?'is-current':'' ?> <?= $unlocked?'':'is-locked' ?>">
+            <span class="cl-league-badge is-sm"><?= $leagueMark($row) ?></span>
+            <span class="cl-row-main"><b><?= e((string)$row['name']) ?></b><small><?= $max===null ? 'от '.number_format($min,0,',',' ') : number_format($min,0,',',' ').'–'.number_format($max,0,',',' ') ?> рейтинга</small></span>
+            <span class="cl-rewards"><?php if ($hasReward): ?><span class="is-coin"><?= game_icon('coins') ?><?= number_format((int)$row['reward_coins'],0,',',' ') ?></span><span class="is-dice"><?= game_icon('dice') ?><?= number_format((int)$row['reward_dice'],0,',',' ') ?></span><span><?= number_format((int)$row['reward_xp'],0,',',' ') ?> XP</span><?php else: ?><span>без награды</span><?php endif; ?></span>
+            <span><?php if ($isCurrent): ?><span class="cl-tag is-gold">Вы здесь</span><?php elseif ($claim): ?><span class="cl-tag is-green">Получено <?= e(date('d.m', strtotime((string)$claim['received_at']))) ?></span><?php elseif (!$unlocked): ?><span class="cl-tag"><?= game_icon('lock') ?>Закрыта</span><?php endif; ?></span>
         </div>
-        <div><small><?= $current['key']===(string)$row['league_key']?'Текущая лига':'Дивизион' ?></small><h2><?= e((string)$row['name']) ?></h2><p><?= $max===null ? 'От '.number_format($min,0,',',' ').' рейтинга' : number_format($min,0,',',' ').'–'.number_format($max,0,',',' ').' рейтинга' ?></p></div>
-        <div class="league-reward-box">
-            <small>Награда за повышение</small>
-            <div><span><?= game_icon('coins') ?><b><?= number_format((int)$row['reward_coins'],0,',',' ') ?></b></span><span><?= game_icon('dice') ?><b><?= number_format((int)$row['reward_dice'],0,',',' ') ?></b></span><span><?= game_icon('trophy') ?><b><?= number_format((int)$row['reward_xp'],0,',',' ') ?> XP</b></span></div>
-        </div>
-        <?php if ($claim): ?><small class="league-received-date">Получено <?= e(date('d.m.Y', strtotime((string)$claim['received_at']))) ?></small><?php endif; ?>
-    </article>
-<?php endforeach; ?>
+    <?php endforeach; ?>
+    </div>
 </section>
 <?php render_footer(); ?>

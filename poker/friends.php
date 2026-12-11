@@ -35,9 +35,6 @@ $stmt = db()->prepare(
 $stmt->execute([$uid,$uid,$uid,$uid,$uid,$uid,$uid,$uid,$uid,$uid,$uid,$uid,$uid,$uid]);
 $friends = $stmt->fetchAll();
 $giftCatalog = db()->query("SELECT * FROM friend_gift_catalog WHERE is_active=1 ORDER BY sort_order,id")->fetchAll();
-$stmt = db()->prepare("SELECT fg.*,u.username FROM friend_gifts fg JOIN users u ON u.id=fg.sender_id WHERE fg.receiver_id=? ORDER BY fg.id DESC LIMIT 6");
-$stmt->execute([$uid]);
-$receivedGifts = $stmt->fetchAll();
 
 $openId = max(0,(int)($_GET['open'] ?? 0));
 $friendIds = array_map(static fn(array $row): int => (int)$row['id'], $friends);
@@ -76,86 +73,122 @@ $giftDailyLimit = setting_int('friend_gift_daily_limit',10,1,100);
 $autoGift = isset($_GET['gift']) && (string)$_GET['gift']==='1';
 
 render_header('Друзья и сообщения', 'friends');
+$personAttrs = static function (array $row, bool $canGift) use ($openId, $autoGift): string {
+    $attrs = ' data-can-gift="' . ($canGift ? '1' : '0') . '" data-friend-id="' . (int)$row['id'] . '" data-friend-name="' . e((string)$row['username']) . '"'
+        . ' data-friend-primary="' . e(safe_nickname_color($row['nickname_color'] ?? '#F7F4EA')) . '"'
+        . ' data-friend-secondary="' . e(safe_nickname_color($row['nickname_color_secondary'] ?? '#F7F4EA')) . '"'
+        . ' data-friend-tertiary="' . e(safe_nickname_color($row['nickname_color_tertiary'] ?? '#F7F4EA')) . '"'
+        . ' data-friend-effect="' . e(safe_nickname_effect($row['nickname_effect'] ?? 'solid')) . '"';
+    if ($openId === (int)$row['id']) $attrs .= ' data-auto-open="1"';
+    if ($canGift && $autoGift && $openId === (int)$row['id']) $attrs .= ' data-auto-gift="1"';
+    if (isset($row['friendship_id'])) $attrs .= ' data-friendship-id="' . (int)$row['friendship_id'] . '"';
+    return $attrs;
+};
+$isOnline = static fn(array $row): bool => !empty($row['last_seen']) && strtotime((string)$row['last_seen']) >= time() - 300;
+$initial = static fn(array $row): string => e(mb_strtoupper(mb_substr((string)$row['username'], 0, 1)));
+$giftsLeft = max(0, $giftDailyLimit - $sentToday);
 ?>
-<section class="panel pw-social-hero">
-    <div><span class="eyebrow">Клуб общения</span><h1>Друзья и диалоги</h1><p>Личные сообщения, клубные подарки, заявки и приватность в одном центре.</p></div>
-    <div class="pw-social-metrics"><article><?= game_icon('friends') ?><span><b><?= count($friends) ?></b><small>друзей</small></span></article><article><?= game_icon('profile') ?><span><b><?= $onlineFriends ?></b><small>сейчас онлайн</small></span></article><article><?= game_icon('chat') ?><span><b><?= $unreadDialogs ?></b><small>непрочитано</small></span></article><article><?= game_icon('gift') ?><span><b><?= max(0,$giftDailyLimit-$sentToday) ?></b><small>подарков осталось</small></span></article></div>
-</section>
-<div class="friends-layout pw-social-layout" data-friends>
-    <section class="panel friends-list-panel">
-        <div class="section-head"><div><h2>Список друзей</h2></div></div>
-        <form id="addFriendForm" class="inline-form"><input name="username" maxlength="24" placeholder="Ник игрока" value="<?= e((string)($_GET['username'] ?? '')) ?>" required><button class="btn btn-primary">Добавить</button></form>
+<header class="cl-head">
+    <div>
+        <h1>Друзья</h1>
+        <p><?= count($friends) ?> в списке · <?= $onlineFriends ?> в сети<?= $unreadDialogs > 0 ? ' · ' . $unreadDialogs . ' непрочитанных' : '' ?></p>
+    </div>
+</header>
+<div class="cl-messenger" data-friends>
+    <section class="cl-card cl-people">
+        <div class="cl-card-body" style="padding-bottom:6px">
+            <form id="addFriendForm" class="cl-inline-form"><input class="cl-input" name="username" maxlength="24" placeholder="Ник игрока" aria-label="Ник игрока" value="<?= e((string)($_GET['username'] ?? '')) ?>" required><button class="cl-btn is-primary">Добавить</button></form>
+        </div>
 
         <?php if ($requests): ?>
-            <h2 class="subheading">Входящие заявки <span class="count-badge"><?= count($requests) ?></span></h2>
-            <div class="request-list">
-                <?php foreach ($requests as $request): ?>
-                    <article class="friend-row" data-request-id="<?= (int)$request['friendship_id'] ?>">
-                        <div class="avatar-small"><?= game_icon('profile') ?></div><div><?= nickname_html((string)$request['username'], $request) ?><span>Ур. <?= (int)$request['level'] ?> · рейтинг <?= (int)$request['rating'] ?></span></div>
-                        <div class="row-actions"><button class="btn btn-primary btn-small" data-friend-action="accept">Принять</button><button class="btn btn-ghost btn-small" data-friend-action="decline">Отклонить</button></div>
-                    </article>
-                <?php endforeach; ?>
+            <div class="cl-people-group">Заявки в друзья · <?= count($requests) ?></div>
+            <?php foreach ($requests as $request): ?>
+                <div class="cl-row" data-request-id="<?= (int)$request['friendship_id'] ?>">
+                    <span class="cl-avatar is-sm"><?= $initial($request) ?></span>
+                    <span class="cl-row-main"><span class="cl-row-title"><?= nickname_html((string)$request['username'], $request) ?></span><small>ур. <?= (int)$request['level'] ?> · рейтинг <?= (int)$request['rating'] ?></small></span>
+                    <span class="cl-row-end"><button class="cl-btn is-sm is-primary" data-friend-action="accept">Принять</button><button class="cl-btn is-sm is-ghost" data-friend-action="decline" aria-label="Отклонить">✕</button></span>
+                </div>
+            <?php endforeach; ?>
+        <?php endif; ?>
+
+        <?php if ($quickDialog): ?>
+            <div class="cl-people-group">Новый диалог</div>
+            <div class="cl-row is-clickable"<?= $personAttrs($quickDialog, false) ?> data-auto-open="1">
+                <span class="cl-avatar is-sm"><?= $initial($quickDialog) ?></span>
+                <span class="cl-row-main"><span class="cl-row-title"><?= nickname_html((string)$quickDialog['username'],$quickDialog) ?></span><small>ур. <?= (int)$quickDialog['level'] ?> · не в друзьях</small></span>
             </div>
         <?php endif; ?>
 
         <?php if ($recentDialogs): ?>
-            <h2 class="subheading">Недавние диалоги <span class="count-badge"><?= count($recentDialogs) ?></span></h2>
-            <div class="friend-list recent-dialog-list">
-                <?php foreach ($recentDialogs as $dialog): $online = $dialog['last_seen'] && strtotime((string)$dialog['last_seen']) >= time()-300; ?>
-                    <article class="friend-row selectable" <?= $openId === (int)$dialog['id'] ? 'data-auto-open="1"' : '' ?> data-can-gift="0" data-friend-id="<?= (int)$dialog['id'] ?>" data-friend-name="<?= e((string)$dialog['username']) ?>" data-friend-primary="<?= e(safe_nickname_color($dialog['nickname_color'] ?? '#F7F4EA')) ?>" data-friend-secondary="<?= e(safe_nickname_color($dialog['nickname_color_secondary'] ?? '#F7F4EA')) ?>" data-friend-tertiary="<?= e(safe_nickname_color($dialog['nickname_color_tertiary'] ?? '#F7F4EA')) ?>" data-friend-effect="<?= e(safe_nickname_effect($dialog['nickname_effect'] ?? 'solid')) ?>">
-                        <div class="avatar-small"><?= game_icon('chat') ?></div>
-                        <div><b><?= nickname_html((string)$dialog['username'],$dialog) ?> <?php if((int)$dialog['unread']>0): ?><i class="unread-badge"><?= min(99,(int)$dialog['unread']) ?></i><?php endif; ?></b><span><i class="status-dot <?= $online?'online':'' ?>"></i><?= $online?'в сети':'не в сети' ?> · личный диалог</span></div>
-                    </article>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
-
-        <?php if ($quickDialog): ?>
-            <h2 class="subheading">Быстрый диалог</h2>
-            <div class="friend-list quick-dialog-list">
-                <article class="friend-row selectable quick-dialog-row" data-auto-open="1" data-can-gift="0" data-friend-id="<?= (int)$quickDialog['id'] ?>" data-friend-name="<?= e((string)$quickDialog['username']) ?>" data-friend-primary="<?= e(safe_nickname_color($quickDialog['nickname_color'] ?? '#F7F4EA')) ?>" data-friend-secondary="<?= e(safe_nickname_color($quickDialog['nickname_color_secondary'] ?? '#F7F4EA')) ?>" data-friend-tertiary="<?= e(safe_nickname_color($quickDialog['nickname_color_tertiary'] ?? '#F7F4EA')) ?>" data-friend-effect="<?= e(safe_nickname_effect($quickDialog['nickname_effect'] ?? 'solid')) ?>">
-                    <div class="avatar-small"><?= game_icon('chat') ?></div>
-                    <div><b><?= nickname_html((string)$quickDialog['username'],$quickDialog) ?></b><span>Личный диалог · ур. <?= (int)$quickDialog['level'] ?></span></div>
-                    <a class="btn btn-ghost btn-small" href="<?= e(app_url('/profile.php?id='.(int)$quickDialog['id'])) ?>">Профиль</a>
-                </article>
-            </div>
-        <?php endif; ?>
-
-        <h2 class="subheading">Мои друзья <span class="count-badge"><?= count($friends) ?></span></h2>
-        <div class="friend-list">
-            <?php if (!$friends): ?><div class="empty-state">Список друзей пока пуст.</div><?php endif; ?>
-            <?php foreach ($friends as $friend): $online = $friend['last_seen'] && strtotime($friend['last_seen']) >= time()-300; ?>
-                <article class="friend-row selectable" <?= $openId === (int)$friend['id'] ? 'data-auto-open="1"' : '' ?> <?= $autoGift && $openId === (int)$friend['id'] ? 'data-auto-gift="1"' : '' ?> data-can-gift="1" data-friend-id="<?= (int)$friend['id'] ?>" data-friend-name="<?= e($friend['username']) ?>" data-friend-primary="<?= e(safe_nickname_color($friend['nickname_color'] ?? '#F7F4EA')) ?>" data-friend-secondary="<?= e(safe_nickname_color($friend['nickname_color_secondary'] ?? '#F7F4EA')) ?>" data-friend-tertiary="<?= e(safe_nickname_color($friend['nickname_color_tertiary'] ?? '#F7F4EA')) ?>" data-friend-effect="<?= e(safe_nickname_effect($friend['nickname_effect'] ?? 'solid')) ?>" data-friendship-id="<?= (int)$friend['friendship_id'] ?>">
-                    <div class="avatar-small"><?= game_icon('profile') ?></div>
-                    <div><b><?= nickname_html((string)$friend['username'], $friend) ?> <?php if ((int)$friend['unread'] > 0): ?><i class="unread-badge"><?= (int)$friend['unread'] ?></i><?php endif; ?></b><span><i class="status-dot <?= $online ? 'online' : '' ?>"></i><?= $online ? 'в сети' : 'не в сети' ?> · ур. <?= (int)$friend['level'] ?></span></div>
-                    <div class="friend-row-actions"><button class="btn btn-gold btn-small" data-send-gift><?= game_icon('gift') ?> Подарок</button><button class="btn btn-ghost btn-small" data-remove-friend>Удалить</button></div>
-                </article>
+            <div class="cl-people-group">Диалоги</div>
+            <?php foreach ($recentDialogs as $dialog): $online = $isOnline($dialog); ?>
+                <div class="cl-row is-clickable"<?= $personAttrs($dialog, false) ?>>
+                    <span class="cl-avatar is-sm"><?= $initial($dialog) ?></span>
+                    <span class="cl-row-main"><span class="cl-row-title"><?= nickname_html((string)$dialog['username'],$dialog) ?></span><span class="cl-row-sub"><span class="cl-dot <?= $online?'is-on':'' ?>"></span><?= $online?'в сети':'не в сети' ?></span></span>
+                    <?php if((int)$dialog['unread']>0): ?><i class="cl-badge"><?= min(99,(int)$dialog['unread']) ?></i><?php endif; ?>
+                </div>
             <?php endforeach; ?>
-        </div>
-        <div class="blocked-users-panel">
-            <div class="blocked-users-head"><div><span class="eyebrow">Приватность</span><h2>Чёрный список</h2></div><span class="count-badge"><?= count($blockedUsers) ?></span></div>
-            <?php if (!$blockedUsers): ?><p class="muted">Заблокированных игроков нет.</p><?php else: ?><div class="blocked-user-list"><?php foreach($blockedUsers as $blocked): ?><article data-blocked-user-id="<?= (int)$blocked['id'] ?>"><span class="avatar-small"><?= game_icon('lock') ?></span><div><?= nickname_html((string)$blocked['username'],$blocked) ?><small>Сообщения скрыты, личная переписка отключена</small></div><button type="button" class="btn btn-ghost btn-small" data-unblock-player>Разблокировать</button></article><?php endforeach; ?></div><?php endif; ?>
+        <?php endif; ?>
+
+        <div class="cl-people-group">Друзья · <?= count($friends) ?></div>
+        <?php if (!$friends): ?><div class="cl-empty" style="padding:18px 20px 26px"><small>Добавьте игрока по нику или через меню ника в чате.</small></div><?php endif; ?>
+        <?php foreach ($friends as $friend): $online = $isOnline($friend); ?>
+            <div class="cl-row is-clickable"<?= $personAttrs($friend, true) ?>>
+                <span class="cl-avatar is-sm"><?= $initial($friend) ?></span>
+                <span class="cl-row-main"><span class="cl-row-title"><?= nickname_html((string)$friend['username'], $friend) ?></span><span class="cl-row-sub"><span class="cl-dot <?= $online?'is-on':'' ?>"></span><?= $online?'в сети':'не в сети' ?> · ур. <?= (int)$friend['level'] ?></span></span>
+                <span class="cl-row-end">
+                    <?php if ((int)$friend['unread'] > 0): ?><i class="cl-badge"><?= min(99,(int)$friend['unread']) ?></i><?php endif; ?>
+                    <button class="cl-btn is-sm is-ghost" type="button" data-send-gift aria-label="Подарок"><?= game_icon('gift') ?></button>
+                    <button class="cl-btn is-sm is-ghost" type="button" data-remove-friend aria-label="Удалить из друзей"><?= game_icon('trash') ?></button>
+                </span>
+            </div>
+        <?php endforeach; ?>
+
+        <details>
+            <summary>Чёрный список · <?= count($blockedUsers) ?></summary>
+            <?php if (!$blockedUsers): ?><div class="cl-empty" style="padding:6px 20px 20px"><small>Здесь пусто.</small></div><?php endif; ?>
+            <?php foreach($blockedUsers as $blocked): ?>
+                <div class="cl-row" data-blocked-user-id="<?= (int)$blocked['id'] ?>">
+                    <span class="cl-avatar is-sm" style="--ring:rgba(255,122,122,.5)"><?= $initial($blocked) ?></span>
+                    <span class="cl-row-main"><span class="cl-row-title"><?= nickname_html((string)$blocked['username'],$blocked) ?></span><small>сообщения скрыты</small></span>
+                    <button type="button" class="cl-btn is-sm" data-unblock-player>Вернуть</button>
+                </div>
+            <?php endforeach; ?>
+        </details>
+    </section>
+
+    <section class="cl-card cl-dialog">
+        <div class="cl-dialog-empty" id="dialogEmpty"><?= game_icon('chat') ?><b>Выберите собеседника</b><span>Переписка откроется здесь.</span></div>
+        <div id="dialogView" class="cl-dialog-view" hidden>
+            <div class="cl-dialog-head">
+                <button class="cl-icon-btn cl-dialog-back" type="button" data-dialog-back aria-label="К списку"><span style="transform:rotate(180deg);display:grid"><?= game_icon('arrow') ?></span></button>
+                <span class="cl-dot is-on" hidden></span>
+                <a id="dialogName" class="player-profile-link" href="#">Игрок</a>
+                <button type="button" class="cl-btn is-sm" id="dialogGiftButton" hidden><?= game_icon('gift') ?>Подарок</button>
+            </div>
+            <div id="privateMessages" class="cl-messages"></div>
+            <form id="privateMessageForm" class="cl-dialog-form"><input id="privateMessageInput" class="cl-input" maxlength="500" placeholder="Сообщение…" aria-label="Сообщение" autocomplete="off"><button class="cl-btn is-primary" aria-label="Отправить"><?= game_icon('arrow') ?></button></form>
         </div>
     </section>
-    <section class="panel dialog-panel">
-        <div class="dialog-empty" id="dialogEmpty"><span><?= game_icon('chat') ?></span><h2>Выберите друга</h2><p>Здесь откроется личная переписка.</p></div>
-        <div id="dialogView" hidden>
-            <div class="dialog-head"><div><span class="online-dot"></span><a id="dialogName" class="player-profile-link" href="#">Игрок</a></div><button type="button" class="btn btn-gold btn-small" id="dialogGiftButton" hidden><?= game_icon('gift') ?> Отправить подарок</button></div>
-            <div id="privateMessages" class="private-messages"></div>
-            <form id="privateMessageForm" class="chat-form"><input id="privateMessageInput" maxlength="500" placeholder="Написать сообщение…"><button class="btn btn-primary" aria-label="Отправить"><?= game_icon('arrow') ?></button></form>
-        </div>
-        <div class="gift-drawer" id="giftDrawer" hidden>
-            <div class="gift-drawer-head"><div><span class="eyebrow">Клубные подарки</span><h2>Подарок для <b id="giftFriendName">друга</b></h2></div><button type="button" class="gift-close" id="giftClose">×</button></div>
-            <p>Стоимость списывается в костях. Получатель сразу получает награду и уведомление.</p>
-            <div class="gift-catalog-grid">
+
+    <div class="cl-modal" id="giftDrawer" hidden role="dialog" aria-modal="true" aria-labelledby="giftTitle">
+        <div class="cl-modal-card" style="width:min(640px,100%)">
+            <button type="button" class="cl-modal-close" id="giftClose" aria-label="Закрыть">×</button>
+            <h2 id="giftTitle">Подарок для <span id="giftFriendName">друга</span></h2>
+            <p>Подарок оплачивается костями, друг сразу получает монеты. Сегодня можно подарить ещё <?= $giftsLeft ?>.</p>
+            <label class="cl-field" style="margin-bottom:14px">Пожелание (необязательно)<input id="giftMessage" class="cl-input" maxlength="180" placeholder="Удачи за столом!"></label>
+            <div class="cl-gift-grid">
                 <?php foreach ($giftCatalog as $gift): ?>
-                <article class="gift-card rarity-<?= e((string)$gift['rarity']) ?>"><span class="gift-card-icon"><?= game_icon((string)$gift['icon']) ?></span><small><?= e(strtoupper((string)$gift['rarity'])) ?></small><h3><?= e((string)$gift['title']) ?></h3><p><?= e((string)$gift['description']) ?></p><div class="gift-reward"><span><?= game_icon('coins') ?> +<?= number_format((int)$gift['reward_coins'],0,',',' ') ?></span><?php if((int)$gift['reward_dice']>0): ?><span><?= game_icon('dice') ?> +<?= (int)$gift['reward_dice'] ?></span><?php endif; ?></div><button class="btn btn-primary btn-wide" data-gift-id="<?= (int)$gift['id'] ?>">Отправить за <?= (int)$gift['price_dice'] ?> ◆</button></article>
+                <div class="cl-gift-card rarity-<?= e((string)$gift['rarity']) ?>">
+                    <span class="cl-row-icon is-gold"><?= game_icon((string)$gift['icon']) ?></span>
+                    <b><?= e((string)$gift['title']) ?></b>
+                    <span class="cl-gift-reward"><span><?= game_icon('coins') ?>+<?= number_format((int)$gift['reward_coins'],0,',',' ') ?></span><?php if((int)$gift['reward_dice']>0): ?><span><?= game_icon('dice') ?>+<?= (int)$gift['reward_dice'] ?></span><?php endif; ?></span>
+                    <button class="cl-btn is-sm is-primary is-block" type="button" data-gift-id="<?= (int)$gift['id'] ?>" <?= $giftsLeft<=0?'disabled':'' ?>><?= game_icon('dice') ?><?= (int)$gift['price_dice'] ?></button>
+                </div>
                 <?php endforeach; ?>
             </div>
-            <label>Сообщение к подарку<input id="giftMessage" maxlength="180" placeholder="Удачи за столом!"></label>
         </div>
-    </section>
+    </div>
 </div>
-<?php if ($receivedGifts): ?><section class="panel received-gifts"><div class="section-head"><div><span class="eyebrow">Коллекция внимания</span><h2>Недавние подарки</h2></div></div><div class="received-gift-row"><?php foreach($receivedGifts as $gift): ?><article><?= game_icon('gift') ?><div><b><?= e((string)$gift['gift_title']) ?></b><span>от <?= e((string)$gift['username']) ?> · <?= date('d.m H:i',strtotime((string)$gift['created_at'])) ?></span><?php if((string)$gift['message']!==''): ?><small>«<?= e((string)$gift['message']) ?>»</small><?php endif; ?></div></article><?php endforeach; ?></div></section><?php endif; ?>
 <script src="<?= e(app_url('/assets/js/friends.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <?php render_footer(); ?>

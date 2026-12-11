@@ -68,27 +68,24 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
 $expired = $invite['status']!=='pending' || strtotime((string)$invite['expires_at'])<time() || $invite['room_status']!=='waiting';
 render_header('Приглашение за стол','lobby');
 ?>
-<section class="pw-invite-landing">
-    <article class="panel pw-invite-card">
-        <span class="pw-modal-emblem"><?= game_icon('table') ?></span>
-        <small>Личное приглашение</small>
-        <h1><?= e((string)$invite['inviter_name']) ?> приглашает вас за стол</h1>
-        <div class="pw-invite-room-summary">
-            <b><?= e((string)$invite['room_name']) ?></b>
-            <span><?= game_icon('coins') ?> Ставка <?= number_format((int)$invite['entry_fee'],0,',',' ') ?></span>
-            <span><?= game_icon('users') ?> До <?= (int)$invite['max_players'] ?> игроков</span>
-            <span><?= game_icon('dice') ?> <?= (int)$invite['total_rounds'] ?> раундов</span>
+<section class="cl-card cl-card-pad cl-invite">
+    <span class="cl-row-icon is-gold"><?= game_icon('table') ?></span>
+    <h1><?= e((string)$invite['inviter_name']) ?> зовёт вас за стол</h1>
+    <div class="cl-invite-facts">
+        <span class="cl-tag"><?= e((string)$invite['room_name']) ?></span>
+        <span class="cl-tag is-gold"><?= game_icon('coins') ?>ставка <?= number_format((int)$invite['entry_fee'],0,',',' ') ?></span>
+        <span class="cl-tag"><?= game_icon('users') ?>до <?= (int)$invite['max_players'] ?> игроков</span>
+        <span class="cl-tag"><?= (int)$invite['total_rounds'] ?> раундов</span>
+    </div>
+    <?php if($expired): ?>
+        <p>Приглашение больше не действует: партия уже началась, стол закрыт или истёк срок.</p>
+        <a class="cl-btn is-primary is-block" href="<?= e(app_url('/lobby.php')) ?>">К столам</a>
+    <?php else: ?>
+        <p>Вы сразу займёте свободное место. Ставка спишется только когда партия начнётся.</p>
+        <div class="cl-modal-actions">
+            <form method="post"><?= csrf_field() ?><input type="hidden" name="token" value="<?= e($token) ?>"><input type="hidden" name="action" value="decline"><button class="cl-btn is-block">Отказаться</button></form>
+            <form method="post"><?= csrf_field() ?><input type="hidden" name="token" value="<?= e($token) ?>"><input type="hidden" name="action" value="accept"><button class="cl-btn is-primary is-block">Сесть за стол</button></form>
         </div>
-        <?php if($expired): ?>
-            <div class="alert alert-error">Приглашение уже недоступно: стол начался, был закрыт или срок приглашения истёк.</div>
-            <a class="btn btn-primary btn-wide" href="<?= e(app_url('/lobby.php')) ?>">Вернуться в лобби</a>
-        <?php else: ?>
-            <p>После принятия вы сразу займёте свободное место. Монеты будут списаны только при старте партии.</p>
-            <div class="pw-invite-actions">
-                <form method="post"><?= csrf_field() ?><input type="hidden" name="token" value="<?= e($token) ?>"><input type="hidden" name="action" value="decline"><button class="btn btn-ghost btn-wide">Отклонить</button></form>
-                <form method="post"><?= csrf_field() ?><input type="hidden" name="token" value="<?= e($token) ?>"><input type="hidden" name="action" value="accept"><button class="btn btn-primary btn-wide">Принять и сесть за стол</button></form>
-            </div>
-        <?php endif; ?>
-    </article>
+    <?php endif; ?>
 </section>
 <?php render_footer(); ?>
