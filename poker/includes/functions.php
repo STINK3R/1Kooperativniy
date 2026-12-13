@@ -211,7 +211,7 @@ function safe_nickname_effect($effect): string
         'solid', 'gold', 'gradient', 'neon', 'aurora', 'fire', 'ice', 'galaxy',
         'toxic', 'hologram', 'rainbow', 'royal', 'plasma', 'shadow', 'void',
         'cyber', 'crystal', 'blood', 'electric', 'celestial', 'prism', 'magma',
-        'frostfire', 'emerald'
+        'frostfire', 'emerald', 'collector'
     ];
     return in_array($value, $allowed, true) ? $value : 'solid';
 }
@@ -953,6 +953,7 @@ function notification_icon(string $type): string
         'friend_gift'=>'gift','private_message'=>'chat','payment'=>'payments','shop'=>'shop','chat_warning'=>'bell','chat_mute'=>'muted',
         'league_reward'=>'league','daily_task'=>'missions','tournament_soon'=>'trophy','tournament_live'=>'trophy','season'=>'rating',
         'friend_request'=>'friends','friend_accept'=>'friends','room_invite'=>'table','room_invite_accepted'=>'table',
+        'hero_pack'=>'cards','hero_card_won'=>'cards','hero_card_lost'=>'cards','hero_collector'=>'crown',
     ];
     return $map[$type] ?? 'bell';
 }

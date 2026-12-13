@@ -52,6 +52,7 @@ $tournamentStatus = $tournamentAlerts['live'] > 0 ? 'live' : ($tournamentAlerts[
                     <button class="is-active" type="button" data-room-filter="all">Все</button>
                     <button type="button" data-room-filter="6">6 раундов</button>
                     <button type="button" data-room-filter="12">12 раундов</button>
+                    <button type="button" data-room-filter="cards">На карту</button>
                 </div>
             </div>
             <div id="roomList" class="cl-list"><div class="cl-empty">Загружаем столы…</div></div>
@@ -149,9 +150,14 @@ $tournamentStatus = $tournamentAlerts['live'] > 0 ? 'live' : ($tournamentAlerts[
                 <label class="cl-field">Длина партии<select class="cl-select" name="total_rounds"><option value="6">6 раундов — только школа</option><option value="12" selected>12 раундов — полная игра</option></select></label>
             </div>
             <label class="cl-field">Ставка, монет<input class="cl-input" name="entry_fee" type="number" min="0" max="1000000" value="100" required inputmode="numeric"></label>
-            <button class="cl-btn is-primary is-block" type="submit">Создать и сесть за стол</button>
+            <label class="cl-card-toggle">
+                <input type="checkbox" name="card_stake" value="1" data-card-stake-toggle>
+                <span><b>Играть на карту героя</b><small>Один на один, 12 раундов. Победитель забирает карту соперника, монетная ставка остаётся.</small></span>
+            </label>
+            <button class="cl-btn is-primary is-block" type="submit" data-create-submit>Создать и сесть за стол</button>
         </form>
     </div>
 </div>
+<script src="<?= e(app_url('/assets/js/cards.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <script src="<?= e(app_url('/assets/js/lobby.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <?php render_footer(); ?>

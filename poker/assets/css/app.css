@@ -472,7 +472,7 @@ input:focus,select:focus,textarea:focus{border-color:rgba(220,169,76,.55);box-sh
   color:var(--nick-a);vertical-align:baseline;text-shadow:0 0 14px color-mix(in srgb,var(--nick-a) 24%,transparent);
   isolation:isolate;
 }
-.nickname-fx-gradient,.nickname-fx-gold,.nickname-fx-aurora,.nickname-fx-fire,.nickname-fx-ice,.nickname-fx-galaxy,.nickname-fx-toxic,.nickname-fx-hologram,.nickname-fx-rainbow,.nickname-fx-royal,.nickname-fx-plasma,.nickname-fx-cyber,.nickname-fx-crystal,.nickname-fx-blood,.nickname-fx-electric,.nickname-fx-celestial,.nickname-fx-prism,.nickname-fx-magma,.nickname-fx-frostfire,.nickname-fx-emerald,.nickname-fx-shadow,.nickname-fx-void{
+.nickname-fx-gradient,.nickname-fx-gold,.nickname-fx-aurora,.nickname-fx-fire,.nickname-fx-ice,.nickname-fx-galaxy,.nickname-fx-toxic,.nickname-fx-hologram,.nickname-fx-rainbow,.nickname-fx-royal,.nickname-fx-plasma,.nickname-fx-cyber,.nickname-fx-crystal,.nickname-fx-blood,.nickname-fx-electric,.nickname-fx-celestial,.nickname-fx-prism,.nickname-fx-magma,.nickname-fx-frostfire,.nickname-fx-emerald,.nickname-fx-shadow,.nickname-fx-void,.nickname-fx-collector{
   color:transparent;
   background-image:linear-gradient(110deg,var(--nick-a) 0%,var(--nick-b) 28%,var(--nick-c) 52%,var(--nick-b) 74%,var(--nick-a) 100%);
   background-size:300% 100%;
@@ -502,6 +502,7 @@ input:focus,select:focus,textarea:focus{border-color:rgba(220,169,76,.55);box-sh
 .nickname-fx-magma{background-image:linear-gradient(180deg,#fffad0,var(--nick-a) 30%,var(--nick-b) 62%,var(--nick-c));background-size:100% 260%;animation:nicknameFire 1.6s ease-in-out infinite alternate;filter:drop-shadow(0 0 8px var(--nick-b))}
 .nickname-fx-frostfire{background-image:linear-gradient(90deg,var(--nick-a),#fff,var(--nick-b),#fff,var(--nick-c),var(--nick-a));animation-duration:3.1s;filter:drop-shadow(-3px 0 6px var(--nick-a)) drop-shadow(3px 0 6px var(--nick-c))}
 .nickname-fx-emerald{background-image:linear-gradient(100deg,var(--nick-c),var(--nick-a),#e7ff8a,var(--nick-b),var(--nick-c));animation-duration:3.8s;filter:drop-shadow(0 0 7px rgba(51,234,154,.4))}
+.nickname-fx-collector{background-image:linear-gradient(100deg,#8a5a12 0%,#ffe08a 16%,#fff 26%,#3ce0a0 40%,#ffe08a 55%,#fff 64%,#b8862c 80%,#ffe08a 100%);background-size:400% 100%;animation-duration:3s;filter:drop-shadow(0 0 6px rgba(255,214,110,.5)) drop-shadow(0 0 14px rgba(60,224,160,.25))}
 @keyframes nicknameFlow{to{background-position:-300% 0}}
 @keyframes nicknameNeon{0%,100%{opacity:.92;filter:brightness(.95)}50%{opacity:1;filter:brightness(1.26)}}
 @keyframes nicknameFire{from{background-position:0 12%}to{background-position:0 92%;transform:translateY(-.4px)}}

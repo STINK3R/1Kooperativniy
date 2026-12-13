@@ -8,6 +8,7 @@ verify_csrf($data['csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null));
 $roomId = (int)($data['room_id'] ?? 0);
 $held = is_array($data['held'] ?? null) ? array_slice($data['held'], 0, 5) : [false,false,false,false,false];
 $held = array_values(array_map('boolval', array_pad($held, 5, false)));
+$useLuck = !empty($data['use_luck']);
 $pdo = db();
 try { process_expired_game_turn($pdo,$roomId); } catch (Throwable $ignored) {}
 
@@ -32,6 +33,13 @@ try {
     if ((int)$turn['rolls_used'] === 0) $held = [false,false,false,false,false];
     $dice = roll_dice($currentDice, $held);
     $rollsUsed = (int)$turn['rolls_used'] + 1;
+    $luck = null;
+    if ($useLuck) {
+        if (!hero_room_allows_cards($room) || !room_uses_classic_rules($room)) throw new RuntimeException('Удача героя есть только в игре на карту.');
+        $luck = hero_luck_roll($pdo, $room, (int)$user['id'], $currentDice, $held, $dice, $rollsUsed);
+        $dice = $luck['dice'];
+        unset($luck['dice']);
+    }
     if (room_uses_classic_rules($room)) {
         $previews = classic_category_previews($pdo,$room,(int)$user['id'],$dice,$rollsUsed);
         $combo = $previews[0] ?? ['key'=>'','name'=>'Выберите категорию','points'=>0,'valid'=>false];
@@ -46,7 +54,7 @@ try {
     // the table for three seconds between rolls only made a turn feel slow. The table is still
     // held when the move actually passes — see advance_game().
     $pdo->commit();
-    json_response(['ok' => true, 'dice' => $dice, 'held' => $held, 'rolls_used' => $rollsUsed, 'combination' => $combo]);
+    json_response(['ok' => true, 'dice' => $dice, 'held' => $held, 'rolls_used' => $rollsUsed, 'combination' => $combo, 'luck' => $luck]);
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     json_response(['ok' => false, 'error' => public_error_message($e)], 422);

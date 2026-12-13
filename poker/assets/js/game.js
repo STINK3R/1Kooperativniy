@@ -380,6 +380,9 @@
   const signed = value => `${Number(value) > 0 ? '+' : ''}${num(value)}`;
   const initialOf = name => String(name || '?').trim().charAt(0).toUpperCase() || '?';
 
+  let heroState = null;
+  let heroComboKey = '';
+
   function render(data) {
     const {room,players,scores,turn,rules}=data;
     const activePlayers = players.filter(player => !player.left);
@@ -416,12 +419,16 @@
     setText('#potValue', formatNumber(room.pot));
     setText('#activePlayersCount', data.active_count);
 
+    heroState = data.hero_cards || null;
+    heroComboKey = heroState?.mine?.combo || '';
     renderSeats(players, room);
+    renderHeroSeatCards(players);
     renderDiceSkin(players, room);
     renderRoundHud(turn);
     renderDice(turn, myTurn);
     renderCombination(turn, room.status, rules, myTurn, currentPlayer);
     renderControls(turn, myTurn, room.status, rules);
+    renderLuckButton(turn, myTurn, room.status);
     renderScoreTable(players, scores, room.total_rounds || 12, rules, data.average_score || 0, room);
     renderMoveHistory(players, scores);
     renderWaitingLayer(data);
@@ -459,9 +466,9 @@
       const seat = document.createElement('article');
       seat.className = `gt-seat${active ? ' is-active' : ''}${isSelf ? ' is-self' : ''}${player.is_bot ? ' is-bot' : ''}`;
       seat.dataset.userId = String(player.user_id);
-      const tag = active ? (isSelf ? 'Ваш ход' : 'Ходит') : isSelf ? 'Вы' : player.is_bot ? 'Компьютер' : (player.league?.short || 'Игрок');
+      const tag = active ? (isSelf ? 'Ваш ход' : 'Ходит') : isSelf ? 'Вы' : player.is_bot ? 'Компьютер' : player.collector ? 'Коллекционер' : (player.league?.short || 'Игрок');
       const total = Number(player.total_score || 0);
-      seat.innerHTML = `<span class="gt-avatar" aria-hidden="true">${escapeHtml(initialOf(player.username))}</span><span class="gt-seat-copy"><button class="gt-seat-name player-action-trigger" type="button" aria-haspopup="menu" aria-expanded="false"></button><span class="gt-seat-tag">${escapeHtml(tag)}</span></span><b class="gt-seat-score${total < 0 ? ' is-negative' : ''}" title="Очки">${num(total)}</b>`;
+      seat.innerHTML = `<span class="gt-avatar${player.collector ? ' collector-frame' : ''}" aria-hidden="true" ${player.collector ? 'title="Коллекционер РефСейл"' : ''}>${escapeHtml(initialOf(player.username))}</span><span class="gt-seat-copy"><button class="gt-seat-name player-action-trigger" type="button" aria-haspopup="menu" aria-expanded="false"></button><span class="gt-seat-tag">${escapeHtml(tag)}</span></span><b class="gt-seat-score${total < 0 ? ' is-negative' : ''}" title="Очки">${num(total)}</b>`;
       const name = seat.querySelector('.gt-seat-name');
       name.textContent = player.username;
       name.dataset.playerId = String(player.user_id);
@@ -502,6 +509,7 @@
   }
 
   function renderDice(turn, myTurn) {
+    queueMicrotask(() => { if (lastState) renderLuckButton(lastState.turn, myTurn, lastState.room?.status); });
     const dice = turn?.dice || [0, 0, 0, 0, 0];
     const rollsUsed = Number(turn?.rolls_used || 0);
     const canHold = Boolean(myTurn && turn && rollsUsed >= 1 && rollsUsed < 3);
@@ -565,6 +573,7 @@
         played ? 'is-played' : '',
         crossed ? 'is-crossed' : '',
         !played && !school && category.valid && rollsUsed > 0 ? 'is-valid' : '',
+        category.key === heroComboKey ? 'is-hero' : '',
         shown.tone
       ].filter(Boolean).join(' ');
       const status = played ? (crossed ? 'вычеркнута' : 'записана') : 'свободна';
@@ -581,6 +590,50 @@
       fragment.appendChild(item);
     });
     list.appendChild(fragment);
+  }
+
+  // Карта героя у места игрока: своя — лицом, чужая — рубашкой с редкостью до конца партии.
+  function renderHeroSeatCards(players) {
+    if (!heroState) return;
+    const entries = [heroState.mine, ...(heroState.others || [])].filter(Boolean);
+    entries.forEach(entry => {
+      const seat = document.querySelector(`.gt-seat[data-user-id="${Number(entry.user_id)}"]`);
+      if (!seat) return;
+      const holder = document.createElement('span');
+      holder.className = `gt-seat-card hc-${entry.rarity}`;
+      if (entry.card) {
+        holder.classList.add('is-face');
+        holder.style.setProperty('--hc-a', entry.card.colors?.[0] || '#3a4a44');
+        holder.style.setProperty('--hc-b', entry.card.colors?.[1] || '#0d1412');
+        holder.textContent = entry.card.icon || '★';
+        holder.title = `${Number(entry.user_id) === userId ? 'Ваша карта' : 'Карта соперника'}: ${entry.card.name} · ${entry.card.rarity_name} · усиливает «${entry.combo_name || entry.card.combo_name}»${entry.luck !== undefined ? ` · удача ${entry.luck}%` : ''}`;
+      } else {
+        holder.textContent = '?';
+        holder.title = `Соперник поставил: ${String(entry.rarity_name).toLowerCase()} карта. Какая — станет видно после партии.`;
+      }
+      seat.querySelector('.gt-avatar')?.after(holder);
+    });
+  }
+
+  function renderLuckButton(turn, myTurn, roomStatus) {
+    const button = $('#luckButton');
+    const actions = button?.closest('.gt-actions');
+    const mine = heroState?.mine;
+    const show = Boolean(mine && mine.card && roomStatus === 'playing');
+    if (!button) return;
+    button.hidden = !show;
+    actions?.classList.toggle('has-luck', show);
+    if (!show) return;
+    const rollsUsed = Number(turn?.rolls_used || 0);
+    const expired = Boolean(turn && Number(turn.remaining_seconds) <= 0);
+    const someFree = rollsUsed === 0 || held.some(value => !value);
+    const available = Boolean(mine.luck_available);
+    button.disabled = !myTurn || !available || rollsUsed >= 3 || expired || !someFree;
+    button.classList.toggle('is-spent', !available);
+    setText('#luckButtonDetail', available ? `${mine.luck}%` : 'использована');
+    button.title = available
+      ? `Удача героя «${mine.card.name}»: с шансом ${mine.luck}% бросок делается дважды и остаётся лучший для «${mine.combo_name}». Один раз в школе и один раз в покерной части.`
+      : 'Удача героя на этом этапе уже использована. Следующая — в покерной части.';
   }
 
   // One button records the result. The old Plus / Minus switch asked the player to
@@ -746,6 +799,11 @@
     setText('#waitingText', enoughPlayers
       ? (Number(data.room.creator_id) === userId ? 'Можно начинать. Пока есть места, можно позвать ещё друзей.' : 'Ждём, когда создатель стола начнёт партию.')
       : 'Нужен ещё хотя бы один игрок. Позовите друга или дождитесь игрока из лобби.');
+    const mine = data.hero_cards?.mine;
+    if (data.room.card_stakes && mine?.card) {
+      const text = $('#waitingText');
+      if (text) text.textContent += ` Стол на карту: вы поставили «${mine.card.name}» (удача ${mine.luck}%). Проигравший отдаёт карту победителю.`;
+    }
     const start = $('#startGame');
     if (start) {
       start.hidden = false;
@@ -843,19 +901,25 @@
     window.setTimeout(()=>{$$('.gt-die').forEach(die=>die.classList.remove('is-settling'));tray?.classList.remove('has-landed');},420);
   }
 
-  $('#rollButton')?.addEventListener('click', async () => {
+  $('#rollButton')?.addEventListener('click', () => doRoll(false));
+  $('#luckButton')?.addEventListener('click', () => doRoll(true));
+
+  async function doRoll(useLuck) {
     const button = $('#rollButton');
-    if (!button || button.disabled) return;
+    const luckButton = $('#luckButton');
+    if (!button || button.disabled || (useLuck && (!luckButton || luckButton.disabled))) return;
     button.disabled = true;
+    if (luckButton) luckButton.disabled = true;
     try { beginDiceRollAnimation(); } catch (_) {}
     try { playDiceSound(); } catch (_) {}
     const animationStarted=performance.now();
     try {
-      const data = await api('/api/game_roll.php', {method: 'POST', body: JSON.stringify({room_id: roomId, held})});
+      const data = await api('/api/game_roll.php', {method: 'POST', body: JSON.stringify({room_id: roomId, held, use_luck: useLuck})});
       held=data.held.slice(0,5);heldDirty=false;
       const wait=Math.max(0,720-(performance.now()-animationStarted));
       await new Promise(resolve=>window.setTimeout(resolve,wait));
       await loadState();finishDiceRollAnimation();
+      if (data.luck) showLuckResult(data.luck);
     } catch (error) {
       finishDiceRollAnimation();
       showToast(error.message, 'error');
@@ -865,9 +929,24 @@
       if (lastState) {
         const myTurn = lastState.room?.status === 'playing' && Number(lastState.room?.current_player_id) === userId;
         renderControls(lastState.turn, myTurn, lastState.room?.status, lastState.rules);
+        renderLuckButton(lastState.turn, myTurn, lastState.room?.status);
       }
     }
-  });
+  }
+
+  function showLuckResult(luck) {
+    const name = heroState?.mine?.card?.name || 'Герой';
+    const tray = $('#diceArea');
+    if (luck.fired && luck.improved) {
+      showToast(`Удача героя! ${name} перебросил кости — остался лучший бросок.`, 'success');
+      tray?.classList.add('is-lucky');
+      window.setTimeout(() => tray?.classList.remove('is-lucky'), 1400);
+    } else if (luck.fired) {
+      showToast(`Удача сработала, но первый бросок оказался лучше — он и остался.`, 'info');
+    } else {
+      showToast(`Удача героя не сработала. На этом этапе она потрачена.`, 'info');
+    }
+  }
 
   $('#scoreButton')?.addEventListener('click', async () => {
     const button = $('#scoreButton');
@@ -996,11 +1075,34 @@
       applyNicknameStyle(name, player.nickname_style || {primary: player.nickname_color});
       standings.appendChild(item);
     });
+    renderHeroResult(data);
     overlay.hidden = false;
     // The match is over: stop polling the table and the turn ring instead of hammering the
     // server (and the phone battery) forever on a finished room.
     if (typeof stopStatePolling === 'function') { stopStatePolling(); stopStatePolling = null; }
     if (turnRingTimer) { window.clearInterval(turnRingTimer); turnRingTimer = 0; }
+  }
+
+  function renderHeroResult(data) {
+    const box = $('#resultCards');
+    const hero = data.hero_cards;
+    if (!box) return;
+    if (!hero || !hero.mine || !window.PokerCards) { box.hidden = true; return; }
+    const mine = hero.mine;
+    const other = (hero.others || [])[0];
+    let line = '';
+    if (mine.status === 'won') {
+      line = other?.card ? (other.burned ? `Вы выиграли «${other.card.name}», но такая карта у вас уже была — дубль сгорел. Ваша карта осталась с вами.` : `Карта «${other.card.name}» теперь ваша, а ваша карта осталась с вами.`) : 'Ваша карта осталась с вами.';
+    } else if (mine.status === 'lost') {
+      line = `Карта «${mine.card.name}» ушла сопернику.`;
+    } else if (mine.status === 'returned') {
+      line = 'Ничья или отмена — карты вернулись владельцам.';
+    } else {
+      line = 'Подсчитываем итог по картам…';
+    }
+    const cardBlock = (entry, label) => entry?.card ? `<figure>${window.PokerCards.html(entry.card, {comboName: entry.combo_name || entry.card.combo_name})}<figcaption>${label}</figcaption></figure>` : '';
+    box.innerHTML = `<p>${line.replace(/[&<>]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]))}</p><div class="gt-result-cards-row">${cardBlock(mine, 'Ваша карта')}${cardBlock(other, 'Карта соперника')}</div><a class="gt-btn gt-btn-ghost gt-btn-wide" href="${base}/collection.php">Коллекция</a>`;
+    box.hidden = false;
   }
 
   async function loadChat() {

@@ -1,0 +1,797 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Карточки героев РефСейл.
+ *
+ * Коллекция из 52 карт: 12 фракций (по одной на каждую комбинацию игры) и
+ * 2 легендарные. Карта у игрока хранится максимум в одном экземпляре. Перед
+ * партией на 12 раундов один на один игрок может поставить карту: она даёт
+ * «удачу героя» — один раз за школу и один раз за покерную часть бросок
+ * делается дважды и остаётся лучший вариант. Проигравший отдаёт карту
+ * победителю; если такая у победителя уже есть, карта сгорает.
+ *
+ * Справочник живёт здесь и при обновлении игры записывается в таблицу
+ * hero_cards (по коду карты), чтобы у ставок и коллекций были внешние ключи.
+ */
+
+const HERO_PACK_SIZE = 5;
+const HERO_PACK_INTERVAL_DAYS = 7;
+const HERO_LUCK_CAP = 48;
+const HERO_COLLECTOR_STYLE = 'Коллекционер РефСейл';
+
+function hero_rarity_meta(): array
+{
+    // base: удача, если поставлена эта карта; support: вклад этой карты, если
+    // она лежит в коллекции, а поставлена другая карта той же фракции.
+    // Поставленная карта весит больше, чем такая же в коллекции: при равной
+    // сумме «эпическая + обычные» сильнее, чем «обычная + эпическая».
+    return [
+        'common' => ['name' => 'Обычная', 'base' => 10, 'support' => 3, 'weight' => 60],
+        'rare' => ['name' => 'Редкая', 'base' => 16, 'support' => 5, 'weight' => 28],
+        'epic' => ['name' => 'Эпическая', 'base' => 24, 'support' => 7, 'weight' => 10],
+        'legendary' => ['name' => 'Легендарная', 'base' => 20, 'support' => 0, 'weight' => 2],
+    ];
+}
+
+function hero_rarity_name(string $rarity): string
+{
+    return hero_rarity_meta()[$rarity]['name'] ?? 'Обычная';
+}
+
+function hero_factions(): array
+{
+    return [
+        'guards' => ['name' => 'Стражи порядка', 'combo' => 'ones', 'a' => '#3E6DB5', 'b' => '#101D38', 'icon' => '🛡️'],
+        'fruits' => ['name' => 'Фрукты', 'combo' => 'twos', 'a' => '#F39A2E', 'b' => '#6E2410', 'icon' => '🥭'],
+        'frozen' => ['name' => 'Заморозка', 'combo' => 'threes', 'a' => '#7CCBEA', 'b' => '#10324D', 'icon' => '❄️'],
+        'care' => ['name' => 'Уходовая косметика', 'combo' => 'fours', 'a' => '#F0A9C6', 'b' => '#5E1E3F', 'icon' => '🧴'],
+        'perfume' => ['name' => 'Парфюмерия', 'combo' => 'fives', 'a' => '#B996E6', 'b' => '#34195A', 'icon' => '🌸'],
+        'clocks' => ['name' => 'Часы ручной работы', 'combo' => 'sixes', 'a' => '#DDA65E', 'b' => '#43270F', 'icon' => '🕰️'],
+        'poker' => ['name' => 'Фракция покера', 'combo' => 'poker', 'a' => '#35B172', 'b' => '#0A3622', 'icon' => '🎲'],
+        'jewelry' => ['name' => 'Ювелирка', 'combo' => 'four_kind', 'a' => '#86E3D8', 'b' => '#0E4446', 'icon' => '💍'],
+        'luxury' => ['name' => 'Люкс', 'combo' => 'full_house', 'a' => '#EBC66B', 'b' => '#35260A', 'icon' => '💎'],
+        'delivery' => ['name' => 'Доставка из Китая', 'combo' => 'large_straight', 'a' => '#E8634F', 'b' => '#46120E', 'icon' => '🚢'],
+        'numbers' => ['name' => 'Красивые номера и тарифы', 'combo' => 'small_straight', 'a' => '#55B9FF', 'b' => '#0C2852', 'icon' => '📶'],
+        'million' => ['name' => 'Миллион в бутылке', 'combo' => 'chance', 'a' => '#86CC74', 'b' => '#1B431D', 'icon' => '💰'],
+        'legend' => ['name' => 'Легенды РефСейл', 'combo' => null, 'a' => '#FFE08A', 'b' => '#5A3B06', 'icon' => '⚡'],
+    ];
+}
+
+/**
+ * Справочник героев: код => [фракция, имя, редкость, значок, описание, образ для ИИ-арта].
+ * Порядок внутри фракции — по редкости.
+ */
+function hero_card_definitions(): array
+{
+    $c = 'common'; $r = 'rare'; $e = 'epic'; $l = 'legendary';
+    return [
+        // Стражи порядка — Единицы. Шесть героев, без названий и символики реальных ведомств.
+        'guards_patrol' => ['guards', 'Патрульный Прохор', $c, '🔦', 'Обходит район с фонарём и всегда приходит вовремя.', 'a friendly patrol officer made of a flashlight, neutral navy uniform without insignia, whistle on a cord'],
+        'guards_rescuer' => ['guards', 'Спасатель Феникс', $c, '🧯', 'Первым идёт туда, где жарко, и последним уходит.', 'a brave rescuer shaped like a fire extinguisher, orange-and-navy rescue gear without insignia, phoenix feather on the helmet'],
+        'guards_inspector' => ['guards', 'Инспектор Сертификат', $c, '📋', 'Проверит каждую печать и каждую партию товара.', 'a strict but kind quality inspector made of a clipboard with a stamp, neutral grey suit, magnifier in a pocket'],
+        'guards_detective' => ['guards', 'Следователь Лупа', $r, '🔍', 'Найдёт истину даже на дне пустой коробки.', 'a sharp detective made of a magnifying glass, trench coat, notebook, evidence boxes around'],
+        'guards_agent' => ['guards', 'Агент Тень', $r, '🕶️', 'Его никто не видел, а он видел всех.', 'a mysterious secret agent made of a shadow silhouette, black suit and sunglasses, earpiece, no emblems'],
+        'guards_commander' => ['guards', 'Командир Броня', $e, '🛡️', 'Непробиваемый командир сводного отряда.', 'a heroic commander made of a polished shield, neutral dark armor without insignia, cape, dramatic blue aura'],
+        // Фрукты — Двойки.
+        'fruits_mandarin' => ['fruits', 'Мандаринка', $c, '🍊', 'Самая солнечная в любой новогодней коробке.', 'a cheerful tangerine girl with green leaf hair clip, festive scarf'],
+        'fruits_pomegranate' => ['fruits', 'Гранатыч', $c, '🍎', 'Внутри — сотня рубинов и ни одного секрета.', 'a jolly pomegranate grandpa with a crown-shaped top, ruby seeds sparkling inside'],
+        'fruits_dragonfruit' => ['fruits', 'Драгоша', $r, '🐉', 'Драгон-фрукт с характером настоящего дракона.', 'a playful pink dragon fruit with small dragon wings and scaly green tips, breathing a tiny sweet flame'],
+        'fruits_mango' => ['fruits', 'Манго Маэстро', $e, '🥭', 'Дирижирует оркестром из тропических вкусов.', 'an elegant mango conductor in a tailcoat with a baton, tropical fruits orchestra behind, dramatic golden aura'],
+        // Заморозка — Тройки.
+        'frozen_nuggets' => ['frozen', 'Нагги Наггетс', $c, '🍗', 'Хрустящий весельчак из морозилки.', 'a crispy chicken nugget buddy with frosty breath, sporty hoodie'],
+        'frozen_pollock' => ['frozen', 'Минтай Мороз', $c, '🐟', 'Рыбный дед, который приносит холод и улов.', 'a wise frozen fish grandpa with an icy beard and fishing rod'],
+        'frozen_steak' => ['frozen', 'Стейк Айсберг', $r, '🥩', 'Мраморный, ледяной и очень уверенный в себе.', 'a confident marbled steak with an ice crystal armor and a frost sword'],
+        'frozen_permafrost' => ['frozen', 'Король Мерзлоты', $e, '🧊', 'Правит всем, что хранится при минус восемнадцати.', 'a majestic ice-cube king with a frozen crown, blizzard cape, dramatic icy aura'],
+        // Уходовая косметика — Четвёрки.
+        'care_tube' => ['care', 'Тюбик Тоша', $c, '🧴', 'Всегда под рукой и всегда в хорошем настроении.', 'a cute cream tube boy with a pump cap hat, soft pastel colors'],
+        'care_mask' => ['care', 'Маска Маша', $c, '🧖', 'Десять минут — и лицо как после отпуска.', 'a relaxed sheet-mask girl with cucumber slices, bathrobe and towel turban'],
+        'care_serum' => ['care', 'Сыворотка Сия', $r, '💧', 'Одна капля — и сияние на весь вечер.', 'a glowing serum bottle heroine with a dropper wand, shimmering droplets'],
+        'care_retinol' => ['care', 'Профессор Ретинол', $e, '🧪', 'Учёный, который знает формулу молодости.', 'a genius scientist made of an amber skincare jar, lab coat, glowing formula, dramatic aura'],
+        // Парфюмерия — Пятёрки.
+        'perfume_flacon' => ['perfume', 'Флакон Флёр', $c, '🌸', 'Лёгкий шлейф, который запоминают все.', 'a graceful perfume bottle girl with a flower-petal dress and a scent trail'],
+        'perfume_neroli' => ['perfume', 'Мадам Нероли', $c, '🍋', 'Цветочная дама из апельсиновой рощи.', 'an elegant citrus-blossom lady perfume bottle in an orange grove'],
+        'perfume_patchouli' => ['perfume', 'Барон Пачули', $r, '🌿', 'Глубокий, загадочный и немного дерзкий.', 'a mysterious baron perfume bottle with a top hat and dark green leaves swirling'],
+        'perfume_oud' => ['perfume', 'Сэр Уд', $e, '🪵', 'Король восточных ароматов в золотом флаконе.', 'a regal oriental perfume bottle knight in gold, wooden oud smoke swirling, dramatic aura'],
+        // Часы ручной работы — Шестёрки.
+        'clocks_hodiki' => ['clocks', 'Ходики', $c, '⏰', 'Тикают бодро и никогда не опаздывают.', 'a cheerful wall clock with pendulum legs and painted flowers'],
+        'clocks_cuckoo' => ['clocks', 'Кукушкин', $c, '🐦', 'Кукует ровно в срок, ни секундой позже.', 'a carved wooden cuckoo clock character with a little bird popping out'],
+        'clocks_painter' => ['clocks', 'Маэстро Роспись', $r, '🎨', 'Расписывает циферблаты тонкой кистью вручную.', 'an artist hand-painting an ornate clock face, beret, fine brush, colorful folk patterns'],
+        'clocks_timekeeper' => ['clocks', 'Хранитель Времени', $e, '🕰️', 'Его часы идут даже тогда, когда всё остановилось.', 'a mystical guardian made of an ornate hand-painted wall clock, golden gears floating, dramatic aura'],
+        // Фракция покера — Покер.
+        'poker_cube' => ['poker', 'Кубик Куб', $c, '🎲', 'Шесть граней — шесть настроений.', 'a lively white dice cube character with pips as freckles'],
+        'poker_croupier' => ['poker', 'Крупье Фишкин', $c, '🪙', 'Знает каждого игрока за столом по броску.', 'a smart casino chip croupier with a bow tie and a dice cup'],
+        'poker_luck' => ['poker', 'Леди Удача', $r, '🍀', 'Улыбается тем, кто не боится рисковать.', 'a charming lady of luck with a four-leaf clover, golden dice earrings'],
+        'poker_king' => ['poker', 'Король Покера', $e, '👑', 'Пять одинаковых — его любимое число.', 'a mighty dice king on an emerald felt throne, crown, five identical dice glowing, dramatic aura'],
+        // Ювелирка — Каре.
+        'jewelry_earring' => ['jewelry', 'Серёжка Искра', $c, '✨', 'Сверкает так, что слепит соперников.', 'a sparkling earring fairy with diamond drops'],
+        'jewelry_ring' => ['jewelry', 'Кольцо Колечкин', $c, '💍', 'Круглый отличник ювелирной школы.', 'a smart gold ring student with a gem hat and round glasses'],
+        'jewelry_necklace' => ['jewelry', 'Колье Королева', $r, '📿', 'Носит сразу четыре камня — каре.', 'a queen made of a necklace with four matching gemstones'],
+        'jewelry_diamond' => ['jewelry', 'Бриллиант Каре', $e, '💎', 'Безупречная огранка, безупречная игра.', 'a heroic cut diamond warrior with prismatic light beams, dramatic aura'],
+        // Люкс — Фул-хаус. Без реальных брендов.
+        'luxury_glasses' => ['luxury', 'Очки Гламур', $c, '👓', 'Видит мир через стёкла премиум-класса.', 'stylish designer sunglasses character with a golden frame, no logos'],
+        'luxury_phone' => ['luxury', 'Смартфон Платина', $c, '📱', 'Корпус из платины, звонки только по делу.', 'a luxury platinum smartphone character with gem-studded edges, no logos'],
+        'luxury_bag' => ['luxury', 'Сумочка Шик', $r, '👜', 'В ней помещается целое состояние.', 'a chic leather handbag diva with a golden clasp, no logos'],
+        'luxury_count' => ['luxury', 'Граф Бриллиант', $e, '⌚', 'Часы в бриллиантах и манеры аристократа.', 'an aristocratic count made of a diamond-encrusted wristwatch, monocle, velvet cape, no logos, dramatic aura'],
+        // Доставка из Китая — Длинный стрит.
+        'delivery_truck' => ['delivery', 'Фура Дальнобой', $c, '🚚', 'Тысячи километров без единой царапины.', 'a friendly long-haul truck character with a cap, cargo container trailer'],
+        'delivery_plane' => ['delivery', 'Самолёт Экспресс', $c, '✈️', 'Доставит быстрее, чем вы успеете соскучиться.', 'a speedy cargo plane character with aviator goggles and parcels'],
+        'delivery_ship' => ['delivery', 'Корабль Контейнер', $r, '🚢', 'Везёт через океан целый склад сюрпризов.', 'a sturdy container ship captain character stacked with colorful containers, ocean waves'],
+        'delivery_master' => ['delivery', 'Мастер Ли', $e, '🏮', 'Мудрый логист: знает короткий путь через полмира.', 'a wise respectful logistics master with a glowing route map and a lantern, parcels floating, dramatic aura, no stereotypes'],
+        // Красивые номера и тарифы — Короткий стрит.
+        'numbers_sim' => ['numbers', 'Симка Сёма', $c, '📶', 'Маленькая, но со связями по всей стране.', 'a cute SIM card character with a gold chip face and signal bars'],
+        'numbers_unlimited' => ['numbers', 'Безлимитыч', $c, '♾️', 'Интернет без конца и без края.', 'an energetic infinity-symbol character surfing on data streams'],
+        'numbers_777' => ['numbers', 'Мистер 777', $r, '🎰', 'Номер, который запоминают с первого раза.', 'a slick SIM card gentleman with a golden 777 number on the chest'],
+        'numbers_platinum' => ['numbers', 'Платиновый Тариф', $e, '🏆', 'Лимитированное предложение: всё и сразу.', 'a premium platinum tariff hero holding unlimited minutes, SMS and data icons, dramatic aura'],
+        // Миллион в бутылке — Любая.
+        'million_banknote' => ['million', 'Купюрка', $c, '💵', 'Свернулась трубочкой и залезла в бутылку.', 'a rolled banknote character peeking out of a glass bottle'],
+        'million_capital' => ['million', 'Бутыль Капитал', $c, '🍾', 'Внутри — ровно миллион, снаружи — шик.', 'a confident glass bottle stuffed with shredded money, golden cork hat'],
+        'million_vase' => ['million', 'Ваза Фортуна', $r, '🏺', 'Сувенир, который приносит удачу в дом.', 'a lucky souvenir vase filled with cut money, glowing ornaments'],
+        'million_millionaire' => ['million', 'Миллионер в Бутылке', $e, '💰', 'Исполняет желания, но только крупные.', 'a genie-like millionaire emerging from a money-filled bottle, golden coins swirling, dramatic aura'],
+        // Легендарные.
+        'legend_promocodus' => ['legend', 'Промокодус', $l, '🎟️', 'Знает промокод на любую комбинацию.', 'a legendary hero made of a glowing golden promo code ticket, cape, golden radiance, heroic pose'],
+        'legend_courier' => ['legend', 'Курьер Молния', $l, '⚡', 'Доставляет удачу быстрее молнии.', 'a legendary lightning-fast courier with a glowing parcel, lightning trail, golden radiance, heroic pose'],
+    ];
+}
+
+function hero_sync_catalog(PDO $pdo): void
+{
+    $rarityOrder = ['common' => 1, 'rare' => 2, 'epic' => 3, 'legendary' => 4];
+    $factionOrder = array_flip(array_keys(hero_factions()));
+    $stmt = $pdo->prepare(
+        'INSERT INTO hero_cards (code,faction,combo_key,name,rarity,icon,description,sort_order,is_active)
+         VALUES (?,?,?,?,?,?,?,?,1)
+         ON DUPLICATE KEY UPDATE faction=VALUES(faction),combo_key=VALUES(combo_key),name=VALUES(name),rarity=VALUES(rarity),
+           icon=VALUES(icon),description=VALUES(description),sort_order=VALUES(sort_order),is_active=1'
+    );
+    $factions = hero_factions();
+    $i = 0;
+    foreach (hero_card_definitions() as $code => [$faction, $name, $rarity, $icon, $description]) {
+        $i++;
+        $sort = ($factionOrder[$faction] ?? 99) * 100 + ($rarityOrder[$rarity] ?? 9) * 10 + $i % 10;
+        $stmt->execute([$code, $faction, $factions[$faction]['combo'], $name, $rarity, $icon, $description, $sort]);
+    }
+    $codes = array_keys(hero_card_definitions());
+    $slots = implode(',', array_fill(0, count($codes), '?'));
+    $pdo->prepare("UPDATE hero_cards SET is_active=0 WHERE code NOT IN ($slots)")->execute($codes);
+}
+
+/** Все активные карты справочника: id => карта. */
+function hero_cards_all(PDO $pdo, bool $refresh = false): array
+{
+    static $cache = null;
+    if ($cache !== null && !$refresh) return $cache;
+    $cache = [];
+    foreach ($pdo->query('SELECT * FROM hero_cards WHERE is_active=1 ORDER BY sort_order,id')->fetchAll() as $row) {
+        $cache[(int)$row['id']] = $row;
+    }
+    return $cache;
+}
+
+function hero_card_art_url(string $code): string
+{
+    $relative = '/assets/cards/' . $code . '.webp';
+    return is_file(dirname(__DIR__) . $relative) ? app_url($relative) . '?v=' . asset_version() : '';
+}
+
+/** Карта в виде, который отдаётся в браузер. */
+function hero_card_public(array $card): array
+{
+    $factions = hero_factions();
+    $faction = $factions[(string)$card['faction']] ?? $factions['legend'];
+    $catalog = classic_category_catalog();
+    $combo = $card['combo_key'] !== null ? (string)$card['combo_key'] : '';
+    return [
+        'id' => (int)$card['id'],
+        'code' => (string)$card['code'],
+        'name' => (string)$card['name'],
+        'rarity' => (string)$card['rarity'],
+        'rarity_name' => hero_rarity_name((string)$card['rarity']),
+        'faction' => (string)$card['faction'],
+        'faction_name' => (string)$faction['name'],
+        'combo' => $combo,
+        'combo_name' => $combo !== '' ? (string)($catalog[$combo]['name'] ?? '') : 'Любая на выбор',
+        'icon' => (string)$card['icon'],
+        'description' => (string)$card['description'],
+        'colors' => [(string)$faction['a'], (string)$faction['b']],
+        'art' => hero_card_art_url((string)$card['code']),
+    ];
+}
+
+/** Разметка карты для страниц на PHP. JS рисует такую же (PokerCards.render). */
+function hero_card_html(array $card, array $options = []): string
+{
+    $pub = isset($card['rarity_name']) ? $card : hero_card_public($card);
+    $classes = ['hc', 'hc-' . $pub['rarity']];
+    if (!empty($options['missing'])) $classes[] = 'is-missing';
+    if (!empty($options['locked'])) $classes[] = 'is-locked';
+    if (!empty($options['class'])) $classes[] = (string)$options['class'];
+    $style = '--hc-a:' . e($pub['colors'][0]) . ';--hc-b:' . e($pub['colors'][1]);
+    $art = $pub['art'] !== ''
+        ? '<img src="' . e($pub['art']) . '" alt="" loading="lazy">'
+        : '<span class="hc-emoji" aria-hidden="true">' . e($pub['icon']) . '</span>';
+    if (!empty($options['missing'])) {
+        $art = '<span class="hc-emoji hc-unknown" aria-hidden="true">?</span>';
+    }
+    $badge = !empty($options['locked']) ? '<span class="hc-flag">На столе</span>' : (!empty($options['flag']) ? '<span class="hc-flag">' . e((string)$options['flag']) . '</span>' : '');
+    $name = !empty($options['missing']) ? 'Не найдена' : $pub['name'];
+    $tag = !empty($options['button']) ? 'button type="button"' : 'div';
+    $close = !empty($options['button']) ? 'button' : 'div';
+    $data = ' data-card-id="' . (int)$pub['id'] . '"';
+    return '<' . $tag . ' class="' . e(implode(' ', $classes)) . '" style="' . $style . '"' . $data . ' title="' . e($pub['name'] . ' · ' . $pub['rarity_name']) . '">'
+        . '<span class="hc-top"><span class="hc-rarity">' . e($pub['rarity_name']) . '</span>' . $badge . '</span>'
+        . '<span class="hc-art">' . $art . '</span>'
+        . '<span class="hc-name">' . e($name) . '</span>'
+        . '<span class="hc-combo">' . e($pub['combo_name']) . '</span>'
+        . '</' . $close . '>';
+}
+
+/** Карты игрока: card_id => строка коллекции (с полем staked_room_id). */
+function hero_user_cards(PDO $pdo, int $userId, bool $forUpdate = false): array
+{
+    $stmt = $pdo->prepare('SELECT * FROM user_hero_cards WHERE user_id=?' . ($forUpdate ? ' FOR UPDATE' : ''));
+    $stmt->execute([$userId]);
+    $result = [];
+    foreach ($stmt->fetchAll() as $row) $result[(int)$row['card_id']] = $row;
+    return $result;
+}
+
+/**
+ * Удача героя для ставки.
+ *
+ * p = база поставленной карты + вклад до трёх лучших других карт той же фракции
+ *     в коллекции + 3 за каждую легендарную в коллекции (кроме поставленной),
+ *     но не больше HERO_LUCK_CAP.
+ * Легендарная карта усиливает выбранную игроком комбинацию: ей помогают карты
+ * фракции этой комбинации.
+ */
+function hero_luck_breakdown(PDO $pdo, int $userId, int $cardId, ?string $comboKey = null, ?array $owned = null): array
+{
+    $cards = hero_cards_all($pdo);
+    $card = $cards[$cardId] ?? null;
+    if (!$card) throw new RuntimeException('Карта не найдена.');
+    $owned ??= hero_user_cards($pdo, $userId);
+    $meta = hero_rarity_meta();
+    $combo = $card['combo_key'] !== null ? (string)$card['combo_key'] : (string)$comboKey;
+    $faction = null;
+    foreach (hero_factions() as $key => $info) if ($info['combo'] === $combo) $faction = $key;
+
+    $base = (int)$meta[(string)$card['rarity']]['base'];
+    $support = [];
+    $legendBonus = 0;
+    foreach ($owned as $ownedId => $_row) {
+        if ($ownedId === $cardId || !isset($cards[$ownedId])) continue;
+        $other = $cards[$ownedId];
+        if ((string)$other['rarity'] === 'legendary') { $legendBonus += 3; continue; }
+        if ($faction !== null && (string)$other['faction'] === $faction) {
+            $support[] = ['id' => $ownedId, 'name' => (string)$other['name'], 'points' => (int)$meta[(string)$other['rarity']]['support']];
+        }
+    }
+    usort($support, static fn($a, $b) => $b['points'] <=> $a['points']);
+    $support = array_slice($support, 0, 3);
+    $supportSum = array_sum(array_column($support, 'points'));
+    $total = min(HERO_LUCK_CAP, $base + $supportSum + $legendBonus);
+    return [
+        'luck' => $total,
+        'base' => $base,
+        'support' => $support,
+        'support_sum' => $supportSum,
+        'legend_bonus' => $legendBonus,
+        'combo' => $combo,
+        'capped' => ($base + $supportSum + $legendBonus) > HERO_LUCK_CAP,
+    ];
+}
+
+/** Карты, которые можно поставить, с удачей по каждой. Лучшая помечена. */
+function hero_stake_options(PDO $pdo, int $userId): array
+{
+    $owned = hero_user_cards($pdo, $userId);
+    $cards = hero_cards_all($pdo);
+    $catalog = classic_category_catalog();
+    $options = [];
+    foreach ($owned as $cardId => $row) {
+        if (!isset($cards[$cardId]) || $row['staked_room_id'] !== null) continue;
+        $card = $cards[$cardId];
+        $pub = hero_card_public($card);
+        if ((string)$card['rarity'] === 'legendary') {
+            // Легендарная: удача считается для каждой комбинации, по умолчанию — лучшая.
+            $best = null; $byCombo = [];
+            foreach (array_keys($catalog) as $comboKey) {
+                $b = hero_luck_breakdown($pdo, $userId, $cardId, $comboKey, $owned);
+                $byCombo[$comboKey] = $b['luck'];
+                if ($best === null || $b['luck'] > $best['luck']) $best = $b;
+            }
+            $pub['luck'] = $best['luck'];
+            $pub['luck_detail'] = $best;
+            $pub['luck_by_combo'] = $byCombo;
+            $pub['best_combo'] = $best['combo'];
+        } else {
+            $b = hero_luck_breakdown($pdo, $userId, $cardId, null, $owned);
+            $pub['luck'] = $b['luck'];
+            $pub['luck_detail'] = $b;
+        }
+        $options[] = $pub;
+    }
+    usort($options, static fn($a, $b) => [$b['luck'], $b['id']] <=> [$a['luck'], $a['id']]);
+    if ($options) $options[0]['strongest'] = true;
+    return $options;
+}
+
+/* ───────────────────────── Паки ───────────────────────── */
+
+/**
+ * Выдать недельный пак, если пора. Неоткрытых паков не больше одного: пока
+ * старый не открыт, новый не приходит. Следующий — через 7 дней после выдачи
+ * предыдущего.
+ */
+function hero_pack_ensure(PDO $pdo, int $userId): ?array
+{
+    $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? ORDER BY id DESC LIMIT 1');
+    $stmt->execute([$userId]);
+    $last = $stmt->fetch() ?: null;
+    if ($last && $last['opened_at'] === null) return $last;
+    if ($last && strtotime((string)$last['issued_at']) > time() - HERO_PACK_INTERVAL_DAYS * 86400) return null;
+
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$userId]);
+        $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE');
+        $stmt->execute([$userId]);
+        $last = $stmt->fetch() ?: null;
+        $due = !$last || ($last['opened_at'] !== null && strtotime((string)$last['issued_at']) <= time() - HERO_PACK_INTERVAL_DAYS * 86400);
+        if ($due) {
+            $pdo->prepare('INSERT INTO hero_packs (user_id,issued_at) VALUES (?,NOW())')->execute([$userId]);
+            $id = (int)$pdo->lastInsertId();
+            create_notification($pdo, $userId, 'hero_pack', 'Новый пак карточек', 'Пять карт героев ждут в коллекции. Откройте пак!', '/collection.php', 'hero_pack:' . $id);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? ORDER BY id DESC LIMIT 1');
+    $stmt->execute([$userId]);
+    $last = $stmt->fetch() ?: null;
+    return $last && $last['opened_at'] === null ? $last : null;
+}
+
+/** Когда придёт следующий пак (если сейчас неоткрытого нет). */
+function hero_next_pack_at(PDO $pdo, int $userId): ?int
+{
+    $stmt = $pdo->prepare('SELECT issued_at,opened_at FROM hero_packs WHERE user_id=? ORDER BY id DESC LIMIT 1');
+    $stmt->execute([$userId]);
+    $last = $stmt->fetch();
+    if (!$last) return time();
+    if ($last['opened_at'] === null) return null;
+    return strtotime((string)$last['issued_at']) + HERO_PACK_INTERVAL_DAYS * 86400;
+}
+
+function hero_pick_rarity(array $allowed): string
+{
+    $meta = hero_rarity_meta();
+    $total = 0;
+    foreach ($allowed as $rarity) $total += $meta[$rarity]['weight'];
+    $roll = random_int(1, $total);
+    foreach ($allowed as $rarity) {
+        $roll -= $meta[$rarity]['weight'];
+        if ($roll <= 0) return $rarity;
+    }
+    return $allowed[0];
+}
+
+/**
+ * Состав пака: 5 слотов по шансам 60/28/10/2. Гарантии:
+ *  — не реже чем раз в 3 пака есть карта редкая или выше;
+ *  — пока коллекция не полная, в паке есть хотя бы одна новая карта.
+ */
+function hero_roll_pack(array $cards, array $ownedIds, int $packsWithoutRare): array
+{
+    $byRarity = [];
+    foreach ($cards as $id => $card) $byRarity[(string)$card['rarity']][] = (int)$id;
+    $all = ['common', 'rare', 'epic', 'legendary'];
+    $slots = [];
+    for ($i = 0; $i < HERO_PACK_SIZE; $i++) $slots[] = hero_pick_rarity($all);
+    if ($packsWithoutRare >= 2 && !array_intersect($slots, ['rare', 'epic', 'legendary'])) {
+        $slots[random_int(0, HERO_PACK_SIZE - 1)] = hero_pick_rarity(['rare', 'epic', 'legendary']);
+    }
+    $picked = [];
+    foreach ($slots as $rarity) {
+        $pool = $byRarity[$rarity] ?? $byRarity['common'];
+        $picked[] = $pool[random_int(0, count($pool) - 1)];
+    }
+
+    $owned = array_flip($ownedIds);
+    $hasNew = false;
+    foreach ($picked as $id) if (!isset($owned[$id])) { $hasNew = true; break; }
+    $missing = array_values(array_diff(array_keys($cards), $ownedIds));
+    if (!$hasNew && $missing) {
+        // Новая карта выбирается по тем же шансам редкости среди недостающих.
+        $missingByRarity = [];
+        foreach ($missing as $id) $missingByRarity[(string)$cards[$id]['rarity']][] = $id;
+        $rarity = hero_pick_rarity(array_keys($missingByRarity));
+        $pool = $missingByRarity[$rarity];
+        $slot = random_int(0, HERO_PACK_SIZE - 1);
+        $picked[$slot] = $pool[random_int(0, count($pool) - 1)];
+    }
+    return $picked;
+}
+
+function hero_pack_open(PDO $pdo, int $userId): array
+{
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$userId]);
+        $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? AND opened_at IS NULL ORDER BY id LIMIT 1 FOR UPDATE');
+        $stmt->execute([$userId]);
+        $pack = $stmt->fetch();
+        if (!$pack) throw new RuntimeException('Неоткрытых паков нет.');
+
+        $cards = hero_cards_all($pdo);
+        $owned = hero_user_cards($pdo, $userId, true);
+        $stmt = $pdo->prepare('SELECT has_rare FROM hero_packs WHERE user_id=? AND opened_at IS NOT NULL ORDER BY id DESC LIMIT 2');
+        $stmt->execute([$userId]);
+        $recent = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        $withoutRare = 0;
+        foreach ($recent as $flag) { if ($flag) break; $withoutRare++; }
+
+        $picked = hero_roll_pack($cards, array_keys($owned), $withoutRare);
+        $insert = $pdo->prepare("INSERT INTO user_hero_cards (user_id,card_id,source) VALUES (?,?,'pack')");
+        $result = [];
+        $hasRare = 0;
+        $ownedNow = $owned;
+        foreach ($picked as $cardId) {
+            $card = $cards[$cardId];
+            if ((string)$card['rarity'] !== 'common') $hasRare = 1;
+            $isNew = !isset($ownedNow[$cardId]);
+            if ($isNew) {
+                $insert->execute([$userId, $cardId]);
+                $ownedNow[$cardId] = true;
+                hero_log($pdo, $userId, $cardId, 'pack', null, (int)$pack['id']);
+            } else {
+                hero_log($pdo, $userId, $cardId, 'pack_duplicate', null, (int)$pack['id']);
+            }
+            $pub = hero_card_public($card);
+            $pub['is_new'] = $isNew;
+            $result[] = $pub;
+        }
+        $pdo->prepare('UPDATE hero_packs SET opened_at=NOW(),has_rare=?,cards_json=? WHERE id=?')
+            ->execute([$hasRare, json_encode(array_values($picked)), (int)$pack['id']]);
+        $collector = hero_collector_check($pdo, $userId);
+        $pdo->commit();
+        return ['cards' => $result, 'collector' => $collector];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+}
+
+function hero_log(PDO $pdo, int $userId, int $cardId, string $action, ?int $roomId = null, ?int $packId = null, ?int $otherUserId = null): void
+{
+    $pdo->prepare('INSERT INTO hero_card_log (user_id,card_id,action,room_id,pack_id,other_user_id) VALUES (?,?,?,?,?,?)')
+        ->execute([$userId, $cardId, $action, $roomId, $packId, $otherUserId]);
+}
+
+/* ─────────────────── Полная коллекция ─────────────────── */
+
+/**
+ * Собрал все карты — титул «Коллекционер РефСейл», золотая рамка вокруг аватара
+ * и особый эффект ника. Награда остаётся, даже если потом карту проиграть.
+ */
+function hero_collector_check(PDO $pdo, int $userId): bool
+{
+    $stmt = $pdo->prepare('SELECT hero_collector_at FROM users WHERE id=?');
+    $stmt->execute([$userId]);
+    if ($stmt->fetchColumn()) return false;
+    $total = count(hero_cards_all($pdo));
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM user_hero_cards uhc JOIN hero_cards hc ON hc.id=uhc.card_id AND hc.is_active=1 WHERE uhc.user_id=?');
+    $stmt->execute([$userId]);
+    if ((int)$stmt->fetchColumn() < $total || $total === 0) return false;
+
+    $pdo->prepare('UPDATE users SET hero_collector_at=NOW() WHERE id=? AND hero_collector_at IS NULL')->execute([$userId]);
+    $styleId = hero_collector_style_id($pdo);
+    if ($styleId > 0) {
+        $pdo->prepare('INSERT IGNORE INTO user_nickname_colors (user_id,color_id) VALUES (?,?)')->execute([$userId, $styleId]);
+        $pdo->prepare("UPDATE users u JOIN nickname_colors nc ON nc.id=? SET u.nickname_color=nc.hex_color,u.nickname_color_secondary=nc.secondary_color,u.nickname_color_tertiary=nc.tertiary_color,u.nickname_effect=nc.effect,u.nickname_style_id=nc.id WHERE u.id=?")
+            ->execute([$styleId, $userId]);
+    }
+    create_notification($pdo, $userId, 'hero_collector', 'Коллекция собрана!', 'Титул «Коллекционер РефСейл», золотая рамка и эффект ника «Коллекционер» уже ваши.', '/collection.php', 'hero_collector:' . $userId);
+    return true;
+}
+
+function hero_collector_style_id(PDO $pdo): int
+{
+    $stmt = $pdo->prepare("SELECT id FROM nickname_colors WHERE effect='collector' ORDER BY id LIMIT 1");
+    $stmt->execute();
+    return (int)$stmt->fetchColumn();
+}
+
+function hero_collector_title(array $user): string
+{
+    return !empty($user['hero_collector_at']) ? 'Коллекционер РефСейл' : '';
+}
+
+/* ───────────────────────── Ставки ───────────────────────── */
+
+/** Стол, на котором можно играть на карты: двое, 12 раундов, без ботов. */
+function hero_room_allows_cards(array $room): bool
+{
+    return (int)($room['card_stakes'] ?? 0) === 1;
+}
+
+/**
+ * Поставить карту на стол. Вызывающий держит транзакцию и блокировку стола.
+ */
+function hero_stake_place(PDO $pdo, array $room, int $userId, int $cardId, ?string $comboKey): array
+{
+    if (!hero_room_allows_cards($room)) throw new RuntimeException('Этот стол без игры на карты.');
+    $owned = hero_user_cards($pdo, $userId, true);
+    if (!isset($owned[$cardId])) throw new RuntimeException('Этой карты нет в вашей коллекции.');
+    if ($owned[$cardId]['staked_room_id'] !== null) throw new RuntimeException('Эта карта уже стоит на другом столе.');
+    $cards = hero_cards_all($pdo);
+    $card = $cards[$cardId] ?? null;
+    if (!$card) throw new RuntimeException('Карта недоступна.');
+    if ((string)$card['rarity'] === 'legendary') {
+        if (!isset(classic_category_catalog()[(string)$comboKey])) throw new RuntimeException('Выберите комбинацию, которую усилит легендарная карта.');
+    } else {
+        $comboKey = (string)$card['combo_key'];
+    }
+    $existing = $pdo->prepare("SELECT id FROM hero_card_stakes WHERE room_id=? AND user_id=? AND status='active'");
+    $existing->execute([(int)$room['id'], $userId]);
+    if ($existing->fetchColumn()) throw new RuntimeException('Вы уже поставили карту на этот стол.');
+
+    $luck = hero_luck_breakdown($pdo, $userId, $cardId, $comboKey, $owned);
+    $pdo->prepare("INSERT INTO hero_card_stakes (room_id,user_id,card_id,combo_key,luck_pct,status) VALUES (?,?,?,?,?,'active')")
+        ->execute([(int)$room['id'], $userId, $cardId, $comboKey, (int)$luck['luck']]);
+    $pdo->prepare('UPDATE user_hero_cards SET staked_room_id=? WHERE user_id=? AND card_id=?')->execute([(int)$room['id'], $userId, $cardId]);
+    hero_log($pdo, $userId, $cardId, 'stake', (int)$room['id']);
+    return $luck;
+}
+
+/** Снять ставку игрока, ушедшего из ожидающего стола: карта возвращается в коллекцию. */
+function hero_stake_release(PDO $pdo, int $roomId, ?int $userId = null): void
+{
+    $sql = "SELECT * FROM hero_card_stakes WHERE room_id=? AND status='active'" . ($userId !== null ? ' AND user_id=?' : '') . ' FOR UPDATE';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($userId !== null ? [$roomId, $userId] : [$roomId]);
+    foreach ($stmt->fetchAll() as $stake) {
+        $pdo->prepare('UPDATE user_hero_cards SET staked_room_id=NULL WHERE user_id=? AND card_id=? AND staked_room_id=?')
+            ->execute([(int)$stake['user_id'], (int)$stake['card_id'], $roomId]);
+        $pdo->prepare('DELETE FROM hero_card_stakes WHERE id=?')->execute([(int)$stake['id']]);
+        hero_log($pdo, (int)$stake['user_id'], (int)$stake['card_id'], 'unstake', $roomId);
+    }
+}
+
+/**
+ * Итог по картам после партии. Идемпотентно: трогает только активные ставки.
+ *  — один победитель: карты проигравших уходят ему (дубль сгорает), его карта остаётся;
+ *  — ничья или отмена: все карты возвращаются.
+ */
+function hero_cards_settle_room(PDO $pdo, int $roomId): void
+{
+    $stmt = $pdo->prepare('SELECT id,status,winner_id FROM game_rooms WHERE id=?');
+    $stmt->execute([$roomId]);
+    $room = $stmt->fetch();
+    if ($room && in_array((string)$room['status'], ['waiting', 'playing'], true)) return;
+
+    $stmt = $pdo->prepare("SELECT * FROM hero_card_stakes WHERE room_id=? AND status='active' ORDER BY user_id FOR UPDATE");
+    $stmt->execute([$roomId]);
+    $stakes = $stmt->fetchAll();
+    if (!$stakes) return;
+
+    $ids = array_values(array_unique(array_map(static fn($s) => (int)$s['user_id'], $stakes)));
+    $winnerId = $room && (string)$room['status'] === 'finished' && !empty($room['winner_id']) ? (int)$room['winner_id'] : 0;
+    if ($winnerId > 0 && !in_array($winnerId, $ids, true)) $ids[] = $winnerId;
+    sort($ids);
+    foreach ($ids as $id) $pdo->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$id]);
+
+    $cards = hero_cards_all($pdo);
+    $unlock = $pdo->prepare('UPDATE user_hero_cards SET staked_room_id=NULL WHERE user_id=? AND card_id=?');
+    $settle = $pdo->prepare('UPDATE hero_card_stakes SET status=?,transferred_to=?,burned=?,settled_at=NOW() WHERE id=?');
+
+    foreach ($stakes as $stake) {
+        $ownerId = (int)$stake['user_id'];
+        $cardId = (int)$stake['card_id'];
+        $name = (string)($cards[$cardId]['name'] ?? 'Карта');
+        if ($winnerId === 0) {
+            $unlock->execute([$ownerId, $cardId]);
+            $settle->execute(['returned', null, 0, (int)$stake['id']]);
+            hero_log($pdo, $ownerId, $cardId, 'returned', $roomId);
+            continue;
+        }
+        if ($ownerId === $winnerId) {
+            $unlock->execute([$ownerId, $cardId]);
+            $settle->execute(['won', null, 0, (int)$stake['id']]);
+            continue;
+        }
+        // Проигрыш: карта уходит победителю.
+        $pdo->prepare('DELETE FROM user_hero_cards WHERE user_id=? AND card_id=?')->execute([$ownerId, $cardId]);
+        hero_log($pdo, $ownerId, $cardId, 'lost', $roomId, null, $winnerId);
+        $has = $pdo->prepare('SELECT 1 FROM user_hero_cards WHERE user_id=? AND card_id=?');
+        $has->execute([$winnerId, $cardId]);
+        $burned = (bool)$has->fetchColumn();
+        if (!$burned) {
+            $pdo->prepare("INSERT INTO user_hero_cards (user_id,card_id,source) VALUES (?,?,'won')")->execute([$winnerId, $cardId]);
+            hero_log($pdo, $winnerId, $cardId, 'won', $roomId, null, $ownerId);
+            create_notification($pdo, $winnerId, 'hero_card_won', 'Карта ваша: ' . $name, 'Вы выиграли карту соперника, она уже в коллекции.', '/collection.php', 'hero_won:' . (int)$stake['id']);
+        } else {
+            hero_log($pdo, $winnerId, $cardId, 'won_duplicate', $roomId, null, $ownerId);
+            create_notification($pdo, $winnerId, 'hero_card_won', 'Дубль сгорел: ' . $name, 'Такая карта у вас уже была, поэтому выигранная сгорела.', '/collection.php', 'hero_won:' . (int)$stake['id']);
+        }
+        create_notification($pdo, $ownerId, 'hero_card_lost', 'Карта проиграна: ' . $name, 'Карта ушла сопернику. Её можно вернуть из пака или в следующей игре на карту.', '/collection.php', 'hero_lost:' . (int)$stake['id']);
+        $settle->execute(['lost', $winnerId, $burned ? 1 : 0, (int)$stake['id']]);
+    }
+    if ($winnerId > 0) hero_collector_check($pdo, $winnerId);
+}
+
+/**
+ * Страховка на случай, если стол закрыли в обход обычных функций (админка,
+ * бан, уборка ботов): незакрытые ставки на завершённых столах рассчитываются,
+ * а карты, оставшиеся на ожидающем столе без игрока, возвращаются.
+ */
+function hero_cards_reconcile_user(PDO $pdo, int $userId): void
+{
+    $stmt = $pdo->prepare(
+        "SELECT s.room_id, gr.status, gp.id seat
+         FROM hero_card_stakes s
+         LEFT JOIN game_rooms gr ON gr.id=s.room_id
+         LEFT JOIN game_players gp ON gp.room_id=s.room_id AND gp.user_id=s.user_id AND gp.left_at IS NULL
+         WHERE s.user_id=? AND s.status='active'"
+    );
+    $stmt->execute([$userId]);
+    $rows = $stmt->fetchAll();
+    $orphans = $pdo->prepare('SELECT uhc.card_id FROM user_hero_cards uhc LEFT JOIN hero_card_stakes s ON s.room_id=uhc.staked_room_id AND s.user_id=uhc.user_id AND s.card_id=uhc.card_id AND s.status=\'active\' WHERE uhc.user_id=? AND uhc.staked_room_id IS NOT NULL AND s.id IS NULL');
+    $orphans->execute([$userId]);
+    $orphanCards = $orphans->fetchAll(PDO::FETCH_COLUMN);
+    if (!$rows && !$orphanCards) return;
+
+    $pdo->beginTransaction();
+    try {
+        foreach ($rows as $row) {
+            $roomId = (int)$row['room_id'];
+            $status = (string)($row['status'] ?? '');
+            if ($status === '' || in_array($status, ['finished', 'cancelled'], true)) {
+                hero_cards_settle_room($pdo, $roomId);
+            } elseif ($status === 'waiting' && empty($row['seat'])) {
+                hero_stake_release($pdo, $roomId, $userId);
+            }
+        }
+        if ($orphanCards) {
+            $pdo->prepare('UPDATE user_hero_cards uhc LEFT JOIN hero_card_stakes s ON s.room_id=uhc.staked_room_id AND s.user_id=uhc.user_id AND s.card_id=uhc.card_id AND s.status=\'active\' SET uhc.staked_room_id=NULL WHERE uhc.user_id=? AND uhc.staked_room_id IS NOT NULL AND s.id IS NULL')
+                ->execute([$userId]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+    }
+}
+
+/* ─────────────────────── Удача героя ─────────────────────── */
+
+/** «Близость» костей к комбинации: больше — лучше. */
+function hero_closeness(array $dice, string $combo): int
+{
+    $dice = array_map('intval', $dice);
+    $counts = array_count_values($dice);
+    $sum = array_sum($dice);
+    $faces = ['ones' => 1, 'twos' => 2, 'threes' => 3, 'fours' => 4, 'fives' => 5, 'sixes' => 6];
+    if (isset($faces[$combo])) return (int)($counts[$faces[$combo]] ?? 0);
+    $sorted = array_values($counts);
+    rsort($sorted);
+    $top = $sorted[0] ?? 0;
+    $second = $sorted[1] ?? 0;
+    $run = static function (array $sequences) use ($counts): int {
+        $best = 0;
+        foreach ($sequences as $seq) {
+            $have = 0;
+            foreach ($seq as $v) if (isset($counts[$v])) $have++;
+            $best = max($best, $have);
+        }
+        return $best;
+    };
+    return match ($combo) {
+        'poker' => $top,
+        'four_kind' => min(4, $top) * 100 + $sum,
+        'full_house' => (min(3, $top) + min(2, $second)) * 100 + $sum,
+        'large_straight' => $run([[1, 2, 3, 4, 5], [2, 3, 4, 5, 6]]) * 100,
+        'small_straight' => $run([[1, 2, 3, 4], [2, 3, 4, 5], [3, 4, 5, 6]]) * 100,
+        default => $sum,
+    };
+}
+
+/** Активная ставка игрока за этим столом (или null). */
+function hero_active_stake(PDO $pdo, int $roomId, int $userId, bool $forUpdate = false): ?array
+{
+    $stmt = $pdo->prepare("SELECT * FROM hero_card_stakes WHERE room_id=? AND user_id=? AND status='active' LIMIT 1" . ($forUpdate ? ' FOR UPDATE' : ''));
+    $stmt->execute([$roomId, $userId]);
+    return $stmt->fetch() ?: null;
+}
+
+/**
+ * Применить удачу героя к броску. Один раз за школу и один раз за покерную
+ * часть: заряд тратится при нажатии, а срабатывает с вероятностью p. Если
+ * сработала — незафиксированные кости бросаются второй раз и остаётся лучший
+ * вариант: для комбинации карты, пока она открыта и идёт её этап, иначе —
+ * по лучшим очкам среди открытых строк таблицы.
+ */
+function hero_luck_roll(PDO $pdo, array $room, int $userId, array $currentDice, array $held, array $firstDice, int $rollsUsed): array
+{
+    $stake = hero_active_stake($pdo, (int)$room['id'], $userId, true);
+    if (!$stake) throw new RuntimeException('В этой партии у вас нет карты.');
+    $stage = classic_stage_for_round($room, (int)$room['current_round']);
+    $column = $stage === 'school' ? 'luck_school_used' : 'luck_main_used';
+    if ((int)$stake[$column] === 1) throw new RuntimeException($stage === 'school' ? 'Удача героя в школе уже использована.' : 'Удача героя в покерной части уже использована.');
+    if (!in_array(false, $held, true)) throw new RuntimeException('Отпустите хотя бы одну кость, чтобы сработала удача.');
+
+    $pdo->prepare("UPDATE hero_card_stakes SET $column=1 WHERE id=?")->execute([(int)$stake['id']]);
+    $fired = random_int(1, 100) <= (int)$stake['luck_pct'];
+    $result = ['used' => true, 'fired' => $fired, 'improved' => false, 'dice' => $firstDice, 'target' => '', 'stage' => $stage];
+    if (!$fired) return $result;
+
+    $second = roll_dice($currentDice, $held);
+    $combo = (string)$stake['combo_key'];
+    $available = classic_available_categories($pdo, $room, $userId);
+    $catalog = classic_category_catalog();
+    if ($combo !== '' && isset($available[$combo])) {
+        $result['target'] = (string)$catalog[$combo]['name'];
+        $better = hero_closeness($second, $combo) > hero_closeness($firstDice, $combo);
+    } else {
+        $score = static function (array $dice) use ($available, $rollsUsed): array {
+            $best = PHP_INT_MIN;
+            foreach (array_keys($available) as $key) {
+                $best = max($best, (int)(score_classic_category($dice, $key, $rollsUsed)['points'] ?? 0));
+            }
+            return [$best, array_sum($dice)];
+        };
+        $result['target'] = 'лучший результат';
+        $better = $score($second) > $score($firstDice);
+    }
+    $pdo->prepare('UPDATE hero_card_stakes SET luck_fired=luck_fired+1 WHERE id=?')->execute([(int)$stake['id']]);
+    if ($better) {
+        $result['dice'] = $second;
+        $result['improved'] = true;
+    }
+    return $result;
+}
+
+/** Данные о картах для состояния стола: своя ставка целиком, чужая — только рубашка до конца партии. */
+function hero_room_state(PDO $pdo, array $room, int $viewerId): ?array
+{
+    if (!hero_room_allows_cards($room)) return null;
+    $stmt = $pdo->prepare('SELECT * FROM hero_card_stakes WHERE room_id=? ORDER BY id');
+    $stmt->execute([(int)$room['id']]);
+    $stakes = $stmt->fetchAll();
+    $cards = hero_cards_all($pdo);
+    $catalog = classic_category_catalog();
+    $over = in_array((string)$room['status'], ['finished', 'cancelled'], true);
+    $stage = classic_stage_for_round($room, (int)$room['current_round']);
+    $out = ['enabled' => true, 'mine' => null, 'others' => []];
+    foreach ($stakes as $stake) {
+        $card = $cards[(int)$stake['card_id']] ?? null;
+        if (!$card) continue;
+        $pub = hero_card_public($card);
+        $combo = (string)$stake['combo_key'];
+        $entry = [
+            'user_id' => (int)$stake['user_id'],
+            'rarity' => $pub['rarity'],
+            'rarity_name' => $pub['rarity_name'],
+            'status' => (string)$stake['status'],
+            'burned' => (int)$stake['burned'] === 1,
+        ];
+        if ((int)$stake['user_id'] === $viewerId || $over) {
+            $entry['card'] = $pub;
+            $entry['combo'] = $combo;
+            $entry['combo_name'] = (string)($catalog[$combo]['name'] ?? '');
+        }
+        if ((int)$stake['user_id'] === $viewerId) {
+            $entry['luck'] = (int)$stake['luck_pct'];
+            $entry['luck_school_used'] = (int)$stake['luck_school_used'] === 1;
+            $entry['luck_main_used'] = (int)$stake['luck_main_used'] === 1;
+            $entry['luck_available'] = !$over && (string)$stake['status'] === 'active'
+                && ($stage === 'school' ? (int)$stake['luck_school_used'] === 0 : (int)$stake['luck_main_used'] === 0);
+            $out['mine'] = $entry;
+        } else {
+            $out['others'][] = $entry;
+        }
+    }
+    return $out;
+}

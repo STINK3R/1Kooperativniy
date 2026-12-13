@@ -3,6 +3,8 @@ declare(strict_types=1);
 require __DIR__ . '/../includes/bootstrap.php';
 $user=require_auth(true);
 sync_user_notifications((int)$user['id']);
+$packReady = 0;
+try { $packReady = hero_pack_ensure(db(), (int)$user['id']) ? 1 : 0; } catch (Throwable $ignored) {}
 $alert=tournament_alert_state();
 $latestUnread = null;
 try {
@@ -18,6 +20,7 @@ json_response([
         'missions'=>ready_daily_task_count((int)$user['id']),
         'leagues'=>unread_notification_count((int)$user['id'],['league_reward']),
         'friends'=>friend_request_count((int)$user['id']),
+        'collection'=>$packReady,
     ],
     'tournament'=>['soon'=>(int)$alert['soon'],'live'=>(int)$alert['live']],
     'latest'=>$latestUnread ? [

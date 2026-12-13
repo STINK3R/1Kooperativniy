@@ -16,7 +16,7 @@ $room = room_by_id($roomId);
 if (!$room) json_response(['ok'=>false,'error'=>'Стол не найден.'],404);
 
 $stmt = db()->prepare(
-    'SELECT gp.user_id, gp.seat_no, gp.total_score,gp.school_bonus,gp.left_at, u.username, u.is_bot, u.level, u.rating, u.coins, u.wins, u.avatar, u.nickname_color, u.nickname_color_secondary, u.nickname_color_tertiary, u.nickname_effect, u.nickname_style_id, u.active_dice_skin_id,
+    'SELECT gp.user_id, gp.seat_no, gp.total_score,gp.school_bonus,gp.left_at, u.username, u.is_bot, u.level, u.rating, u.coins, u.wins, u.avatar, u.nickname_color, u.nickname_color_secondary, u.nickname_color_tertiary, u.nickname_effect, u.nickname_style_id, u.active_dice_skin_id, u.hero_collector_at,
             ds.slug dice_skin_slug, ds.name dice_skin_name, ds.face_color dice_face_color, ds.pip_color dice_pip_color, ds.edge_color dice_edge_color, ds.glow_color dice_glow_color, ds.material dice_material
      FROM game_players gp JOIN users u ON u.id = gp.user_id LEFT JOIN dice_skins ds ON ds.id=u.active_dice_skin_id WHERE gp.room_id = ? ORDER BY gp.seat_no'
 );
@@ -168,13 +168,15 @@ json_response([
         'current_round' => (int)$room['current_round'], 'current_player_id' => $room['current_player_id'] ? (int)$room['current_player_id'] : null,
         'entry_fee'=>(int)$room['entry_fee'],'ruleset'=>(string)($room['ruleset']??'legacy'),'max_players' => (int)($room['max_players'] ?? 2), 'total_rounds'=>room_effective_total_rounds($room), 'creator_id' => (int)$room['creator_id'],
         'finish_reason' => (string)($room['finish_reason'] ?? 'normal'),
+        'card_stakes' => (int)($room['card_stakes'] ?? 0) === 1,
+        'winner_id' => !empty($room['winner_id']) ? (int)$room['winner_id'] : null,
         'celebration_until' => !empty($room['celebration_until']) ? date(DATE_ATOM,strtotime((string)$room['celebration_until'])) : null,
         'started_at' => (string)($room['started_at'] ?? ''),
         'pot' => (int)$room['entry_fee'] * count($activePlayers),
     ],
     'players' => array_map(static fn($p) => [
         'user_id'=>(int)$p['user_id'],'seat_no'=>(int)$p['seat_no'],'total_score'=>(int)$p['total_score'],'school_bonus'=>(int)($p['school_bonus']??0),
-        'username' => $p['username'], 'is_bot'=>(int)($p['is_bot']??0)===1, 'nickname_color' => safe_nickname_color($p['nickname_color'] ?? '#F7F4EA'), 'nickname_style' => user_nickname_style($p), 'dice_skin' => catalog_dice_skin($p), 'level' => (int)$p['level'], 'rating' => (int)$p['rating'], 'wins' => (int)$p['wins'], 'avatar' => (string)($p['avatar'] ?? 'default.webp'), 'league' => league_info((int)$p['rating']), 'left' => $p['left_at'] !== null,
+        'username' => $p['username'], 'is_bot'=>(int)($p['is_bot']??0)===1, 'nickname_color' => safe_nickname_color($p['nickname_color'] ?? '#F7F4EA'), 'nickname_style' => user_nickname_style($p), 'dice_skin' => catalog_dice_skin($p), 'level' => (int)$p['level'], 'rating' => (int)$p['rating'], 'wins' => (int)$p['wins'], 'avatar' => (string)($p['avatar'] ?? 'default.webp'), 'league' => league_info((int)$p['rating']), 'left' => $p['left_at'] !== null, 'collector' => !empty($p['hero_collector_at']),
     ], $players),
     'active_count' => count($activePlayers),
     'scores' => array_map(static fn($s) => [
@@ -186,6 +188,7 @@ json_response([
     'average_score'=>count($activePlayers)?round(array_sum(array_map(static fn($p)=>(int)$p['total_score'],$activePlayers))/count($activePlayers),2):0,
     'winner_ids' => $winnerIds,
     'my_abandonment_reward' => $myAbandonmentReward,
+    'hero_cards' => hero_room_state(db(), $room, (int)$user['id']),
     'gif_catalog_sent' => $wantsGifCatalog,
     'combo_gif_items' => array_map(static fn($g) => [
         'id'=>(int)$g['id'],'set_id'=>(int)$g['set_id'],'slot_no'=>(int)$g['slot_no'],'set_name'=>(string)$g['set_name'],'price_dice'=>(int)($g['price_dice']??0),

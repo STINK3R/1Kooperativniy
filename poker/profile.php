@@ -72,6 +72,13 @@ if (!$isOwn) {
     $friendStatus = (string)($stmt->fetchColumn() ?: '');
 }
 $userInitial = mb_strtoupper(mb_substr((string)$user['username'],0,1));
+$heroCards = hero_cards_all(db());
+$heroOwned = array_intersect_key(hero_user_cards(db(),$profileId),$heroCards);
+$heroRarityRank = ['legendary'=>4,'epic'=>3,'rare'=>2,'common'=>1];
+$heroShowcase = array_map(static fn($id) => $heroCards[$id], array_keys($heroOwned));
+usort($heroShowcase, static fn($a,$b) => [$heroRarityRank[$b['rarity']]??0,$b['id']] <=> [$heroRarityRank[$a['rarity']]??0,$a['id']]);
+$heroShowcase = array_slice($heroShowcase,0,6);
+$isCollector = !empty($user['hero_collector_at']);
 render_header($isOwn?'Мой профиль':'Профиль игрока','profile');
 $equippedSkinId = (int)($user['active_dice_skin_id'] ?? 0);
 $equippedStyleId = (int)($user['nickname_style_id'] ?? 0);
@@ -79,9 +86,9 @@ $equippedStyleId = (int)($user['nickname_style_id'] ?? 0);
 <div data-profile-page data-profile-id="<?= $profileId ?>">
     <section class="cl-card" style="margin-bottom:18px">
         <div class="cl-profile">
-            <span class="cl-avatar is-lg league-<?= e((string)$league['class']) ?>"><?= e($userInitial) ?><i><?= (int)$user['level'] ?></i></span>
+            <span class="cl-avatar is-lg league-<?= e((string)$league['class']) ?><?= $isCollector ? ' collector-frame' : '' ?>"><?= e($userInitial) ?><i><?= (int)$user['level'] ?></i></span>
             <div>
-                <div class="cl-profile-name"><h1><?= nickname_html((string)$user['username'],$user) ?></h1></div>
+                <div class="cl-profile-name"><h1><?= nickname_html((string)$user['username'],$user) ?></h1><?php if ($isCollector): ?><span class="collector-title">Коллекционер РефСейл</span><?php endif; ?></div>
                 <div class="cl-profile-meta">
                     <span><span class="cl-dot <?= (int)$user['online']===1?'is-on':'' ?>"></span><?= (int)$user['online']===1?'в сети':'не в сети' ?></span>
                     <span class="league-<?= e((string)$league['class']) ?>"><span style="color:var(--ring);display:inline-flex"><?= game_icon('league') ?></span><?= e((string)$league['short']) ?> · <?= number_format((int)$user['rating'],0,',',' ') ?></span>
@@ -177,6 +184,17 @@ $equippedStyleId = (int)($user['nickname_style_id'] ?? 0);
                             <div class="cl-shelf-item rarity-<?= e((string)$styleRow['rarity']) ?> <?= (int)$styleRow['id']===$equippedStyleId?'is-equipped':'' ?>" title="<?= e((string)$styleRow['name']) ?>"><span class="cl-shelf-nick"><span class="<?= e(nickname_style_class($style)) ?>" style="<?= e(nickname_style_vars($style)) ?>"><?= e((string)$user['username']) ?></span></span><b><?= e((string)$styleRow['name']) ?></b></div>
                         <?php endforeach; ?>
                     </div>
+                <?php endif; ?>
+            </div>
+        </section>
+
+        <section class="cl-card">
+            <div class="cl-card-head"><h2>Карты героев <small><?= count($heroOwned) ?> из <?= count($heroCards) ?></small></h2><a class="cl-link" href="<?= e(app_url('/collection.php' . ($isOwn ? '' : '?user=' . $profileId))) ?>">Вся коллекция<?= game_icon('arrow') ?></a></div>
+            <div class="cl-card-body">
+                <?php if (!$heroShowcase): ?>
+                    <div class="cl-empty" style="padding:18px 0"><?= game_icon('cards') ?><b>Карт пока нет</b><?php if ($isOwn): ?><small>Первый пак уже ждёт в <a class="cl-link" href="<?= e(app_url('/collection.php')) ?>">коллекции</a>.</small><?php endif; ?></div>
+                <?php else: ?>
+                    <div class="cl-hero-shelf"><?php foreach ($heroShowcase as $card) echo hero_card_html($card); ?></div>
                 <?php endif; ?>
             </div>
         </section>

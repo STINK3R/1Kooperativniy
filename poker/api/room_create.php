@@ -10,6 +10,15 @@ $name = trim((string)($data['name'] ?? ''));
 $maxPlayers = (int)($data['max_players'] ?? 2);
 $entryFee = (int)($data['entry_fee'] ?? 100);
 $totalRounds = (int)($data['total_rounds'] ?? 12);
+$cardStake = !empty($data['card_stake']);
+$cardId = (int)($data['card_id'] ?? 0);
+$cardCombo = isset($data['card_combo']) ? (string)$data['card_combo'] : null;
+if ($cardStake) {
+    // Игра на карту — только один на один и только полная партия на 12 раундов.
+    $maxPlayers = 2;
+    $totalRounds = 12;
+    if ($cardId <= 0) json_response(['ok' => false, 'error' => 'Выберите карту для ставки.'], 422);
+}
 
 if (mb_strlen($name) < 3 || mb_strlen($name) > 60) {
     json_response(['ok' => false, 'error' => 'Название стола должно содержать 3–60 символов.'], 422);
@@ -36,11 +45,15 @@ try {
         throw new RuntimeException('Сначала покиньте текущий стол.');
     }
     $ruleset=classic_ruleset_for_rounds($totalRounds);
-    $stmt=$pdo->prepare('INSERT INTO game_rooms (name,creator_id,max_players,entry_fee,total_rounds,ruleset) VALUES (?,?,?,?,?,?)');
-    $stmt->execute([$name,(int)$user['id'],$maxPlayers,$entryFee,$totalRounds,$ruleset]);
+    $stmt=$pdo->prepare('INSERT INTO game_rooms (name,creator_id,max_players,entry_fee,total_rounds,ruleset,card_stakes) VALUES (?,?,?,?,?,?,?)');
+    $stmt->execute([$name,(int)$user['id'],$maxPlayers,$entryFee,$totalRounds,$ruleset,$cardStake ? 1 : 0]);
     $roomId = (int)$pdo->lastInsertId();
     $stmt = $pdo->prepare('INSERT INTO game_players (room_id, user_id, seat_no) VALUES (?, ?, 1)');
     $stmt->execute([$roomId, (int)$user['id']]);
+    if ($cardStake) {
+        $room = room_by_id($roomId);
+        hero_stake_place($pdo, $room, (int)$user['id'], $cardId, $cardCombo);
+    }
     $pdo->commit();
     json_response(['ok' => true, 'room_id' => $roomId]);
 } catch (Throwable $e) {

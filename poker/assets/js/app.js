@@ -100,7 +100,7 @@
 })();
 
 (() => {
-  const effects = ['solid','gold','gradient','neon','aurora','fire','ice','galaxy','toxic','hologram','rainbow','royal','plasma','shadow','void','cyber','crystal','blood','electric','celestial','prism','magma','frostfire','emerald'];
+  const effects = ['solid','gold','gradient','neon','aurora','fire','ice','galaxy','toxic','hologram','rainbow','royal','plasma','shadow','void','cyber','crystal','blood','electric','celestial','prism','magma','frostfire','emerald','collector'];
   const safeHex = value => /^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value).toUpperCase() : '#F7F4EA';
   window.applyNicknameStyle = (element, style = {}) => {
     if (!element) return element;
@@ -261,7 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (key) setBadge(link, Number(data.counts?.[key] || 0), 'cl-badge', 'i');
       });
       const moreButton = document.querySelector('[data-more-open]');
-      if (moreButton) setBadge(moreButton, Number(data.counts?.tournament || 0) + Number(data.counts?.leagues || 0), 'cl-badge', 'i');
+      if (moreButton) setBadge(moreButton, Number(data.counts?.tournament || 0) + Number(data.counts?.leagues || 0) + Number(data.counts?.collection || 0), 'cl-badge', 'i');
 
       const tournamentCard = tournamentFeature;
       if (tournamentCard) {

@@ -24,6 +24,8 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 }
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/game_logic.php';
+require_once __DIR__ . '/hero_cards.php';
 require_once __DIR__ . '/migrations.php';
 run_migrations();
 process_season_rollover();
@@ -35,6 +37,5 @@ require_once __DIR__ . '/auth.php';
 secure_session_runtime();
 enforce_maintenance_mode();
 require_once __DIR__ . '/payments.php';
-require_once __DIR__ . '/game_logic.php';
 require_once __DIR__ . '/extensions.php';
 load_enabled_extensions();

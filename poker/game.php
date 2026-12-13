@@ -115,6 +115,10 @@ $isCreator = (int)$room['creator_id'] === (int)$user['id'];
 
             <div class="gt-actions">
                 <button id="autoSelectButton" class="gt-btn gt-btn-ghost gt-btn-hint" type="button" disabled title="Подсказка: удержать подходящие кости"><?= game_icon('sparkles') ?><span>Подсказка</span></button>
+                <button id="luckButton" class="gt-btn gt-btn-luck" type="button" hidden disabled title="Удача героя: бросок делается дважды, остаётся лучший">
+                    <span class="gt-luck-icon" aria-hidden="true">🍀</span>
+                    <span class="gt-btn-copy"><b>Удача</b><small id="luckButtonDetail">—</small></span>
+                </button>
                 <button id="rollButton" class="gt-btn gt-btn-roll" type="button" disabled>
                     <?= game_icon('dice') ?>
                     <span class="gt-btn-copy"><b>Бросить</b><small class="gt-roll-pips" aria-hidden="true"><i></i><i></i><i></i></small></span>
@@ -216,9 +220,11 @@ $isCreator = (int)$room['creator_id'] === (int)$user['id'];
         <h2 id="resultTitle">Партия завершена</h2>
         <p id="resultText"></p>
         <div id="resultStandings" class="gt-result-standings"></div>
+        <div id="resultCards" class="gt-result-cards" hidden></div>
         <a class="gt-btn gt-btn-roll gt-btn-wide" href="<?= e(app_url('/lobby.php')) ?>">В лобби</a>
     </div>
 </div>
 
+<script src="<?= e(app_url('/assets/js/cards.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <script src="<?= e(app_url('/assets/js/game.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <?php render_table_footer(); ?>

@@ -342,6 +342,15 @@ function start_waiting_room(PDO $pdo, array $room): array
         }
     }
 
+    if (hero_room_allows_cards($room)) {
+        $staked = $pdo->prepare("SELECT COUNT(*) FROM hero_card_stakes WHERE room_id=? AND user_id=? AND status='active'");
+        foreach ($players as $player) {
+            if (user_is_bot($pdo, (int)$player['user_id'])) throw new RuntimeException('На карты играют только живые игроки.');
+            $staked->execute([(int)$room['id'], (int)$player['user_id']]);
+            if ((int)$staked->fetchColumn() === 0) throw new RuntimeException('Игрок ' . $player['username'] . ' ещё не поставил карту.');
+        }
+    }
+
     $debit = $pdo->prepare('UPDATE users SET coins = coins - ? WHERE id = ?');
     foreach ($players as $player) {
         $debit->execute([(int)$room['entry_fee'], (int)$player['user_id']]);
@@ -1165,12 +1174,14 @@ function finish_room_by_forfeit(PDO $pdo, int $roomId): void
         $pdo->prepare(
             "UPDATE game_rooms SET status = 'finished', current_player_id = NULL, winner_id = ?, finish_reason = 'abandonment', finished_at = NOW() WHERE id = ?"
         )->execute([$winnerId, $roomId]);
+        hero_cards_settle_room($pdo, $roomId);
         return;
     }
 
     $pdo->prepare(
         "UPDATE game_rooms SET status = 'cancelled', current_player_id = NULL, finish_reason = 'abandonment', finished_at = NOW() WHERE id = ?"
     )->execute([$roomId]);
+    hero_cards_settle_room($pdo, $roomId);
 }
 
 function combo_gif_delay_seconds(): int
@@ -1256,6 +1267,7 @@ function finish_room_cancelled(PDO $pdo, int $roomId): void
     $pdo->prepare(
         "UPDATE game_rooms SET status = 'cancelled', current_player_id = NULL, finish_reason = 'admin_cancel', finished_at = NOW() WHERE id = ?"
     )->execute([$roomId]);
+    hero_cards_settle_room($pdo, $roomId);
 }
 
 function finish_room(PDO $pdo, int $roomId): void
@@ -1302,4 +1314,5 @@ function finish_room(PDO $pdo, int $roomId): void
     $pdo->prepare(
         "UPDATE game_rooms SET status = 'finished', current_player_id = NULL, winner_id = ?, finish_reason = 'normal', finished_at = NOW() WHERE id = ?"
     )->execute([$winnerId, $roomId]);
+    hero_cards_settle_room($pdo, $roomId);
 }

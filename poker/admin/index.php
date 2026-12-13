@@ -302,7 +302,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             redirect(admin_url($type==='plugin'?'plugins':'modules'));
         }
         if($action==='cancel_room'){
-            $roomId=(int)($_POST['room_id']??0);$pdo->beginTransaction();$stmt=$pdo->prepare('SELECT * FROM game_rooms WHERE id=? FOR UPDATE');$stmt->execute([$roomId]);$room=$stmt->fetch();if(!$room)throw new RuntimeException('Стол не найден.');if($room['status']==='playing')finish_room_cancelled($pdo,$roomId);elseif($room['status']==='waiting')$pdo->prepare("UPDATE game_rooms SET status='cancelled',finished_at=NOW() WHERE id=?")->execute([$roomId]);$pdo->commit();flash('success','Стол закрыт.');redirect(admin_url('rooms'));
+            $roomId=(int)($_POST['room_id']??0);$pdo->beginTransaction();$stmt=$pdo->prepare('SELECT * FROM game_rooms WHERE id=? FOR UPDATE');$stmt->execute([$roomId]);$room=$stmt->fetch();if(!$room)throw new RuntimeException('Стол не найден.');if($room['status']==='playing')finish_room_cancelled($pdo,$roomId);elseif($room['status']==='waiting'){$pdo->prepare("UPDATE game_rooms SET status='cancelled',finished_at=NOW() WHERE id=?")->execute([$roomId]);hero_stake_release($pdo,$roomId);}$pdo->commit();flash('success','Стол закрыт.');redirect(admin_url('rooms'));
         }
     }catch(Throwable $e){if(isset($pdo)&&$pdo instanceof PDO&&$pdo->inTransaction())$pdo->rollBack();$error=$e->getMessage();admin_audit_fail((int)$auditId,$error);}
 }

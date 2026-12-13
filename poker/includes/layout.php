@@ -23,6 +23,7 @@ function club_nav_items(): array
         'lobby' => ['/lobby.php', 'dice', 'Играть'],
         'tournaments' => ['/tournaments.php', 'trophy', 'Турниры'],
         'missions' => ['/missions.php', 'missions', 'Задания'],
+        'collection' => ['/collection.php', 'cards', 'Коллекция'],
         'rating' => ['/rating.php', 'rating', 'Рейтинг'],
         'leagues' => ['/leagues.php', 'league', 'Лиги'],
         'seasons' => ['/seasons.php', 'calendar', 'Сезоны'],
@@ -65,7 +66,7 @@ function render_header(string $title, string $active = ''): void
         $notificationItems = recent_notifications((int)$user['id'], 8);
     }
     $nav = club_nav_items();
-    $badgeHosts = ['friends' => 'friends', 'missions' => 'missions', 'tournaments' => 'tournament', 'leagues' => 'leagues'];
+    $badgeHosts = ['friends' => 'friends', 'missions' => 'missions', 'tournaments' => 'tournament', 'leagues' => 'leagues', 'collection' => 'collection'];
     $navLink = static function (string $key, array $item, string $class = '') use ($navActive, $badgeHosts, $friendRequests): string {
         $count = $key === 'friends' ? $friendRequests : 0;
         $host = isset($badgeHosts[$key]) ? ' data-nav-badge="' . e($badgeHosts[$key]) . '"' : '';
@@ -91,6 +92,7 @@ function render_header(string $title, string $active = ''): void
     <link rel="apple-touch-icon" sizes="180x180" href="<?= e(app_url('/assets/apple-touch-icon.png')) ?>?v=<?= e(asset_version()) ?>">
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/base.css')) ?>?v=<?= e(asset_version()) ?>">
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/club.css')) ?>?v=<?= e(asset_version()) ?>">
+    <link rel="stylesheet" href="<?= e(app_url('/assets/css/cards.css')) ?>?v=<?= e(asset_version()) ?>">
     <?php /* Must precede every script: app.js and the per-page bundles read
        window.APP_BASE at load time to prefix their API calls. */ ?>
     <script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
@@ -112,8 +114,8 @@ function render_header(string $title, string $active = ''): void
         <div class="cl-side-foot">
             <a class="cl-me<?= $navActive === 'profile' ? ' is-active' : '' ?>" href="<?= e(app_url('/profile.php')) ?>">
                 <?php $league = league_info((int)$user['rating']); ?>
-                <span class="cl-avatar league-<?= e((string)$league['class']) ?>"><?= e(mb_strtoupper(mb_substr((string)$user['username'], 0, 1))) ?><i><?= (int)$user['level'] ?></i></span>
-                <span class="cl-me-copy"><?= nickname_html((string)$user['username'], $user) ?><small><?= e((string)$league['short']) ?> · <?= number_format((int)$user['rating'], 0, ',', ' ') ?></small></span>
+                <span class="cl-avatar league-<?= e((string)$league['class']) ?><?= !empty($user['hero_collector_at']) ? ' collector-frame' : '' ?>"><?= e(mb_strtoupper(mb_substr((string)$user['username'], 0, 1))) ?><i><?= (int)$user['level'] ?></i></span>
+                <span class="cl-me-copy"><?= nickname_html((string)$user['username'], $user) ?><small><?= !empty($user['hero_collector_at']) ? 'Коллекционер РефСейл' : e((string)$league['short']) . ' · ' . number_format((int)$user['rating'], 0, ',', ' ') ?></small></span>
             </a>
             <div class="cl-side-links">
                 <a href="<?= e(app_url('/profile.php')) ?>"><?= game_icon('profile') ?>Профиль</a>
@@ -198,6 +200,7 @@ function render_table_header(string $title): void
     <?php /* base.css: эффекты ников, меню игрока, превью скинов; app.css столу не нужен. */ ?>
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/base.css')) ?>?v=<?= e(asset_version()) ?>">
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/table.css')) ?>?v=<?= e(asset_version()) ?>">
+    <link rel="stylesheet" href="<?= e(app_url('/assets/css/cards.css')) ?>?v=<?= e(asset_version()) ?>">
     <script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
     <script src="<?= e(app_url('/assets/js/app.js')) ?>?v=<?= e(asset_version()) ?>"></script>
     <?php pokerwars_run_hook('head', $user); ?>
@@ -239,8 +242,8 @@ function render_footer(): void
     $friendRequests = $user ? friend_request_count((int)$user['id']) : 0;
     $nav = club_nav_items();
     $tabs = ['lobby', 'missions', 'shop', 'friends'];
-    $more = ['tournaments', 'rating', 'leagues', 'seasons', 'inventory', 'profile'];
-    $badgeHosts = ['friends' => 'friends', 'missions' => 'missions', 'tournaments' => 'tournament', 'leagues' => 'leagues'];
+    $more = ['collection', 'tournaments', 'rating', 'leagues', 'seasons', 'inventory', 'profile'];
+    $badgeHosts = ['friends' => 'friends', 'missions' => 'missions', 'tournaments' => 'tournament', 'leagues' => 'leagues', 'collection' => 'collection'];
     ?>
 <?php pokerwars_run_hook('before_main_end', $user); ?>
         </main>

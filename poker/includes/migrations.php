@@ -535,6 +535,107 @@ function apply_stage1527_migration(PDO $pdo): void
     $stamp->execute(['schema_version', '1.5.27']);
 }
 
+/** 1.5.28: карточки героев РефСейл — справочник, коллекции, паки, ставки, журнал. */
+function apply_stage1528_migration(PDO $pdo): void
+{
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS hero_cards (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            code VARCHAR(48) NOT NULL,
+            faction VARCHAR(24) NOT NULL,
+            combo_key VARCHAR(24) NULL,
+            name VARCHAR(60) NOT NULL,
+            rarity ENUM('common','rare','epic','legendary') NOT NULL DEFAULT 'common',
+            icon VARCHAR(16) NOT NULL DEFAULT '',
+            description VARCHAR(180) NOT NULL DEFAULT '',
+            sort_order INT NOT NULL DEFAULT 0,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_hero_cards_code (code),
+            KEY idx_hero_cards_faction (faction,rarity)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS user_hero_cards (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            user_id BIGINT UNSIGNED NOT NULL,
+            card_id INT UNSIGNED NOT NULL,
+            source VARCHAR(16) NOT NULL DEFAULT 'pack',
+            obtained_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            staked_room_id BIGINT UNSIGNED NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_user_hero_card (user_id,card_id),
+            KEY idx_uhc_staked (staked_room_id),
+            CONSTRAINT fk_uhc_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            CONSTRAINT fk_uhc_card FOREIGN KEY (card_id) REFERENCES hero_cards(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS hero_packs (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            user_id BIGINT UNSIGNED NOT NULL,
+            issued_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            opened_at DATETIME NULL,
+            has_rare TINYINT(1) NOT NULL DEFAULT 0,
+            cards_json VARCHAR(255) NULL,
+            PRIMARY KEY (id),
+            KEY idx_hero_packs_user (user_id,id),
+            CONSTRAINT fk_hero_packs_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS hero_card_stakes (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            room_id BIGINT UNSIGNED NOT NULL,
+            user_id BIGINT UNSIGNED NOT NULL,
+            card_id INT UNSIGNED NOT NULL,
+            combo_key VARCHAR(24) NOT NULL,
+            luck_pct TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            luck_school_used TINYINT(1) NOT NULL DEFAULT 0,
+            luck_main_used TINYINT(1) NOT NULL DEFAULT 0,
+            luck_fired TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            status ENUM('active','won','lost','returned') NOT NULL DEFAULT 'active',
+            transferred_to BIGINT UNSIGNED NULL,
+            burned TINYINT(1) NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            settled_at DATETIME NULL,
+            PRIMARY KEY (id),
+            KEY idx_stakes_room (room_id,status),
+            KEY idx_stakes_user (user_id,status),
+            CONSTRAINT fk_stakes_card FOREIGN KEY (card_id) REFERENCES hero_cards(id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS hero_card_log (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            user_id BIGINT UNSIGNED NOT NULL,
+            card_id INT UNSIGNED NOT NULL,
+            action VARCHAR(20) NOT NULL,
+            room_id BIGINT UNSIGNED NULL,
+            pack_id BIGINT UNSIGNED NULL,
+            other_user_id BIGINT UNSIGNED NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_hero_log_user (user_id,id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    if (!database_column_exists($pdo, 'users', 'hero_collector_at')) {
+        $pdo->exec("ALTER TABLE users ADD COLUMN hero_collector_at DATETIME NULL");
+    }
+    if (!database_column_exists($pdo, 'game_rooms', 'card_stakes')) {
+        $pdo->exec("ALTER TABLE game_rooms ADD COLUMN card_stakes TINYINT(1) NOT NULL DEFAULT 0 AFTER ruleset");
+    }
+    hero_sync_catalog($pdo);
+    // Эффект ника за полную коллекцию: в магазине не продаётся (is_active=0), выдаётся наградой.
+    $exists = (int)$pdo->query("SELECT COUNT(*) FROM nickname_colors WHERE effect='collector'")->fetchColumn();
+    if ($exists === 0) {
+        $pdo->prepare("INSERT INTO nickname_colors (name,description,badge,hex_color,secondary_color,tertiary_color,effect,price_dice,rarity,is_active,sort_order) VALUES (?,?,?,?,?,?,?,0,'mythic',0,999)")
+            ->execute([HERO_COLLECTOR_STYLE, 'Награда за полную коллекцию карт героев.', 'Коллекция', '#FFE08A', '#3CE0A0', '#FFFFFF', 'collector']);
+    }
+    $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)')
+        ->execute(['schema_version', '1.5.28']);
+}
+
 /**
  * Добавили или убрали папку пака — время изменения каталога assets/gifs меняется.
  * Одна проверка stat на запрос, полное пересканирование только когда что-то поменялось.
@@ -567,11 +668,12 @@ function run_migrations(): void
         $versionStmt = $pdo->prepare('SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1');
         $versionStmt->execute(['schema_version']);
         $installedVersion = (string)($versionStmt->fetchColumn() ?: '0.0.0');
-        if(version_compare($installedVersion,'1.5.27','>=')){combo_gif_refresh_if_changed($pdo);return;}
-        if(version_compare($installedVersion,'1.5.26','>=')){apply_stage1527_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.25','>=')){apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.21','>=')){apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.13','>=')){apply_stage1520_migration($pdo);apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.28','>=')){combo_gif_refresh_if_changed($pdo);return;}
+        if(version_compare($installedVersion,'1.5.27','>=')){apply_stage1528_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.26','>=')){apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.25','>=')){apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.21','>=')){apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.13','>=')){apply_stage1520_migration($pdo);apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.7','>=')){apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.3','>=')){apply_stage157_migration($pdo);apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.0','>=')){apply_stage153_migration($pdo);apply_stage157_migration($pdo);apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}

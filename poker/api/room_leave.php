@@ -27,8 +27,10 @@ try {
             $pdo->prepare("UPDATE game_rooms SET status = 'cancelled', finish_reason = 'creator_left', finished_at = NOW() WHERE id = ?")
                 ->execute([$roomId]);
             $pdo->prepare('UPDATE game_players SET left_at = NOW() WHERE room_id = ? AND left_at IS NULL')->execute([$roomId]);
+            hero_stake_release($pdo, $roomId);
         } else {
             $pdo->prepare('DELETE FROM game_players WHERE id = ?')->execute([(int)$player['id']]);
+            hero_stake_release($pdo, $roomId, (int)$user['id']);
         }
     } elseif ($room['status'] === 'playing') {
         $pdo->prepare('UPDATE game_players SET left_at = NOW() WHERE id = ?')->execute([(int)$player['id']]);

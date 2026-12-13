@@ -81,8 +81,10 @@ if ($action === 'ban') {
                 if ((int)$activeRoom['creator_id'] === $targetId) {
                     $pdo->prepare("UPDATE game_rooms SET status='cancelled',finish_reason='admin_ban',finished_at=NOW() WHERE id=?")->execute([(int)$activeRoom['id']]);
                     $pdo->prepare('UPDATE game_players SET left_at=NOW() WHERE room_id=? AND left_at IS NULL')->execute([(int)$activeRoom['id']]);
+                    hero_stake_release($pdo,(int)$activeRoom['id']);
                 } else {
                     $pdo->prepare('UPDATE game_players SET left_at=NOW() WHERE id=?')->execute([(int)$activeRoom['game_player_id']]);
+                    hero_stake_release($pdo,(int)$activeRoom['id'],$targetId);
                 }
             } else {
                 $pdo->prepare('UPDATE game_players SET left_at=NOW() WHERE id=?')->execute([(int)$activeRoom['game_player_id']]);
