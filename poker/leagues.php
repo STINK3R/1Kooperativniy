@@ -24,7 +24,7 @@ foreach ($definitions as $row) if ((string)$row['league_key'] === $current['key'
 <header class="cl-head">
     <div>
         <h1>Лиги</h1>
-        <p>Повышение лиги приносит монеты, кости и опыт. В каждом сезоне награды можно получить заново.</p>
+        <p class="cl-head-desc">Повышение лиги приносит монеты, кости и опыт. В каждом сезоне награды можно получить заново.</p>
     </div>
     <?php if($season): ?><div class="cl-head-actions"><a class="cl-btn" href="<?= e(app_url('/seasons.php')) ?>"><?= game_icon('calendar') ?><?= e((string)$season['name']) ?> · до <?= e(date('d.m', strtotime((string)$season['ends_at']))) ?></a></div><?php endif; ?>
 </header>

@@ -28,7 +28,7 @@ $tournamentStatus = $tournamentAlerts['live'] > 0 ? 'live' : ($tournamentAlerts[
     <header class="cl-head">
         <div>
             <h1>Столы</h1>
-            <p>Садитесь за открытый стол или создайте свой.</p>
+            <p class="cl-head-desc">Садитесь за открытый стол или создайте свой.</p>
         </div>
         <div class="cl-head-actions">
             <span id="onlineCount" class="cl-online"><span class="cl-dot is-on"></span>Онлайн: —</span>

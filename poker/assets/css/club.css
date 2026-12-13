@@ -1142,3 +1142,83 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
   .cl-tabs.is-overflowing { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
   .cl-tabs.is-overflowing.is-end { -webkit-mask-image: none; mask-image: none; }
 }
+
+/* ═══════════════ Телефон: чистый экран ═══════════════
+   На телефоне показываем только то, что нужно для действия: без описательных
+   подзаголовков, без декоративных иконок в строках, длинные списки — лентами
+   с горизонтальной прокруткой, справка — под раскрытием. */
+.cl-room-tags { display: none; }
+@container rooms (max-width: 660px) {
+  .cl-room { grid-template-columns: minmax(0, 1fr) auto; }
+  .cl-room-mark { display: none; }
+  .cl-room-name { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; row-gap: 3px; }
+  .cl-room-name > b { grid-column: 1; }
+  .cl-room-name > small { display: none; }
+  .cl-room-tags { grid-column: 2; display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .cl-room-tags:empty { display: none; }
+  .cl-room-meta { grid-column: 1 / -1; flex-wrap: nowrap; gap: 12px; }
+  .cl-room-meta span { white-space: nowrap; }
+}
+@media (max-width: 640px) {
+  .cl-head-desc { display: none; }
+  .cl-head h1 { font-size: 26px; }
+  .cl-head { margin-bottom: 14px; gap: 12px; }
+
+  /* Лобби */
+  .cl-active-room { padding: 12px 14px; gap: 12px; }
+  .cl-active-room > .cl-row-icon { display: none; }
+  .cl-active-room .cl-row-main b { font-size: 14.5px; }
+  .cl-rooms-tools { gap: 10px; }
+  .cl-chat .cl-card-head .cl-online { display: none; }
+  .cl-chat-stream { height: 240px; padding: 10px 16px; gap: 10px; }
+}
+@media (max-width: 380px) {
+  .cl-room { padding: 11px 14px; gap: 10px; }
+  .cl-room-meta { gap: 9px; font-size: 12.5px; }
+  .cl-room .cl-btn.is-sm { padding: 0 12px; }
+}
+
+/* Меню «⋯» для второстепенных действий */
+.cl-menu { position: relative; }
+.cl-menu > summary { display: inline-flex; align-items: center; list-style: none; min-width: 44px; justify-content: center; font-size: 18px; letter-spacing: .05em; }
+.cl-menu > summary::-webkit-details-marker { display: none; }
+.cl-menu-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 220px; padding: 6px;
+  display: grid; gap: 2px; border-radius: 14px; background: var(--cl-s2, #151a17);
+  box-shadow: 0 0 0 1px var(--cl-line), 0 18px 40px rgba(0,0,0,.5);
+}
+.cl-menu-pop a, .cl-menu-pop button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px;
+  background: none; color: var(--cl-text); font: inherit; font-size: 14px; text-align: left; text-decoration: none; cursor: pointer;
+}
+.cl-menu-pop a:hover, .cl-menu-pop button:hover { background: rgba(255,255,255,.05); }
+.cl-menu-pop .game-icon { width: 16px; height: 16px; color: var(--cl-muted); }
+
+@media (max-width: 640px) {
+  /* Профиль */
+  .cl-profile-actions { flex-wrap: nowrap; }
+  .cl-profile-actions > .cl-btn { min-width: 0; }
+  .cl-profile-actions .cl-menu { flex: none; }
+  .cl-profile-actions .cl-menu > summary { flex: none; width: 46px; padding: 0; }
+  .cl-desk-only { display: none !important; }
+  .cl-matches > .cl-row:nth-child(n+5) { display: none; }
+  .cl-achv-main p { display: none; }
+  .cl-card.is-empty-section { display: none; }
+  .cl-shelf {
+    display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+    margin: 0 -16px; padding: 2px 16px 6px; scroll-padding-left: 16px; scrollbar-width: none;
+  }
+  .cl-shelf::-webkit-scrollbar { display: none; }
+  .cl-shelf-item { flex: none; width: 128px; scroll-snap-align: start; }
+}
+@media (max-width: 640px) {
+  /* Задания: полученные — одной строкой, без описания и прогресса */
+  .cl-task .cl-row-icon { width: 36px; height: 36px; border-radius: 11px; }
+  .cl-task { grid-template-columns: 36px minmax(0, 1fr); }
+  .cl-task-main p { font-size: 13px; }
+  .cl-task.is-claimed { grid-template-columns: 36px minmax(0, 1fr) auto; padding-top: 11px; padding-bottom: 11px; }
+  .cl-task.is-claimed .cl-task-main p, .cl-task.is-claimed .cl-task-progress, .cl-task.is-claimed .cl-task-reward { display: none; }
+  .cl-task.is-claimed .cl-task-main b { font-weight: 550; font-size: 14px; }
+  .cl-task.is-claimed .cl-task-end { grid-column: auto; }
+  .cl-task.is-claimed .cl-btn.is-done { height: 28px; padding: 0 10px; font-size: 12px; }
+}

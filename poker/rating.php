@@ -28,7 +28,7 @@ $initial = static fn(array $row): string => e(mb_strtoupper(mb_substr((string)$r
 <header class="cl-head">
     <div>
         <h1>Рейтинг</h1>
-        <p>Сто сильнейших игроков клуба. Рейтинг растёт за победы за столом.</p>
+        <p class="cl-head-desc">Сто сильнейших игроков клуба. Рейтинг растёт за победы за столом.</p>
     </div>
     <div class="cl-head-actions"><span class="cl-tag is-gold" style="height:34px;padding:0 14px;font-size:14px">Ваше место #<?= $currentRank ?> · <?= number_format((int)$user['rating'], 0, ',', ' ') ?></span></div>
 </header>

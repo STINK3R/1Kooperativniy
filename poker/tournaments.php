@@ -33,7 +33,7 @@ render_header('Турниры','tournaments');
 <header class="cl-head">
     <div>
         <h1>Турниры</h1>
-        <p>Взнос в монетах, призовой фонд — победителям. Перед стартом придёт уведомление.</p>
+        <p class="cl-head-desc">Взнос в монетах, призовой фонд — победителям. Перед стартом придёт уведомление.</p>
     </div>
     <?php if ($alert['live'] || $alert['soon']): ?><div class="cl-head-actions"><?php if($alert['live']): ?><span class="cl-tag is-live">Идёт: <?= (int)$alert['live'] ?></span><?php endif; ?><?php if($alert['soon']): ?><span class="cl-tag is-gold">Скоро: <?= (int)$alert['soon'] ?></span><?php endif; ?></div><?php endif; ?>
 </header>

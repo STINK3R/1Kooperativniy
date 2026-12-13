@@ -59,6 +59,7 @@ html body.page-table { padding: 0 !important; margin: 0 !important; min-height: 
 .gt-app {
   height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
@@ -203,6 +204,7 @@ html body.page-table { padding: 0 !important; margin: 0 !important; min-height: 
   position: relative;
   min-height: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 14px;
   padding: 18px 22px 22px;
@@ -903,7 +905,7 @@ body.is-offline .gt-turn-sub { color: #ffb4b4; }
 /* ───────────── Телефоны ───────────── */
 
 @media (max-width: 640px) {
-  .page-table { --die: min(64px, 15.5vw, 9dvh); }
+  .page-table { --die: min(64px, 15vw, 9dvh); }
   .gt-bar { height: 54px; gap: 8px; padding: 0 10px; }
   .gt-bar-leave { width: 38px; padding: 0; justify-content: center; }
   .gt-bar-leave span { display: none; }
@@ -951,6 +953,17 @@ body.is-offline .gt-turn-sub { color: #ffb4b4; }
 
 @media (max-width: 360px) {
   .gt-btn-roll > .game-icon { display: none; }
+}
+/* Самые узкие телефоны: в шапке остаются выход, номер раунда и три кнопки */
+@media (max-width: 374px) {
+  .gt-verb { display: none; }
+  .gt-btn { padding: 0 8px; }
+  .gt-seat-tag { display: none; }
+  .gt-seat { gap: 6px; padding-right: 8px; }
+  .gt-seat-score { font-size: 16px; }
+  .gt-bar-title { display: none; }
+  .gt-bar-round { margin-left: auto; margin-right: auto; align-items: center; }
+  .gt-icon-btn { width: 34px; height: 34px; }
 }
 
 /* Телефон боком: кости и кнопки слева, строки справа */
@@ -1002,3 +1015,27 @@ body.is-offline .gt-turn-sub { color: #ffb4b4; }
 
 /* Атрибут hidden сильнее любых display у компонентов стола (точка непрочитанного чата и т. п.) */
 body.page-table [hidden] { display: none !important; }
+
+/* Телефон: уведомления стола — сверху, под шапкой, чтобы не закрывать кости и кнопки */
+@media (max-width: 640px) {
+  .gt-toast { top: calc(58px + env(safe-area-inset-top)); bottom: auto; transform: translate(-50%, -8px); font-size: 13.5px; padding: 10px 14px; }
+  .gt-toast.show { transform: translate(-50%, 0); }
+}
+@media (max-width: 640px) {
+  .gt-modal { padding: 10px; align-items: end; }
+  .gt-modal-card { padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 22px; max-height: calc(100dvh - 20px); }
+  .gt-modal-card h2 { font-size: 21px; }
+  .gt-result-icon { width: 48px; height: 48px; border-radius: 14px; }
+  .gt-result-icon .game-icon { width: 24px; height: 24px; }
+  .gt-result h2 { margin: 8px 0 6px; }
+  .gt-result-standings { margin-bottom: 14px; }
+  .gt-result-standings > div { padding: 8px 12px; }
+}
+@media (max-width: 640px) and (max-height: 700px) {
+  .gt-result-cards .hc { --hc-w: 84px; }
+  .gt-result-cards p { font-size: 13px; margin-bottom: 8px; }
+}
+@media (max-width: 640px) {
+  .gt-toast { left: 12px; right: 12px; width: auto; max-width: none; justify-content: center; transform: translateY(-8px); }
+  .gt-toast.show { transform: none; }
+}

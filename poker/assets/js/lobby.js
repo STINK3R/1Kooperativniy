@@ -64,7 +64,8 @@
         <div class="cl-room-name">
           <b></b>
           <small>${room.card_stakes ? cardTag(room) : ''}${room.creator_is_bot ? '<span class="cl-room-bot">бот</span>' : ''}<i></i></small>
-          <span class="cl-room-meta">${room.card_stakes ? cardTag(room) : ''}${room.creator_is_bot ? '<span class="cl-room-bot">бот</span>' : ''}<span>${iconSvg('friends')}${room.player_count}/${room.max_players}</span><span>${room.total_rounds} раундов</span><span class="is-coin">${iconSvg('coins')}${fee}</span></span>
+          <span class="cl-room-tags">${room.card_stakes ? cardTag(room) : ''}${room.creator_is_bot ? '<span class="cl-room-bot">бот</span>' : ''}</span>
+          <span class="cl-room-meta"><span>${iconSvg('friends')}${room.player_count}/${room.max_players}</span><span>${room.total_rounds} раундов</span><span class="is-coin">${iconSvg('coins')}${fee}</span></span>
         </div>
         <span class="cl-room-cell" title="Игроки">${iconSvg('friends')}<b>${room.player_count}/${room.max_players}</b></span>
         <span class="cl-room-cell"><b>${room.total_rounds}</b>раундов</span>

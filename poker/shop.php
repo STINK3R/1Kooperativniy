@@ -120,7 +120,7 @@ $tabs = [
 <header class="cl-head">
     <div>
         <h1>Магазин</h1>
-        <p>Скины костей, эффекты ника и реакции остаются на аккаунте навсегда.</p>
+        <p class="cl-head-desc">Скины костей, эффекты ника и реакции остаются на аккаунте навсегда.</p>
     </div>
 </header>
 <?php if($error): ?><div class="cl-alert is-error" style="margin-bottom:16px"><?= e($error) ?></div><?php endif; ?>

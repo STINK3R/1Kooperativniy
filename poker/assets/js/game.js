@@ -619,7 +619,8 @@
     const button = $('#luckButton');
     const actions = button?.closest('.gt-actions');
     const mine = heroState?.mine;
-    const show = Boolean(mine && mine.card && roomStatus === 'playing');
+    // Потраченная удача кнопку не занимает: место в ряду нужнее «Бросить» и «Записать».
+    const show = Boolean(mine && mine.card && roomStatus === 'playing' && mine.luck_available);
     if (!button) return;
     button.hidden = !show;
     actions?.classList.toggle('has-luck', show);
@@ -662,7 +663,11 @@
     if (rules && !selected) { label.textContent = 'Записать'; detail.textContent = 'выберите строку'; return; }
     if (!rules) { label.textContent = 'Записать'; detail.textContent = 'результат броска'; return; }
     if (crossing) { label.textContent = 'Вычеркнуть'; detail.textContent = `${selected.name} · 0`; return; }
-    label.textContent = `Записать ${signed(selected.points || 0)}`;
+    // Глагол отдельным span: на самых узких телефонах он прячется, остаются очки и строка.
+    const verb = document.createElement('span');
+    verb.className = 'gt-verb';
+    verb.textContent = 'Записать ';
+    label.replaceChildren(verb, signed(selected.points || 0));
     detail.textContent = selected.name;
   }
 

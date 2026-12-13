@@ -58,7 +58,7 @@ render_header($title, 'collection');
 <header class="cl-head">
     <div>
         <h1><?= $isOwn ? 'Коллекция героев' : 'Коллекция ' . nickname_html((string)$owner['username'], $owner) ?></h1>
-        <p><?= $isOwn ? 'Собирайте героев РефСейл, ставьте карту на партию и усиливайте свою комбинацию.' : 'Карты, которые есть у игрока. Какую он поставит в игре, видно только после партии.' ?></p>
+        <p class="cl-head-desc"><?= $isOwn ? 'Собирайте героев РефСейл, ставьте карту на партию и усиливайте свою комбинацию.' : 'Карты, которые есть у игрока. Какую он поставит в игре, видно только после партии.' ?></p>
     </div>
     <?php if (!$isOwn): ?><div class="cl-head-actions"><a class="cl-btn" href="<?= e(app_url('/profile.php?id=' . $ownerId)) ?>"><?= game_icon('profile') ?>Профиль</a></div><?php endif; ?>
 </header>
@@ -99,11 +99,14 @@ render_header($title, 'collection');
 </section>
 
 <?php if ($isOwn): ?>
-<section class="cc-rules" style="margin-bottom:16px">
+<details class="cc-rules-box"<?= ($stakeStats['won'] + $stakeStats['lost']) === 0 ? ' open' : '' ?>>
+<summary><?= game_icon('sparkles') ?>Как работают карты</summary>
+<section class="cc-rules">
     <div class="cc-rule"><b>Ставка карты</b>На столе «на карту» (1 на 1, 12 раундов) каждый ставит карту. Победитель забирает карту соперника и оставляет свою.</div>
     <div class="cc-rule"><b>Удача героя</b>Раз в школе и раз в покерной части бросок делается дважды и остаётся лучший — с шансом, который даёт карта.</div>
     <div class="cc-rule"><b>Сила фракции</b>Карты той же фракции в коллекции добавляют шанс. Сама поставленная карта весит больше: эпическая сильнее обычной.</div>
 </section>
+</details>
 <?php endif; ?>
 
 <div class="cc-legend" style="margin:0 2px 12px">

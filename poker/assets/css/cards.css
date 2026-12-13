@@ -387,3 +387,70 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   .gt-actions.has-luck .gt-btn-roll .game-icon { display: none; }
   .gt-actions.has-luck .gt-btn-roll .gt-btn-copy, .gt-actions.has-luck .gt-btn-score .gt-btn-copy { align-items: center; }
 }
+
+/* Справка «Как работают карты» — под раскрытием, у новичка открыта. */
+.cc-rules-box { margin-bottom: 16px; }
+.cc-rules-box > summary {
+  display: inline-flex; align-items: center; gap: 8px; margin-bottom: 0; padding: 8px 14px;
+  border-radius: 999px; background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+  font-size: 13.5px; font-weight: 600; color: var(--cl-text, #fff); cursor: pointer; list-style: none;
+}
+.cc-rules-box > summary::-webkit-details-marker { display: none; }
+.cc-rules-box > summary::after { content: "›"; margin-left: 2px; font-size: 16px; line-height: 1; transform: rotate(90deg); opacity: .6; transition: transform .15s ease; }
+.cc-rules-box[open] > summary { margin-bottom: 10px; }
+.cc-rules-box[open] > summary::after { transform: rotate(-90deg); }
+.cc-rules-box > summary .game-icon { width: 15px; height: 15px; color: #ffe08a; }
+
+/* Телефон: фракция — лента карт с прокруткой вбок, а не 2 карты в ряд на весь экран. */
+@media (max-width: 760px) {
+  .cc-hero { gap: 14px; padding: 16px !important; }
+  .cc-stats > span:nth-child(3) { display: none; }
+  .cc-pack { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; justify-items: start; gap: 12px; padding: 10px 12px; }
+  .cc-pack .cl-btn { grid-column: auto; width: auto; }
+  .cc-pack-box { width: 40px; height: 52px; font-size: 20px; border-radius: 8px; }
+  .cc-faction { padding: 14px 0 14px 14px; }
+  .cc-faction-head { margin-bottom: 10px; padding-right: 14px; }
+  .cc-faction-icon { width: 34px !important; height: 34px !important; font-size: 18px !important; }
+  .cc-faction-meta { display: block; font-size: 11px; }
+  .cc-faction-meta b { font-size: 14px; }
+  .cc-grid {
+    display: flex; gap: 10px; overflow-x: auto; overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory; scroll-padding-left: 14px; padding: 2px 14px 6px 0;
+    scrollbar-width: none;
+  }
+  .cc-grid::-webkit-scrollbar { display: none; }
+  .cc-grid .hc { --hc-w: 116px; width: 116px; flex: none; scroll-snap-align: start; }
+  .cc-sections { gap: 10px; }
+  .cc-rules-box > summary { font-size: 13px; }
+}
+@media (max-width: 640px) {
+  .cl-hero-shelf {
+    display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+    margin: 0 -16px; padding: 2px 16px 6px; scroll-padding-left: 16px; scrollbar-width: none;
+  }
+  .cl-hero-shelf::-webkit-scrollbar { display: none; }
+  .cl-hero-shelf .hc { --hc-w: 104px; width: 104px; flex: none; scroll-snap-align: start; }
+}
+@media (max-width: 640px) {
+  .ui-confirm-card.cp-card { padding: 18px 16px; }
+  .ui-confirm-card.cp-card > p { font-size: 13.5px; }
+  .cp-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-height: min(46dvh, 420px); }
+  .cp-luck { font-size: 11px; }
+  .cp-luck small { display: none; }
+  .cp-strong { font-size: 9px; padding: 2px 5px; }
+  .cp-detail { font-size: 12px; padding: 9px 10px; }
+}
+/* Самые узкие телефоны: при кнопке удачи подсказка уходит, чтобы «Бросить» и «Записать» читались целиком */
+@media (max-width: 374px) {
+  .gt-actions.has-luck { grid-template-columns: 58px minmax(0, 1.15fr) minmax(0, 1fr); }
+  .gt-actions.has-luck .gt-btn-hint { display: none; }
+}
+/* Выбор карты: кнопки всегда видны внизу окна */
+.cp-card .ui-confirm-actions { position: sticky; bottom: -22px; margin-bottom: -22px; padding: 12px 0 22px; background: linear-gradient(transparent, #121a18 30%); }
+@media (max-width: 640px) {
+  .cp-card .ui-confirm-actions { bottom: -18px; margin-bottom: -18px; padding-bottom: 18px; }
+}
+@media (max-height: 640px) {
+  .ui-confirm-card.cp-card > p { display: none; }
+  .cp-list { max-height: 44dvh; }
+}

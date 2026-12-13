@@ -113,8 +113,13 @@ $equippedStyleId = (int)($user['nickname_style_id'] ?? 0);
                     <?php else: ?>
                         <a class="cl-btn" href="<?= e(app_url('/friends.php?username='.rawurlencode((string)$user['username']))) ?>"><?= game_icon('friends') ?>В друзья</a>
                     <?php endif; ?>
-                    <a class="cl-btn is-ghost" href="<?= e(app_url('/lobby.php?mention='.rawurlencode((string)$user['username']).'#clubChat')) ?>">@ Упомянуть</a>
-                    <button class="cl-btn <?= $isBlocked?'':'is-ghost' ?>" type="button" data-profile-block data-blocked="<?= $isBlocked?'1':'0' ?>"><?= game_icon('lock') ?><?= $isBlocked?'Разблокировать':'В чёрный список' ?></button>
+                    <details class="cl-menu">
+                        <summary class="cl-btn" aria-label="Ещё действия">⋯</summary>
+                        <div class="cl-menu-pop">
+                            <a href="<?= e(app_url('/lobby.php?mention='.rawurlencode((string)$user['username']).'#clubChat')) ?>"><?= game_icon('chat') ?>Упомянуть в чате</a>
+                            <button type="button" data-profile-block data-blocked="<?= $isBlocked?'1':'0' ?>"><?= game_icon('lock') ?><?= $isBlocked?'Разблокировать':'В чёрный список' ?></button>
+                        </div>
+                    </details>
                 <?php endif; ?>
             </div>
         </div>
@@ -126,7 +131,7 @@ $equippedStyleId = (int)($user['nickname_style_id'] ?? 0);
         <div class="cl-stats" style="border-top:1px solid var(--cl-line)">
             <div class="cl-stat"><small>Место в сезоне</small><b>#<?= $seasonRank ?></b><em><?= e((string)($season['name'] ?? 'рейтинг клуба')) ?></em></div>
             <div class="cl-stat"><small>Победы</small><b><?= number_format((int)$summary['wins'],0,',',' ') ?></b><em>из <?= number_format((int)$summary['total'],0,',',' ') ?> партий</em></div>
-            <div class="cl-stat"><small>Процент побед</small><b><?= e(number_format((float)$summary['win_rate'],1,',',' ')) ?>%</b><em>любимый формат — <?= (int)$summary['favorite_rounds'] ?> раундов</em></div>
+            <div class="cl-stat"><small>Процент побед</small><b><?= e(number_format((float)$summary['win_rate'],1,',',' ')) ?>%</b><em class="cl-desk-only">любимый формат — <?= (int)$summary['favorite_rounds'] ?> раундов</em></div>
             <div class="cl-stat"><small>Выиграно в банках</small><b><?= number_format((int)$summary['won_pots'],0,',',' ') ?></b><em>монет</em></div>
         </div>
     </section>
@@ -145,7 +150,7 @@ $equippedStyleId = (int)($user['nickname_style_id'] ?? 0);
     <div class="cl-cols-2">
         <section class="cl-card">
             <div class="cl-card-head"><h2>Последние партии</h2></div>
-            <div class="cl-list">
+            <div class="cl-list cl-matches">
                 <?php foreach ($recentMatches as $match): $won=(int)$match['winner_id']===$profileId; ?>
                     <div class="cl-row">
                         <span class="cl-match-result <?= $won?'is-win':'is-loss' ?>" title="<?= $won?'Победа':'Поражение' ?>"><?= $won?game_icon('crown'):'✕' ?></span>
@@ -199,7 +204,7 @@ $equippedStyleId = (int)($user['nickname_style_id'] ?? 0);
             </div>
         </section>
 
-        <section class="cl-card">
+        <section class="cl-card<?= $receivedGifts ? '' : ' is-empty-section' ?>">
             <div class="cl-card-head"><h2>Подарки</h2><?php if ($isOwn): ?><a class="cl-link" href="<?= e(app_url('/inventory.php?tab=gifts')) ?>">Все<?= game_icon('arrow') ?></a><?php endif; ?></div>
             <div class="cl-list">
                 <?php foreach ($receivedGifts as $gift): ?>

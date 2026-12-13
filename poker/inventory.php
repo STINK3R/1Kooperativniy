@@ -75,7 +75,7 @@ $tabs = [
 <header class="cl-head">
     <div>
         <h1>Инвентарь</h1>
-        <p>Всё, что у вас есть: скины, эффекты, реакции, достижения и подарки.</p>
+        <p class="cl-head-desc">Всё, что у вас есть: скины, эффекты, реакции, достижения и подарки.</p>
     </div>
 </header>
 <?php if($error):?><div class="cl-alert is-error" style="margin-bottom:16px"><?= e($error) ?></div><?php endif;?>

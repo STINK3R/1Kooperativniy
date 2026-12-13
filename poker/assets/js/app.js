@@ -74,6 +74,14 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showPendingFlash); else showPendingFlash();
   window.PokerUI = { toast, confirm: confirmDialog, flashNext };
 
+  // Меню «⋯» (details.cl-menu) закрывается кликом мимо и клавишей Esc.
+  document.addEventListener('click', event => {
+    document.querySelectorAll('details.cl-menu[open]').forEach(menu => { if (!menu.contains(event.target)) menu.open = false; });
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') document.querySelectorAll('details.cl-menu[open]').forEach(menu => { menu.open = false; });
+  });
+
   // Кнопка отправки формы с data-confirm спрашивает подтверждение в окне игры.
   document.addEventListener('click', async event => {
     const button = event.target.closest('button[data-confirm]');

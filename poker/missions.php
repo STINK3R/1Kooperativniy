@@ -6,6 +6,10 @@ $user = require_auth();
 sync_user_notifications((int)$user['id']);
 mark_notifications_read((int)$user['id'], ['daily_task']);
 $tasks = daily_tasks_for_user((int)$user['id']);
+// Сначала награды, которые можно забрать, потом задания в работе, полученные — в конце.
+$taskOrder = static fn(array $t): int => $t['claimed'] ? 2 : ($t['completed'] ? 0 : 1);
+$taskIndex = array_flip(array_keys($tasks));
+uksort($tasks, static fn($a, $b) => [$taskOrder($tasks[$a]), $taskIndex[$a]] <=> [$taskOrder($tasks[$b]), $taskIndex[$b]]);
 $completed = count(array_filter($tasks, static fn(array $task): bool => $task['completed']));
 $claimed = count(array_filter($tasks, static fn(array $task): bool => $task['claimed']));
 render_header('Ежедневные задания', 'missions');
@@ -13,7 +17,7 @@ render_header('Ежедневные задания', 'missions');
 <header class="cl-head">
     <div>
         <h1>Задания</h1>
-        <p>Выполнено <?= $completed ?> из <?= count($tasks) ?>. Новые задания — каждый день в 00:00.</p>
+        <p>Выполнено <?= $completed ?> из <?= count($tasks) ?><span class="cl-head-desc">. Новые задания — каждый день в 00:00.</span></p>
     </div>
     <div class="cl-head-actions"><span class="cl-tag" style="height:34px;padding:0 14px;font-size:13.5px" data-midnight-countdown>Обновление в 00:00</span></div>
 </header>
