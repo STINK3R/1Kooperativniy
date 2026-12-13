@@ -13,6 +13,9 @@ $totalRounds = (int)($data['total_rounds'] ?? 12);
 $cardStake = !empty($data['card_stake']);
 $cardId = (int)($data['card_id'] ?? 0);
 $cardCombo = isset($data['card_combo']) ? (string)$data['card_combo'] : null;
+if ($cardStake && !hero_cards_enabled()) {
+    json_response(['ok' => false, 'error' => 'Игра на карты героев сейчас выключена.'], 422);
+}
 if ($cardStake) {
     // Игра на карту — только один на один и только полная партия на 12 раундов.
     $maxPlayers = 2;

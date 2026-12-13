@@ -73,6 +73,17 @@
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showPendingFlash); else showPendingFlash();
   window.PokerUI = { toast, confirm: confirmDialog, flashNext };
+
+  // Кнопка отправки формы с data-confirm спрашивает подтверждение в окне игры.
+  document.addEventListener('click', async event => {
+    const button = event.target.closest('button[data-confirm]');
+    if (!button || button.dataset.confirmed === '1' || !button.form) return;
+    event.preventDefault();
+    if (!await confirmDialog(button.dataset.confirm, { ok: button.textContent.trim() || 'Да', danger: true })) return;
+    button.dataset.confirmed = '1';
+    button.form.requestSubmit(button);
+    delete button.dataset.confirmed;
+  });
 })();
 
 (() => {

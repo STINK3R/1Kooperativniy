@@ -52,7 +52,10 @@ function e($value): string
 
 function redirect(string $path): void
 {
-    $location = preg_match('~^https?://~i', $path) ? $path : app_url($path);
+    // admin_url() и app_url() уже добавляют базовый путь (/poker): второй раз его не добавляем.
+    $base = rtrim((string)(app_config()['app']['base_url'] ?? ''), '/');
+    $prefixed = $base !== '' && ($path === $base || str_starts_with($path, $base . '/') || str_starts_with($path, $base . '?'));
+    $location = preg_match('~^https?://~i', $path) || $prefixed ? $path : app_url($path);
     header('Location: ' . $location);
     exit;
 }

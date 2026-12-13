@@ -150,10 +150,12 @@ $tournamentStatus = $tournamentAlerts['live'] > 0 ? 'live' : ($tournamentAlerts[
                 <label class="cl-field">Длина партии<select class="cl-select" name="total_rounds"><option value="6">6 раундов — только школа</option><option value="12" selected>12 раундов — полная игра</option></select></label>
             </div>
             <label class="cl-field">Ставка, монет<input class="cl-input" name="entry_fee" type="number" min="0" max="1000000" value="100" required inputmode="numeric"></label>
+            <?php if (hero_cards_enabled()): ?>
             <label class="cl-card-toggle">
                 <input type="checkbox" name="card_stake" value="1" data-card-stake-toggle>
                 <span><b>Играть на карту героя</b><small>Один на один, 12 раундов. Победитель забирает карту соперника, монетная ставка остаётся.</small></span>
             </label>
+            <?php endif; ?>
             <button class="cl-btn is-primary is-block" type="submit" data-create-submit>Создать и сесть за стол</button>
         </form>
     </div>

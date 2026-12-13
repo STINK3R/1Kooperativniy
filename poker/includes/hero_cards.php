@@ -15,10 +15,48 @@ declare(strict_types=1);
  * hero_cards (по коду карты), чтобы у ставок и коллекций были внешние ключи.
  */
 
-const HERO_PACK_SIZE = 5;
-const HERO_PACK_INTERVAL_DAYS = 7;
-const HERO_LUCK_CAP = 48;
 const HERO_COLLECTOR_STYLE = 'Коллекционер РефСейл';
+const HERO_ART_EXTENSIONS = ['webp', 'png', 'jpg'];
+
+/** Значения баланса по умолчанию. Всё меняется в админке (раздел «Карточки героев»). */
+function hero_balance_defaults(): array
+{
+    return [
+        'hero_cards_enabled' => 1,
+        'hero_pack_size' => 5,
+        'hero_pack_interval_days' => 7,
+        'hero_pack_pity' => 3,
+        'hero_luck_cap' => 48,
+        'hero_legend_bonus' => 3,
+        'hero_weight_common' => 60, 'hero_weight_rare' => 28, 'hero_weight_epic' => 10, 'hero_weight_legendary' => 2,
+        'hero_base_common' => 10, 'hero_base_rare' => 16, 'hero_base_epic' => 24, 'hero_base_legendary' => 20,
+        'hero_support_common' => 3, 'hero_support_rare' => 5, 'hero_support_epic' => 7,
+    ];
+}
+
+/** Пределы для каждого значения баланса: [min, max]. */
+function hero_balance_limits(): array
+{
+    $limits = ['hero_cards_enabled' => [0, 1], 'hero_pack_size' => [3, 10], 'hero_pack_interval_days' => [1, 60], 'hero_pack_pity' => [0, 20], 'hero_luck_cap' => [5, 90], 'hero_legend_bonus' => [0, 20]];
+    foreach (['common', 'rare', 'epic', 'legendary'] as $r) {
+        $limits['hero_weight_' . $r] = [0, 1000];
+        $limits['hero_base_' . $r] = [0, 90];
+        if ($r !== 'legendary') $limits['hero_support_' . $r] = [0, 40];
+    }
+    return $limits;
+}
+
+function hero_setting(string $key): int
+{
+    $defaults = hero_balance_defaults();
+    [$min, $max] = hero_balance_limits()[$key] ?? [0, 1000000];
+    return setting_int($key, (int)($defaults[$key] ?? 0), $min, $max);
+}
+
+function hero_cards_enabled(): bool { return hero_setting('hero_cards_enabled') === 1; }
+function hero_pack_size(): int { return hero_setting('hero_pack_size'); }
+function hero_pack_interval_days(): int { return hero_setting('hero_pack_interval_days'); }
+function hero_luck_cap(): int { return hero_setting('hero_luck_cap'); }
 
 function hero_rarity_meta(): array
 {
@@ -26,12 +64,17 @@ function hero_rarity_meta(): array
     // она лежит в коллекции, а поставлена другая карта той же фракции.
     // Поставленная карта весит больше, чем такая же в коллекции: при равной
     // сумме «эпическая + обычные» сильнее, чем «обычная + эпическая».
-    return [
-        'common' => ['name' => 'Обычная', 'base' => 10, 'support' => 3, 'weight' => 60],
-        'rare' => ['name' => 'Редкая', 'base' => 16, 'support' => 5, 'weight' => 28],
-        'epic' => ['name' => 'Эпическая', 'base' => 24, 'support' => 7, 'weight' => 10],
-        'legendary' => ['name' => 'Легендарная', 'base' => 20, 'support' => 0, 'weight' => 2],
-    ];
+    $names = ['common' => 'Обычная', 'rare' => 'Редкая', 'epic' => 'Эпическая', 'legendary' => 'Легендарная'];
+    $meta = [];
+    foreach ($names as $key => $name) {
+        $meta[$key] = [
+            'name' => $name,
+            'base' => hero_setting('hero_base_' . $key),
+            'support' => $key === 'legendary' ? 0 : hero_setting('hero_support_' . $key),
+            'weight' => hero_setting('hero_weight_' . $key),
+        ];
+    }
+    return $meta;
 }
 
 function hero_rarity_name(string $rarity): string
@@ -138,22 +181,20 @@ function hero_sync_catalog(PDO $pdo): void
 {
     $rarityOrder = ['common' => 1, 'rare' => 2, 'epic' => 3, 'legendary' => 4];
     $factionOrder = array_flip(array_keys(hero_factions()));
+    // Добавляются только карты, которых ещё нет: существующие правятся в админке и не перезаписываются.
+    $existing = array_flip($pdo->query('SELECT code FROM hero_cards')->fetchAll(PDO::FETCH_COLUMN));
     $stmt = $pdo->prepare(
-        'INSERT INTO hero_cards (code,faction,combo_key,name,rarity,icon,description,sort_order,is_active)
-         VALUES (?,?,?,?,?,?,?,?,1)
-         ON DUPLICATE KEY UPDATE faction=VALUES(faction),combo_key=VALUES(combo_key),name=VALUES(name),rarity=VALUES(rarity),
-           icon=VALUES(icon),description=VALUES(description),sort_order=VALUES(sort_order),is_active=1'
+        'INSERT IGNORE INTO hero_cards (code,faction,combo_key,name,rarity,icon,description,sort_order,is_active)
+         VALUES (?,?,?,?,?,?,?,?,1)'
     );
     $factions = hero_factions();
     $i = 0;
     foreach (hero_card_definitions() as $code => [$faction, $name, $rarity, $icon, $description]) {
         $i++;
+        if (isset($existing[$code])) continue;
         $sort = ($factionOrder[$faction] ?? 99) * 100 + ($rarityOrder[$rarity] ?? 9) * 10 + $i % 10;
         $stmt->execute([$code, $faction, $factions[$faction]['combo'], $name, $rarity, $icon, $description, $sort]);
     }
-    $codes = array_keys(hero_card_definitions());
-    $slots = implode(',', array_fill(0, count($codes), '?'));
-    $pdo->prepare("UPDATE hero_cards SET is_active=0 WHERE code NOT IN ($slots)")->execute($codes);
 }
 
 /** Все активные карты справочника: id => карта. */
@@ -168,10 +209,52 @@ function hero_cards_all(PDO $pdo, bool $refresh = false): array
     return $cache;
 }
 
+function hero_card_art_path(string $code): string
+{
+    foreach (HERO_ART_EXTENSIONS as $ext) {
+        $file = dirname(__DIR__) . '/assets/cards/' . $code . '.' . $ext;
+        if (is_file($file)) return $file;
+    }
+    return '';
+}
+
 function hero_card_art_url(string $code): string
 {
-    $relative = '/assets/cards/' . $code . '.webp';
-    return is_file(dirname(__DIR__) . $relative) ? app_url($relative) . '?v=' . asset_version() : '';
+    $file = hero_card_art_path($code);
+    if ($file === '') return '';
+    return app_url('/assets/cards/' . basename($file)) . '?v=' . (string)@filemtime($file);
+}
+
+/**
+ * Сохранить загруженный арт карты. Принимаются только настоящие картинки
+ * WebP, PNG или JPEG до 3 МБ; имя файла — код карты, расширение — по типу картинки.
+ */
+function hero_card_store_art(string $code, array $upload): void
+{
+    if (!preg_match('/^[a-z0-9_]{2,48}$/', $code)) throw new RuntimeException('Некорректный код карты.');
+    if ((int)($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string)($upload['tmp_name'] ?? ''))) {
+        throw new RuntimeException('Файл не загружен.');
+    }
+    if ((int)($upload['size'] ?? 0) > 3 * 1024 * 1024) throw new RuntimeException('Файл больше 3 МБ.');
+    $info = @getimagesize((string)$upload['tmp_name']);
+    $types = [IMAGETYPE_WEBP => 'webp', IMAGETYPE_PNG => 'png', IMAGETYPE_JPEG => 'jpg'];
+    if (!$info || !isset($types[$info[2]])) throw new RuntimeException('Нужна картинка WebP, PNG или JPEG.');
+    if ($info[0] < 200 || $info[1] < 200) throw new RuntimeException('Картинка слишком маленькая: нужно хотя бы 200×200.');
+    $dir = dirname(__DIR__) . '/assets/cards';
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) throw new RuntimeException('Папка assets/cards недоступна для записи.');
+    hero_card_delete_art($code);
+    $target = $dir . '/' . $code . '.' . $types[$info[2]];
+    if (!move_uploaded_file((string)$upload['tmp_name'], $target)) throw new RuntimeException('Не удалось сохранить файл: проверьте права на папку assets/cards.');
+    @chmod($target, 0644);
+}
+
+function hero_card_delete_art(string $code): void
+{
+    if (!preg_match('/^[a-z0-9_]{2,48}$/', $code)) return;
+    foreach (HERO_ART_EXTENSIONS as $ext) {
+        $file = dirname(__DIR__) . '/assets/cards/' . $code . '.' . $ext;
+        if (is_file($file)) @unlink($file);
+    }
 }
 
 /** Карта в виде, который отдаётся в браузер. */
@@ -241,7 +324,7 @@ function hero_user_cards(PDO $pdo, int $userId, bool $forUpdate = false): array
  *
  * p = база поставленной карты + вклад до трёх лучших других карт той же фракции
  *     в коллекции + 3 за каждую легендарную в коллекции (кроме поставленной),
- *     но не больше HERO_LUCK_CAP.
+ *     но не больше потолка из настроек (по умолчанию 48%).
  * Легендарная карта усиливает выбранную игроком комбинацию: ей помогают карты
  * фракции этой комбинации.
  */
@@ -262,7 +345,7 @@ function hero_luck_breakdown(PDO $pdo, int $userId, int $cardId, ?string $comboK
     foreach ($owned as $ownedId => $_row) {
         if ($ownedId === $cardId || !isset($cards[$ownedId])) continue;
         $other = $cards[$ownedId];
-        if ((string)$other['rarity'] === 'legendary') { $legendBonus += 3; continue; }
+        if ((string)$other['rarity'] === 'legendary') { $legendBonus += hero_setting('hero_legend_bonus'); continue; }
         if ($faction !== null && (string)$other['faction'] === $faction) {
             $support[] = ['id' => $ownedId, 'name' => (string)$other['name'], 'points' => (int)$meta[(string)$other['rarity']]['support']];
         }
@@ -270,7 +353,8 @@ function hero_luck_breakdown(PDO $pdo, int $userId, int $cardId, ?string $comboK
     usort($support, static fn($a, $b) => $b['points'] <=> $a['points']);
     $support = array_slice($support, 0, 3);
     $supportSum = array_sum(array_column($support, 'points'));
-    $total = min(HERO_LUCK_CAP, $base + $supportSum + $legendBonus);
+    $cap = hero_luck_cap();
+    $total = min($cap, $base + $supportSum + $legendBonus);
     return [
         'luck' => $total,
         'base' => $base,
@@ -278,7 +362,7 @@ function hero_luck_breakdown(PDO $pdo, int $userId, int $cardId, ?string $comboK
         'support_sum' => $supportSum,
         'legend_bonus' => $legendBonus,
         'combo' => $combo,
-        'capped' => ($base + $supportSum + $legendBonus) > HERO_LUCK_CAP,
+        'capped' => ($base + $supportSum + $legendBonus) > $cap,
     ];
 }
 
@@ -326,11 +410,16 @@ function hero_stake_options(PDO $pdo, int $userId): array
  */
 function hero_pack_ensure(PDO $pdo, int $userId): ?array
 {
+    if (!hero_cards_enabled()) {
+        $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? AND opened_at IS NULL ORDER BY id LIMIT 1');
+        $stmt->execute([$userId]);
+        return $stmt->fetch() ?: null;
+    }
     $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? ORDER BY id DESC LIMIT 1');
     $stmt->execute([$userId]);
     $last = $stmt->fetch() ?: null;
     if ($last && $last['opened_at'] === null) return $last;
-    if ($last && strtotime((string)$last['issued_at']) > time() - HERO_PACK_INTERVAL_DAYS * 86400) return null;
+    if ($last && strtotime((string)$last['issued_at']) > time() - hero_pack_interval_days() * 86400) return null;
 
     $pdo->beginTransaction();
     try {
@@ -338,11 +427,11 @@ function hero_pack_ensure(PDO $pdo, int $userId): ?array
         $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE');
         $stmt->execute([$userId]);
         $last = $stmt->fetch() ?: null;
-        $due = !$last || ($last['opened_at'] !== null && strtotime((string)$last['issued_at']) <= time() - HERO_PACK_INTERVAL_DAYS * 86400);
+        $due = !$last || ($last['opened_at'] !== null && strtotime((string)$last['issued_at']) <= time() - hero_pack_interval_days() * 86400);
         if ($due) {
             $pdo->prepare('INSERT INTO hero_packs (user_id,issued_at) VALUES (?,NOW())')->execute([$userId]);
             $id = (int)$pdo->lastInsertId();
-            create_notification($pdo, $userId, 'hero_pack', 'Новый пак карточек', 'Пять карт героев ждут в коллекции. Откройте пак!', '/collection.php', 'hero_pack:' . $id);
+            create_notification($pdo, $userId, 'hero_pack', 'Новый пак карточек', hero_pack_size() . ' ' . hero_cards_word(hero_pack_size()) . ' героев ждут в коллекции. Откройте пак!', '/collection.php', 'hero_pack:' . $id);
         }
         $pdo->commit();
     } catch (Throwable $e) {
@@ -363,7 +452,7 @@ function hero_next_pack_at(PDO $pdo, int $userId): ?int
     $last = $stmt->fetch();
     if (!$last) return time();
     if ($last['opened_at'] === null) return null;
-    return strtotime((string)$last['issued_at']) + HERO_PACK_INTERVAL_DAYS * 86400;
+    return strtotime((string)$last['issued_at']) + hero_pack_interval_days() * 86400;
 }
 
 function hero_pick_rarity(array $allowed): string
@@ -371,6 +460,7 @@ function hero_pick_rarity(array $allowed): string
     $meta = hero_rarity_meta();
     $total = 0;
     foreach ($allowed as $rarity) $total += $meta[$rarity]['weight'];
+    if ($total <= 0) return $allowed[0];
     $roll = random_int(1, $total);
     foreach ($allowed as $rarity) {
         $roll -= $meta[$rarity]['weight'];
@@ -388,11 +478,16 @@ function hero_roll_pack(array $cards, array $ownedIds, int $packsWithoutRare): a
 {
     $byRarity = [];
     foreach ($cards as $id => $card) $byRarity[(string)$card['rarity']][] = (int)$id;
-    $all = ['common', 'rare', 'epic', 'legendary'];
+    // Редкость, которой нет в справочнике (например, все легендарные выключены), не выпадает.
+    $all = array_values(array_filter(['common', 'rare', 'epic', 'legendary'], static fn($r) => !empty($byRarity[$r])));
+    if (!$all) return [];
+    $size = hero_pack_size();
+    $pity = hero_setting('hero_pack_pity');
+    $better = array_values(array_intersect(['rare', 'epic', 'legendary'], $all));
     $slots = [];
-    for ($i = 0; $i < HERO_PACK_SIZE; $i++) $slots[] = hero_pick_rarity($all);
-    if ($packsWithoutRare >= 2 && !array_intersect($slots, ['rare', 'epic', 'legendary'])) {
-        $slots[random_int(0, HERO_PACK_SIZE - 1)] = hero_pick_rarity(['rare', 'epic', 'legendary']);
+    for ($i = 0; $i < $size; $i++) $slots[] = hero_pick_rarity($all);
+    if ($pity > 0 && $better && $packsWithoutRare >= $pity - 1 && !array_intersect($slots, $better)) {
+        $slots[random_int(0, $size - 1)] = hero_pick_rarity($better);
     }
     $picked = [];
     foreach ($slots as $rarity) {
@@ -410,7 +505,7 @@ function hero_roll_pack(array $cards, array $ownedIds, int $packsWithoutRare): a
         foreach ($missing as $id) $missingByRarity[(string)$cards[$id]['rarity']][] = $id;
         $rarity = hero_pick_rarity(array_keys($missingByRarity));
         $pool = $missingByRarity[$rarity];
-        $slot = random_int(0, HERO_PACK_SIZE - 1);
+        $slot = random_int(0, count($picked) - 1);
         $picked[$slot] = $pool[random_int(0, count($pool) - 1)];
     }
     return $picked;
@@ -428,7 +523,7 @@ function hero_pack_open(PDO $pdo, int $userId): array
 
         $cards = hero_cards_all($pdo);
         $owned = hero_user_cards($pdo, $userId, true);
-        $stmt = $pdo->prepare('SELECT has_rare FROM hero_packs WHERE user_id=? AND opened_at IS NOT NULL ORDER BY id DESC LIMIT 2');
+        $stmt = $pdo->prepare('SELECT has_rare FROM hero_packs WHERE user_id=? AND opened_at IS NOT NULL ORDER BY id DESC LIMIT ' . max(1, hero_setting('hero_pack_pity')));
         $stmt->execute([$userId]);
         $recent = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
         $withoutRare = 0;
@@ -795,3 +890,109 @@ function hero_room_state(PDO $pdo, array $room, int $viewerId): ?array
     }
     return $out;
 }
+
+
+/* ─────────────────── Админка ─────────────────── */
+
+/** «1 карта», «3 карты», «5 карт». */
+function hero_cards_word(int $n): string
+{
+    $mod10 = $n % 10; $mod100 = $n % 100;
+    if ($mod10 === 1 && $mod100 !== 11) return 'карта';
+    if ($mod10 >= 2 && $mod10 <= 4 && ($mod100 < 12 || $mod100 > 14)) return 'карты';
+    return 'карт';
+}
+
+/** Сколько активных ставок держит эта карта: такие карты нельзя выключить. */
+function hero_card_active_stakes(PDO $pdo, int $cardId): int
+{
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM hero_card_stakes WHERE card_id=? AND status='active'");
+    $stmt->execute([$cardId]);
+    return (int)$stmt->fetchColumn();
+}
+
+/** Выдать пак вне очереди. Неоткрытый пак у игрока может быть только один. */
+function hero_admin_give_pack(PDO $pdo, int $userId): int
+{
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$userId]);
+        $stmt = $pdo->prepare('SELECT id FROM hero_packs WHERE user_id=? AND opened_at IS NULL LIMIT 1');
+        $stmt->execute([$userId]);
+        if ($stmt->fetchColumn()) throw new RuntimeException('У игрока уже лежит неоткрытый пак.');
+        $pdo->prepare('INSERT INTO hero_packs (user_id,issued_at) VALUES (?,NOW())')->execute([$userId]);
+        $id = (int)$pdo->lastInsertId();
+        create_notification($pdo, $userId, 'hero_pack', 'Новый пак карточек', 'Вам выдали пак карт героев. Откройте его в коллекции!', '/collection.php', 'hero_pack:' . $id);
+        $pdo->commit();
+        return $id;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+}
+
+/** Выдать карту. Дубли, как и везде, не копятся. */
+function hero_admin_give_card(PDO $pdo, int $userId, int $cardId): void
+{
+    $card = hero_cards_all($pdo, true)[$cardId] ?? null;
+    if (!$card) throw new RuntimeException('Карта не найдена или выключена.');
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$userId]);
+        if (isset(hero_user_cards($pdo, $userId, true)[$cardId])) throw new RuntimeException('Эта карта у игрока уже есть.');
+        $pdo->prepare("INSERT INTO user_hero_cards (user_id,card_id,source) VALUES (?,?,'admin')")->execute([$userId, $cardId]);
+        hero_log($pdo, $userId, $cardId, 'admin_give');
+        create_notification($pdo, $userId, 'hero_card_won', 'Новая карта героя', 'Вам выдали карту «' . (string)$card['name'] . '».', '/collection.php', 'hero_admin_give:' . $userId . ':' . $cardId . ':' . time());
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    hero_collector_check($pdo, $userId);
+}
+
+/** Забрать карту. Карту, которая стоит на столе, забрать нельзя. */
+function hero_admin_take_card(PDO $pdo, int $userId, int $cardId): void
+{
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$userId]);
+        $owned = hero_user_cards($pdo, $userId, true);
+        if (!isset($owned[$cardId])) throw new RuntimeException('Этой карты у игрока нет.');
+        if ($owned[$cardId]['staked_room_id'] !== null) throw new RuntimeException('Карта сейчас стоит на столе #' . (int)$owned[$cardId]['staked_room_id'] . '. Дождитесь конца партии.');
+        $pdo->prepare('DELETE FROM user_hero_cards WHERE user_id=? AND card_id=?')->execute([$userId, $cardId]);
+        hero_log($pdo, $userId, $cardId, 'admin_take');
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+}
+
+/** Сводка для админки. */
+function hero_admin_stats(PDO $pdo): array
+{
+    $one = static fn(string $sql) => (int)$pdo->query($sql)->fetchColumn();
+    return [
+        'owned' => $one('SELECT COUNT(*) FROM user_hero_cards'),
+        'players' => $one('SELECT COUNT(DISTINCT user_id) FROM user_hero_cards'),
+        'packs_opened' => $one('SELECT COUNT(*) FROM hero_packs WHERE opened_at IS NOT NULL'),
+        'packs_waiting' => $one('SELECT COUNT(*) FROM hero_packs WHERE opened_at IS NULL'),
+        'stakes_active' => $one("SELECT COUNT(*) FROM hero_card_stakes WHERE status='active'"),
+        'games' => $one("SELECT COUNT(DISTINCT room_id) FROM hero_card_stakes WHERE status IN ('won','lost')"),
+        'burned' => $one('SELECT COUNT(*) FROM hero_card_stakes WHERE burned=1'),
+        'collectors' => $one('SELECT COUNT(*) FROM users WHERE hero_collector_at IS NOT NULL'),
+    ];
+}
+
+/** Подписи действий в журнале карт. */
+function hero_log_action_name(string $action): string
+{
+    return [
+        'pack' => 'Из пака', 'pack_duplicate' => 'Дубль из пака (сгорел)', 'stake' => 'Поставил на стол',
+        'unstake' => 'Снял со стола', 'returned' => 'Вернулась после отмены', 'won' => 'Выиграл у соперника',
+        'won_duplicate' => 'Выиграл дубль (сгорел)', 'lost' => 'Проиграл',
+        'admin_give' => 'Выдал админ', 'admin_take' => 'Забрал админ',
+    ][$action] ?? $action;
+}
+

@@ -81,8 +81,13 @@ render_header($title, 'collection');
         <?php if ($pack): ?>
             <div class="cc-pack is-ready">
                 <span class="cc-pack-box" aria-hidden="true">🎁</span>
-                <div><b>Пак недели готов</b><br><small>5 карт · минимум одна новая</small></div>
+                <div><b>Пак недели готов</b><br><small><?= hero_pack_size() ?> карт · минимум одна новая</small></div>
                 <button class="cl-btn is-primary" type="button" data-pack-open><?= game_icon('sparkles') ?>Открыть пак</button>
+            </div>
+        <?php elseif (!hero_cards_enabled()): ?>
+            <div class="cc-pack is-waiting">
+                <span class="cc-pack-box" aria-hidden="true">⏸</span>
+                <div><b>Карточки на паузе</b><br><small>Новые паки и столы на карту временно не выдаются. Коллекция сохранена.</small></div>
             </div>
         <?php else: ?>
             <div class="cc-pack is-waiting">

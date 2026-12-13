@@ -26,5 +26,5 @@ json_response([
     'ok' => true,
     'options' => hero_stake_options($pdo, $userId),
     'combos' => array_map(static fn($k, $v) => ['key' => $k, 'name' => $v['name']], array_keys($catalog), $catalog),
-    'luck_cap' => HERO_LUCK_CAP,
+    'luck_cap' => hero_luck_cap(),
 ]);

@@ -318,6 +318,7 @@ function render_legacy_header(string $title, string $active = ''): void
     <link rel="icon" type="image/png" sizes="32x32" href="<?= e(app_url('/assets/favicon-32.png')) ?>?v=<?= e(asset_version()) ?>">
     <link rel="apple-touch-icon" sizes="180x180" href="<?= e(app_url('/assets/apple-touch-icon.png')) ?>?v=<?= e(asset_version()) ?>">
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/app.css')) ?>?v=<?= e(asset_version()) ?>">
+    <link rel="stylesheet" href="<?= e(app_url('/assets/css/cards.css')) ?>?v=<?= e(asset_version()) ?>">
     <?php /* Must precede every script: app.js and the per-page bundles read
        window.APP_BASE at load time to prefix their API calls. Upstream emits
        it at the end of <body>, which is harmless only when the game runs at

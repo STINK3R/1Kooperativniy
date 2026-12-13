@@ -12,6 +12,13 @@ function admin_save_settings(PDO $pdo,array $values): void{
     $stmt=$pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)');
     foreach($values as $key=>$value)$stmt->execute([$key,(string)$value]);
 }
+/** Игрок по нику или ID (для инструментов админки). */
+function admin_find_user(PDO $pdo,string $query): ?array{
+    $query=trim($query);if($query==='')return null;
+    if(ctype_digit($query)){$stmt=$pdo->prepare('SELECT * FROM users WHERE id=? LIMIT 1');$stmt->execute([(int)$query]);$row=$stmt->fetch();if($row)return $row;}
+    $stmt=$pdo->prepare('SELECT * FROM users WHERE username=? LIMIT 1');$stmt->execute([ltrim($query,'@')]);
+    return $stmt->fetch()?:null;
+}
 function admin_secret_value(string $postKey,string $settingKey): string{
     $value=trim((string)($_POST[$postKey]??''));
     return $value!==''?$value:(string)setting($settingKey,'');
@@ -201,6 +208,73 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             else $pdo->prepare('INSERT INTO dice_skins (slug,name,description,badge,face_color,pip_color,edge_color,glow_color,material,price_dice,rarity,sort_order,is_active) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute([$slug,$name,$description,$badge,$face,$pip,$edge,$glow,$material,$price,$rarity,$sort,$active]);
             flash('success','Скин костей сохранён.');redirect(admin_url('dice-skins'));
         }
+        if(in_array($action,['save_hero_settings','save_hero_card','upload_hero_art','delete_hero_art','hero_give_pack','hero_give_card','hero_take_card'],true)){
+            $heroBack=admin_url('hero-cards');
+            $heroUserParam=trim((string)($_POST['hero_user']??''));
+            if($heroUserParam!=='')$heroBack.='&hero_user='.rawurlencode($heroUserParam);
+            if($action==='save_hero_settings'){
+                $values=[];
+                foreach(hero_balance_limits() as $key=>[$min,$max]){
+                    if($key==='hero_cards_enabled'){$values[$key]=isset($_POST[$key])?1:0;continue;}
+                    if(!isset($_POST[$key]))continue;
+                    $values[$key]=max($min,min($max,(int)$_POST[$key]));
+                }
+                $weights=0;foreach(['common','rare','epic','legendary'] as $r)$weights+=(int)($values['hero_weight_'.$r]??hero_setting('hero_weight_'.$r));
+                if($weights<=0)throw new RuntimeException('Сумма шансов выпадения должна быть больше нуля.');
+                admin_save_settings($pdo,$values);
+                flash('success','Настройки карточек сохранены.');redirect(admin_url('hero-cards'));
+            }
+            if($action==='save_hero_card'){
+                $cardId=(int)($_POST['card_id']??0);
+                $factions=hero_factions();
+                $name=mb_substr(trim((string)($_POST['name']??'')),0,60);
+                $description=mb_substr(trim((string)($_POST['description']??'')),0,180);
+                $icon=mb_substr(trim((string)($_POST['icon']??'')),0,4);
+                $rarity=(string)($_POST['rarity']??'common');
+                if(!isset(hero_rarity_meta()[$rarity]))throw new RuntimeException('Неизвестная редкость.');
+                $sort=max(0,min(100000,(int)($_POST['sort_order']??0)));
+                $active=isset($_POST['is_active'])?1:0;
+                if(mb_strlen($name)<2)throw new RuntimeException('Укажите имя героя.');
+                if($cardId>0){
+                    $stmt=$pdo->prepare('SELECT * FROM hero_cards WHERE id=?');$stmt->execute([$cardId]);$card=$stmt->fetch();
+                    if(!$card)throw new RuntimeException('Карта не найдена.');
+                    $faction=(string)$card['faction'];
+                }else{
+                    $code=strtolower(trim((string)($_POST['code']??'')));
+                    if(!preg_match('/^[a-z0-9_]{2,48}$/',$code))throw new RuntimeException('Код карты: 2–48 символов, латиница, цифры и «_».');
+                    $faction=(string)($_POST['faction']??'');
+                    if(!isset($factions[$faction]))throw new RuntimeException('Выберите фракцию.');
+                    $exists=$pdo->prepare('SELECT 1 FROM hero_cards WHERE code=?');$exists->execute([$code]);
+                    if($exists->fetchColumn())throw new RuntimeException('Карта с таким кодом уже есть.');
+                }
+                // Легендарные живут только во фракции легенд: у них нет своей комбинации, игрок выбирает её перед партией.
+                if(($faction==='legend')!==($rarity==='legendary'))throw new RuntimeException($faction==='legend'?'Во фракции легенд карты только легендарные.':'Легендарной может быть только карта фракции легенд.');
+                if($icon==='')$icon=(string)$factions[$faction]['icon'];
+                if($cardId>0){
+                    if(!$active&&(int)$card['is_active']===1&&hero_card_active_stakes($pdo,$cardId)>0)throw new RuntimeException('Карта стоит на столе в идущей партии. Выключить её можно после окончания.');
+                    $pdo->prepare('UPDATE hero_cards SET name=?,description=?,icon=?,rarity=?,sort_order=?,is_active=? WHERE id=?')->execute([$name,$description,$icon,$rarity,$sort,$active,$cardId]);
+                    flash('success','Карта «'.$name.'» сохранена.');
+                }else{
+                    $pdo->prepare('INSERT INTO hero_cards (code,faction,combo_key,name,rarity,icon,description,sort_order,is_active) VALUES (?,?,?,?,?,?,?,?,?)')
+                        ->execute([$code,$faction,$factions[$faction]['combo'],$name,$rarity,$icon,$description,$sort?:9000,$active]);
+                    flash('success','Карта «'.$name.'» добавлена. Игроки с полной коллекцией сохраняют титул.');
+                }
+                redirect(admin_url('hero-cards').'&faction='.rawurlencode($faction).'#catalog');
+            }
+            if($action==='upload_hero_art'||$action==='delete_hero_art'){
+                $stmt=$pdo->prepare('SELECT code,name,faction FROM hero_cards WHERE id=?');$stmt->execute([(int)($_POST['card_id']??0)]);$card=$stmt->fetch();
+                if(!$card)throw new RuntimeException('Карта не найдена.');
+                if($action==='upload_hero_art'){hero_card_store_art((string)$card['code'],$_FILES['art']??[]);flash('success','Арт для «'.$card['name'].'» загружен.');}
+                else{hero_card_delete_art((string)$card['code']);flash('success','Арт «'.$card['name'].'» удалён, на карте снова значок.');}
+                redirect(admin_url('hero-cards').'&faction='.rawurlencode((string)$card['faction']).'#catalog');
+            }
+            $target=admin_find_user($pdo,$heroUserParam);
+            if(!$target)throw new RuntimeException('Игрок не найден. Укажите ник или ID.');
+            if($action==='hero_give_pack'){hero_admin_give_pack($pdo,(int)$target['id']);flash('success','Пак выдан игроку '.$target['username'].'.');}
+            if($action==='hero_give_card'){hero_admin_give_card($pdo,(int)$target['id'],(int)($_POST['card_id']??0));flash('success','Карта выдана игроку '.$target['username'].'.');}
+            if($action==='hero_take_card'){hero_admin_take_card($pdo,(int)$target['id'],(int)($_POST['card_id']??0));flash('success','Карта забрана у игрока '.$target['username'].'.');}
+            redirect($heroBack.'#player');
+        }
         if($action==='save_gift_catalog'){
             $id=(int)($_POST['gift_id']??0);
             $title=mb_substr(trim((string)($_POST['title']??'')),0,80);
@@ -311,7 +385,7 @@ render_legacy_header('Админ-панель');
 ?>
 <div class="admin-layout admin-v7">
 <aside class="panel admin-sidebar"><div class="admin-sidebar-brand"><?= game_icon('admin') ?><div><small>PRIVATE CONTROL</small><h2>Управление</h2></div></div>
-<?php foreach(['dashboard'=>['rating','Обзор'],'users'=>['users','Пользователи'],'rooms'=>['table','Игровые столы'],'tournaments'=>['trophy','Турниры'],'payments'=>['payments','Платежи и пакеты'],'missions'=>['missions','Ежедневные задания'],'header'=>['palette','Шапка игры'],'colors'=>['palette','Эффекты ников'],'dice-skins'=>['dice','Скины костей'],'gifts'=>['gift','Подарки'],'leagues'=>['league','Лиги и награды'],'seasons'=>['rating','Сезоны'],'modules'=>['modules','Модули'],'plugins'=>['plugins','Плагины'],'system'=>['shield','Система и защита'],'settings'=>['settings','Настройки']] as$key=>$item): ?><a class="<?= $section===$key?'active':'' ?>" href="?section=<?= e($key) ?>"><?= game_icon($item[0]) ?><span><?= e($item[1]) ?></span></a><?php endforeach; ?><a href="<?= e(app_url('/lobby.php')) ?>"><?= game_icon('arrow') ?><span>Вернуться в игру</span></a></aside>
+<?php foreach(['dashboard'=>['rating','Обзор'],'users'=>['users','Пользователи'],'rooms'=>['table','Игровые столы'],'tournaments'=>['trophy','Турниры'],'payments'=>['payments','Платежи и пакеты'],'missions'=>['missions','Ежедневные задания'],'header'=>['palette','Шапка игры'],'colors'=>['palette','Эффекты ников'],'dice-skins'=>['dice','Скины костей'],'gifts'=>['gift','Подарки'],'hero-cards'=>['cards','Карточки героев'],'leagues'=>['league','Лиги и награды'],'seasons'=>['rating','Сезоны'],'modules'=>['modules','Модули'],'plugins'=>['plugins','Плагины'],'system'=>['shield','Система и защита'],'settings'=>['settings','Настройки']] as$key=>$item): ?><a class="<?= $section===$key?'active':'' ?>" href="?section=<?= e($key) ?>"><?= game_icon($item[0]) ?><span><?= e($item[1]) ?></span></a><?php endforeach; ?><a href="<?= e(app_url('/lobby.php')) ?>"><?= game_icon('arrow') ?><span>Вернуться в игру</span></a></aside>
 <section class="admin-content"><?php if($error): ?><div class="alert alert-error"><?= e($error) ?></div><?php endif; ?>
 <?php if($section==='dashboard'): ?>
 <div class="section-head"><div><span class="eyebrow">Администрирование</span><h1>Центр управления Poker Wars</h1></div></div><div class="stats-grid admin-stats"><article><span>Пользователи</span><b><?= $stats['users'] ?></b></article><article><span>Онлайн</span><b><?= $stats['online'] ?></b></article><article><span>Завершено партий</span><b><?= $stats['games'] ?></b></article><article><span>Активные столы</span><b><?= $stats['active'] ?></b></article></div><div class="panel admin-command-banner"><span><?= game_icon('lock') ?></span><div><small>SECURE OPERATIONS</small><h2>Панель защищена секретным маршрутом</h2><p>Управляйте платежами, экономикой, заданиями, игроками и внешним видом из одного закрытого центра.</p></div></div>
@@ -333,6 +407,126 @@ render_legacy_header('Админ-панель');
 <?php elseif($section==='gifts'): $gifts=db()->query('SELECT * FROM friend_gift_catalog ORDER BY sort_order,id')->fetchAll();$blankGift=['id'=>0,'title'=>'','description'=>'','icon'=>'gift','price_dice'=>50,'reward_coins'=>500,'reward_dice'=>0,'rarity'=>'rare','sort_order'=>100,'is_active'=>1]; ?>
 <div class="section-head"><div><span class="eyebrow">Социальная экономика</span><h1>Подарки друзьям</h1><p>Настраивайте безопасные подарки с фиксированной ценой и заранее заданной наградой.</p></div></div>
 <div class="pw-admin-gift-grid"><?php foreach(array_merge([$blankGift],$gifts) as $gift): ?><form method="post" class="panel compact-form pw-admin-gift-card"><?= csrf_field() ?><input type="hidden" name="action" value="save_gift_catalog"><input type="hidden" name="gift_id" value="<?= (int)$gift['id'] ?>"><div class="pw-admin-gift-preview"><?= game_icon((string)($gift['icon']?:'gift')) ?><div><small><?= (int)$gift['id']?'Подарок #'.(int)$gift['id']:'Новый подарок' ?></small><b><?= e((string)($gift['title']?:'Название подарка')) ?></b></div></div><label>Название<input name="title" value="<?= e((string)$gift['title']) ?>" required></label><label>Описание<textarea name="description" rows="2"><?= e((string)$gift['description']) ?></textarea></label><div class="form-row"><label>Иконка<input name="icon" value="<?= e((string)$gift['icon']) ?>"></label><label>Цена в костях<input type="number" min="0" name="price_dice" value="<?= (int)$gift['price_dice'] ?>"></label></div><div class="form-row"><label>Монеты получателю<input type="number" min="0" name="reward_coins" value="<?= (int)$gift['reward_coins'] ?>"></label><label>Кости получателю<input type="number" min="0" name="reward_dice" value="<?= (int)$gift['reward_dice'] ?>"></label></div><label>Редкость<select name="rarity"><?php foreach(['common','rare','epic','legendary','mythic'] as $rarity): ?><option value="<?= e($rarity) ?>" <?= $gift['rarity']===$rarity?'selected':'' ?>><?= e($rarity) ?></option><?php endforeach; ?></select></label><label>Порядок<input type="number" name="sort_order" value="<?= (int)$gift['sort_order'] ?>"></label><label class="check-inline"><input type="checkbox" name="is_active" <?= (int)$gift['is_active']?'checked':'' ?>> доступен</label><button class="btn btn-primary btn-wide">Сохранить подарок</button></form><?php endforeach; ?></div>
+<?php elseif($section==='hero-cards'):
+    $pdo=db();hero_sync_catalog($pdo);
+    $heroStats=hero_admin_stats($pdo);$factions=hero_factions();$rarityMeta=hero_rarity_meta();$catalog=classic_category_catalog();
+    $factionFilter=(string)($_GET['faction']??'');if(!isset($factions[$factionFilter]))$factionFilter='';
+    $allCards=$pdo->query('SELECT * FROM hero_cards ORDER BY sort_order,id')->fetchAll();
+    $activeCards=hero_cards_all($pdo,true);
+    $owners=[];foreach($pdo->query('SELECT card_id,COUNT(*) c FROM user_hero_cards GROUP BY card_id') as $row)$owners[(int)$row['card_id']]=(int)$row['c'];
+    $heroUserQuery=trim((string)($_GET['hero_user']??($_POST['hero_user']??'')));
+    $heroUser=$heroUserQuery!==''?admin_find_user($pdo,$heroUserQuery):null;
+    $heroUserCards=$heroUser?hero_user_cards($pdo,(int)$heroUser['id']):[];
+    $heroUserLog=[];$heroUserPack=null;
+    if($heroUser){
+        $stmt=$pdo->prepare('SELECT l.*,hc.name card_name,u.username other_name FROM hero_card_log l LEFT JOIN hero_cards hc ON hc.id=l.card_id LEFT JOIN users u ON u.id=l.other_user_id WHERE l.user_id=? ORDER BY l.id DESC LIMIT 40');
+        $stmt->execute([(int)$heroUser['id']]);$heroUserLog=$stmt->fetchAll();
+        $stmt=$pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? ORDER BY id DESC LIMIT 1');$stmt->execute([(int)$heroUser['id']]);$heroUserPack=$stmt->fetch()?:null;
+    }
+    $cardsById=[];foreach($allCards as $c)$cardsById[(int)$c['id']]=$c;
+?>
+<div class="section-head"><div><span class="eyebrow">Коллекция и ставки</span><h1>Карточки героев</h1><p>Баланс удачи и паков, справочник карт, арт и выдача карт игрокам.</p></div></div>
+<?php if(!hero_cards_enabled()): ?><div class="alert alert-error">Карточки выключены: паки не выдаются, столы на карту создать нельзя. Уже идущие партии доигрываются, карты у игроков сохраняются.</div><?php endif; ?>
+<div class="stats-grid admin-stats hca-stats">
+    <article><span>Карт у игроков</span><b><?= $heroStats['owned'] ?></b></article>
+    <article><span>Коллекционеров</span><b><?= $heroStats['players'] ?></b></article>
+    <article><span>Паков открыто</span><b><?= $heroStats['packs_opened'] ?></b></article>
+    <article><span>Паков ждут</span><b><?= $heroStats['packs_waiting'] ?></b></article>
+    <article><span>Партий на карты</span><b><?= $heroStats['games'] ?></b></article>
+    <article><span>Ставок сейчас</span><b><?= $heroStats['stakes_active'] ?></b></article>
+    <article><span>Сгорело дублей</span><b><?= $heroStats['burned'] ?></b></article>
+    <article><span>Полных коллекций</span><b><?= $heroStats['collectors'] ?></b></article>
+</div>
+
+<div class="hca-top">
+<form method="post" class="panel compact-form hca-settings"><?= csrf_field() ?><input type="hidden" name="action" value="save_hero_settings">
+    <h2>Баланс</h2>
+    <label class="check-inline"><input type="checkbox" name="hero_cards_enabled" value="1" <?= hero_cards_enabled()?'checked':'' ?>> Карточки включены</label>
+    <div class="form-row"><label>Карт в паке<input type="number" name="hero_pack_size" min="3" max="10" value="<?= hero_pack_size() ?>"></label><label>Пак раз в, дней<input type="number" name="hero_pack_interval_days" min="1" max="60" value="<?= hero_pack_interval_days() ?>"></label></div>
+    <div class="form-row"><label>Редкая гарантирована каждый N-й пак<input type="number" name="hero_pack_pity" min="0" max="20" value="<?= hero_setting('hero_pack_pity') ?>"><small>0 — без гарантии</small></label><label>Потолок удачи, %<input type="number" name="hero_luck_cap" min="5" max="90" value="<?= hero_luck_cap() ?>"></label></div>
+    <table class="hca-balance">
+        <thead><tr><th>Редкость</th><th>Шанс в паке, вес</th><th>Удача, если поставлена, %</th><th>Вклад из коллекции, %</th></tr></thead>
+        <tbody>
+        <?php $weightSum=0;foreach($rarityMeta as $m)$weightSum+=$m['weight'];foreach($rarityMeta as $r=>$m): ?>
+        <tr><th><?= e($m['name']) ?><small><?= $weightSum>0?round($m['weight']*100/$weightSum,1):0 ?>% карт</small></th>
+            <td><input type="number" name="hero_weight_<?= e($r) ?>" min="0" max="1000" value="<?= (int)$m['weight'] ?>"></td>
+            <td><input type="number" name="hero_base_<?= e($r) ?>" min="0" max="90" value="<?= (int)$m['base'] ?>"></td>
+            <td><?php if($r==='legendary'): ?><input type="number" name="hero_legend_bonus" min="0" max="20" value="<?= hero_setting('hero_legend_bonus') ?>" title="Каждая легендарная в коллекции добавляет к любой ставке"><?php else: ?><input type="number" name="hero_support_<?= e($r) ?>" min="0" max="40" value="<?= (int)$m['support'] ?>"><?php endif; ?></td></tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    <p class="hca-note">Удача = поставленная карта + до трёх лучших карт той же фракции из коллекции + каждая легендарная в коллекции (строка «Легендарная», последний столбец). Не выше потолка. Изменения действуют на новые ставки; уже поставленные карты доигрывают со своим шансом.</p>
+    <button class="btn btn-primary btn-wide">Сохранить баланс</button>
+</form>
+
+<section class="panel hca-player" id="player">
+    <h2>Игрок</h2>
+    <form method="get" class="hca-search"><input type="hidden" name="section" value="hero-cards"><input name="hero_user" placeholder="Ник или ID" value="<?= e($heroUserQuery) ?>"><button class="btn">Найти</button></form>
+    <?php if($heroUserQuery!==''&&!$heroUser): ?><p class="hca-note">Игрок «<?= e($heroUserQuery) ?>» не найден.</p>
+    <?php elseif($heroUser): ?>
+        <div class="hca-player-head"><b><?= e((string)$heroUser['username']) ?></b> <small>ID <?= (int)$heroUser['id'] ?></small>
+            <span><?= count(array_intersect_key($heroUserCards,$activeCards)) ?> / <?= count($activeCards) ?> карт</span>
+            <?php if(!empty($heroUser['hero_collector_at'])): ?><span class="collector-title">Коллекционер</span><?php endif; ?></div>
+        <p class="hca-note">Пак: <?php if(!$heroUserPack): ?>ещё не выдавался<?php elseif($heroUserPack['opened_at']===null): ?>лежит неоткрытый с <?= e(date('d.m H:i',strtotime((string)$heroUserPack['issued_at']))) ?><?php else: ?>открыт <?= e(date('d.m H:i',strtotime((string)$heroUserPack['opened_at']))) ?>, следующий <?= e(date('d.m H:i',strtotime((string)$heroUserPack['issued_at'])+hero_pack_interval_days()*86400)) ?><?php endif; ?></p>
+        <div class="hca-player-actions">
+            <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="hero_give_pack"><input type="hidden" name="hero_user" value="<?= (int)$heroUser['id'] ?>"><button class="btn" <?= $heroUserPack&&$heroUserPack['opened_at']===null?'disabled title="Неоткрытый пак уже есть"':'' ?>>Выдать пак сейчас</button></form>
+            <form method="post" class="hca-give"><?= csrf_field() ?><input type="hidden" name="action" value="hero_give_card"><input type="hidden" name="hero_user" value="<?= (int)$heroUser['id'] ?>">
+                <select name="card_id" required><option value="">Выдать карту…</option><?php foreach($factions as $fk=>$f): ?><optgroup label="<?= e($f['name']) ?>"><?php foreach($activeCards as $c): if($c['faction']!==$fk||isset($heroUserCards[(int)$c['id']]))continue; ?><option value="<?= (int)$c['id'] ?>"><?= e($c['name'].' · '.hero_rarity_name((string)$c['rarity'])) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select>
+                <button class="btn btn-primary">Выдать</button></form>
+        </div>
+        <?php if($heroUserCards): ?>
+        <div class="hca-owned">
+            <?php foreach($heroUserCards as $cid=>$row): $c=$cardsById[$cid]??null;if(!$c)continue; ?>
+            <form method="post" class="hca-owned-item"><?= csrf_field() ?><input type="hidden" name="action" value="hero_take_card"><input type="hidden" name="hero_user" value="<?= (int)$heroUser['id'] ?>"><input type="hidden" name="card_id" value="<?= (int)$cid ?>">
+                <span class="hca-dot hca-<?= e((string)$c['rarity']) ?>"></span><span><?= e((string)$c['icon'].' '.$c['name']) ?><?= (int)$c['is_active']?'':' <i>(выключена)</i>' ?><?= $row['staked_room_id']!==null?' <i>· на столе #'.(int)$row['staked_room_id'].'</i>':'' ?></span>
+                <?php if($row['staked_room_id']===null): ?><button class="hca-x" title="Забрать карту" data-confirm="Забрать карту «<?= e((string)$c['name']) ?>»?">✕</button><?php endif; ?>
+            </form>
+            <?php endforeach; ?>
+        </div>
+        <?php else: ?><p class="hca-note">Карт пока нет.</p><?php endif; ?>
+        <?php if($heroUserLog): ?>
+        <details class="hca-log"><summary>Движение карт (последние <?= count($heroUserLog) ?>)</summary>
+            <table class="admin-table"><tbody><?php foreach($heroUserLog as $l): ?><tr><td><?= e(date('d.m H:i',strtotime((string)$l['created_at']))) ?></td><td><?= e(hero_log_action_name((string)$l['action'])) ?></td><td><?= e((string)($l['card_name']??'#'.$l['card_id'])) ?></td><td><?= $l['room_id']?'стол #'.(int)$l['room_id']:'' ?><?= $l['other_name']?' · '.e((string)$l['other_name']):'' ?></td></tr><?php endforeach; ?></tbody></table>
+        </details>
+        <?php endif; ?>
+    <?php else: ?><p class="hca-note">Найдите игрока, чтобы выдать пак или карту, забрать карту или посмотреть историю его карт.</p><?php endif; ?>
+</section>
+</div>
+
+<section id="catalog">
+<div class="section-head compact"><div><span class="eyebrow">Справочник</span><h2>Карты (<?= count($activeCards) ?> активных из <?= count($allCards) ?>)</h2><p>Арт: квадрат или 3:4, от 200×200, WebP/PNG/JPEG до 3 МБ. Без надписей — имя и комбинацию карта рисует сама.</p></div></div>
+<nav class="hca-filter"><a class="<?= $factionFilter===''?'is-active':'' ?>" href="<?= e(admin_url('hero-cards')) ?>#catalog">Все</a><?php foreach($factions as $fk=>$f): $n=count(array_filter($allCards,static fn($c)=>$c['faction']===$fk)); ?><a class="<?= $factionFilter===$fk?'is-active':'' ?>" href="<?= e(admin_url('hero-cards').'&faction='.$fk) ?>#catalog"><?= e($f['icon'].' '.$f['name']) ?> <small><?= $n ?></small></a><?php endforeach; ?></nav>
+<div class="hca-grid">
+    <details class="panel hca-card hca-new"><summary><b>＋ Новая карта</b><small>Появится в паках сразу после сохранения</small></summary>
+    <form method="post" class="compact-form"><?= csrf_field() ?><input type="hidden" name="action" value="save_hero_card"><input type="hidden" name="card_id" value="0">
+        <div class="form-row"><label>Код<input name="code" pattern="[a-z0-9_]{2,48}" placeholder="fruit_kiwi" required><small>латиница, навсегда</small></label><label>Фракция<select name="faction" required><?php foreach($factions as $fk=>$f): ?><option value="<?= e($fk) ?>" <?= $factionFilter===$fk?'selected':'' ?>><?= e($f['icon'].' '.$f['name']) ?></option><?php endforeach; ?></select></label></div>
+        <div class="form-row"><label>Имя<input name="name" maxlength="60" required></label><label>Значок<input name="icon" maxlength="4" placeholder="🥝"></label></div>
+        <label>Описание<input name="description" maxlength="180"></label>
+        <div class="form-row"><label>Редкость<select name="rarity"><?php foreach($rarityMeta as $r=>$m): ?><option value="<?= e($r) ?>"><?= e($m['name']) ?></option><?php endforeach; ?></select></label><label>Порядок<input type="number" name="sort_order" value="0" min="0"></label></div>
+        <label class="check-inline"><input type="checkbox" name="is_active" value="1" checked> Активна</label>
+        <button class="btn btn-primary btn-wide">Добавить карту</button>
+    </form></details>
+    <?php foreach($allCards as $c): if($factionFilter!==''&&$c['faction']!==$factionFilter)continue; $cid=(int)$c['id'];$hasArt=hero_card_art_path((string)$c['code'])!==''; ?>
+    <article class="panel hca-card <?= (int)$c['is_active']?'':'is-off' ?>">
+        <div class="hca-preview"><?= hero_card_html($c) ?></div>
+        <div class="hca-body">
+            <form method="post" class="compact-form"><?= csrf_field() ?><input type="hidden" name="action" value="save_hero_card"><input type="hidden" name="card_id" value="<?= $cid ?>">
+                <div class="hca-meta"><code><?= e((string)$c['code']) ?></code><span><?= e($factions[$c['faction']]['name']??$c['faction']) ?> · <?= e($c['combo_key']!==null?(string)($catalog[$c['combo_key']]['name']??$c['combo_key']):'комбинация на выбор') ?></span><span>у <?= $owners[$cid]??0 ?> игр.</span></div>
+                <div class="form-row"><label>Имя<input name="name" maxlength="60" value="<?= e((string)$c['name']) ?>" required></label><label class="hca-icon">Значок<input name="icon" maxlength="4" value="<?= e((string)$c['icon']) ?>"></label></div>
+                <label>Описание<input name="description" maxlength="180" value="<?= e((string)$c['description']) ?>"></label>
+                <div class="form-row"><label>Редкость<select name="rarity"><?php foreach($rarityMeta as $r=>$m): ?><option value="<?= e($r) ?>" <?= $c['rarity']===$r?'selected':'' ?>><?= e($m['name']) ?></option><?php endforeach; ?></select></label><label>Порядок<input type="number" name="sort_order" min="0" value="<?= (int)$c['sort_order'] ?>"></label></div>
+                <div class="hca-row"><label class="check-inline"><input type="checkbox" name="is_active" value="1" <?= (int)$c['is_active']?'checked':'' ?>> Активна</label><button class="btn btn-primary">Сохранить</button></div>
+            </form>
+            <form method="post" enctype="multipart/form-data" class="hca-art"><?= csrf_field() ?><input type="hidden" name="card_id" value="<?= $cid ?>">
+                <input type="file" name="art" accept="image/webp,image/png,image/jpeg" aria-label="Файл арта">
+                <button class="btn" name="action" value="upload_hero_art"><?= $hasArt?'Заменить арт':'Загрузить арт' ?></button>
+                <?php if($hasArt): ?><button class="btn btn-danger" name="action" value="delete_hero_art" formnovalidate data-confirm="Удалить арт карты?">Удалить</button><?php endif; ?>
+            </form>
+        </div>
+    </article>
+    <?php endforeach; ?>
+</div>
+</section>
 <?php elseif($section==='leagues'): $leagues=db()->query('SELECT * FROM league_definitions ORDER BY min_rating,sort_order,id')->fetchAll();$new=['id'=>0,'league_key'=>'','name'=>'','short_name'=>'','min_rating'=>2500,'icon'=>'★','css_class'=>'legend','reward_coins'=>50000,'reward_dice'=>200,'reward_xp'=>1500,'sort_order'=>100,'is_active'=>1]; ?>
 <div class="section-head"><div><span class="eyebrow">Сезонная экономика</span><h1>Лиги и награды</h1></div></div><div class="league-admin-grid"><?php foreach(array_merge($leagues,[$new])as$l): ?><form method="post" class="panel league-admin-card"><?= csrf_field() ?><input type="hidden" name="action" value="save_league"><input type="hidden" name="league_id" value="<?= (int)$l['id'] ?>"><div class="form-row"><label>Ключ<input name="league_key" value="<?= e((string)$l['league_key']) ?>" required></label><label>CSS-класс<input name="css_class" value="<?= e((string)$l['css_class']) ?>" required></label></div><div class="form-row"><label>Название<input name="name" value="<?= e((string)$l['name']) ?>" required></label><label>Короткое<input name="short_name" value="<?= e((string)$l['short_name']) ?>" required></label></div><div class="form-row three-cols"><label>Рейтинг<input name="min_rating" type="number" min="0" value="<?= (int)$l['min_rating'] ?>"></label><label>Знак<input name="icon" value="<?= e((string)$l['icon']) ?>"></label><label>Порядок<input name="sort_order" type="number" value="<?= (int)$l['sort_order'] ?>"></label></div><div class="form-row three-cols"><label>Монеты<input name="reward_coins" type="number" min="0" value="<?= (int)$l['reward_coins'] ?>"></label><label>Кости<input name="reward_dice" type="number" min="0" value="<?= (int)$l['reward_dice'] ?>"></label><label>Опыт<input name="reward_xp" type="number" min="0" value="<?= (int)$l['reward_xp'] ?>"></label></div><label class="check-inline"><input type="checkbox" name="is_active" <?= (int)$l['is_active']?'checked':'' ?>> активна</label><button class="btn btn-primary btn-wide">Сохранить</button></form><?php endforeach; ?></div>
 <?php elseif($section==='tournaments'): $tournaments=db()->query("SELECT t.*,(SELECT COUNT(*) FROM tournament_entries te WHERE te.tournament_id=t.id) joined FROM tournaments t ORDER BY t.starts_at DESC,t.id DESC LIMIT 100")->fetchAll(); $blankTournament=['id'=>0,'title'=>'','description'=>'','registration_opens_at'=>'','starts_at'=>date('Y-m-d\\TH:i',time()+86400),'ends_at'=>date('Y-m-d\\TH:i',time()+93600),'notify_before_minutes'=>setting_int('tournament_default_notify_minutes',60,5,10080),'max_players'=>32,'entry_fee'=>250,'prize_coins'=>15000,'reward_dice'=>0,'accent_color'=>'#DDBA68','is_featured'=>1,'min_rating'=>0,'status'=>'registration','joined'=>0]; ?>
