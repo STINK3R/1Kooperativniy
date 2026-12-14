@@ -55,8 +55,15 @@ def _refsale_profile(uid: int, token: str) -> dict | None:
     try:
         with urllib.request.urlopen(req, timeout=5) as r:
             data = json.loads(r.read() or b"{}")
-    except urllib.error.HTTPError:
-        return None
+    except urllib.error.HTTPError as e:
+        # Only RefSale's own "not this token" ends the session. A rate limit
+        # or a server error is RefSale having a bad moment: answering
+        # "signed out" then sent the player to RefSale's sign-in, which saw
+        # them signed in and sent them straight back — round and round.
+        if e.code in (401, 403, 404):
+            return None
+        print(f"[refsale sso] RefSale answered {e.code}")
+        raise
     except Exception as e:
         print(f"[refsale sso] RefSale unreachable: {e}")
         raise
@@ -99,6 +106,16 @@ def _member_for(cur, profile: dict) -> int:
     return cur.fetchone()["id"]
 
 
+def _mark_refsale_down() -> None:
+    """Note on this request that RefSale could not say whose the token is,
+    so the answer is "try again", not "signed out" (see auth._unauthorized)."""
+    try:
+        from flask import g
+        g._refsale_down = True
+    except RuntimeError:
+        pass
+
+
 def member_id_from_refsale_token(token: str) -> int | None:
     """Cooperative member id for a RefSale token, or None."""
     rs_uid = _claimed_uid(token)
@@ -114,7 +131,10 @@ def member_id_from_refsale_token(token: str) -> int | None:
         profile = _refsale_profile(rs_uid, token)
     except Exception:
         # RefSale down: keep a member signed in on a token seen recently
-        return hit[0] if hit else None
+        if hit:
+            return hit[0]
+        _mark_refsale_down()
+        return None
     member = None
     if profile:
         from .db import get_db

@@ -211,6 +211,8 @@ def auth_user_id() -> int | None:
             uid = member_id_from_refsale_token(token_str)
             if uid is not None:
                 _changed, blocked = _account_state(uid)
+                if blocked:
+                    g._member_blocked = True
                 if blocked or (request.path not in APPLICANT_PATHS and not is_approved(uid)):
                     uid = None
     g._auth_uid = uid
@@ -218,6 +220,13 @@ def auth_user_id() -> int | None:
 
 
 def _unauthorized():
+    # 401 tells the page the sign-in is over (the game then sends the player to
+    # sign in again). When that is not so, say what is instead: a 401 there
+    # would bounce the player between the sign-in and the page.
+    if getattr(g, "_refsale_down", False):
+        return jsonify({"error": "Сайт RefSale не ответил. Попробуйте ещё раз через минуту."}), 503
+    if getattr(g, "_member_blocked", False):
+        return jsonify({"error": "Аккаунт в кооперативе заблокирован. Напишите администратору."}), 403
     return jsonify({"error": "Требуется вход в аккаунт"}), 401
 
 

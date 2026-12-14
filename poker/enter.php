@@ -65,18 +65,42 @@ a.alt{background:transparent;color:#f7f4ea;border:1px solid #ffffff2a}
       var a = document.createElement('a'); a.href = l[1]; a.textContent = l[0]; a.className = 'btn' + (i ? ' alt' : ''); box.appendChild(a);
     });
   }
+  // To RefSale's sign-in, which brings the player back here. Twice within a
+  // minute and still no way in: stop and say so, rather than bounce the page
+  // between the two sites.
+  function toLogin() {
+    var now = Date.now(), seen = [];
+    try { seen = JSON.parse(sessionStorage.getItem('poker_enter_login') || '[]'); } catch (e) {}
+    seen = (Array.isArray(seen) ? seen : []).filter(function (t) { return now - t < 60000; });
+    if (seen.length >= 2) {
+      try { sessionStorage.removeItem('poker_enter_login'); } catch (e) {}
+      show('Не получилось войти автоматически', 'Войдите в аккаунт RefSale ещё раз — и игра откроется.', [['Войти', login], ['На RefSale', '/']]);
+      return;
+    }
+    seen.push(now);
+    try { sessionStorage.setItem('poker_enter_login', JSON.stringify(seen)); } catch (e) {}
+    location.replace(login);
+  }
   var token = null;
   try { token = localStorage.getItem('coop_token'); } catch (e) {}
-  if (!token) { location.replace(login); return; }
+  if (!token) { toLogin(); return; }
   fetch(tokenUrl, { method: 'POST', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}' })
     .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
     .then(function (res) {
       if (res.ok && res.d.token) {
+        try { sessionStorage.removeItem('poker_enter_login'); } catch (e) {}
         document.getElementById('t').value = res.d.token;
         document.getElementById('sso').submit();
         return;
       }
-      if (res.status === 401) { location.replace(login); return; }
+      if (res.status === 401) {
+        // The RefSale sign-in in this browser has run out (30 days, or the
+        // password changed). Forget it, or RefSale would still take the player
+        // for signed in and send them straight back here.
+        try { localStorage.removeItem('coop_token'); localStorage.removeItem('refsale_user'); } catch (e) {}
+        toLogin();
+        return;
+      }
       if (res.d.need_approval) {
         show(res.d.applied ? 'Заявка на рассмотрении' : 'Игра — для участников кооператива', res.d.error,
           res.d.applied ? [['На сайт кооператива', coop], ['На RefSale', '/']] : [['Подать заявку', coop + '?join=1'], ['На RefSale', '/']]);
