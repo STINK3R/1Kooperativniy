@@ -594,7 +594,7 @@
       fx.ring(x, y, '#ff8ad8', 240, {delay: 160, duration: 1100});
       fx.burst(x, y, {count: 56, colors: sparks, speed: [180, 560], drag: .94, gravity: 200, size: [1.5, 3], life: [.9, 1.6]});
       fx.burst(x, y, {count: 20, colors: sparks, kind: 'glow', speed: [30, 140], gravity: -40, size: [7, 14], life: [1.4, 2.4]});
-      fx.shake(cardEl.closest('.cc-reveal-inner') || document.body, 5, 420);
+      fx.shake(cardEl.closest('.pk-spot, .cc-reveal-inner') || cardEl, 5, 420);
       fx.buzz(30);
     }
     if (rarity === 'legendary') {
@@ -747,9 +747,8 @@
     const root = document.createElement('div');
     root.className = 'fx-stage fx-stake';
     root.innerHTML = `<div class="fx-stake-plate" aria-hidden="true"></div><div class="fx-stake-card">${flipCard(card, {flipped: true})}</div>
-      <div class="fx-stake-text" role="status"><b>Карта на кону</b><span>Выиграете — заберёте карту соперника. Проиграете — эта уйдёт ему.</span></div><p class="pk-skip is-shown" aria-hidden="true">Нажмите, чтобы ускорить</p>`;
+      <div class="fx-stake-text" role="status"><b>Карта на кону</b><span>Выиграете — заберёте карту соперника. Проиграете — эта уйдёт ему.</span></div><button type="button" class="fx-skip fx-continue" hidden>Продолжить</button>`;
     document.body.appendChild(root);
-    root.addEventListener('click', () => fx.setSpeed(3));
     const cardEl = root.querySelector('.fx-stake-card');
     const text = root.querySelector('.fx-stake-text');
     const plate = root.querySelector('.fx-stake-plate');
@@ -758,10 +757,10 @@
       fx.anim(root, [{opacity: 0}, {opacity: 1}], {duration: 500, easing: EASE_OUT});
       fx.sound.whoosh();
       // Карта поднимается, зависает и набирает силу…
-      await fx.springTo(cardEl, [{transform: 'translateY(48vh) scale(.8) rotate(-12deg)', opacity: 0}, {transform: 'translateY(-36px) scale(1.1) rotate(2deg)', opacity: 1}], {duration: 1.1, bounce: .12}).finished;
+      await fx.springTo(cardEl, [{transform: 'translateY(48vh) scale(.8) rotate(-12deg)', opacity: 0}, {transform: 'translateY(-36px) scale(1.1) rotate(2deg)', opacity: 1}], {duration: 1.4, bounce: .1}).finished;
       fx.implode(...fx.center(cardEl), {count: 30, colors: RARITY_SPARK[card.rarity] || RARITY_SPARK.common, radius: 200, life: [.8, 1.3]});
       fx.sound.charge(1);
-      await fx.wobble(cardEl, {duration: 1000, amp: [.2, 2.2], freq: [2, 7], base: 'translateY(-36px) scale(1.1) rotate(2deg)'}).finished;
+      await fx.wobble(cardEl, {duration: 1500, amp: [.2, 2.2], freq: [2, 7], base: 'translateY(-36px) scale(1.1) rotate(2deg)'}).finished;
       // …и с ударом ложится на кон
       await fx.anim(cardEl, [{transform: 'translateY(-36px) scale(1.1) rotate(2deg)'}, {transform: 'translateY(0) scale(.97, 1.02) rotate(0)', offset: .8}, {transform: 'translateY(0) scale(1)'}], {duration: 260, easing: 'cubic-bezier(.55,0,.85,.35)'}).finished;
       const r = cardEl.getBoundingClientRect();
@@ -774,9 +773,15 @@
       fx.burst(x, y, {count: 26, colors: ['#ffd66e', '#fff4c9'], angle: -Math.PI / 2, cone: 2.6, speed: [150, 420], drag: .94, gravity: 200, life: [.9, 1.5]});
       fx.shake(root, 7, 460);
       plate.classList.add('is-hit');
-      await fx.wait(250);
+      await fx.wait(400);
       text.classList.add('is-shown');
-      await fx.wait(2200);
+      // Текст висит, пока игрок не нажмёт «Продолжить» (или 12 с)
+      await fx.wait(900);
+      const go = root.querySelector('.fx-continue');
+      go.hidden = false;
+      fx.anim(go, [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 500, easing: EASE_OUT});
+      go.focus({preventScroll: true});
+      await Promise.race([fx.wait(12000), new Promise(r => root.addEventListener('click', r, {once: true}))]);
       await fx.anim(root, [{opacity: 1}, {opacity: 0}], {duration: 450, easing: EASE_OUT}).finished;
       root.remove();
       fx.setSpeed(1);
@@ -808,16 +813,17 @@
       document.removeEventListener('keydown', onKey);
       fx.anim(root, [{opacity: 1}, {opacity: 0}], {duration: 400, easing: EASE_OUT}).finished.then(() => { root.remove(); resolve(); });
     };
-    const onKey = e => { if (e.key === 'Escape' || e.key === 'Enter') close(); };
+    let ready = false;
+    const onKey = e => { if (ready && (e.key === 'Escape' || e.key === 'Enter')) close(); };
     document.addEventListener('keydown', onKey);
-    root.addEventListener('click', close);
+    root.addEventListener('click', () => { if (ready) close(); });
     (async () => {
       fx.anim(root, [{opacity: 0}, {opacity: 1}], {duration: 500, easing: EASE_OUT});
       fx.sound.whoosh();
-      fx.springTo(left, [{transform: 'translateX(-60vw) rotate(-18deg)', opacity: 0}, {transform: 'translateX(26px) rotate(-5deg)', opacity: 1}], {duration: 1.1, bounce: .1});
-      await fx.springTo(right, [{transform: 'translateX(60vw) rotate(18deg)', opacity: 0}, {transform: 'translateX(-26px) rotate(5deg)', opacity: 1}], {duration: 1.1, bounce: .1, delay: 120}).finished;
-      // Карты на миг замирают перед столкновением
-      await fx.wait(250);
+      fx.springTo(left, [{transform: 'translateX(-60vw) rotate(-18deg)', opacity: 0}, {transform: 'translateX(26px) rotate(-5deg)', opacity: 1}], {duration: 1.4, bounce: .1});
+      await fx.springTo(right, [{transform: 'translateX(60vw) rotate(18deg)', opacity: 0}, {transform: 'translateX(-26px) rotate(5deg)', opacity: 1}], {duration: 1.4, bounce: .1, delay: 150}).finished;
+      // Карты замирают перед столкновением
+      await fx.wait(500);
       const [x, y] = fx.center(vs);
       fx.sound.clash();
       fx.buzz(40);
@@ -828,9 +834,12 @@
       fx.springTo(vs, [{transform: 'scale(2.4) rotate(-10deg)', opacity: 0}, {transform: 'scale(1) rotate(0)', opacity: 1}], {duration: .6, bounce: .3});
       fx.springTo(left, [{transform: 'translateX(26px) rotate(-5deg)'}, {transform: 'none'}], {duration: .8, bounce: .25});
       fx.springTo(right, [{transform: 'translateX(-26px) rotate(5deg)'}, {transform: 'none'}], {duration: .8, bounce: .25});
-      await fx.wait(450);
+      await fx.wait(600);
       textEl.classList.add('is-shown');
-      await fx.wait(3200);
+      await fx.wait(800);
+      ready = true;
+      root.querySelector('.fx-skip').focus({preventScroll: true});
+      await fx.wait(12000);
       close();
     })();
   });
@@ -852,7 +861,7 @@
     const cardEl = el.querySelector('.hc');
     (async () => {
       let stop = null;
-      await fx.springTo(el, [{transform: 'translate(-50%,-40%) scale(.9)', opacity: 0}, {transform: 'translate(-50%,-50%) scale(1)', opacity: 1}], {duration: .7, bounce: .2}).finished;
+      await fx.springTo(el, [{transform: 'translate(-50%,-40%) scale(.9)', opacity: 0}, {transform: 'translate(-50%,-50%) scale(1)', opacity: 1}], {duration: .9, bounce: .15}).finished;
       const [x, y] = fx.center(cardEl);
       if (improved) {
         fx.sound.luck();
@@ -870,7 +879,9 @@
         fx.shake(cardEl, 6, 420);
         fx.burst(x, y + 20, {count: 8, colors: ['#8c9690'], kind: 'glow', angle: -Math.PI / 2, cone: .8, speed: [20, 60], gravity: -20, size: [6, 10], alpha: .5});
       }
-      await fx.wait(improved ? 2600 : 2200);
+      el.style.pointerEvents = 'auto';
+      el.style.cursor = 'pointer';
+      await Promise.race([fx.wait(improved ? 5200 : 4400), new Promise(r => el.addEventListener('click', r, {once: true}))]);
       stop?.();
       await fx.anim(el, [{transform: 'translate(-50%,-50%) scale(1)', opacity: 1}, {transform: 'translate(-50%,-70%) scale(.96)', opacity: 0}], {duration: 500, easing: EASE_OUT}).finished;
       el.remove();
@@ -883,17 +894,17 @@
    * или ничья (обе возвращаются).
    */
   const result = async ({status, burned, mineEl, otherEl}) => {
-    await fx.wait(900);
+    await fx.wait(1300);
     if (otherEl) {
       const [x, y] = fx.center(otherEl);
       otherEl.classList.add('is-charging');
       fx.implode(x, y, {count: 26, colors: RARITY_SPARK[otherEl.dataset.rarity] || RARITY_SPARK.common, radius: 140, life: [.8, 1.2]});
       fx.sound.charge(.9);
-      await fx.wobble(otherEl.querySelector('.pk-tilt'), {duration: 900, amp: [.2, 2], freq: [3, 8]}).finished;
+      await fx.wobble(otherEl.querySelector('.pk-tilt'), {duration: 1500, amp: [.2, 2], freq: [3, 8]}).finished;
       otherEl.classList.remove('is-charging');
-      await flip(otherEl);
+      await flip(otherEl, true, {duration: 1200});
     }
-    await fx.wait(700);
+    await fx.wait(1100);
     if (status === 'won') {
       mineEl?.classList.add('is-won-card');
       if (otherEl && burned) {
@@ -913,7 +924,7 @@
       if (mineEl) {
         fx.shake(mineEl, 6, 520);
         fx.sound.lose();
-        await fx.wait(600);
+        await fx.wait(900);
         mineEl.classList.add('is-lost-card');
         stamp(mineEl, 'Ушла', 'lost');
         if (otherEl && !fx.reduce()) {
@@ -963,7 +974,7 @@
       <div class="cc-reveal-row pk-row"></div>
       <p class="pk-caption" aria-live="polite"></p>
       <div class="pk-actions"><button class="cl-btn" type="button" data-reveal-all hidden>Открыть все</button><button class="cl-btn is-primary" type="button" data-reveal-close hidden>Забрать</button></div>
-    </div><p class="pk-skip" aria-hidden="true">Нажмите, чтобы ускорить</p>`;
+    </div>`;
     document.body.appendChild(root);
     const stageInner = root.querySelector('.cc-reveal-inner');
     const wrap = root.querySelector('.pk-pack-wrap');
@@ -976,7 +987,6 @@
     const title = root.querySelector('.pk-title');
     const row = root.querySelector('.pk-row');
     const caption = root.querySelector('.pk-caption');
-    const skip = root.querySelector('.pk-skip');
     const allBtn = root.querySelector('[data-reveal-all]');
     const closeBtn = root.querySelector('[data-reveal-close]');
 
@@ -985,14 +995,7 @@
     const autoPhase = on => {
       auto = on;
       if (!on) fx.setSpeed(1);
-      skip.classList.toggle('is-shown', on && !reduced);
     };
-    root.addEventListener('click', e => {
-      // Нажатие по карте или кнопке — это действие, а не «ускорить»
-      if (!auto || e.target.closest('button, .pk-card, .pk-pack')) return;
-      fx.setSpeed(3);
-      skip.classList.remove('is-shown');
-    });
     const setTitle = text => {
       title.textContent = text;
       if (text) fx.anim(title, [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 500, easing: EASE_OUT});
@@ -1161,109 +1164,230 @@
     await Promise.all(els.map((el, i) => {
       const [cx2, cy2] = fx.center(el);
       const mid = (els.length - 1) / 2;
-      const delay = 200 + i * 300;
+      const delay = 250 + i * 380;
       fx.wait(delay).then(() => fx.sound.deal(0));
       return fx.springTo(el, [
         {transform: `translate(${px - cx2}px, ${py - cy2}px) scale(.72) rotate(${(i - mid) * 5}deg)`, opacity: 0},
         {transform: `translate(${(px - cx2) * .55}px, ${(py - cy2) * .55 - 40}px) scale(.9) rotate(${(i - mid) * 3}deg)`, opacity: 1, offset: .35},
         {transform: 'none', opacity: 1},
-      ], {duration: 1.05, bounce: .12, delay, fill: 'backwards'}).finished;
+      ], {duration: 1.2, bounce: .1, delay, fill: 'backwards'}).finished;
     }));
     wrap.hidden = true;
     stopRays();
     autoPhase(false);
-    await fx.wait(350);
+    await fx.wait(400);
     setTitle('Нажмите на карту, чтобы открыть');
+    allBtn.textContent = 'Открыть все сразу';
     allBtn.hidden = false;
-    fx.anim(allBtn, [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 500, delay: 150, easing: EASE_OUT, fill: 'backwards'});
+    fx.anim(allBtn, [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 600, delay: 200, easing: EASE_OUT, fill: 'backwards'});
     els.forEach(el => el.classList.add('is-ready'));
     els[0]?.focus({preventScroll: true});
 
-    let opened = 0;
+    // Сцена «крупный план»: карта выезжает в центр в полный размер (чёткая, не растянутая),
+    // рядом — описание. Дальше игра ждёт нажатия: прочитать можно спокойно.
+    const dimEl = document.createElement('div');
+    dimEl.className = 'pk-spot-dim';
+    const spot = document.createElement('div');
+    spot.className = 'pk-spot';
+    spot.innerHTML = '<div class="pk-spot-place"></div><div class="pk-info" role="group" aria-live="polite"></div>';
+    root.append(dimEl, spot);
+    const place = spot.querySelector('.pk-spot-place');
+    const info = spot.querySelector('.pk-info');
+    const unopened = () => els.filter(el => !el.classList.contains('is-flipped') && !el.classList.contains('is-spot-src'));
+
+    const fateText = card => card.is_new ? 'Новая карта — уже в вашей коллекции' : 'Такая карта уже есть — дубль сгорит';
+    /** Описание карты появляется построчно; возвращает выбор игрока: next | rest. */
+    const showInfo = (card, number) => new Promise(resolveInfo => {
+      const left = unopened().length;
+      const color = RARITY_COLOR[card.rarity] || '#fff';
+      const legend = card.rarity === 'legendary';
+      info.style.setProperty('--c', color);
+      info.innerHTML = `<p class="pk-info-count">Карта ${number} из ${els.length}</p>
+        <p class="pk-info-rarity"><i></i>${esc(card.rarity_name || '')}</p>
+        <h3 class="pk-info-name">${esc(card.name)}</h3>
+        <dl class="pk-info-facts"><div><dt>Фракция</dt><dd>${esc(card.faction_name || '—')}</dd></div><div><dt>Усиливает</dt><dd>${esc(card.combo_name || '—')}</dd></div></dl>
+        ${card.description ? `<p class="pk-info-desc">${esc(card.description)}</p>` : ''}
+        <p class="pk-info-fate ${card.is_new ? 'is-new' : 'is-dup'}">${fateText(card)}</p>
+        <div class="pk-info-actions">${left
+          ? `<button class="cl-btn is-primary" type="button" data-next>Следующая карта</button>${left > 1 ? `<button class="cl-btn" type="button" data-rest>Остальные сразу (${left})</button>` : ''}`
+          : `<button class="cl-btn is-primary" type="button" data-next>${legend || card.is_new ? 'Отлично!' : 'Готово'}</button>`}</div>`;
+      info.classList.add('is-shown');
+      const parts = [...info.children];
+      parts.forEach((part, i) => fx.anim(part, [{opacity: 0, transform: 'translateY(16px)'}, {opacity: 1, transform: 'none'}], {duration: 700, delay: 140 * i, easing: EASE_OUT, fill: 'backwards'}));
+      const buttons = [...info.querySelectorAll('button')];
+      // Кнопки оживают, когда описание уже на экране: случайное двойное нажатие не пролистнёт карту
+      buttons.forEach(b => { b.disabled = true; });
+      fx.wait(reduced ? 0 : 140 * parts.length + 500).then(() => {
+        buttons.forEach(b => { b.disabled = false; });
+        buttons[0]?.focus({preventScroll: true});
+      });
+      info.querySelector('[data-next]')?.addEventListener('click', () => resolveInfo('next'), {once: true});
+      info.querySelector('[data-rest]')?.addEventListener('click', () => resolveInfo('rest'), {once: true});
+    });
+    const hideInfo = async () => {
+      const out = fx.anim(info, [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(10px)'}], {duration: 350, easing: EASE_OUT, fill: 'forwards'});
+      await out.finished;
+      info.classList.remove('is-shown');
+      out.raw?.cancel();
+      info.innerHTML = '';
+    };
+
+    const spotlight = async (el, number) => {
+      const card = cards[els.indexOf(el)];
+      const rank = RARITY_RANK[card.rarity] || 0;
+      const legend = card.rarity === 'legendary';
+      el.classList.remove('is-ready');
+      el.classList.add('is-spot-src');
+      // Большая карта в настоящем размере стартует ровно поверх маленькой (FLIP)
+      const big = document.createElement('div');
+      big.innerHTML = flipCard(card);
+      const bigEl = big.firstElementChild;
+      bigEl.classList.add('pk-big');
+      place.appendChild(bigEl);
+      const from = el.getBoundingClientRect();
+      const to = place.getBoundingClientRect();
+      const fromT = `translate(${(from.left + from.width / 2) - (to.left + to.width / 2)}px, ${(from.top + from.height / 2) - (to.top + to.height / 2)}px) scale(${from.width / to.width})`;
+      el.style.visibility = 'hidden';
+      root.classList.add('is-spotlight');
+      root.classList.toggle('is-legend-spot', legend);
+      fx.sound.whoosh();
+      await fx.anim(bigEl, [{transform: fromT}, {transform: 'translateY(-10px) rotate(-1.5deg)', offset: .7}, {transform: 'none'}], {duration: legend ? 1500 : 1100, easing: EASE_IN_OUT}).finished;
+      const [cx, cy] = fx.center(bigEl);
+      // Набор силы: по редкости — от лёгкого «дыхания» до долгой дрожи со стягиванием искр
+      let stopRays = null;
+      if (!reduced) {
+        bigEl.classList.add('is-charging');
+        fx.sound.charge(legend ? 2 : .6 + rank * .4);
+        if (legend) fx.sound.riser(3);
+        fx.implode(cx, cy, {count: legend ? 90 : 12 + rank * 22, colors: RARITY_SPARK[card.rarity], radius: legend ? Math.min(460, window.innerWidth * .6) : 200 + rank * 50, life: [1, 1.6]});
+        await fx.wobble(bigEl.querySelector('.pk-tilt'), {duration: legend ? 2600 : 900 + rank * 600, amp: [.1, legend ? 4 : .6 + rank * 1.2], freq: [2, legend ? 10 : 4 + rank * 2.5], scale: [1, 1 + .015 * (rank + 1)]}).finished;
+        if (rank >= 1) {
+          bigEl.classList.add('is-hitstop');
+          await fx.wait(legend ? 260 : 160);
+          bigEl.classList.remove('is-hitstop');
+        }
+        bigEl.classList.remove('is-charging');
+      }
+      if (legend) {
+        fx.sound.boom();
+        stopRays = fx.rays(cx, cy, '#ffd66e', Math.min(1000, window.innerWidth * 1.6), root);
+      } else if (rank >= 1) {
+        stopRays = fx.rays(cx, cy, RARITY_COLOR[card.rarity], Math.min(720, window.innerWidth * 1.2), root);
+      }
+      await flip(bigEl, true, {spins: legend ? 1 : 0, duration: legend ? 1300 : 1000 + rank * 180});
+      el.classList.add('is-flipped');
+      let banner = null;
+      if (legend) {
+        // На телефоне описание под картой: искры поднимаются вверх и не сыплются на текст
+        const column = window.innerWidth <= 760;
+        if (column) {
+          fx.burst(cx, to.top + 12, {count: 70, colors: RARITY_SPARK.legendary, kind: 'glow', angle: -Math.PI / 2, cone: 1.9, speed: [90, 320], gravity: -30, drag: .97, size: [3, 7], life: [1.4, 2.4]});
+          fx.burst(cx, to.top + 12, {count: 50, colors: RARITY_SPARK.legendary, angle: -Math.PI / 2, cone: 2.2, speed: [200, 520], gravity: 60, drag: .95, size: [1.4, 2.6], life: [1, 1.6]});
+        } else {
+          fx.fountain(cx, cy + to.height * .56, RARITY_SPARK.legendary, 2600);
+        }
+        banner = document.createElement('div');
+        banner.className = 'fx-banner';
+        banner.innerHTML = [...'Легендарная!'].map((ch, i) => `<span style="--i:${i}">${ch}</span>`).join('');
+        // Надпись над картой, а если места нет — поперёк карты, ненадолго
+        const room = to.top >= 46;
+        banner.style.left = `${cx}px`;
+        banner.style.top = room ? `${Math.max(6, to.top - (column ? 42 : 70))}px` : `${cy - 24}px`;
+        fx.getLayer().appendChild(banner);
+        if (!room) {
+          const b = banner;
+          banner = null;
+          fx.wait(2600).then(() => fx.anim(b, [{opacity: 1}, {opacity: 0}], {duration: 500}).finished).then(() => b.remove());
+        }
+      }
+      await fx.wait(legend ? 900 : 450);
+      const choice = await showInfo(card, number);
+      await hideInfo();
+      if (card.is_new) {
+        stamp(bigEl, 'Новая', 'new');
+        fx.sound.fresh();
+        fx.ring(cx, cy, '#3ce0a0', 260, {duration: 1000});
+        fx.burst(cx, cy, {count: 14, colors: ['#3ce0a0', '#ffffff'], kind: 'glow', speed: [40, 160], gravity: -30, size: [4, 8], life: [1, 1.6]});
+        await fx.wait(900);
+      } else {
+        stamp(bigEl, 'Дубль', 'dup');
+        await fx.wait(500);
+        await burn(bigEl);
+      }
+      stopRays?.();
+      if (banner) fx.anim(banner, [{opacity: 1}, {opacity: 0}], {duration: 400}).finished.then(() => banner.remove());
+      // Обратно в ряд: та же траектория, маленькая карта уже открыта и помечена
+      root.classList.remove('is-spotlight', 'is-legend-spot');
+      el.querySelector('.pk-stamp').replaceWith(bigEl.querySelector('.pk-stamp').cloneNode(true));
+      if (!card.is_new) el.classList.add('is-burned');
+      const back = el.getBoundingClientRect();
+      const now = place.getBoundingClientRect();
+      await fx.anim(bigEl, [{transform: 'none', opacity: 1}, {transform: `translate(${(back.left + back.width / 2) - (now.left + now.width / 2)}px, ${(back.top + back.height / 2) - (now.top + now.height / 2)}px) scale(${back.width / now.width})`, opacity: 1}], {duration: 900, easing: EASE_IN_OUT, fill: 'forwards'}).finished;
+      el.style.visibility = '';
+      el.classList.remove('is-spot-src');
+      holo(el);
+      bigEl.remove();
+      return choice;
+    };
+
+    /** Быстро на месте: для тех, кто не хочет смотреть каждую карту. */
+    const quickReveal = async list => {
+      await Promise.all(list.map(async (el, k) => {
+        el.classList.remove('is-ready');
+        await fx.wait(k * 420);
+        await flip(el, true, {duration: 900});
+        const card = cards[els.indexOf(el)];
+        await fx.wait(250);
+        if (card.is_new) { stamp(el, 'Новая', 'new'); fx.sound.fresh(); }
+        else { stamp(el, 'Дубль', 'dup'); await fx.wait(300); await burn(el, true); }
+      }));
+    };
+
+    let busy = false;
+    let shown = 0;
     const finish = async () => {
       allBtn.hidden = true;
+      await fx.wait(400);
+      setTitle(fresh ? `Новых карт: ${fresh} из ${cards.length}` : 'Все карты уже были в коллекции');
       setCaption(null);
-      await fx.wait(300);
-      setTitle(fresh ? `Новых карт: ${fresh}` : 'Все карты уже были в коллекции');
       closeBtn.hidden = false;
-      fx.springTo(closeBtn, [{transform: 'translateY(14px)', opacity: 0}, {transform: 'none', opacity: 1}], {duration: .6, bounce: .1, delay: 250, fill: 'both'});
+      fx.springTo(closeBtn, [{transform: 'translateY(14px)', opacity: 0}, {transform: 'none', opacity: 1}], {duration: .7, bounce: .1, delay: 300, fill: 'both'});
       closeBtn.focus({preventScroll: true});
       if (data.collector) {
-        await fx.wait(900);
+        await fx.wait(1200);
         await celebrate('Коллекционер РефСейл', 'Коллекция собрана! Титул, золотая рамка и эффект ника уже ваши.');
       }
     };
-    /** Одна карта: выходит вперёд, (набирает силу), переворачивается, подпись, судьба карты. */
-    const reveal = async (el, quick = false) => {
-      if (el.classList.contains('is-flipped')) return;
-      const card = cards[els.indexOf(el)];
-      const slot = el.parentElement;
-      const rank = RARITY_RANK[card.rarity] || 0;
-      const pace = quick ? .5 : 1;
-      el.classList.remove('is-ready');
-      setCaption(null);
-      if (card.rarity === 'legendary') {
-        const wasAuto = auto;
-        autoPhase(true);
-        await walkout(el, () => setCaption(card));
-        if (!wasAuto) autoPhase(false);
-      } else {
-        row.classList.add('is-focusing');
-        slot.classList.add('is-focus');
-        await fx.wait(420 * pace);
-        if (rank >= 1 && !reduced) {
-          el.classList.add('is-charging');
-          fx.sound.charge(rank === 2 ? 1.2 : .7);
-          fx.implode(...fx.center(el), {count: rank * 16, colors: RARITY_SPARK[card.rarity], radius: 130 + rank * 30, life: [.6, 1]});
-          await fx.wobble(el.querySelector('.pk-tilt'), {duration: (rank === 2 ? 1200 : 700) * pace, amp: [.2, rank === 2 ? 3 : 1.8], freq: [3, 9]}).finished;
-          el.classList.remove('is-charging');
-        }
-        await flip(el, true, {duration: (820 + rank * 120) * (quick ? .8 : 1)});
-        setCaption(card);
+    /** С нажатой карты — крупный план каждой по очереди, пока игрок не выберет «остальные сразу». */
+    const run = async first => {
+      if (busy) return;
+      busy = true;
+      allBtn.hidden = true;
+      setTitle('');
+      let el = first;
+      while (el) {
+        shown += 1;
+        const choice = await spotlight(el, shown);
+        if (choice === 'rest') { await quickReveal(unopened()); break; }
+        el = unopened()[0];
       }
-      await fx.wait(600 * pace);
-      if (card.is_new) {
-        stamp(el, 'Новая', 'new');
-        fx.sound.fresh();
-        fx.ring(...fx.center(el), '#3ce0a0', 180, {duration: 900});
-        await fx.wait(700 * pace);
-      } else {
-        stamp(el, 'Дубль', 'dup');
-        await fx.wait(350 * pace);
-        await burn(el, quick);
-      }
-      row.classList.remove('is-focusing');
-      slot.classList.remove('is-focus');
-      await fx.wait(380 * pace);
-      opened += 1;
-      if (opened === els.length) finish();
-    };
-    // Очередь: нажатия во время открытия не теряются, карты открываются по порядку нажатий
-    let chain = Promise.resolve();
-    const queued = new Set();
-    let pending = 0;
-    const enqueue = (el, quick = false) => {
-      if (queued.has(el) || el.classList.contains('is-flipped')) return;
-      queued.add(el);
-      pending += 1;
-      chain = chain.then(() => reveal(el, quick)).finally(() => {
-        pending -= 1;
-        if (!pending) autoPhase(false);
-      });
+      finish();
     };
     els.forEach(el => {
-      el.addEventListener('click', () => enqueue(el));
-      el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enqueue(el); } });
-      el.addEventListener('pointerenter', () => { if (!el.classList.contains('is-flipped')) fx.sound.hover(); });
+      el.addEventListener('click', () => { if (!el.classList.contains('is-flipped')) run(el); });
+      el.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !el.classList.contains('is-flipped')) { e.preventDefault(); run(el); } });
+      el.addEventListener('pointerenter', () => { if (!busy && !el.classList.contains('is-flipped')) fx.sound.hover(); });
     });
-    // «Открыть все»: остальные карты по очереди, обычные — короче; эту часть можно ускорить нажатием
-    allBtn.addEventListener('click', () => {
-      allBtn.disabled = true;
-      autoPhase(true);
-      els.forEach(el => enqueue(el, cards[els.indexOf(el)].rarity === 'common'));
+    allBtn.addEventListener('click', async () => {
+      if (busy) return;
+      busy = true;
+      allBtn.hidden = true;
+      setTitle('');
+      await quickReveal(unopened());
+      finish();
     });
     const done = options.done
-      ? () => { stopDust(); fx.setSpeed(1); fx.anim(root, [{opacity: 1}, {opacity: 0}], {duration: 300}).finished.then(() => root.remove()); button.disabled = false; options.done(); }
+      ? () => { stopDust(); fx.setSpeed(1); fx.anim(root, [{opacity: 1}, {opacity: 0}], {duration: 400}).finished.then(() => root.remove()); button.disabled = false; options.done(); }
       : () => { stopDust(); window.PokerUI?.flashNext?.(fresh ? `В коллекции +${fresh}` : 'Все карты пака уже были в коллекции', 'success'); location.reload(); };
     closeBtn.addEventListener('click', done);
   };
