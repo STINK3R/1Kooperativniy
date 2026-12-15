@@ -514,87 +514,176 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-vignette { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(0,0,0,.65) 100%); }
 .pk-stage .cc-reveal-inner { min-height: min(580px, 92dvh); align-content: center; gap: 14px; }
 .pk-title { min-height: 1.3em; font-size: clamp(18px, 3.4vw, 22px); text-shadow: 0 2px 18px rgba(0,0,0,.6); }
-.pk-hint { margin: 0; font-size: 14px; font-weight: 700; color: rgba(255,233,176,.85); opacity: 0; transform: translateY(6px); transition: opacity .35s, transform .35s; }
+.pk-stage .cc-reveal-inner { position: relative; }
+.pk-hint {
+  position: absolute; left: 50%; top: calc(50% + var(--ph) * .5 + 34px); translate: -50% 0;
+  margin: 0; font-size: 14px; font-weight: 700; white-space: nowrap; color: rgba(255,233,176,.85);
+  opacity: 0; transform: translateY(6px); transition: opacity .5s, transform .5s;
+}
 .pk-hint.is-shown { opacity: 1; transform: none; }
-.pk-pack-wrap { perspective: 900px; }
+
+/* Пак: фольгированный пакет с толщиной. Стоит по центру сцены, не в потоке — ряд карт не прыгает. */
+.pk-stage { --pw: 200px; --ph: 286px; }
+.pk-pack-wrap {
+  position: absolute; z-index: 1; left: calc(50% - var(--pw) / 2); top: calc(50% - var(--ph) / 2 - 18px);
+  width: var(--pw); height: var(--ph); perspective: 1100px;
+}
 .pk-pack-wrap[hidden] { display: none; }
-.pk-pack-wrap.is-floating { animation: pkFloat 4.2s ease-in-out infinite; }
-@keyframes pkFloat { 0%,100% { translate: 0 0; } 50% { translate: 0 -10px; } }
+.pk-pack-wrap.is-floating .pk-pack { animation: pkFloat 4.6s ease-in-out infinite; }
+@keyframes pkFloat { 0%,100% { translate: 0 0; } 50% { translate: 0 -12px; } }
+.pk-pack-floor {
+  position: absolute; left: 8%; right: 8%; bottom: -34px; height: 30px; border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0,0,0,.7), transparent 70%); filter: blur(6px);
+  pointer-events: none;
+}
+.pk-pack-wrap.is-floating .pk-pack-floor { animation: pkFloor 4.6s ease-in-out infinite; }
+@keyframes pkFloor { 50% { scale: .82; opacity: .6; } }
 .pk-pack {
   --tease: #ffd66e; --tease-ms: 1400ms;
   position: relative; display: grid;
-  width: 190px; height: 272px;
+  width: 100%; height: 100%;
   transform-style: preserve-3d;
   will-change: transform;
   cursor: grab;
   touch-action: none;
   outline: none;
 }
-.pk-pack:focus-visible .pk-pack-body { box-shadow: 0 0 0 3px #ffe08a, 0 24px 60px rgba(0,0,0,.6); }
+.pk-pack:focus-visible .pk-pack-body { outline: 3px solid #ffe08a; outline-offset: 4px; }
 .pk-pack-glow {
   position: absolute; inset: -30%; z-index: -1; border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--tease) 40%, transparent), transparent 62%);
-  filter: blur(10px);
-  animation: pkGlow 2.6s ease-in-out infinite;
+  background: radial-gradient(circle, color-mix(in srgb, var(--tease) 38%, transparent), transparent 62%);
+  filter: blur(14px);
+  transform: translateZ(-30px);
+  animation: pkGlow 3.2s ease-in-out infinite;
 }
 @keyframes pkGlow { 50% { opacity: .55; scale: .92; } }
+/* Толщина: слои за лицевой стороной; при наклоне видна золотистая кромка */
+.pk-pack-depth { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; }
+.pk-pack-depth i {
+  position: absolute; inset: 5px 1px; border-radius: 12px;
+  background: linear-gradient(170deg, #8a6420, #3d2a0a);
+  transform: translateZ(calc(var(--d) * -1.6px));
+  filter: brightness(calc(1 - var(--d) * .07));
+}
 .pk-pack-body, .pk-pack-top { grid-area: 1 / 1; }
 .pk-pack-body {
   position: relative; overflow: hidden;
-  display: grid; place-items: center; align-content: center; gap: 6px;
-  padding-top: 30px;
-  border-radius: 10px;
+  display: grid; place-items: center; align-content: center; gap: 7px;
+  padding-top: 34px;
+  border-radius: 12px;
   background:
-    radial-gradient(circle at 50% 46%, rgba(255,214,110,.22), transparent 46%),
+    /* «подушка»: свет в середине, тень к краям */
+    radial-gradient(ellipse 75% 60% at 44% 42%, rgba(255,255,255,.16), transparent 70%),
+    linear-gradient(90deg, rgba(0,0,0,.42) 0, rgba(255,255,255,.1) 3.5%, transparent 11%, transparent 89%, rgba(255,255,255,.07) 96.5%, rgba(0,0,0,.45) 100%),
+    radial-gradient(circle at 50% 47%, rgba(255,214,110,.26), transparent 44%),
     repeating-linear-gradient(60deg, rgba(255,214,110,.07) 0 1px, transparent 1px 14px),
     repeating-linear-gradient(-60deg, rgba(255,214,110,.07) 0 1px, transparent 1px 14px),
-    linear-gradient(165deg, #1f4636, #0c1c15 60%, #07110d);
-  box-shadow: inset 0 0 0 2px rgba(255,214,110,.55), inset 0 0 0 6px rgba(0,0,0,.25), inset 0 0 0 7px rgba(255,214,110,.25), 0 26px 60px rgba(0,0,0,.65);
+    linear-gradient(165deg, #245440, #0f2219 58%, #07110d);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255,224,140,.75),
+    inset 0 0 0 6px rgba(0,0,0,.22),
+    inset 0 0 0 7px rgba(255,214,110,.28),
+    inset 0 18px 30px -18px rgba(255,255,255,.25),
+    inset 0 -30px 40px -20px rgba(0,0,0,.6);
   color: #ffe9b0;
   -webkit-mask: radial-gradient(circle 5px at 50% 100%, transparent 98%, #000) 0 100% / 12px 100% repeat-x;
           mask: radial-gradient(circle 5px at 50% 100%, transparent 98%, #000) 0 100% / 12px 100% repeat-x;
 }
-.pk-pack-body b { font-size: 15px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: #ffe08a; text-shadow: 0 0 14px rgba(255,214,110,.5); }
-.pk-pack-body small { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,233,176,.6); }
-.pk-pack-body .pk-mark { width: 72px; height: 72px; font-size: 38px; color: #2a1a00; background: radial-gradient(circle at 35% 30%, #fff4c9, #ffd66e 45%, #b9842d); box-shadow: 0 0 0 3px rgba(255,214,110,.35), 0 0 30px rgba(255,214,110,.45); }
+/* Рифлёный шов снизу */
+.pk-pack-crimp {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 18px;
+  background:
+    linear-gradient(180deg, rgba(255,224,140,.5) 0 1px, transparent 1px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.16) 0 1.5px, rgba(0,0,0,.28) 1.5px 3.5px),
+    linear-gradient(180deg, #3b2c0c, #1d1505);
+}
+.pk-pack-body b {
+  position: relative; font-size: 16px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase;
+  background: linear-gradient(180deg, #fff7d8, #ffd66e 55%, #c98d2a); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(0,0,0,.6)) drop-shadow(0 0 10px rgba(255,214,110,.45));
+}
+.pk-pack-body small { position: relative; font-size: 10.5px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,233,176,.62); }
+.pk-pack-emblem {
+  position: relative; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%;
+  background: conic-gradient(from 210deg, #fff4c9, #b9842d 20%, #ffe08a 40%, #8a5a12 60%, #ffe9b0 80%, #fff4c9);
+  box-shadow: 0 8px 18px rgba(0,0,0,.55), 0 0 30px rgba(255,214,110,.4);
+  will-change: translate;
+}
+.pk-pack-body .pk-mark {
+  width: 70px; height: 70px; font-size: 38px; color: #3a2400;
+  background: radial-gradient(circle at 35% 28%, #fffbe8, #ffd66e 42%, #c8902f 80%);
+  box-shadow: inset 0 3px 4px rgba(255,255,255,.7), inset 0 -5px 8px rgba(120,70,0,.55);
+  text-shadow: 0 1px 0 rgba(255,255,255,.6);
+}
 .pk-foil {
   --mx: 50%; --my: 50%;
   position: absolute; inset: 0; pointer-events: none;
   background:
-    linear-gradient(115deg, transparent 20%, rgba(255,255,255,.5) calc(var(--mx) - 4%), transparent calc(var(--mx) + 12%)),
-    repeating-linear-gradient(115deg, #ff6b9e33 0%, #ffd66e33 8%, #7dffcb33 16%, #6bb7ff33 24%, #c08bff33 32%, #ff6b9e33 40%);
-  background-size: 100% 100%, 300% 300%;
-  background-position: 0 0, var(--mx) var(--my);
+    repeating-linear-gradient(115deg, #ff6b9e30 0%, #ffd66e30 8%, #7dffcb30 16%, #6bb7ff30 24%, #c08bff30 32%, #ff6b9e30 40%);
+  background-size: 300% 300%;
+  background-position: var(--mx) var(--my);
   mix-blend-mode: color-dodge;
-  opacity: .8;
+  opacity: .75;
+}
+/* Блик: мягкое пятно света бежит по фольге за наклоном */
+.pk-sheen {
+  --sx: 40%; --sy: 30%;
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 55% 40% at var(--sx) var(--sy), rgba(255,255,255,.34), transparent 65%),
+              linear-gradient(115deg, transparent 30%, rgba(255,255,255,.18) calc(var(--sx) + 2%), transparent calc(var(--sx) + 16%));
+  mix-blend-mode: soft-light;
 }
 .pk-pack-top {
-  position: relative; z-index: 2; align-self: start; height: 44px;
-  border-radius: 10px 10px 0 0;
-  background: linear-gradient(170deg, #2a5a46, #143226);
-  box-shadow: inset 0 0 0 2px rgba(255,214,110,.55), inset 0 -2px 0 rgba(0,0,0,.3);
+  position: relative; z-index: 2; align-self: start; height: 46px;
+  border-radius: 12px 12px 0 0;
+  background:
+    linear-gradient(180deg, transparent 0 20px, rgba(255,224,140,.5) 20px 21px, transparent 21px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.14) 0 1.5px, rgba(0,0,0,.25) 1.5px 3.5px) 0 0 / 100% 20px no-repeat,
+    linear-gradient(170deg, #2e6550, #143226);
+  box-shadow: inset 0 0 0 1.5px rgba(255,224,140,.7), inset 0 -2px 0 rgba(0,0,0,.35), inset 0 10px 14px -8px rgba(255,255,255,.3);
   -webkit-mask: radial-gradient(circle 5px at 50% 0, transparent 98%, #000) 0 0 / 12px 100% repeat-x;
           mask: radial-gradient(circle 5px at 50% 0, transparent 98%, #000) 0 0 / 12px 100% repeat-x;
 }
-.pk-tear-line { position: absolute; left: 10px; right: 10px; bottom: 7px; height: 0; border-top: 2px dashed rgba(255,233,176,.55); }
+.pk-tear-line { position: absolute; left: 10px; right: 10px; bottom: 7px; height: 0; border-top: 2px dashed rgba(255,233,176,.6); }
 .pk-tear-fill { position: absolute; left: 10px; right: 10px; bottom: 6px; height: 4px; border-radius: 4px; background: linear-gradient(90deg, #fff4c9, #ffd66e); box-shadow: 0 0 12px #ffd66e, 0 0 24px #ffb23e; transform: scaleX(0); transform-origin: left; }
 .pk-tear-dot {
   position: absolute; left: 0; bottom: 8px; width: 18px; height: 18px; margin: 0 0 -9px -9px;
   margin-left: 1px; border-radius: 50%;
   background: radial-gradient(circle, #fff, #ffd66e 45%, transparent 70%);
   box-shadow: 0 0 16px #ffd66e;
-  animation: pkHintDot 2.6s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+  animation: pkHintDot 2.8s cubic-bezier(0.77, 0, 0.175, 1) infinite;
 }
 .pk-pack.is-tearing .pk-tear-dot { animation: none; }
 @keyframes pkHintDot { 0% { left: 4%; opacity: 0; } 15% { opacity: 1; } 75% { left: 92%; opacity: 1; } 100% { left: 96%; opacity: 0; } }
-.pk-seam { position: absolute; left: 6px; right: 6px; top: 40px; height: 3px; z-index: 3; border-radius: 3px; background: var(--tease); opacity: 0; box-shadow: 0 0 10px var(--tease); }
-.pk-pack.is-teasing .pk-seam { animation: pkSeam var(--tease-ms) cubic-bezier(.5,0,.75,.4) forwards; }
+/* Щель после отрыва и свет из неё */
+.pk-pack-mouth {
+  position: absolute; left: 7%; right: 7%; top: 38px; height: 14px; z-index: 3; border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--tease) 70%, #fff) 0, var(--tease) 30%, #050a07 75%);
+  box-shadow: 0 0 14px var(--tease);
+  opacity: 0; scale: .6 1;
+  transition: opacity .5s, scale .6s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pk-pack.is-open .pk-pack-mouth { opacity: 1; scale: 1; }
+.pk-beam {
+  position: absolute; left: 12%; right: 12%; bottom: calc(100% - 46px); height: 340px; z-index: 4;
+  transform-origin: 50% 100%; transform: translateZ(2px) scaleY(0);
+  background:
+    radial-gradient(ellipse 50% 22% at 50% 100%, #fff, transparent 70%),
+    linear-gradient(0deg, color-mix(in srgb, var(--tease) 85%, #fff), color-mix(in srgb, var(--tease) 40%, transparent) 45%, transparent);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+          mask: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+  filter: blur(4px);
+  mix-blend-mode: screen;
+  opacity: 0;
+  pointer-events: none;
+}
+.pk-pack.is-teasing .pk-beam { animation: pkBeam var(--tease-ms) cubic-bezier(.4,0,.7,.4) forwards; }
+@keyframes pkBeam { 0% { opacity: 0; transform: translateZ(2px) scaleY(.1); } 15% { opacity: .55; } 100% { opacity: 1; transform: translateZ(2px) scaleY(1) scaleX(1.25); } }
 .pk-pack.is-teasing .pk-pack-glow { animation: pkGlowUp var(--tease-ms) cubic-bezier(.5,0,.75,.4) forwards; }
 .pk-pack.is-hitstop, .pk-card.is-hitstop { filter: brightness(1.7) saturate(1.2); }
-@keyframes pkSeam { from { opacity: .3; box-shadow: 0 0 6px var(--tease); } to { opacity: 1; box-shadow: 0 0 18px var(--tease), 0 0 50px var(--tease), 0 0 90px var(--tease); } }
-@keyframes pkGlowUp { to { opacity: 1; scale: 1.35; } }
+@keyframes pkGlowUp { to { opacity: 1; scale: 1.4; } }
 
-.pk-row { gap: 14px; }
+.pk-row { position: relative; z-index: 2; gap: 14px; }
 .pk-row.is-fan { gap: 18px; }
 .pk-slot {
   perspective: 1100px;
@@ -797,6 +886,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .fx-duel-back small { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 .fx-vs {
   position: relative; z-index: 2;
+  padding: 0 .16em 0 .06em; line-height: 1.15; overflow: visible;
   font-size: clamp(30px, 7vw, 52px); font-weight: 900; font-style: italic;
   background: linear-gradient(180deg, #fff4c9, #ffd66e 50%, #e07a2b);
   -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -806,8 +896,20 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .fx-skip { padding: 9px 22px; border: 0; border-radius: 99px; background: rgba(255,255,255,.1); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
 
 /* ── Удача ── */
-.fx-luck { position: fixed; z-index: 141; display: flex; width: max-content; align-items: center; gap: 12px; padding: 10px 16px 10px 10px; border-radius: 18px; background: rgba(8,16,12,.97); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 16px 40px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.1); transform: translate(-50%,-50%); text-align: left; max-width: min(360px, 92vw); }
-.fx-luck .hc { --hc-w: 74px; flex: none; }
+.fx-luck { transition: box-shadow .6s ease; position: fixed; z-index: 141; display: flex; width: max-content; align-items: center; gap: 12px; padding: 10px 16px 10px 10px; border-radius: 18px; background: rgba(8,16,12,.97); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 16px 40px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.1); transform: translate(-50%,-50%); text-align: left; max-width: min(360px, 92vw); }
+.fx-luck .hc { --hc-w: 88px; flex: none; }
+.fx-luck-text { display: grid; min-width: 0; }
+.fx-luck-line { grid-area: 1 / 1; }
+.fx-luck-line.is-result { opacity: 0; }
+.fx-luck.is-rolling { box-shadow: 0 16px 40px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,214,110,.35), 0 0 34px rgba(255,214,110,.18); }
+.fx-luck.is-rolling .hc { box-shadow: inset 0 0 0 2px var(--hc-frame), 0 0 26px var(--hc-frame), 0 0 60px color-mix(in srgb, var(--hc-frame) 50%, transparent); }
+.fx-luck.is-rolling .fx-luck-line.is-wait b { color: #ffe08a; }
+.fx-dots i { font-style: normal; animation: fxDot 1.2s ease-in-out infinite; }
+.fx-dots i:nth-child(2) { animation-delay: .2s; }
+.fx-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes fxDot { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+.fx-luck-hint { grid-area: 2 / 1; margin-top: 6px; font-size: 11.5px; color: rgba(244,239,226,.45); opacity: 0; transition: opacity .6s; }
+.fx-luck-hint.is-shown { opacity: 1; }
 .fx-luck-text b { display: block; font-size: 16px; font-weight: 900; }
 .fx-luck-text span { display: block; margin-top: 2px; font-size: 12.5px; color: rgba(244,239,226,.7); }
 .fx-luck.is-good { box-shadow: 0 16px 40px rgba(0,0,0,.55), inset 0 0 0 2px #3ce0a0, 0 0 40px rgba(60,224,160,.35); }
@@ -831,8 +933,10 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 @media (max-width: 760px) {
   .pk-card { --hc-w: 104px; }
   .pk-row { gap: 8px; }
-  .pk-pack { width: 160px; height: 230px; }
+  .pk-stage { --pw: 172px; --ph: 246px; }
+  .pk-pack-emblem { width: 72px; height: 72px; }
   .pk-pack-body .pk-mark { width: 60px; height: 60px; font-size: 32px; }
+  .pk-pack-body b { font-size: 14px; }
   .pk-stamp { font-size: 12px; padding: 4px 8px; }
   .gt-result-cards .pk-card { --hc-w: 96px; }
   .pk-slot.is-focus { scale: 1.06; translate: 0 -8px; }
@@ -858,7 +962,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pk-pack-wrap.is-floating, .pk-pack-glow, .pk-tear-dot, .pk-back::after, .pk-back-glow,
+  .pk-pack-wrap.is-floating .pk-pack, .pk-pack-wrap.is-floating .pk-pack-floor, .pk-pack-glow, .pk-tear-dot, .pk-back::after, .pk-back-glow,
   .pk-card.is-flipped:not(.is-tilting) .pk-holo, .fx-banner span { animation: none !important; }
   .pk-card.is-burning .pk-burn { animation-duration: .01s; }
   .fx-stake-text, .fx-duel-text, .pk-hint, .pk-caption, .pk-slot { transition: none; }
