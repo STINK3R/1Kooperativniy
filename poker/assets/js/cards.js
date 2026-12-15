@@ -388,14 +388,16 @@
       f.className = 'fx-flash';
       f.style.background = `radial-gradient(circle at 50% 45%, ${color}, transparent 75%)`;
       getLayer().appendChild(f);
-      anim(f, [{opacity: 0}, {opacity: strength, offset: .18}, {opacity: 0}], {duration, easing: 'ease-out'}).finished.then(() => f.remove());
+      // Мягкий подсвет: слабее и с плавным нарастанием — без ощущения мигания
+      anim(f, [{opacity: 0}, {opacity: strength * .55, offset: .3}, {opacity: 0}], {duration: Math.max(duration, 1000), easing: 'cubic-bezier(.4,0,.2,1)'}).finished.then(() => f.remove());
     };
     /** Лучи за предметом: крутятся, пока их не убрать. */
-    const rays = (x, y, color = '#ffd66e', size = 560, host = getLayer()) => {
+    const rays = (x, y, color = '#ffd66e', size = 560, host = getLayer(), z = null) => {
       const el = document.createElement('i');
       el.className = 'fx-rays';
+      if (z !== null) el.style.zIndex = String(z);
       // Ставим по углу, а не сдвигом: иначе вращение крутит лучи вокруг смещённой точки
-      el.style.cssText = `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;--fx-ray:${color}`;
+      el.style.cssText += `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;--fx-ray:${color}`;
       host.appendChild(el);
       springTo(el, [{opacity: 0, transform: 'scale(.3)'}, {opacity: 1, transform: 'scale(1)'}], {stiffness: 120, damping: 14});
       const spin = reduce() ? null : el.animate([{rotate: '0deg'}, {rotate: '360deg'}], {duration: 16000, iterations: Infinity});
@@ -570,7 +572,10 @@
     s.textContent = text;
     s.className = `pk-stamp is-${tone}`;
     s.hidden = false;
-    fx.springTo(s, [{transform: 'translate(-50%,-50%) scale(1.9) rotate(-16deg)', opacity: 0}, {transform: 'translate(-50%,-50%) scale(1) rotate(-8deg)', opacity: 1}], {duration: .55, bounce: .3});
+    fx.anim(s, [
+      {transform: 'translate(-50%,-50%) scale(1.22) rotate(-11deg)', opacity: 0, filter: 'blur(3px)'},
+      {transform: 'translate(-50%,-50%) scale(1) rotate(-8deg)', opacity: 1, filter: 'blur(0)'},
+    ], {duration: 750, easing: EASE_OUT});
   };
 
   /** Удар света в момент, когда лицо карты повернулось к игроку. Сила — по редкости. */
@@ -843,7 +848,7 @@
       fx.flash('#ffd9a0', .5, 900);
       fx.ring(x, y, '#ff9a3d', 300, {duration: 1100});
       fx.ring(x, y, '#ffffff', 200, {delay: 150, duration: 1000});
-      const stopRays = fx.rays(x, y, '#ffb35c', Math.min(700, window.innerWidth * 1.2), root);
+      const stopRays = fx.rays(x, y, '#ffb35c', Math.min(700, window.innerWidth * 1.2), root, -1);
       fx.burst(x, y, {count: 70, colors: ['#fff4c9', '#ffd66e', '#ff8a3d', '#ffffff'], speed: [220, 680], drag: .94, gravity: 200, size: [1.6, 3.2], life: [1, 1.7]});
       fx.shake(root.querySelector('.fx-duel-row'), 12, 480);
       fx.springTo(vs, [{transform: 'scale(2.6) rotate(-10deg)', opacity: 0}, {transform: 'scale(1) rotate(0)', opacity: 1}], {duration: .9, bounce: .3});
@@ -863,69 +868,107 @@
   });
 
   /** Удача героя над костями. */
-  const luck = ({card, fired, improved, anchor}) => {
-    if (!card) return;
+  /**
+   * Удача героя над костями. Начинается сразу по нажатию: карта набирает силу,
+   * пока кости крутятся (минимум ~2,5 с), затем finish(итог) показывает оба броска
+   * и какой остался. Висит до нажатия (максимум 12 с).
+   */
+  const luckStart = ({card, anchor}) => {
     const el = document.createElement('div');
     el.className = 'fx-luck is-rolling';
     el.setAttribute('role', 'status');
-    const result = improved ? `<b>Удача героя!</b><span>${esc(card.name)} перебросил кости — остался лучший бросок</span>`
-      : fired ? `<b>Удача сработала</b><span>Но первый бросок был лучше — он и остался</span>`
-      : `<b>Не повезло</b><span>Удача на этом этапе потрачена</span>`;
-    el.innerHTML = `${html(card)}<div class="fx-luck-text"><div class="fx-luck-line is-wait"><b>Удача героя<i class="fx-dots"><i>.</i><i>.</i><i>.</i></i></b><span>${esc(card.name)} пробует перебросить кости</span></div><div class="fx-luck-line is-result">${result}</div><small class="fx-luck-hint">Нажмите, чтобы закрыть</small></div>`;
+    el.innerHTML = `${html(card)}<div class="fx-luck-text"><div class="fx-luck-line is-wait"><b>Удача героя<i class="fx-dots"><i>.</i><i>.</i><i>.</i></i></b><span>${esc(card.name)} пробует перебросить кости</span></div><div class="fx-luck-line is-result"></div><div class="fx-luck-rolls" hidden></div><small class="fx-luck-hint">Нажмите, чтобы закрыть</small></div>`;
+    // Над костями (низ панели — у верхнего края лотка), чтобы было видно, как они крутятся
     const r = (anchor || document.body).getBoundingClientRect();
     el.style.left = `${r.left + r.width / 2}px`;
-    el.style.top = `${Math.max(100, r.top + r.height / 2)}px`;
     fx.getLayer().appendChild(el);
+    el.style.top = `${Math.max(el.offsetHeight + 76, anchor ? r.top - 14 : window.innerHeight / 2)}px`;
     const cardEl = el.querySelector('.hc');
     const wait = el.querySelector('.is-wait');
     const res = el.querySelector('.is-result');
+    const rolls = el.querySelector('.fx-luck-rolls');
     const hint = el.querySelector('.fx-luck-hint');
+    let give;
+    const outcome = new Promise(done => { give = done; });
+    let got = null;
+    outcome.then(o => { got = o; });
+    const dieRow = dice => (dice || []).map(n => `<i class="fx-die">${Number(n)}</i>`).join('');
+    const close = async () => {
+      if (!el.isConnected) return;
+      await fx.anim(el, [{transform: 'translate(-50%,-100%) scale(1)', opacity: 1}, {transform: 'translate(-50%,-112%) scale(.97)', opacity: 0}], {duration: 700, easing: EASE_OUT}).finished;
+      el.remove();
+    };
     (async () => {
-      let stop = null;
-      // 1) Карта героя появляется и набирает силу
-      await fx.springTo(el, [{transform: 'translate(-50%,-38%) scale(.88)', opacity: 0}, {transform: 'translate(-50%,-50%) scale(1)', opacity: 1}], {duration: 1.1, bounce: .12}).finished;
+      // 1) Карта появляется и набирает силу, пока кости крутятся
+      await fx.springTo(el, [{transform: 'translate(-50%,-88%) scale(.9)', opacity: 0}, {transform: 'translate(-50%,-100%) scale(1)', opacity: 1}], {duration: 1.2, bounce: .1}).finished;
       const [x, y] = fx.center(cardEl);
-      if (!fx.reduce()) {
-        fx.sound.charge(1.6);
-        fx.implode(x, y, {count: 34, colors: RARITY_SPARK[card.rarity] || RARITY_SPARK.common, radius: 170, life: [1, 1.5]});
-        await fx.wobble(cardEl, {duration: 1800, amp: [.2, 3], freq: [2, 9], scale: [1, 1.06]}).finished;
-        cardEl.classList.add('is-hitstop');
-        await fx.wait(200);
-        cardEl.classList.remove('is-hitstop');
+      const from = performance.now();
+      fx.sound.charge(2.4);
+      let loop = 0;
+      while (!got || performance.now() - from < 2000) {
+        if (fx.reduce()) { await outcome; break; }
+        fx.implode(x, y, {count: 16 + loop * 6, colors: RARITY_SPARK[card.rarity] || RARITY_SPARK.common, radius: 170, life: [1, 1.5]});
+        await fx.wobble(cardEl, {duration: 900, amp: [loop ? 1.4 : .3, 2.4 + loop * .4], freq: [3, 8], scale: [1, 1.04]}).finished;
+        loop += 1;
+        if (loop > 12) break;
       }
-      // 2) Итог: подпись меняется, эффекты по исходу
+      const o = got || await outcome;
+      if (o.cancelled) { close(); return; }
+      cardEl.classList.add('is-hitstop');
+      await fx.wait(320);
+      cardEl.classList.remove('is-hitstop');
+      // 2) Итог: подпись меняется плавно, затем оба броска и какой остался
+      const improved = Boolean(o.improved), fired = Boolean(o.fired);
       el.classList.remove('is-rolling');
       el.classList.add(improved ? 'is-good' : fired ? 'is-even' : 'is-miss');
-      fx.anim(wait, [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(-8px)'}], {duration: 350, easing: EASE_OUT});
-      fx.anim(res, [{opacity: 0, transform: 'translateY(10px)'}, {opacity: 1, transform: 'none'}], {duration: 700, delay: 200, easing: EASE_OUT, fill: 'both'});
+      res.innerHTML = improved ? `<b>Удача героя!</b><span>${esc(card.name)} перебросил кости — второй бросок лучше</span>`
+        : fired ? `<b>Удача сработала</b><span>Но первый бросок был лучше — он и остался</span>`
+        : `<b>Не повезло</b><span>Удача не сработала и на этом этапе потрачена</span>`;
+      fx.anim(wait, [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(-8px)'}], {duration: 450, easing: EASE_OUT});
+      fx.anim(res, [{opacity: 0, transform: 'translateY(10px)'}, {opacity: 1, transform: 'none'}], {duration: 800, delay: 250, easing: EASE_OUT, fill: 'both'});
+      let stop = null;
       if (improved) {
         fx.sound.luck();
         stop = fx.rays(x, y, '#ffd66e', 340);
-        fx.flash('#bfffe5', .25, 700);
-        fx.ring(x, y, '#3ce0a0', 280, {duration: 1100});
-        fx.ring(x, y, '#ffd66e', 200, {delay: 180, duration: 1000});
-        fx.burst(x, y, {count: 54, colors: ['#3ce0a0', '#ffd66e', '#ffffff'], speed: [200, 620], drag: .94, gravity: 160, size: [1.6, 3], life: [1, 1.7]});
-        fx.burst(x, y, {count: 14, colors: ['#3ce0a0', '#ffd66e'], kind: 'glow', speed: [30, 120], gravity: -20, size: [6, 12], life: [1.4, 2.2]});
-        if (anchor) fx.wait(400).then(() => fx.burst(...fx.center(anchor), {count: 34, colors: ['#3ce0a0', '#ffffff'], kind: 'glow', speed: [60, 260], gravity: -40, size: [3, 6], life: [1.2, 2]}));
-        fx.springTo(cardEl, [{transform: 'scale(1.16)'}, {transform: 'none'}], {duration: .9, bounce: .3, fill: 'none'});
+        fx.ring(x, y, '#3ce0a0', 280, {duration: 1300});
+        fx.burst(x, y, {count: 46, colors: ['#3ce0a0', '#ffd66e', '#ffffff'], speed: [160, 520], drag: .95, gravity: 140, size: [1.6, 3], life: [1.2, 2]});
+        fx.burst(x, y, {count: 14, colors: ['#3ce0a0', '#ffd66e'], kind: 'glow', speed: [30, 110], gravity: -20, size: [6, 12], life: [1.6, 2.4]});
+        fx.anim(cardEl, [{scale: '1'}, {scale: '1.08', offset: .4}, {scale: '1'}], {duration: 1400, easing: EASE_IN_OUT, fill: 'none'});
       } else if (fired) {
         fx.sound.flip();
-        fx.ring(x, y, '#d7ded9', 220, {duration: 1000});
-        fx.burst(x, y, {count: 14, colors: ['#ffffff', '#d7ded9'], kind: 'glow', speed: [40, 140], gravity: 30, size: [3, 6], life: [1, 1.6]});
+        fx.ring(x, y, '#d7ded9', 220, {duration: 1200});
       } else {
         fx.sound.fizzle();
-        fx.shake(cardEl, 6, 520);
-        fx.burst(x, y + 20, {count: 10, colors: ['#8c9690'], kind: 'glow', angle: -Math.PI / 2, cone: .8, speed: [20, 60], gravity: -20, size: [6, 10], alpha: .5, life: [1.4, 2.2]});
+        fx.anim(cardEl, [{filter: 'grayscale(0) brightness(1)'}, {filter: 'grayscale(.85) brightness(.75)'}], {duration: 1200, easing: EASE_OUT});
+        fx.burst(x, y + 20, {count: 10, colors: ['#8c9690'], kind: 'glow', angle: -Math.PI / 2, cone: .8, speed: [20, 60], gravity: -20, size: [6, 10], alpha: .5, life: [1.6, 2.4]});
       }
-      // 3) Висит, пока не нажмут (максимум 10 с)
+      if (fired && o.first && o.second) {
+        rolls.innerHTML = `<div class="fx-roll"><small>1-й бросок</small><span>${dieRow(o.first)}</span></div><div class="fx-roll"><small>Удача</small><span>${dieRow(o.second)}</span></div>`;
+        rolls.hidden = false;
+        const rows = [...rolls.children];
+        rows.forEach((row, i) => fx.anim(row, [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 700, delay: 700 + i * 350, easing: EASE_OUT, fill: 'both'}));
+        await fx.wait(1900);
+        const kept = rows[improved ? 1 : 0];
+        rows.forEach(row => row.classList.add(row === kept ? 'is-kept' : 'is-dropped'));
+        kept.querySelector('small').insertAdjacentHTML('afterbegin', '<b class="fx-kept">✓</b>');
+        if (improved) fx.ring(...fx.center(kept), '#3ce0a0', 160, {duration: 1000});
+      }
+      // 3) Висит, пока не нажмут
       el.style.pointerEvents = 'auto';
       el.style.cursor = 'pointer';
-      fx.wait(1600).then(() => hint.classList.add('is-shown'));
-      await Promise.race([fx.wait(10000), new Promise(done => el.addEventListener('click', done, {once: true}))]);
+      fx.wait(1500).then(() => hint.classList.add('is-shown'));
+      await Promise.race([fx.wait(12000), new Promise(done => el.addEventListener('click', done, {once: true}))]);
       stop?.();
-      await fx.anim(el, [{transform: 'translate(-50%,-50%) scale(1)', opacity: 1}, {transform: 'translate(-50%,-64%) scale(.96)', opacity: 0}], {duration: 600, easing: EASE_OUT}).finished;
-      el.remove();
+      close();
     })();
+    return {finish: o => give(o || {}), cancel: () => give({cancelled: true})};
+  };
+  /** Для превью и старых вызовов: сразу с известным итогом. */
+  const luck = ({card, fired, improved, anchor, first, second}) => {
+    if (!card) return;
+    const f = first || [2, 5, 3, 6, 1];
+    const sec = second || (fired ? (improved ? [5, 5, 3, 5, 5] : [1, 2, 3, 6, 2]) : null);
+    luckStart({card, anchor}).finish({fired, improved, first: f, second: fired ? sec : null});
   };
 
   /**
@@ -955,7 +998,7 @@
         const [x, y] = fx.center(otherEl);
         fx.ring(x, y, '#ffd66e', 280);
         fx.burst(x, y, {count: 50, colors: ['#ffd66e', '#fff4c9', '#3ce0a0', '#ffffff'], speed: [220, 640]});
-        fx.springTo(otherEl, [{transform: 'scale(1.14)'}, {transform: 'none'}], {duration: .8, bounce: .3, fill: 'none'});
+        fx.anim(otherEl, [{scale: '1'}, {scale: '1.1', offset: .4}, {scale: '1'}], {duration: 1400, easing: EASE_IN_OUT, fill: 'none'});
       }
       fx.sound.win();
       fx.buzz([25, 40, 25]);
@@ -1220,7 +1263,7 @@
     fx.flash(tease, .6 + bestRank * .07, 1100);
     fx.ring(px, mouthY, tease, 360 + bestRank * 60, {duration: 1300});
     fx.ring(px, mouthY, '#ffffff', 240, {delay: 160, duration: 1200});
-    const stopRays = fx.rays(px, mouthY, tease, Math.min(820, window.innerWidth * 1.4), root);
+    const stopRays = fx.rays(px, mouthY, tease, Math.min(820, window.innerWidth * 1.4), root, 0);
     fx.burst(px, mouthY, {count: 70 + bestRank * 25, colors: [...RARITY_SPARK[best], '#ffd66e'], angle: -Math.PI / 2, cone: 2.2, speed: [200, 680], drag: .94, gravity: 260, size: [1.5, 3], life: [1, 1.9]});
     fx.burst(px, mouthY, {count: 18, colors: RARITY_SPARK[best], kind: 'glow', angle: -Math.PI / 2, cone: 1.6, speed: [40, 180], gravity: -40, size: [9, 20], life: [1.6, 2.6]});
     fx.shake(pack, 7, 500);
@@ -1480,7 +1523,7 @@
     closeBtn.addEventListener('click', done);
   };
 
-  window.PokerCards = {html, back, pick, request, fx, flipCard, flip, stamp, burn, stake, duel, luck, result, celebrate, openPack, holo, walkout};
+  window.PokerCards = {html, back, pick, request, fx, flipCard, flip, stamp, burn, stake, duel, luck, luckStart, result, celebrate, openPack, holo, walkout};
 
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('[data-pack-open]')?.addEventListener('click', event => openPack(event.currentTarget));

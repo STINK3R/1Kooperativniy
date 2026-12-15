@@ -941,14 +941,23 @@
     try { beginDiceRollAnimation(); } catch (_) {}
     try { playDiceSound(); } catch (_) {}
     const animationStarted=performance.now();
+    // Удача: карта героя набирает силу сразу, кости крутятся, пока она не закончит
+    const tray = $('#diceArea');
+    const luckFx = useLuck && window.PokerCards?.luckStart && heroState?.mine?.card
+      ? window.PokerCards.luckStart({card: heroState.mine.card, anchor: tray}) : null;
+    if (luckFx) tray?.classList.add('is-luck-rolling');
     try {
       const data = await api('/api/game_roll.php', {method: 'POST', body: JSON.stringify({room_id: roomId, held, use_luck: useLuck})});
       held=data.held.slice(0,5);heldDirty=false;
-      const wait=Math.max(0,720-(performance.now()-animationStarted));
+      const wait=Math.max(0,(luckFx ? 3400 : 720)-(performance.now()-animationStarted));
       await new Promise(resolve=>window.setTimeout(resolve,wait));
+      tray?.classList.remove('is-luck-rolling');
       await loadState();finishDiceRollAnimation();
-      if (data.luck) showLuckResult(data.luck);
+      if (data.luck) { if (luckFx) luckFx.finish(data.luck); else showLuckResult(data.luck); }
+      else luckFx?.cancel();
     } catch (error) {
+      tray?.classList.remove('is-luck-rolling');
+      luckFx?.cancel();
       finishDiceRollAnimation();
       showToast(error.message, 'error');
       await loadState();

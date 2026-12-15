@@ -819,10 +819,12 @@ function hero_luck_roll(PDO $pdo, array $room, int $userId, array $currentDice, 
 
     $pdo->prepare("UPDATE hero_card_stakes SET $column=1 WHERE id=?")->execute([(int)$stake['id']]);
     $fired = random_int(1, 100) <= (int)$stake['luck_pct'];
-    $result = ['used' => true, 'fired' => $fired, 'improved' => false, 'dice' => $firstDice, 'target' => '', 'stage' => $stage];
+    // first/second — оба броска, чтобы игрок видел, что сделала удача (это его же кости)
+    $result = ['used' => true, 'fired' => $fired, 'improved' => false, 'dice' => $firstDice, 'first' => array_values($firstDice), 'second' => null, 'target' => '', 'stage' => $stage];
     if (!$fired) return $result;
 
     $second = roll_dice($currentDice, $held);
+    $result['second'] = array_values($second);
     $combo = (string)$stake['combo_key'];
     $available = classic_available_categories($pdo, $room, $userId);
     $catalog = classic_category_catalog();
