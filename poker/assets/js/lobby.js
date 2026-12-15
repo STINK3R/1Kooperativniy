@@ -80,6 +80,7 @@
       button.addEventListener('click', async () => {
         if (active) { location.href = base + '/game.php?room=' + room.id; return; }
         const payload = {room_id: room.id};
+        let stakeCard = null;
         if (room.card_stakes) {
           const choice = await window.PokerCards?.pick({
             title: 'Стол на карту',
@@ -89,10 +90,12 @@
           if (!choice) return;
           payload.card_id = choice.card_id;
           payload.card_combo = choice.card_combo;
+          stakeCard = choice.card;
         }
         button.disabled = true;
         try {
           await api('/api/room_join.php', {method:'POST', body:JSON.stringify(payload)});
+          if (stakeCard) await window.PokerCards?.stake?.(stakeCard);
           location.href = base + '/game.php?room=' + room.id;
         } catch (error) { window.PokerUI.toast(error.message, 'error'); button.disabled = false; loadRooms(); }
       });
@@ -200,17 +203,20 @@
     values.max_players = Number(values.max_players);
     values.entry_fee = Number(values.entry_fee);
     values.total_rounds = Number(values.total_rounds);
+    let stakeCard = null;
     if (values.card_stake) {
       const choice = await window.PokerCards?.pick({ok: 'Поставить и создать стол'});
       if (!choice) return;
       values.card_stake = true;
       values.card_id = choice.card_id;
       values.card_combo = choice.card_combo;
+      stakeCard = choice.card;
       values.max_players = 2;
       values.total_rounds = 12;
     }
     try {
       const data = await api('/api/room_create.php', {method:'POST',body:JSON.stringify(values)});
+      if (stakeCard) await window.PokerCards?.stake?.(stakeCard);
       location.href = base + '/game.php?room=' + data.room_id;
     } catch (error) { window.PokerUI.toast(error.message, 'error'); }
   });

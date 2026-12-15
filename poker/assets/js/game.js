@@ -382,6 +382,26 @@
 
   let heroState = null;
   let heroComboKey = '';
+  let collectorAtStart = null;
+  let heroResultKey = '';
+
+  /** Дуэль карт: один раз на стол, когда оба поставили карты и партия идёт. */
+  function maybeShowDuel(room, players) {
+    const fxApi = window.PokerCards;
+    const mine = heroState?.mine;
+    const other = (heroState?.others || [])[0];
+    if (!fxApi?.duel || room.status !== 'playing' || !mine?.card || !other) return;
+    const key = 'pw_duel_' + roomId;
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (_) { return; }
+    const rival = players.find(player => Number(player.user_id) === Number(other.user_id));
+    fxApi.duel({
+      mine: mine.card,
+      mineLabel: 'Ваша карта',
+      otherRarity: other.rarity,
+      otherRarityName: other.rarity_name || '',
+      otherLabel: rival?.username || 'Соперник',
+    });
+  }
 
   function render(data) {
     const {room,players,scores,turn,rules}=data;
@@ -421,6 +441,9 @@
 
     heroState = data.hero_cards || null;
     heroComboKey = heroState?.mine?.combo || '';
+    const meNow = players.find(player => Number(player.user_id) === userId);
+    if (collectorAtStart === null && meNow) collectorAtStart = Boolean(meNow.collector);
+    maybeShowDuel(room, players);
     renderSeats(players, room);
     renderHeroSeatCards(players);
     renderDiceSkin(players, room);
@@ -943,6 +966,14 @@
     const name = heroState?.mine?.card?.name || 'Герой';
     const tray = $('#diceArea');
     if (luck.fired && luck.improved) {
+      tray?.classList.add('is-lucky');
+      window.setTimeout(() => tray?.classList.remove('is-lucky'), 1400);
+    }
+    if (window.PokerCards?.luck && heroState?.mine?.card) {
+      window.PokerCards.luck({card: heroState.mine.card, fired: Boolean(luck.fired), improved: Boolean(luck.improved), anchor: tray});
+      return;
+    }
+    if (luck.fired && luck.improved) {
       showToast(`Удача героя! ${name} перебросил кости — остался лучший бросок.`, 'success');
       tray?.classList.add('is-lucky');
       window.setTimeout(() => tray?.classList.remove('is-lucky'), 1400);
@@ -1105,9 +1136,35 @@
     } else {
       line = 'Подсчитываем итог по картам…';
     }
-    const cardBlock = (entry, label) => entry?.card ? `<figure>${window.PokerCards.html(entry.card, {comboName: entry.combo_name || entry.card.combo_name})}<figcaption>${label}</figcaption></figure>` : '';
-    box.innerHTML = `<p>${line.replace(/[&<>]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]))}</p><div class="gt-result-cards-row">${cardBlock(mine, 'Ваша карта')}${cardBlock(other, 'Карта соперника')}</div><a class="gt-btn gt-btn-ghost gt-btn-wide" href="${base}/collection.php">Коллекция</a>`;
+    const P = window.PokerCards;
+    const comboOf = entry => entry.combo_name || entry.card.combo_name;
+    const cardBlock = (entry, label, flipped) => entry?.card ? `<figure>${P.flipCard ? P.flipCard(entry.card, {flipped, comboName: comboOf(entry)}) : P.html(entry.card, {comboName: comboOf(entry)})}<figcaption>${label}</figcaption></figure>` : '';
+    const key = `${data.room.id}-${mine.status}-${other?.status || ''}-${other?.card?.code || ''}`;
+    const animate = Boolean(P.fx) && key !== heroResultKey && ['won', 'lost', 'returned'].includes(mine.status);
+    if (key === heroResultKey) return;
+    heroResultKey = key;
+    box.innerHTML = `<p>${line.replace(/[&<>]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]))}</p><div class="gt-result-cards-row">${cardBlock(mine, 'Ваша карта', true)}${cardBlock(other, 'Карта соперника', !animate)}</div><a class="gt-btn gt-btn-ghost gt-btn-wide" href="${base}/collection.php">Коллекция</a>`;
     box.hidden = false;
+    const [mineEl, otherEl] = box.querySelectorAll('.pk-card');
+    if (!animate) {
+      if (mine.status === 'won') mineEl?.classList.add('is-won-card');
+      if (mine.status === 'lost') mineEl?.classList.add('is-lost-card');
+      maybeCelebrateCollector(data);
+      return;
+    }
+    playHeroResult(data, mine, other, mineEl, otherEl);
+  }
+
+  async function playHeroResult(data, mine, other, mineEl, otherEl) {
+    await window.PokerCards.result({status: mine.status, burned: Boolean(other?.burned), mineEl, otherEl});
+    maybeCelebrateCollector(data);
+  }
+
+  function maybeCelebrateCollector(data) {
+    const me = (data.players || []).find(player => Number(player.user_id) === userId);
+    if (collectorAtStart !== false || !me?.collector || !window.PokerCards?.celebrate) return;
+    collectorAtStart = true;
+    window.PokerCards.celebrate('Коллекционер РефСейл', 'Вы собрали всю коллекцию! Титул, золотая рамка и эффект ника уже ваши.');
   }
 
   async function loadChat() {

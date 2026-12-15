@@ -454,3 +454,198 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   .ui-confirm-card.cp-card > p { display: none; }
   .cp-list { max-height: 44dvh; }
 }
+
+/* ═════════════ Анимации карт: пак, ставка, дуэль, удача, итог ═════════════ */
+.fx-layer { position: fixed; inset: 0; z-index: 140; pointer-events: none; overflow: hidden; }
+.fx-p, .fx-ring, .fx-flash, .fx-rays, .fx-confetti { position: absolute; pointer-events: none; will-change: transform, opacity; }
+.fx-p { box-shadow: 0 0 6px currentColor; }
+.fx-ring { border: 3px solid; border-radius: 50%; transform: translate(-50%,-50%) scale(.15); }
+.fx-flash { inset: 0; opacity: 0; mix-blend-mode: screen; }
+.fx-rays {
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--fx-ray) 45%, transparent) 0 7deg, transparent 7deg 22deg);
+  -webkit-mask: radial-gradient(circle, #000 8%, transparent 68%);
+          mask: radial-gradient(circle, #000 8%, transparent 68%);
+}
+.fx-confetti { border-radius: 2px; }
+.fx-dim { position: absolute; inset: 0; z-index: 5; background: rgba(2,5,4,.72); pointer-events: none; }
+.fx-banner {
+  position: fixed; left: 50%; top: max(24px, 8vh); z-index: 141;
+  padding: 8px 22px; border-radius: 99px;
+  font-size: clamp(20px, 4vw, 30px); font-weight: 900; letter-spacing: .06em; text-transform: uppercase;
+  color: #2a1a00; background: linear-gradient(135deg, #fff4c9, #ffd66e 45%, #e0a83a);
+  box-shadow: 0 0 0 2px rgba(255,255,255,.4), 0 0 40px rgba(255,214,110,.7);
+}
+
+/* Общая сцена поверх всего */
+.fx-stage {
+  position: fixed; inset: 0; z-index: 130;
+  display: grid; place-items: center; align-content: center; gap: 18px;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 45%, rgba(255,214,110,.14), rgba(3,6,5,.9) 62%);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  color: #f4efe2;
+  text-align: center;
+}
+
+/* ── Пак ── */
+.pk-stage .cc-reveal-inner { min-height: min(560px, 90dvh); align-content: center; }
+.pk-title { min-height: 1.3em; }
+.pk-pack { position: relative; width: 168px; height: 232px; display: grid; }
+.pk-pack-body, .pk-pack-top { grid-area: 1 / 1; border-radius: 16px; }
+.pk-pack-body {
+  display: grid; place-items: center; align-content: center; gap: 8px;
+  background:
+    linear-gradient(115deg, transparent 30%, rgba(255,255,255,.55) 45%, transparent 60%) 0 0 / 260% 100%,
+    repeating-linear-gradient(45deg, rgba(255,255,255,.08) 0 6px, transparent 6px 12px),
+    linear-gradient(160deg, #ffe7a3, #e2b04a 45%, #9b6a1c);
+  box-shadow: inset 0 0 0 3px rgba(255,255,255,.35), inset 0 -18px 30px rgba(80,40,0,.35), 0 20px 50px rgba(0,0,0,.55), 0 0 60px rgba(255,214,110,.35);
+  color: #3a2300;
+  animation: pkFoil 2.4s linear infinite;
+}
+.pk-pack-body small { font-size: 12px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
+.pk-pack-top {
+  align-self: start; height: 46px; border-radius: 16px 16px 6px 6px;
+  background: linear-gradient(160deg, #fff1c4, #d9a640);
+  box-shadow: inset 0 -3px 0 rgba(80,40,0,.25), 0 4px 10px rgba(0,0,0,.25);
+  -webkit-mask: linear-gradient(#000, #000) top / 100% 38px no-repeat, radial-gradient(circle 5px at 50% 100%, transparent 98%, #000) 0 100% / 12px 10px repeat-x;
+          mask: linear-gradient(#000, #000) top / 100% 38px no-repeat, radial-gradient(circle 5px at 50% 100%, transparent 98%, #000) 0 100% / 12px 10px repeat-x;
+  z-index: 1;
+}
+.pk-mark {
+  display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%;
+  font-size: 28px; font-weight: 900; font-style: normal;
+  background: rgba(255,255,255,.28); box-shadow: inset 0 0 0 2px rgba(255,255,255,.5);
+}
+.pk-pack.is-charging { animation: pkWobble .9s ease-in-out infinite; }
+@keyframes pkWobble { 0%,100% { transform: rotate(-3deg) scale(1); } 50% { transform: rotate(3deg) scale(1.04); } }
+@keyframes pkFoil { from { background-position: 130% 0, 0 0, 0 0; } to { background-position: -130% 0, 0 0, 0 0; } }
+
+.pk-row { gap: 14px; }
+.pk-slot { perspective: 1000px; }
+.pk-slot.is-spot-slot { position: relative; z-index: 6; }
+.cc-reveal > .fx-rays { z-index: 5; }
+.pk-card { --hc-w: 150px; position: relative; width: var(--hc-w); aspect-ratio: 3 / 4.2; cursor: pointer; }
+.pk-card.is-flipped { cursor: default; }
+.pk-inner { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .62s cubic-bezier(.3,1.25,.45,1); }
+.pk-card.is-flipped .pk-inner { transform: rotateY(180deg); }
+.pk-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.pk-front { transform: rotateY(180deg); }
+.pk-front .hc { --hc-w: 100%; width: 100%; }
+.pk-back {
+  --pk-c: #8c9690;
+  display: grid; place-items: center; align-content: center; gap: 10px;
+  border-radius: 14px;
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.06) 0 6px, transparent 6px 12px),
+    radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--pk-c) 30%, transparent), transparent 65%),
+    linear-gradient(160deg, #1d3a2e, #0a1511);
+  box-shadow: inset 0 0 0 3px var(--pk-c), 0 10px 26px rgba(0,0,0,.5);
+  color: var(--pk-c);
+}
+.pk-back .pk-mark { background: color-mix(in srgb, var(--pk-c) 18%, transparent); box-shadow: inset 0 0 0 2px var(--pk-c); }
+.pk-back-rarity { font-size: 11px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+.pk-card[data-rarity="rare"] .pk-back { --pk-c: #5aa8ff; }
+.pk-card[data-rarity="epic"] .pk-back { --pk-c: #b68cff; animation: pkPulse 1.4s ease-in-out infinite; }
+.pk-card[data-rarity="legendary"] .pk-back { --pk-c: #ffd66e; animation: pkPulse 1s ease-in-out infinite; }
+@keyframes pkPulse { 50% { box-shadow: inset 0 0 0 3px var(--pk-c), 0 0 34px color-mix(in srgb, var(--pk-c) 70%, transparent), 0 10px 26px rgba(0,0,0,.5); } }
+.pk-card:not(.is-flipped):hover .pk-inner { transform: translateY(-6px) rotate(-1.5deg); }
+.pk-card.is-burning .pk-front { animation: pkBurn 1s ease-in forwards; }
+.pk-card.is-burned .pk-front { filter: grayscale(1) brightness(.45); opacity: .55; }
+@keyframes pkBurn {
+  0% { filter: none; }
+  35% { filter: sepia(1) saturate(4) hue-rotate(-20deg) brightness(1.2); }
+  100% { filter: grayscale(1) brightness(.45); opacity: .55; }
+}
+.pk-stamp {
+  position: absolute; left: 50%; top: 50%; z-index: 3;
+  padding: 5px 12px; border-radius: 8px;
+  font-style: normal; font-size: 15px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap;
+  transform: translate(-50%,-50%) rotate(-8deg);
+  pointer-events: none;
+}
+.pk-stamp.is-new { color: #052417; background: #3ce0a0; box-shadow: 0 0 0 2px rgba(255,255,255,.5), 0 0 24px rgba(60,224,160,.7); }
+.pk-stamp.is-dup { color: #ffd7c2; background: rgba(60,20,10,.8); box-shadow: inset 0 0 0 2px #ff8a5c; }
+.pk-stamp.is-win { color: #2a1a00; background: linear-gradient(135deg, #fff4c9, #ffd66e); box-shadow: 0 0 0 2px rgba(255,255,255,.5), 0 0 28px rgba(255,214,110,.8); }
+.pk-stamp.is-lost { color: #ffd4d4; background: rgba(70,10,14,.85); box-shadow: inset 0 0 0 2px #ff6b6b; }
+.pk-stamp.is-back { color: #e9f3ee; background: rgba(20,40,32,.85); box-shadow: inset 0 0 0 2px rgba(255,255,255,.4); }
+.pk-actions { display: flex; gap: 10px; justify-content: center; min-height: 44px; }
+
+/* ── Ставка ── */
+.fx-stake { grid-template-rows: auto auto; }
+.fx-stake-card { position: relative; z-index: 1; }
+.fx-stake-card .hc { --hc-w: clamp(150px, 26vw, 200px); box-shadow: inset 0 0 0 2px var(--hc-frame), 0 24px 60px rgba(0,0,0,.6), 0 0 50px var(--hc-glow); }
+.fx-stake-plate {
+  position: absolute; left: 50%; top: 50%; width: min(340px, 80vw); aspect-ratio: 3 / 1; margin-top: 70px;
+  border-radius: 50%;
+  transform: translate(-50%,-50%);
+  background: radial-gradient(ellipse, rgba(255,214,110,.35), transparent 70%);
+  opacity: .4;
+}
+.fx-stake-plate.is-hit { animation: fxPlate 1s ease-out forwards; }
+@keyframes fxPlate { 0% { opacity: 1; transform: translate(-50%,-50%) scale(.7); } 100% { opacity: .55; transform: translate(-50%,-50%) scale(1.15); } }
+.fx-stake-text, .fx-duel-text { opacity: 0; transform: translateY(10px); transition: opacity .3s, transform .3s; }
+.fx-stake-text.is-shown, .fx-duel-text.is-shown { opacity: 1; transform: none; }
+.fx-stake-text b { display: block; font-size: clamp(22px, 5vw, 30px); font-weight: 900; color: #ffe08a; text-shadow: 0 0 22px rgba(255,214,110,.6); }
+.fx-stake-text span { display: block; max-width: 340px; margin-top: 6px; font-size: 14px; color: rgba(244,239,226,.72); }
+
+/* ── Дуэль ── */
+.fx-duel { cursor: pointer; }
+.fx-duel-row { display: flex; align-items: center; justify-content: center; gap: clamp(10px, 4vw, 40px); }
+.fx-duel-side { display: grid; justify-items: center; gap: 8px; margin: 0; }
+.fx-duel-side .hc { --hc-w: clamp(118px, 22vw, 170px); box-shadow: inset 0 0 0 2px var(--hc-frame), 0 0 40px var(--hc-glow), 0 18px 40px rgba(0,0,0,.55); }
+.fx-duel-side figcaption { font-size: 13px; font-weight: 800; color: rgba(244,239,226,.8); max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-duel-back.hc-back { --hc-w: clamp(118px, 22vw, 170px); border-radius: 14px; gap: 10px; align-content: center; box-shadow: inset 0 0 0 3px var(--hc-frame, #8c9690), 0 0 40px color-mix(in srgb, var(--hc-frame, #8c9690) 45%, transparent), 0 18px 40px rgba(0,0,0,.55); }
+.fx-duel-back .pk-mark { background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 2px currentColor; }
+.fx-duel-back small { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.fx-vs {
+  font-size: clamp(30px, 7vw, 52px); font-weight: 900; font-style: italic;
+  background: linear-gradient(180deg, #fff4c9, #ffd66e 50%, #e07a2b);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 14px rgba(255,150,60,.65));
+}
+.fx-duel-text { margin: 0; font-size: 15px; font-weight: 700; }
+.fx-skip { padding: 9px 22px; border: 0; border-radius: 99px; background: rgba(255,255,255,.1); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+
+/* ── Удача ── */
+.fx-luck { position: fixed; z-index: 141; display: flex; width: max-content; align-items: center; gap: 12px; padding: 10px 16px 10px 10px; border-radius: 18px; background: rgba(8,16,12,.92); box-shadow: 0 16px 40px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.1); transform: translate(-50%,-50%); text-align: left; max-width: min(360px, 92vw); }
+.fx-luck .hc { --hc-w: 74px; flex: none; }
+.fx-luck-text b { display: block; font-size: 16px; font-weight: 900; }
+.fx-luck-text span { display: block; margin-top: 2px; font-size: 12.5px; color: rgba(244,239,226,.7); }
+.fx-luck.is-good { box-shadow: 0 16px 40px rgba(0,0,0,.55), inset 0 0 0 2px #3ce0a0, 0 0 40px rgba(60,224,160,.35); }
+.fx-luck.is-good b { color: #7ff0c3; }
+.fx-luck.is-miss .hc { filter: grayscale(.85) brightness(.75); }
+.fx-luck.is-miss b { color: rgba(244,239,226,.8); }
+
+/* ── Итог партии на карту ── */
+.gt-result-cards .pk-card { --hc-w: 120px; cursor: default; }
+.gt-result-cards .pk-card.is-lost-card .pk-front { filter: grayscale(.9) brightness(.6); transition: filter .6s; }
+.gt-result-cards .pk-card.is-won-card .pk-front .hc { box-shadow: inset 0 0 0 2px var(--hc-frame), 0 0 34px rgba(255,214,110,.6); }
+.gt-result-cards .pk-stamp { font-size: 12px; padding: 4px 9px; top: 78%; }
+
+/* ── Праздник коллекционера ── */
+.fx-celebrate { z-index: 150; }
+.fx-celebrate-inner { position: relative; z-index: 1; display: grid; justify-items: center; gap: 12px; max-width: 400px; padding: 26px 28px; border-radius: 28px; background: radial-gradient(ellipse at 50% 55%, rgba(3,6,5,.9), rgba(3,6,5,.72) 60%, rgba(3,6,5,0) 100%); }
+.fx-medal { font-size: 92px; line-height: 1; filter: drop-shadow(0 0 30px rgba(255,214,110,.8)); }
+.fx-celebrate .collector-title { font-size: 15px; }
+.fx-celebrate p { margin: 0; font-size: 15px; color: rgba(244,239,226,.8); }
+
+@media (max-width: 760px) {
+  .pk-card { --hc-w: 104px; }
+  .pk-row { gap: 8px; }
+  .pk-pack { width: 140px; height: 194px; }
+  .pk-stamp { font-size: 12px; padding: 4px 8px; }
+  .gt-result-cards .pk-card { --hc-w: 96px; }
+}
+@media (max-width: 380px) {
+  .pk-card { --hc-w: 92px; }
+  .gt-result-cards .pk-card { --hc-w: 84px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-pack.is-charging, .pk-pack-body, .pk-card[data-rarity="epic"] .pk-back, .pk-card[data-rarity="legendary"] .pk-back { animation: none; }
+  .pk-inner { transition-duration: .01s; }
+  .pk-card.is-burning .pk-front { animation-duration: .01s; }
+  .fx-stake-text, .fx-duel-text { transition: none; }
+}
