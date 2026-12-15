@@ -119,6 +119,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   width: var(--hc-w);
   aspect-ratio: 3 / 4.2;
   border-radius: 9px;
+  overflow: hidden; /* блик легендарной не выходит за края рубашки */
   background:
     repeating-linear-gradient(45deg, rgba(255,255,255,.06) 0 5px, transparent 5px 10px),
     linear-gradient(160deg, #1d3a2e, #0a1511);
@@ -517,14 +518,14 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-hint.is-shown { opacity: 1; transform: none; }
 .pk-pack-wrap { perspective: 900px; }
 .pk-pack-wrap[hidden] { display: none; }
-.pk-pack-wrap.is-floating { animation: pkFloat 3.2s ease-in-out infinite; }
+.pk-pack-wrap.is-floating { animation: pkFloat 4.2s ease-in-out infinite; }
 @keyframes pkFloat { 0%,100% { translate: 0 0; } 50% { translate: 0 -10px; } }
 .pk-pack {
-  --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 50%; --tease: #ffd66e;
+  --tease: #ffd66e; --tease-ms: 1400ms;
   position: relative; display: grid;
   width: 190px; height: 272px;
-  transform: rotateX(var(--rx)) rotateY(var(--ry));
   transform-style: preserve-3d;
+  will-change: transform;
   cursor: grab;
   touch-action: none;
   outline: none;
@@ -557,6 +558,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-pack-body small { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,233,176,.6); }
 .pk-pack-body .pk-mark { width: 72px; height: 72px; font-size: 38px; color: #2a1a00; background: radial-gradient(circle at 35% 30%, #fff4c9, #ffd66e 45%, #b9842d); box-shadow: 0 0 0 3px rgba(255,214,110,.35), 0 0 30px rgba(255,214,110,.45); }
 .pk-foil {
+  --mx: 50%; --my: 50%;
   position: absolute; inset: 0; pointer-events: none;
   background:
     linear-gradient(115deg, transparent 20%, rgba(255,255,255,.5) calc(var(--mx) - 4%), transparent calc(var(--mx) + 12%)),
@@ -581,25 +583,33 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   margin-left: 1px; border-radius: 50%;
   background: radial-gradient(circle, #fff, #ffd66e 45%, transparent 70%);
   box-shadow: 0 0 16px #ffd66e;
-  animation: pkHintDot 1.8s ease-in-out infinite;
+  animation: pkHintDot 2.6s cubic-bezier(0.77, 0, 0.175, 1) infinite;
 }
 .pk-pack.is-tearing .pk-tear-dot { animation: none; }
 @keyframes pkHintDot { 0% { left: 4%; opacity: 0; } 15% { opacity: 1; } 75% { left: 92%; opacity: 1; } 100% { left: 96%; opacity: 0; } }
 .pk-seam { position: absolute; left: 6px; right: 6px; top: 40px; height: 3px; z-index: 3; border-radius: 3px; background: var(--tease); opacity: 0; box-shadow: 0 0 10px var(--tease); }
-.pk-pack.is-teasing .pk-seam { animation: pkSeam .9s ease-in forwards; }
-.pk-pack.is-teasing .pk-pack-glow { animation: pkGlowUp 1s ease-in forwards; }
+.pk-pack.is-teasing .pk-seam { animation: pkSeam var(--tease-ms) cubic-bezier(.5,0,.75,.4) forwards; }
+.pk-pack.is-teasing .pk-pack-glow { animation: pkGlowUp var(--tease-ms) cubic-bezier(.5,0,.75,.4) forwards; }
+.pk-pack.is-hitstop, .pk-card.is-hitstop { filter: brightness(1.7) saturate(1.2); }
 @keyframes pkSeam { from { opacity: .3; box-shadow: 0 0 6px var(--tease); } to { opacity: 1; box-shadow: 0 0 18px var(--tease), 0 0 50px var(--tease), 0 0 90px var(--tease); } }
 @keyframes pkGlowUp { to { opacity: 1; scale: 1.35; } }
 
 .pk-row { gap: 14px; }
 .pk-row.is-fan { gap: 18px; }
-.pk-slot { perspective: 1100px; transform: rotate(var(--fr, 0deg)) translateY(var(--fy, 0px)); transition: transform .4s; }
-.pk-slot.is-spot-slot { position: relative; z-index: 6; transform: none; transition: none; }
+.pk-slot {
+  perspective: 1100px;
+  transform: rotate(var(--fr, 0deg)) translateY(var(--fy, 0px));
+  transition: transform .6s cubic-bezier(0.23, 1, 0.32, 1), opacity .5s ease, scale .7s cubic-bezier(0.23, 1, 0.32, 1), translate .7s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pk-row.is-focusing .pk-slot:not(.is-focus) { opacity: .36; scale: .95; }
+.pk-slot.is-focus { position: relative; z-index: 4; scale: 1.1; translate: 0 -12px; }
+.pk-slot.is-spot-slot { position: relative; z-index: 6; transform: none; scale: 1; translate: none; transition: none; }
 .cc-reveal > .fx-rays { z-index: 5; }
 .pk-card { --hc-w: 150px; --mx: 50%; --my: 50%; position: relative; width: var(--hc-w); aspect-ratio: 3 / 4.2; cursor: pointer; touch-action: none; outline: none; }
 .pk-card.is-flipped { cursor: default; }
 .pk-card:focus-visible .pk-back { box-shadow: inset 0 0 0 3px #ffe08a, 0 0 0 3px #ffe08a; }
-.pk-tilt { position: absolute; inset: 0; --rx: 0deg; --ry: 0deg; transform: rotateX(var(--rx)) rotateY(var(--ry)); transform-style: preserve-3d; transition: translate .25s; }
+.pk-shadow { position: absolute; left: 10%; right: 10%; bottom: -12px; height: 24px; border-radius: 50%; background: radial-gradient(ellipse, rgba(0,0,0,.75), transparent 70%); filter: blur(4px); opacity: .55; pointer-events: none; }
+.pk-tilt { position: absolute; inset: 0; transform-style: preserve-3d; transition: translate .5s cubic-bezier(0.23, 1, 0.32, 1); will-change: transform; }
 .pk-inner { position: absolute; inset: 0; transform-style: preserve-3d; }
 .pk-card.is-flipped .pk-inner { transform: rotateY(180deg); }
 .pk-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 14px; }
@@ -634,9 +644,9 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-card[data-rarity="legendary"]:not(.is-flipped) .pk-tilt { filter: drop-shadow(0 0 20px rgba(255,214,110,.6)); }
 @keyframes pkBackGlow { 50% { opacity: 1; scale: 1.15; } }
 .pk-card.is-ready:hover .pk-tilt, .pk-card.is-ready:focus-visible .pk-tilt { translate: 0 -8px; }
-.pk-card.is-charging .pk-tilt { animation: pkCharge .09s linear infinite; }
-.pk-card.is-charging .pk-back-glow { opacity: 1; scale: 1.3; animation: none; }
-@keyframes pkCharge { 0% { translate: -2px 1px; } 25% { translate: 2px -1px; } 50% { translate: -1px -2px; } 75% { translate: 2px 2px; } 100% { translate: 0 0; } }
+.pk-back-glow { transition: opacity .6s ease, scale .8s cubic-bezier(0.23, 1, 0.32, 1); }
+.pk-card.is-charging .pk-back-glow { opacity: 1; scale: 1.35; animation: none; }
+.pk-card.is-charging .pk-back { box-shadow: inset 0 0 0 3px var(--pk-c), inset 0 0 0 7px rgba(0,0,0,.3), 0 0 30px var(--pk-c), 0 0 70px color-mix(in srgb, var(--pk-c) 50%, transparent); transition: box-shadow .8s ease; }
 
 /* Голограмма и блик на открытой карте */
 .pk-holo, .pk-glare, .pk-burn { position: absolute; inset: 0; border-radius: 14px; pointer-events: none; }
@@ -646,11 +656,11 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
     repeating-linear-gradient(110deg, #ff6b9e 0%, #ffd66e 7%, #7dffcb 14%, #6bb7ff 21%, #c08bff 28%, #ff6b9e 35%),
     repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 2px, transparent 2px 6px);
   background-size: 400% 400%, 100% 100%;
-  background-position: var(--mx) var(--my), 0 0;
+  background-position: 50% 50%, 0 0;
   mix-blend-mode: color-dodge;
-  transition: opacity .3s;
+  transition: opacity .6s ease;
 }
-.pk-glare { opacity: 0; background: radial-gradient(circle at var(--mx) var(--my), rgba(255,255,255,.65), rgba(255,255,255,.1) 30%, transparent 55%); mix-blend-mode: overlay; transition: opacity .3s; }
+.pk-glare { --gx: 50%; --gy: 50%; opacity: 0; background: radial-gradient(circle at var(--gx) var(--gy), rgba(255,255,255,.6), rgba(255,255,255,.1) 30%, transparent 55%); mix-blend-mode: overlay; transition: opacity .5s ease; }
 .pk-card.is-flipped[data-rarity="rare"] .pk-holo { opacity: .22; }
 .pk-card.is-flipped[data-rarity="epic"] .pk-holo { opacity: .32; }
 .pk-card.is-flipped[data-rarity="legendary"] .pk-holo { opacity: .42; }
@@ -658,12 +668,12 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 @keyframes pkHoloIdle { 0%,100% { background-position: 10% 20%, 0 0; } 50% { background-position: 90% 80%, 0 0; } }
 .pk-card.is-tilting .pk-glare { opacity: 1; }
 .pk-card.is-tilting[data-rarity="common"] .pk-holo { opacity: .1; }
-.pk-card.is-tilting .pk-tilt { transition: none; }
 .pk-card.is-tilting { z-index: 2; }
 
 /* Дубль: огненная кромка проходит снизу вверх */
 .pk-burn { opacity: 0; background: linear-gradient(to top, rgba(14,7,3,.9) calc(var(--burn) - 7%), #ff6a2b calc(var(--burn) - 2%), #ffd66e var(--burn), rgba(255,214,110,.3) calc(var(--burn) + 3%), transparent calc(var(--burn) + 8%)); }
-.pk-card.is-burning .pk-burn { opacity: 1; animation: pkBurnUp 1s ease-in forwards; }
+.pk-card.is-burning .pk-burn { opacity: 1; animation: pkBurnUp 1.6s cubic-bezier(.45,0,.55,1) forwards; }
+.pk-card.is-quick-burn.is-burning .pk-burn { animation-duration: .9s; }
 @keyframes pkBurnUp { from { --burn: -8%; } to { --burn: 115%; } }
 .pk-card.is-burned .pk-burn { animation: none; background: rgba(14,7,3,.45); }
 .pk-card.is-burned .pk-front .hc { filter: grayscale(1) brightness(.6); }
@@ -682,9 +692,28 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-stamp.is-lost { color: #ffd4d4; background: rgba(70,10,14,.85); box-shadow: inset 0 0 0 2px #ff6b6b; }
 .pk-stamp.is-back { color: #e9f3ee; background: rgba(20,40,32,.85); box-shadow: inset 0 0 0 2px rgba(255,255,255,.4); }
 .pk-actions { display: flex; gap: 10px; justify-content: center; min-height: 44px; }
+.pk-caption {
+  display: grid; justify-items: center; gap: 3px;
+  min-height: 46px; margin: 2px 0 0;
+  font-size: 15px; text-align: center;
+  opacity: 0; transform: translateY(8px);
+  transition: opacity .5s cubic-bezier(0.23, 1, 0.32, 1), transform .5s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pk-caption.is-shown { opacity: 1; transform: none; }
+.pk-caption span { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.pk-caption i { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 10px currentColor; }
+.pk-caption em { font-style: normal; font-size: 13px; color: rgba(244,239,226,.62); }
+.pk-caption em.is-new { color: #7ff0c3; }
+.pk-caption em.is-dup { color: #ffb08a; }
+.pk-skip {
+  position: absolute; left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom));
+  margin: 0; text-align: center; font-size: 12px; letter-spacing: .04em; color: rgba(244,239,226,.42);
+  opacity: 0; transition: opacity .8s ease; pointer-events: none;
+}
+.pk-skip.is-shown { opacity: 1; transition-delay: .8s; }
 
 /* ── Ставка ── */
-.fx-stake { grid-template-rows: auto auto; }
+.fx-stake { grid-template-rows: auto auto; gap: 30px; }
 .fx-stake-card { position: relative; z-index: 1; }
 .fx-stake-card .pk-card { --hc-w: clamp(150px, 26vw, 200px); }
 .fx-stake-card .hc { box-shadow: inset 0 0 0 2px var(--hc-frame), 0 24px 60px rgba(0,0,0,.6), 0 0 50px var(--hc-glow); }
@@ -697,7 +726,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 }
 .fx-stake-plate.is-hit { animation: fxPlate 1s ease-out forwards; }
 @keyframes fxPlate { 0% { opacity: 1; transform: translate(-50%,-50%) scale(.7); } 100% { opacity: .55; transform: translate(-50%,-50%) scale(1.15); } }
-.fx-stake-text, .fx-duel-text { opacity: 0; transform: translateY(10px); transition: opacity .3s, transform .3s; }
+.fx-stake-text, .fx-duel-text { opacity: 0; transform: translateY(10px); transition: opacity .6s cubic-bezier(0.23, 1, 0.32, 1), transform .6s cubic-bezier(0.23, 1, 0.32, 1); }
 .fx-stake-text.is-shown, .fx-duel-text.is-shown { opacity: 1; transform: none; }
 .fx-stake-text b { display: block; font-size: clamp(22px, 5vw, 30px); font-weight: 900; color: #ffe08a; text-shadow: 0 0 22px rgba(255,214,110,.6); }
 .fx-stake-text span { display: block; max-width: 340px; margin-top: 6px; font-size: 14px; color: rgba(244,239,226,.72); }
@@ -712,6 +741,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .fx-duel-back .pk-mark { background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 2px currentColor; }
 .fx-duel-back small { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 .fx-vs {
+  position: relative; z-index: 2;
   font-size: clamp(30px, 7vw, 52px); font-weight: 900; font-style: italic;
   background: linear-gradient(180deg, #fff4c9, #ffd66e 50%, #e07a2b);
   -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -721,7 +751,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .fx-skip { padding: 9px 22px; border: 0; border-radius: 99px; background: rgba(255,255,255,.1); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
 
 /* ── Удача ── */
-.fx-luck { position: fixed; z-index: 141; display: flex; width: max-content; align-items: center; gap: 12px; padding: 10px 16px 10px 10px; border-radius: 18px; background: rgba(8,16,12,.92); box-shadow: 0 16px 40px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.1); transform: translate(-50%,-50%); text-align: left; max-width: min(360px, 92vw); }
+.fx-luck { position: fixed; z-index: 141; display: flex; width: max-content; align-items: center; gap: 12px; padding: 10px 16px 10px 10px; border-radius: 18px; background: rgba(8,16,12,.97); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 16px 40px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.1); transform: translate(-50%,-50%); text-align: left; max-width: min(360px, 92vw); }
 .fx-luck .hc { --hc-w: 74px; flex: none; }
 .fx-luck-text b { display: block; font-size: 16px; font-weight: 900; }
 .fx-luck-text span { display: block; margin-top: 2px; font-size: 12.5px; color: rgba(244,239,226,.7); }
@@ -750,6 +780,8 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   .pk-pack-body .pk-mark { width: 60px; height: 60px; font-size: 32px; }
   .pk-stamp { font-size: 12px; padding: 4px 8px; }
   .gt-result-cards .pk-card { --hc-w: 96px; }
+  .pk-slot.is-focus { scale: 1.06; translate: 0 -8px; }
+  .pk-caption { font-size: 14px; }
 }
 @media (max-width: 380px) {
   .pk-card { --hc-w: 92px; }
@@ -757,8 +789,9 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pk-pack-wrap.is-floating, .pk-pack-glow, .pk-tear-dot, .pk-back::after, .pk-back-glow, .pk-card.is-charging .pk-tilt,
+  .pk-pack-wrap.is-floating, .pk-pack-glow, .pk-tear-dot, .pk-back::after, .pk-back-glow,
   .pk-card.is-flipped:not(.is-tilting) .pk-holo, .fx-banner span { animation: none !important; }
   .pk-card.is-burning .pk-burn { animation-duration: .01s; }
-  .fx-stake-text, .fx-duel-text, .pk-hint { transition: none; }
+  .fx-stake-text, .fx-duel-text, .pk-hint, .pk-caption, .pk-slot { transition: none; }
+  .pk-skip { display: none; }
 }
