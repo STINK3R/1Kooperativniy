@@ -139,6 +139,11 @@
       const step = now => { left -= (now - prev) * speed; prev = now; if (left <= 0) resolve(); else requestAnimationFrame(step); };
       requestAnimationFrame(step);
     });
+    /**
+     * Пауза для чтения: идёт по реальным часам. В отличие от wait() не
+     * сокращается в режиме «Уменьшить движение» — текст всё равно нужно успеть прочитать.
+     */
+    const hold = ms => new Promise(resolve => setTimeout(resolve, ms));
     const rand = (a, b) => a + Math.random() * (b - a);
     const pickOne = list => list[Math.floor(Math.random() * list.length)];
     let layer = null;
@@ -513,7 +518,7 @@
       pop: () => { noise(.12, .08, 0, 2500, 800, .8); tone(900, 1400, .2, .02, 'sine'); },
       fanfare: () => [[523, 0], [659, .12], [784, .24], [1047, .38], [784, .58], [1047, .7], [1319, .84]].forEach(([f, d]) => { tone(f, f, .42, .06, 'triangle', d); tone(f / 2, f / 2, .42, .03, 'sine', d); }),
     };
-    return {reduce, wait, setSpeed, getSpeed, center, anim, spring, springTo, wobble, burst, implode, ambient, fountain, ring, flash, rays, pillar, confetti, fireworks, shake, buzz, sound, getLayer, rand};
+    return {reduce, wait, hold, setSpeed, getSpeed, center, anim, spring, springTo, wobble, burst, implode, ambient, fountain, ring, flash, rays, pillar, confetti, fireworks, shake, buzz, sound, getLayer, rand};
   })();
 
   const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
@@ -708,7 +713,7 @@
     banner.innerHTML = [...'Легендарная!'].map((ch, i) => `<span style="--i:${i}">${ch}</span>`).join('');
     fx.getLayer().appendChild(banner);
     onCaption?.();
-    await fx.wait(3000);
+    await fx.hold(3000);
     stopRays();
     fx.anim(banner, [{opacity: 1}, {opacity: 0, transform: 'translateX(-50%) translateY(-10px)'}], {duration: 500, easing: EASE_OUT}).finished.then(() => banner.remove());
     fx.anim(dim, [{opacity: 1}, {opacity: 0}], {duration: 700}).finished.then(() => dim.remove());
@@ -873,7 +878,9 @@
    * пока кости крутятся (минимум ~2,5 с), затем finish(итог) показывает оба броска
    * и какой остался. Висит до нажатия (максимум 12 с).
    */
+  let luckOpen = null;
   const luckStart = ({card, anchor}) => {
+    luckOpen?.();
     const el = document.createElement('div');
     el.className = 'fx-luck is-rolling';
     el.setAttribute('role', 'status');
@@ -898,6 +905,11 @@
       await fx.anim(el, [{transform: 'translate(-50%,-100%) scale(1)', opacity: 1}, {transform: 'translate(-50%,-112%) scale(.97)', opacity: 0}], {duration: 700, easing: EASE_OUT}).finished;
       el.remove();
     };
+    // Новая удача убирает прежнюю панель, а не ложится поверх неё
+    let closed = false;
+    const dismiss = () => { closed = true; stopRays?.(); close(); };
+    let stopRays = null;
+    luckOpen = dismiss;
     (async () => {
       // 1) Карта появляется и набирает силу, пока кости крутятся
       await fx.springTo(el, [{transform: 'translate(-50%,-88%) scale(.9)', opacity: 0}, {transform: 'translate(-50%,-100%) scale(1)', opacity: 1}], {duration: 1.2, bounce: .1}).finished;
@@ -926,10 +938,10 @@
         : `<b>Не повезло</b><span>Удача не сработала и на этом этапе потрачена</span>`;
       fx.anim(wait, [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(-8px)'}], {duration: 450, easing: EASE_OUT});
       fx.anim(res, [{opacity: 0, transform: 'translateY(10px)'}, {opacity: 1, transform: 'none'}], {duration: 800, delay: 250, easing: EASE_OUT, fill: 'both'});
-      let stop = null;
+      if (closed) return;
       if (improved) {
         fx.sound.luck();
-        stop = fx.rays(x, y, '#ffd66e', 340);
+        stopRays = fx.rays(x, y, '#ffd66e', 340);
         fx.ring(x, y, '#3ce0a0', 280, {duration: 1300});
         fx.burst(x, y, {count: 46, colors: ['#3ce0a0', '#ffd66e', '#ffffff'], speed: [160, 520], drag: .95, gravity: 140, size: [1.6, 3], life: [1.2, 2]});
         fx.burst(x, y, {count: 14, colors: ['#3ce0a0', '#ffd66e'], kind: 'glow', speed: [30, 110], gravity: -20, size: [6, 12], life: [1.6, 2.4]});
@@ -947,7 +959,8 @@
         rolls.hidden = false;
         const rows = [...rolls.children];
         rows.forEach((row, i) => fx.anim(row, [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 700, delay: 700 + i * 350, easing: EASE_OUT, fill: 'both'}));
-        await fx.wait(1900);
+        await fx.hold(1900);
+        if (closed) return;
         const kept = rows[improved ? 1 : 0];
         rows.forEach(row => row.classList.add(row === kept ? 'is-kept' : 'is-dropped'));
         kept.querySelector('small').insertAdjacentHTML('afterbegin', '<b class="fx-kept">✓</b>');
@@ -956,10 +969,11 @@
       // 3) Висит, пока не нажмут
       el.style.pointerEvents = 'auto';
       el.style.cursor = 'pointer';
-      fx.wait(1500).then(() => hint.classList.add('is-shown'));
-      await Promise.race([fx.wait(12000), new Promise(done => el.addEventListener('click', done, {once: true}))]);
-      stop?.();
-      close();
+      if (closed) return;
+      fx.hold(1500).then(() => hint.classList.add('is-shown'));
+      await Promise.race([fx.hold(12000), new Promise(done => el.addEventListener('click', done, {once: true}))]);
+      if (luckOpen === dismiss) luckOpen = null;
+      if (!closed) dismiss();
     })();
     return {finish: o => give(o || {}), cancel: () => give({cancelled: true})};
   };
@@ -1428,7 +1442,7 @@
         if (!room) {
           const b = banner;
           banner = null;
-          fx.wait(2600).then(() => fx.anim(b, [{opacity: 1}, {opacity: 0}], {duration: 500}).finished).then(() => b.remove());
+          fx.hold(2600).then(() => fx.anim(b, [{opacity: 1}, {opacity: 0}], {duration: 500}).finished).then(() => b.remove());
         }
       }
       await fx.wait(legend ? 900 : 450);
