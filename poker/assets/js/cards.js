@@ -878,6 +878,31 @@
    * пока кости крутятся (минимум ~2,5 с), затем finish(итог) показывает оба броска
    * и какой остался. Висит до нажатия (максимум 12 с).
    */
+  /**
+   * Набор силы картой: дрожание плавно нарастает, пока его не остановят, затем
+   * так же плавно затухает до покоя. Одна непрерывная кривая — никаких рывков.
+   */
+  const charge = el => {
+    if (fx.reduce() || !el) return () => Promise.resolve();
+    const t0 = performance.now();
+    let prev = t0, phase = 0, stopAt = 0, raf = 0, done;
+    const finished = new Promise(r => { done = r; });
+    const step = now => {
+      const dt = (now - prev) / 1000; prev = now;
+      let k = Math.min(1, (now - t0) / 2600);
+      k = k * k * (3 - 2 * k);
+      if (stopAt) k *= Math.max(0, 1 - (now - stopAt) / 420);
+      phase += dt * 2 * Math.PI * (3 + 4 * k);
+      const a = .25 + 2.2 * k;
+      el.style.translate = `${(Math.sin(phase * 1.3) * a * .7 * k).toFixed(2)}px ${(Math.cos(phase * .9) * a * .35 * k).toFixed(2)}px`;
+      el.style.rotate = `${(Math.sin(phase) * a * .7 * k).toFixed(2)}deg`;
+      el.style.scale = (1 + .035 * k).toFixed(4);
+      if (stopAt && now - stopAt >= 420) { el.style.translate = el.style.rotate = el.style.scale = ''; done(); return; }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => { if (!stopAt) stopAt = performance.now(); return finished; };
+  };
   let luckOpen = null;
   const luckStart = ({card, anchor}) => {
     luckOpen?.();
@@ -911,8 +936,10 @@
     let stopRays = null;
     luckOpen = dismiss;
     (async () => {
-      // 1) Карта появляется и набирает силу, пока кости крутятся
-      await fx.springTo(el, [{transform: 'translate(-50%,-88%) scale(.9)', opacity: 0}, {transform: 'translate(-50%,-100%) scale(1)', opacity: 1}], {duration: 1.2, bounce: .1}).finished;
+      // 1) Панель выезжает, и карта сразу начинает набирать силу — одним непрерывным
+      //    движением: без паузы после появления и без сброса в начале каждого цикла.
+      const stopCharge = charge(cardEl);
+      await fx.springTo(el, [{transform: 'translate(-50%,-88%) scale(.9)', opacity: 0}, {transform: 'translate(-50%,-100%) scale(1)', opacity: 1}], {duration: .9, bounce: 0}).finished;
       const [x, y] = fx.center(cardEl);
       const from = performance.now();
       fx.sound.charge(2.4);
@@ -920,11 +947,12 @@
       while (!got || performance.now() - from < 2000) {
         if (fx.reduce()) { await outcome; break; }
         fx.implode(x, y, {count: 16 + loop * 6, colors: RARITY_SPARK[card.rarity] || RARITY_SPARK.common, radius: 170, life: [1, 1.5]});
-        await fx.wobble(cardEl, {duration: 900, amp: [loop ? 1.4 : .3, 2.4 + loop * .4], freq: [3, 8], scale: [1, 1.04]}).finished;
+        await Promise.race([fx.wait(900), outcome.then(() => fx.wait(Math.max(0, 2000 - (performance.now() - from))))]);
         loop += 1;
         if (loop > 12) break;
       }
       const o = got || await outcome;
+      await stopCharge();
       if (o.cancelled) { close(); return; }
       cardEl.classList.add('is-hitstop');
       await fx.wait(320);
@@ -956,7 +984,11 @@
       }
       if (fired && o.first && o.second) {
         rolls.innerHTML = `<div class="fx-roll"><small>1-й бросок</small><span>${dieRow(o.first)}</span></div><div class="fx-roll"><small>Удача</small><span>${dieRow(o.second)}</span></div>`;
+        // Панель растёт вверх — плавно, а не скачком
+        const before = el.getBoundingClientRect().top;
         rolls.hidden = false;
+        const shift = before - el.getBoundingClientRect().top;
+        if (shift) fx.anim(el, [{translate: `0 ${shift}px`}, {translate: '0 0'}], {duration: 650, easing: EASE_OUT, fill: 'none'});
         const rows = [...rolls.children];
         rows.forEach((row, i) => fx.anim(row, [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 700, delay: 700 + i * 350, easing: EASE_OUT, fill: 'both'}));
         await fx.hold(1900);
@@ -1021,13 +1053,14 @@
       if (mineEl) {
         fx.shake(mineEl, 6, 520);
         fx.sound.lose();
-        await fx.wait(900);
+        // Сразу после удара — одно движение: штамп, посерение и уход в одном темпе
+        await fx.wait(380);
         mineEl.classList.add('is-lost-card');
         stamp(mineEl, 'Ушла', 'lost');
         if (otherEl && !fx.reduce()) {
           const [mx, my] = fx.center(mineEl);
           const [ox, oy] = fx.center(otherEl);
-          fx.anim(mineEl, [{transform: 'none', opacity: 1}, {transform: `translate(${(ox - mx) * .3}px, ${(oy - my) * .3}px) rotate(7deg) scale(.92)`, opacity: .55}], {duration: 1400, easing: EASE_IN_OUT});
+          fx.anim(mineEl, [{transform: 'none', opacity: 1}, {transform: `translate(${(ox - mx) * .3}px, ${(oy - my) * .3}px) rotate(7deg) scale(.92)`, opacity: .55}], {duration: 1400, easing: 'cubic-bezier(.45,0,.55,1)'});
         }
       }
     } else if (mineEl) {
@@ -1456,7 +1489,7 @@
         await fx.wait(900);
       } else {
         stamp(bigEl, 'Дубль', 'dup');
-        await fx.wait(500);
+        await fx.wait(150);
         await burn(bigEl);
       }
       stopRays?.();
@@ -1484,7 +1517,7 @@
         const card = cards[els.indexOf(el)];
         await fx.wait(250);
         if (card.is_new) { stamp(el, 'Новая', 'new'); fx.sound.fresh(); }
-        else { stamp(el, 'Дубль', 'dup'); await fx.wait(300); await burn(el, true); }
+        else { stamp(el, 'Дубль', 'dup'); await fx.wait(150); await burn(el, true); }
       }));
     };
 
