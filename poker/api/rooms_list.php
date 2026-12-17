@@ -10,7 +10,7 @@ $stmt = db()->query(
      FROM game_rooms gr
      JOIN users u ON u.id = gr.creator_id
      LEFT JOIN game_players gp ON gp.room_id = gr.id AND gp.left_at IS NULL
-     WHERE gr.status = 'waiting'
+     WHERE gr.status = 'waiting' AND gr.tournament_match_id IS NULL
      GROUP BY gr.id
      ORDER BY gr.created_at DESC
      LIMIT 100"

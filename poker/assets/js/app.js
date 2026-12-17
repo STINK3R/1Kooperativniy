@@ -255,6 +255,87 @@ document.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 300); }, 5200);
   };
 
+  /* Окно «Ваш матч готов»: поверх любой страницы клуба, кроме самого стола матча.
+     Закрыть нельзя — только свернуть в плашку с таймером. */
+  let readyRoom = 0;
+  let readyTimer = 0;
+  let titleTimer = 0;
+  const baseTitle = document.title;
+  const stopReady = () => {
+    window.clearInterval(readyTimer);
+    window.clearInterval(titleTimer);
+    document.title = baseTitle;
+    document.querySelectorAll('.tn-ready, .tn-ready-pill').forEach(el => el.remove());
+    readyRoom = 0;
+  };
+  const beep = () => {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, .18].forEach(at => {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.frequency.value = at ? 988 : 784;
+        gain.gain.setValueAtTime(.0001, ctx.currentTime + at);
+        gain.gain.exponentialRampToValueAtTime(.12, ctx.currentTime + at + .02);
+        gain.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + at + .16);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(ctx.currentTime + at); osc.stop(ctx.currentTime + at + .18);
+      });
+    } catch (_) {}
+  };
+  const showReady = match => {
+    const onThisTable = /\/game\.php$/.test(location.pathname) && new URLSearchParams(location.search).get('room') === String(match.room_id);
+    if (onThisTable || match.status !== 'ready') { stopReady(); return; }
+    if (readyRoom === match.room_id) return;
+    stopReady();
+    readyRoom = match.room_id;
+    const minimizedKey = 'tn-min-' + match.room_id;
+    const initial = s => (String(s || '?').trim()[0] || '?').toUpperCase();
+    const me = document.querySelector('meta[name="pw-user"]')?.content || 'Вы';
+    const overlay = document.createElement('div');
+    overlay.className = 'tn-ready';
+    overlay.setAttribute('role', 'alertdialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Ваш матч готов');
+    overlay.innerHTML = `<div class="tn-ready-card"><span class="tn-ready-stage"></span><b style="font-size:22px">Ваш матч готов</b>
+      <div class="tn-ready-vs"><div><span class="tn-ready-ava is-me"></span><b>Вы</b><small></small></div><i>vs</i><div><span class="tn-ready-ava"></span><b></b><small></small></div></div>
+      <span class="tn-ready-timer">3:00</span><span class="tn-ready-hint">Не пришли вовремя — поражение неявкой</span>
+      <a class="tn-ready-go">К столу</a><button type="button" class="tn-ready-min">Свернуть</button></div>`;
+    overlay.querySelector('.tn-ready-stage').textContent = match.stage + ' · ' + match.title;
+    const sides = overlay.querySelectorAll('.tn-ready-vs > div');
+    sides[0].querySelector('.tn-ready-ava').textContent = initial(me);
+    sides[0].querySelector('small').textContent = me;
+    sides[1].querySelector('.tn-ready-ava').textContent = initial(match.rival?.name);
+    sides[1].querySelector('b').textContent = match.rival?.name || 'Соперник';
+    sides[1].querySelector('small').textContent = 'рейтинг ' + Number(match.rival?.rating || 0).toLocaleString('ru-RU');
+    overlay.querySelector('.tn-ready-go').href = match.url;
+    const pill = document.createElement('a');
+    pill.className = 'tn-ready-pill';
+    pill.href = match.url;
+    pill.innerHTML = 'Матч готов <b>3:00</b><span>К столу</span>';
+    const minimize = () => { sessionStorage.setItem(minimizedKey, '1'); overlay.remove(); document.body.appendChild(pill); };
+    overlay.querySelector('.tn-ready-min').addEventListener('click', minimize);
+    if (sessionStorage.getItem(minimizedKey)) document.body.appendChild(pill);
+    else {
+      document.body.appendChild(overlay);
+      overlay.querySelector('.tn-ready-go').focus();
+      beep();
+      try { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([120, 80, 120]); } catch (_) {}
+    }
+    const deadline = match.deadline ? new Date(match.deadline).getTime() : Date.now() + 180000;
+    const tick = () => {
+      const s = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      const text = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+      const big = overlay.querySelector('.tn-ready-timer');
+      if (big) { big.textContent = text; big.classList.toggle('is-low', s <= 30); }
+      const small = pill.querySelector('b');
+      if (small) small.textContent = text;
+    };
+    tick();
+    readyTimer = window.setInterval(tick, 1000);
+    let flip = false;
+    titleTimer = window.setInterval(() => { flip = !flip; document.title = flip ? '⚔ Ваш матч готов!' : baseTitle; }, 1000);
+  };
+
   const refresh = async () => {
     try {
       const response = await fetch(base + '/api/notification_state.php', {headers:{'Accept':'application/json'},cache:'no-store'});
@@ -288,8 +369,10 @@ document.addEventListener('DOMContentLoaded', () => {
         tournamentCard.classList.toggle('is-soon', Number(data.tournament?.live || 0) === 0 && Number(data.tournament?.soon || 0) > 0);
       }
 
+      if (data.match) showReady(data.match); else if (readyRoom) stopReady();
+
       const newestId = Number(data.latest?.id || 0);
-      if (newestId > lastNotificationId && count > lastCount) {
+      if (newestId > lastNotificationId && count > lastCount && data.latest?.type !== 'tournament_match') {
         showToast(data.latest?.title, data.latest?.message, data.latest?.url || '', data.latest?.type || '');
       }
       if (newestId > lastNotificationId) lastNotificationId = newestId;

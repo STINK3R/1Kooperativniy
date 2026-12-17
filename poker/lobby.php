@@ -10,11 +10,11 @@ $tasks = daily_tasks_for_user((int)$user['id']);
 $taskDone = count(array_filter($tasks, static fn(array $task): bool => $task['completed']));
 $taskReady = count(array_filter($tasks, static fn(array $task): bool => $task['completed'] && !$task['claimed']));
 $tournamentAlerts = tournament_alert_state();
-$tournamentNoticeCount = unread_notification_count((int)$user['id'], ['tournament_soon','tournament_live']);
+$tournamentNoticeCount = unread_notification_count((int)$user['id'], ['tournament_soon','tournament_live','tournament_checkin','tournament_match','tournament_result','tournament_cancel']);
 $missionNoticeCount = $taskReady;
 $leagueNoticeCount = unread_notification_count((int)$user['id'], ['league_reward']);
 $league = league_info((int)$user['rating']);
-$tournament = db()->query("SELECT t.*,(SELECT COUNT(*) FROM tournament_entries te WHERE te.tournament_id=t.id) joined FROM tournaments t WHERE t.status IN ('scheduled','registration','running') AND t.is_featured=1 ORDER BY CASE WHEN t.status='running' THEN 0 ELSE 1 END,t.starts_at LIMIT 1")->fetch();
+$tRow = tournament_lobby_row(db(), $user);
 $showTutorial = (int)($user['tutorial_seen'] ?? 1) === 0;
 
 if ($activeRoom && $activeRoom['status'] === 'playing') {
@@ -39,7 +39,11 @@ $tournamentStatus = $tournamentAlerts['live'] > 0 ? 'live' : ($tournamentAlerts[
     <?php if ($activeRoom): ?>
         <div class="cl-active-room">
             <span class="cl-row-icon is-gold"><?= game_icon('table') ?></span>
+            <?php if (!empty($activeRoom['tournament_match_id'])): ?>
+            <div class="cl-row-main"><b>Ваш турнирный матч</b><small><?= e($activeRoom['name']) ?> · соперник ждёт за столом</small></div>
+            <?php else: ?>
             <div class="cl-row-main"><b>Вы за столом «<?= e($activeRoom['name']) ?>»</b><small><?= (int)($activeRoom['total_rounds'] ?? 12) ?> раундов · ждём игроков</small></div>
+            <?php endif; ?>
             <a class="cl-btn is-primary is-sm" href="<?= e(app_url('/game.php?room=' . (int)$activeRoom['id'])) ?>">Вернуться</a>
         </div>
     <?php endif; ?>
@@ -71,13 +75,13 @@ $tournamentStatus = $tournamentAlerts['live'] > 0 ? 'live' : ($tournamentAlerts[
                         </span>
                         <?php if ($missionNoticeCount > 0): ?><span class="feature-notice-badge"><?= min(99, $missionNoticeCount) ?></span><?php endif; ?>
                     </a>
-                    <a class="cl-row" href="<?= e(app_url('/tournaments.php')) ?>" data-feature-notice="tournament">
-                        <span class="cl-row-icon"><?= game_icon('trophy') ?></span>
+                    <a class="cl-row<?= $tRow['hot'] ? ' is-hot' : '' ?>" href="<?= e(app_url($tRow['url'])) ?>" data-feature-notice="tournament">
+                        <span class="cl-row-icon<?= $tRow['hot'] ? ' is-gold' : '' ?>"><?= game_icon('trophy') ?></span>
                         <span class="cl-row-main">
-                            <b><?= $tournament ? e((string)($tournament['title'] ?? $tournament['name'] ?? 'Турнир')) : 'Турниры' ?></b>
-                            <small><?php if ($tournament): ?><?= (string)($tournament['status'] ?? '') === 'running' ? 'Идёт сейчас' : 'Старт ' . e(date('d.m в H:i', strtotime((string)($tournament['starts_at'] ?? 'now')))) ?> · приз <?= number_format((int)($tournament['prize_coins'] ?? 0), 0, ',', ' ') ?><?php else: ?>Новых турниров пока нет<?php endif; ?></small>
+                            <b><?= e((string)$tRow['title']) ?></b>
+                            <small><?= e((string)$tRow['sub']) ?></small>
                         </span>
-                        <?php if ($tournamentStatus === 'live'): ?><span class="cl-tag is-live">LIVE</span><?php elseif ($tournamentStatus === 'soon'): ?><span class="cl-tag is-gold">Скоро</span><?php endif; ?>
+                        <?php if ($tRow['tag'] !== ''): ?><span class="cl-tag is-<?= e($tRow['tag']) ?>"><?= e($tRow['tag_text']) ?></span><?php endif; ?>
                         <?php if ($tournamentNoticeCount > 0): ?><span class="feature-notice-badge"><?= min(99, $tournamentNoticeCount) ?></span><?php endif; ?>
                     </a>
                     <a class="cl-row" href="<?= e(app_url('/leagues.php')) ?>" data-feature-notice="leagues">

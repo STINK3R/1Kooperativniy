@@ -85,6 +85,7 @@ function render_header(string $title, string $active = ''): void
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#070b0a">
     <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
+    <?php if ($user): ?><meta name="pw-user" content="<?= e((string)$user['username']) ?>"><?php endif; ?>
     <title><?= e($title) ?> — <?= e($appName) ?></title>
     <link rel="icon" href="<?= e(app_url('/favicon.ico')) ?>?v=<?= e(asset_version()) ?>" sizes="any">
     <link rel="icon" type="image/svg+xml" href="<?= e(app_url('/assets/favicon.svg')) ?>?v=<?= e(asset_version()) ?>">
@@ -193,6 +194,7 @@ function render_table_header(string $title): void
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#06120d">
     <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
+    <?php $pwUser = current_user(); if ($pwUser): ?><meta name="pw-user" content="<?= e((string)$pwUser['username']) ?>"><?php endif; ?>
     <title><?= e($title) ?> — <?= e($appName) ?></title>
     <link rel="icon" href="<?= e(app_url('/favicon.ico')) ?>?v=<?= e(asset_version()) ?>" sizes="any">
     <link rel="icon" type="image/svg+xml" href="<?= e(app_url('/assets/favicon.svg')) ?>?v=<?= e(asset_version()) ?>">

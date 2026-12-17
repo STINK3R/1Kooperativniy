@@ -158,3 +158,50 @@ def api_poker_update_player(player_id):
         return _unavailable(e)
     finally:
         conn.close()
+
+
+# ── Tournaments ─────────────────────────────────────────────────────────────
+# The game owns the tournament logic (refunds, prizes, bracket); these routes
+# only pass the admin's request to it over the signed bridge.
+
+def _admin_name() -> str:
+    from flask import g
+    payload = getattr(g, 'admin_payload', None) or {}
+    return str(payload.get('u') or 'Администратор')[:80]
+
+
+def _bridge(op: str, data: dict | None = None):
+    from ..poker_bridge import call, PokerBridgeError
+    try:
+        status, result = call(op, data, _admin_name())
+    except PokerBridgeError as e:
+        return jsonify({"error": str(e)}), e.status
+    if status >= 400 and 'error' not in result:
+        result = {"error": "Сервер игры ответил с ошибкой"}
+    return jsonify(result), status
+
+
+@bp.route("/api/admin/poker/tournaments")
+def api_poker_tournaments():
+    return _bridge('list')
+
+
+@bp.route("/api/admin/poker/tournaments/<int:tournament_id>")
+def api_poker_tournament(tournament_id):
+    return _bridge('detail', {'id': tournament_id})
+
+
+@bp.route("/api/admin/poker/tournaments", methods=["POST"])
+def api_poker_tournament_save():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Неверный запрос"}), 400
+    return _bridge('save', data)
+
+
+@bp.route("/api/admin/poker/tournaments/action", methods=["POST"])
+def api_poker_tournament_action():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get('action'), str):
+        return jsonify({"error": "Неверный запрос"}), 400
+    return _bridge('action', data)

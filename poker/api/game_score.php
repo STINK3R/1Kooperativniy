@@ -36,7 +36,7 @@ try {
     $stmt=$pdo->prepare('INSERT INTO game_round_scores (room_id,round_no,user_id,combination_key,combination_name,points,dice_json,rolls_used,stage_key,result_mode) VALUES (?,?,?,?,?,?,?,?,?,?)');
     $stmt->execute([$roomId,(int)$room['current_round'],(int)$user['id'],$categoryKey,(string)$combo['name'],(int)$combo['points'],json_encode($dice),(int)$turn['rolls_used'],$stage,$resultMode]);
     $pdo->prepare("UPDATE game_turns SET status='scored',combination_key=?,combination_name=?,points=? WHERE id=?")->execute([$categoryKey,(string)$combo['name'],(int)$combo['points'],(int)$turn['id']]);
-    $pdo->prepare('UPDATE game_players SET total_score=total_score+? WHERE room_id=? AND user_id=?')->execute([(int)$combo['points'],$roomId,(int)$user['id']]);
+    if(score_counts_to_total($stage)) $pdo->prepare('UPDATE game_players SET total_score=total_score+? WHERE room_id=? AND user_id=?')->execute([(int)$combo['points'],$roomId,(int)$user['id']]);
     advance_game($pdo,$room);
     $pdo->commit();
     json_response(['ok'=>true,'combination'=>$combo,'result_mode'=>$resultMode]);

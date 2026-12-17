@@ -14,13 +14,18 @@ if (!$room) {
 $stmt = db()->prepare('SELECT 1 FROM game_players WHERE room_id = ? AND user_id = ? AND left_at IS NULL');
 $stmt->execute([$roomId, (int)$user['id']]);
 if (!$stmt->fetchColumn()) {
+    $tMatch = !empty($room['tournament_match_id']) ? room_tournament_match(db(), $room) : null;
+    if ($tMatch && in_array((int)$user['id'], [(int)$tMatch['player1_id'], (int)$tMatch['player2_id']], true)) {
+        redirect('/tournament.php?id=' . (int)$tMatch['tournament_id']);
+    }
     flash('error', 'Вы не участвуете в этой партии.');
     redirect('/lobby.php');
 }
+$tState = !empty($room['tournament_match_id']) ? tournament_room_state(db(), $room, (int)$user['id']) : null;
 
 $league = league_info((int)$user['rating']);
 $userInitial = mb_strtoupper(mb_substr((string)$user['username'], 0, 1));
-$visualTimerSeconds = setting_int('game_turn_seconds', 60, 10, 120);
+$visualTimerSeconds = game_turn_seconds($room);
 $tableMusicEnabled = setting('table_music_enabled','1') === '1';
 $tableMusicVolume = setting_int('table_music_volume',22,0,100);
 $totalRounds=room_effective_total_rounds($room);
@@ -43,15 +48,24 @@ $isCreator = (int)$room['creator_id'] === (int)$user['id'];
     data-table-music-volume="<?= $tableMusicVolume ?>"
     data-max-players="<?= $maxPlayers ?>"
 >
-    <header class="gt-bar">
-        <button id="leaveRoom" class="gt-bar-leave" type="button" title="Покинуть стол"><?= game_icon('logout') ?><span>Выйти</span></button>
+    <header class="gt-bar<?= $tState ? ' is-tournament' : '' ?>">
+        <button id="leaveRoom" class="gt-bar-leave" type="button" title="<?= $tState ? 'Сдаться' : 'Покинуть стол' ?>"><?= game_icon($tState ? 'warning' : 'logout') ?><span><?= $tState ? 'Сдаться' : 'Выйти' ?></span></button>
         <div class="gt-bar-title">
-            <b id="roomName"><?= e((string)$room['name']) ?></b>
+            <b id="roomName"><?= e($tState ? (string)$tState['title'] : (string)$room['name']) ?></b>
+            <?php if ($tState): ?>
+            <a class="gt-bar-meta gt-bar-tn" href="<?= e($tState['url']) ?>" title="Открыть сетку турнира">
+                <span class="gt-tn-badge"><?= game_icon('trophy') ?><b id="tnStage"><?= e($tState['stage']) ?></b></span>
+                <span id="tnSeries"<?= $tState['best_of'] === 3 ? '' : ' hidden' ?>>Счёт <b><?= (int)$tState['wins_me'] ?>:<?= (int)$tState['wins_rival'] ?></b></span>
+                <span class="gt-tn-title">к сетке</span>
+                <b id="potValue" hidden></b><span id="activePlayersCount" hidden></span>
+            </a>
+            <?php else: ?>
             <span class="gt-bar-meta">
                 <span title="Ставка"><?= game_icon('coins') ?><?= number_format((int)$room['entry_fee'], 0, ',', ' ') ?></span>
                 <span title="Банк стола">Банк <b id="potValue">—</b></span>
                 <span>Места <b><span id="activePlayersCount">—</span>/<?= $maxPlayers ?></b></span>
             </span>
+            <?php endif; ?>
         </div>
         <div class="gt-bar-round" aria-live="polite">
             <small id="stageName"><?= e($formatLabel) ?></small>
@@ -135,11 +149,16 @@ $isCreator = (int)$room['creator_id'] === (int)$user['id'];
                     <b id="waitingTitle">Ожидаем игроков</b>
                     <p id="waitingText">Для старта требуется минимум два участника.</p>
                     <div class="gt-waiting-actions">
+                        <?php if ($tState): ?>
+                            <span class="gt-tn-countdown" id="tnCountdown" hidden></span>
+                            <button id="waitingLeaveRoom" class="gt-btn gt-btn-text" type="button">Сдаться</button>
+                        <?php else: ?>
                         <?php if ($isCreator): ?>
                             <button id="startGame" class="gt-btn gt-btn-roll" type="button" <?= $room['status'] !== 'waiting' ? 'hidden' : '' ?>>Начать игру</button>
                         <?php endif; ?>
                         <button id="inviteFriendButton" class="gt-btn gt-btn-ghost" type="button"><?= game_icon('friends') ?><span>Пригласить друга</span></button>
                         <button id="waitingLeaveRoom" class="gt-btn gt-btn-text" type="button">Выйти из стола</button>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
@@ -221,7 +240,7 @@ $isCreator = (int)$room['creator_id'] === (int)$user['id'];
         <p id="resultText"></p>
         <div id="resultStandings" class="gt-result-standings"></div>
         <div id="resultCards" class="gt-result-cards" hidden></div>
-        <a class="gt-btn gt-btn-roll gt-btn-wide" href="<?= e(app_url('/lobby.php')) ?>">В лобби</a>
+        <a id="resultPrimary" class="gt-btn gt-btn-roll gt-btn-wide" href="<?= e($tState ? $tState['url'] : app_url('/lobby.php')) ?>"><?= $tState ? 'К сетке' : 'В лобби' ?></a>
     </div>
 </div>
 

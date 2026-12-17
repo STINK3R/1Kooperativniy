@@ -2,69 +2,130 @@
 declare(strict_types=1);
 require __DIR__ . '/includes/bootstrap.php';
 require __DIR__ . '/includes/layout.php';
-$user=require_auth();
+$user = require_auth();
+$pdo = db();
+try { tournaments_tick(); } catch (Throwable $ignored) {}
 sync_user_notifications((int)$user['id']);
-mark_notifications_read((int)$user['id'], ['tournament_soon','tournament_live']);
-sync_tournament_statuses();
-$error='';
-if($_SERVER['REQUEST_METHOD']==='POST'){
-    try{
-        verify_csrf($_POST['csrf']??null);
-        $id=(int)($_POST['tournament_id']??0);$pdo=db();$pdo->beginTransaction();
-        $stmt=$pdo->prepare("SELECT t.*,(SELECT COUNT(*) FROM tournament_entries te WHERE te.tournament_id=t.id) joined,EXISTS(SELECT 1 FROM tournament_entries own WHERE own.tournament_id=t.id AND own.user_id=?) registered FROM tournaments t WHERE t.id=? FOR UPDATE");
-        $stmt->execute([(int)$user['id'],$id]);$t=$stmt->fetch();
-        if(!$t||!in_array($t['status'],['scheduled','registration'],true)||strtotime((string)$t['starts_at'])<=time())throw new RuntimeException('Регистрация на турнир закрыта.');
-        if(($t['registration_opens_at'] ?? null)&&strtotime((string)($t['registration_opens_at'] ?? null))>time())throw new RuntimeException('Регистрация ещё не открыта.');
-        if((int)$t['registered']===1)throw new RuntimeException('Вы уже зарегистрированы на этот турнир.');
-        if((int)$t['joined']>=(int)$t['max_players'])throw new RuntimeException('Все места уже заняты.');
-        if((int)$user['rating']<(int)$t['min_rating'])throw new RuntimeException('Недостаточно рейтинга для участия.');
-        $wallet=$pdo->prepare('SELECT coins FROM users WHERE id=? FOR UPDATE');$wallet->execute([(int)$user['id']]);
-        if((int)$wallet->fetchColumn()<(int)$t['entry_fee'])throw new RuntimeException('Недостаточно монет для взноса.');
-        $pdo->prepare('INSERT INTO tournament_entries (tournament_id,user_id) VALUES (?,?)')->execute([$id,(int)$user['id']]);
-        if((int)$t['entry_fee']>0)$pdo->prepare('UPDATE users SET coins=coins-? WHERE id=?')->execute([(int)$t['entry_fee'],(int)$user['id']]);
-        $pdo->commit();flash('success','Вы зарегистрированы на турнир.');redirect('/tournaments.php');
-    }catch(Throwable $e){if(isset($pdo)&&$pdo instanceof PDO&&$pdo->inTransaction())$pdo->rollBack();$error=public_error_message($e);}
-}
-$stmt=db()->prepare("SELECT t.*,(SELECT COUNT(*) FROM tournament_entries te WHERE te.tournament_id=t.id) joined,EXISTS(SELECT 1 FROM tournament_entries me WHERE me.tournament_id=t.id AND me.user_id=?) registered FROM tournaments t WHERE t.status IN ('scheduled','registration','running') ORDER BY CASE WHEN t.status='running' THEN 0 ELSE 1 END,t.starts_at LIMIT 30");
-$stmt->execute([(int)$user['id']]);$tournaments=$stmt->fetchAll();
-$alert=tournament_alert_state();
-render_header('Турниры','tournaments');
+mark_notifications_read((int)$user['id'], ['tournament_soon', 'tournament_live', 'tournament_cancel']);
+$uid = (int)$user['id'];
+
+$tabs = [
+    'soon' => ['Скоро', "SELECT * FROM tournaments WHERE format='cup' AND status IN ('announced','registration','checkin') ORDER BY starts_at LIMIT 30"],
+    'live' => ['Идут', "SELECT * FROM tournaments WHERE status='running' ORDER BY started_at DESC LIMIT 30"],
+    'mine' => ['Мои', "SELECT t.* FROM tournaments t JOIN tournament_entries e ON e.tournament_id=t.id AND e.user_id=$uid WHERE e.status NOT IN ('withdrawn','refunded','no_checkin') ORDER BY FIELD(t.status,'running','checkin','registration','announced','finished','cancelled'), t.starts_at DESC LIMIT 30"],
+    'archive' => ['Архив', "SELECT * FROM tournaments WHERE status='finished' OR (status='cancelled' AND format='cup' AND bracket_size>0) ORDER BY COALESCE(finished_at,starts_at) DESC LIMIT 30"],
+];
+$counts = [];
+foreach ($tabs as $key => [$label, $sql]) $counts[$key] = count($pdo->query($sql)->fetchAll(PDO::FETCH_COLUMN));
+$tab = (string)($_GET['tab'] ?? '');
+if (!isset($tabs[$tab])) $tab = $counts['mine'] > 0 && $pdo->query("SELECT COUNT(*) FROM tournament_entries e JOIN tournaments t ON t.id=e.tournament_id WHERE e.user_id=$uid AND t.status IN ('registration','checkin','running') AND e.status IN ('registered','checked_in','playing')")->fetchColumn() > 0 ? 'mine' : ($counts['soon'] > 0 || $counts['live'] === 0 ? 'soon' : 'live');
+$cards = array_map(static fn(array $t): array => tournament_card($pdo, $t, $user), $pdo->query($tabs[$tab][1])->fetchAll());
+
+// Быстрые турниры: открытые очереди и набранные, где я участвую
+$sitgo = array_map(static fn(array $t): array => tournament_card($pdo, $t, $user),
+    $pdo->query("SELECT t.* FROM tournaments t WHERE t.format='sitgo' AND (t.status='registration' OR (t.status='checkin' AND EXISTS (SELECT 1 FROM tournament_entries e WHERE e.tournament_id=t.id AND e.user_id=$uid AND e.status='checked_in'))) ORDER BY t.max_players, t.id LIMIT 6")->fetchAll());
+$readyMatch = tournament_ready_match_for_user($pdo, $uid);
+
+render_header('Турниры', 'tournaments');
+$fmt = static fn(int $n): string => number_format($n, 0, ',', ' ');
 ?>
+<div data-tournaments-page>
 <header class="cl-head">
     <div>
         <h1>Турниры</h1>
-        <p class="cl-head-desc">Взнос в монетах, призовой фонд — победителям. Перед стартом придёт уведомление.</p>
+        <p class="cl-head-desc">Сетка на выбывание, матчи 1 на 1. Призы начисляются сразу, как только место определено.</p>
     </div>
-    <?php if ($alert['live'] || $alert['soon']): ?><div class="cl-head-actions"><?php if($alert['live']): ?><span class="cl-tag is-live">Идёт: <?= (int)$alert['live'] ?></span><?php endif; ?><?php if($alert['soon']): ?><span class="cl-tag is-gold">Скоро: <?= (int)$alert['soon'] ?></span><?php endif; ?></div><?php endif; ?>
 </header>
-<?php if($error):?><div class="cl-alert is-error" style="margin-bottom:16px"><?= e($error) ?></div><?php endif;?>
-<?php if(!$tournaments):?>
-    <div class="cl-card"><div class="cl-empty"><?= game_icon('trophy') ?><b>Ближайших турниров нет</b><small>Когда появится новый, вы получите уведомление.</small></div></div>
-<?php else: ?>
-<div class="cl-grid" style="--min:300px">
-<?php foreach($tournaments as $t):
-    $startTs=strtotime((string)$t['starts_at'])?:0;$lead=max(5,(int)($t['notify_before_minutes'] ?? 60));$isLive=$t['status']==='running';$isSoon=!$isLive&&$startTs>=time()&&$startTs<=time()+$lead*60;$registrationNotOpen=($t['registration_opens_at'] ?? null)&&strtotime((string)($t['registration_opens_at'] ?? null))>time();
-    $needRating=(int)$user['rating']<(int)$t['min_rating'];
-?>
-<article class="cl-event <?= $isLive?'is-live':($isSoon?'is-soon':'') ?>" style="--accent:<?= e(safe_nickname_color((string)($t['accent_color'] ?? '#DDBA68'))) ?>">
-    <div class="cl-event-top"><span><?= game_icon('calendar') ?> <?= date('d.m · H:i',$startTs) ?></span><?php if($isLive): ?><span class="cl-tag is-live">Идёт</span><?php elseif($isSoon): ?><span class="cl-tag is-gold">Скоро</span><?php elseif((int)$t['registered']===1): ?><span class="cl-tag is-green">Вы участвуете</span><?php endif; ?></div>
-    <div><h2><?= e((string)($t['title'] ?? $t['name'] ?? 'Турнир')) ?></h2><?php if((string)($t['description'] ?? '')!==''): ?><p style="margin-top:4px"><?= e((string)$t['description']) ?></p><?php endif; ?></div>
-    <?php if(!$isLive): ?><div class="cl-event-timer">до старта <b data-tournament-start="<?= e((string)$t['starts_at']) ?>">…</b></div><?php endif; ?>
-    <div class="cl-event-stats">
-        <span><small>Участники</small><b><?= (int)$t['joined'] ?> / <?= (int)$t['max_players'] ?></b></span>
-        <span><small>Взнос</small><b><?= (int)$t['entry_fee']>0?number_format((int)$t['entry_fee'],0,',',' '):'бесплатно' ?></b></span>
-        <span><small>Приз</small><b><?= number_format((int)$t['prize_coins'],0,',',' ') ?><?php if((int)($t['reward_dice'] ?? 0)>0): ?> + <?= (int)$t['reward_dice'] ?> костей<?php endif; ?></b></span>
+
+<?php if ($readyMatch): ?>
+<a class="tn-callout <?= $readyMatch['status'] === 'ready' ? 'is-ready' : '' ?>" href="<?= e($readyMatch['url']) ?>">
+    <span class="tn-callout-icon"><?= game_icon('table') ?></span>
+    <span class="tn-callout-text"><b><?= $readyMatch['status'] === 'ready' ? 'Ваш матч готов' : 'Ваш матч идёт' ?></b><small><?= e($readyMatch['stage']) ?> против <?= e($readyMatch['rival']['name']) ?> · <?= e($readyMatch['title']) ?></small></span>
+    <span class="cl-btn is-primary is-sm">К столу</span>
+</a>
+<?php endif; ?>
+
+<?php if ($sitgo): ?>
+<section class="tn-quick" aria-label="Быстрые турниры">
+    <div class="cl-section-title"><h2>Быстрые турниры <small>старт, как только соберутся все</small></h2></div>
+    <div class="tn-quick-row">
+    <?php foreach ($sitgo as $c): $t = $c['t']; $max = (int)$t['max_players']; $mine = in_array($c['entry']['status'] ?? '', ['registered', 'checked_in'], true); ?>
+        <article class="tn-quick-card<?= $mine ? ' is-mine' : '' ?>" style="--accent:<?= e(safe_nickname_color((string)$t['accent_color'])) ?>">
+            <a class="tn-quick-head" href="<?= e(app_url('/tournament.php?id=' . (int)$t['id'])) ?>">
+                <b><?= e((string)$t['title']) ?></b>
+                <span class="tn-pool"><?= game_icon('coins') ?><?= $fmt($c['pool']) ?></span>
+            </a>
+            <div class="tn-seats" aria-label="<?= (int)$c['taken'] ?> из <?= $max ?> мест">
+                <?php for ($i = 0; $i < $max; $i++): ?><i class="<?= $i < $c['taken'] ? 'is-on' : '' ?>"></i><?php endfor; ?>
+            </div>
+            <small class="cl-muted"><?php if ($t['status'] === 'checkin'): ?>Все на месте · старт через минуту<?php else: ?><?= (int)$c['taken'] ?> из <?= $max ?> · ждём ещё <?= max(0, $max - (int)$c['taken']) ?><?php endif; ?></small>
+            <?php if ($c['button']['kind'] === 'register'): ?>
+                <button class="cl-btn is-primary is-block" type="button" data-t-action="register" data-t-id="<?= (int)$t['id'] ?>"><?= e($c['button']['label']) ?></button>
+            <?php elseif ($c['can_leave']): ?>
+                <button class="cl-btn is-block" type="button" data-t-action="unregister" data-t-id="<?= (int)$t['id'] ?>" data-t-confirm="Выйти из очереди? Взнос вернётся.">Вы в очереди · выйти</button>
+            <?php else: ?>
+                <a class="cl-btn is-block" href="<?= e(app_url('/tournament.php?id=' . (int)$t['id'])) ?>"><?= e($c['button']['label']) ?></a>
+            <?php endif; ?>
+        </article>
+    <?php endforeach; ?>
     </div>
-    <?php if((int)$t['registered']===1):?><span class="cl-btn is-block is-done">Вы зарегистрированы</span>
-    <?php elseif($isLive):?><span class="cl-btn is-block" aria-disabled="true">Регистрация закрыта</span>
-    <?php elseif($registrationNotOpen):?><span class="cl-btn is-block" aria-disabled="true">Регистрация с <?= e(date('d.m H:i',strtotime((string)($t['registration_opens_at'] ?? null)))) ?></span>
-    <?php elseif($needRating):?><span class="cl-btn is-block" aria-disabled="true">Нужно <?= (int)$t['min_rating'] ?> рейтинга</span>
-    <?php else:?><form method="post"><?= csrf_field() ?><input type="hidden" name="tournament_id" value="<?= (int)$t['id'] ?>"><button class="cl-btn is-primary is-block">Участвовать<?= (int)$t['entry_fee']>0?' за '.number_format((int)$t['entry_fee'],0,',',' '):'' ?></button></form><?php endif;?>
-</article>
-<?php endforeach;?>
+</section>
+<?php endif; ?>
+
+<nav class="cl-tabs tn-tabs" aria-label="Турниры">
+    <?php foreach ($tabs as $key => [$label]): ?>
+        <a class="<?= $tab === $key ? 'is-active' : '' ?>" href="<?= e(app_url('/tournaments.php?tab=' . $key)) ?>"<?= $tab === $key ? ' aria-current="page"' : '' ?>><?= e($label) ?><?php if ($counts[$key] > 0): ?> <small><?= $counts[$key] ?></small><?php endif; ?></a>
+    <?php endforeach; ?>
+</nav>
+
+<?php if (!$cards): ?>
+    <div class="cl-card"><div class="cl-empty"><?= game_icon('trophy') ?>
+        <b><?= ['soon' => 'Ближайших Кубков пока нет', 'live' => 'Сейчас ничего не идёт', 'mine' => 'Вы ещё не играли в турнирах', 'archive' => 'Архив пуст'][$tab] ?></b>
+        <small><?= $tab === 'soon' ? 'Анонс нового Кубка придёт уведомлением. А пока — быстрый турнир выше.' : 'Загляните во вкладку «Скоро».' ?></small></div></div>
+<?php else: ?>
+<div class="tn-grid">
+<?php foreach ($cards as $c): $t = $c['t']; $status = (string)$t['status']; $kind = $c['button']['kind']; $url = app_url('/tournament.php?id=' . (int)$t['id']); ?>
+    <article class="tn-card is-<?= e($status) ?>" style="--accent:<?= e(safe_nickname_color((string)$t['accent_color'])) ?>">
+        <a class="tn-card-head" href="<?= e($url) ?>">
+            <span class="tn-card-badge"><?= game_icon('trophy') ?></span>
+            <span class="tn-card-title"><b><?= e((string)$t['title']) ?></b><small><?= e(tournament_format_label((string)$t['format'])) ?> · <?= e($c['when']) ?></small></span>
+            <?php if ($status === 'running'): ?><span class="cl-tag is-live">LIVE</span>
+            <?php elseif ($status === 'checkin'): ?><span class="cl-tag is-gold">Отметка</span>
+            <?php elseif ($status === 'cancelled'): ?><span class="cl-tag is-red">Отменён</span><?php endif; ?>
+        </a>
+        <?php if ((string)$t['description'] !== ''): ?><p class="tn-card-desc"><?= e((string)$t['description']) ?></p><?php endif; ?>
+        <div class="tn-card-pool">
+            <small><?= $status === 'finished' ? 'Разыграно' : 'Призовой фонд' ?></small>
+            <b><?= game_icon('coins') ?><?= $fmt($c['pool']) ?></b>
+            <?php if ((int)$t['reward_dice'] > 0): ?><span class="tn-dice">+<?= (int)$t['reward_dice'] ?> костей</span><?php endif; ?>
+        </div>
+        <?php if ($c['champion']): ?><div class="tn-card-champ"><?= game_icon('crown') ?> Чемпион: <b><?= e($c['champion']) ?></b></div><?php endif; ?>
+        <div class="tn-card-stats">
+            <span><small>Места</small><b><?= (int)($status === 'finished' ? $t['players_count'] : $c['taken']) ?> / <?= (int)$t['max_players'] ?></b></span>
+            <span><small>Взнос</small><b><?= (int)$t['entry_fee'] > 0 ? $fmt((int)$t['entry_fee']) : 'бесплатно' ?></b></span>
+            <?php if ($c['countdown']): ?><span><small>До старта</small><b data-countdown="<?= e(date(DATE_ATOM, $c['starts_ts'])) ?>">…</b></span>
+            <?php else: ?><span><small>Матч</small><b><?= (int)$t['match_rounds'] ?> раундов</b></span><?php endif; ?>
+        </div>
+        <div class="tn-card-actions">
+            <?php if ($kind === 'register'): ?>
+                <button class="cl-btn is-primary is-block" type="button" data-t-action="register" data-t-id="<?= (int)$t['id'] ?>"><?= e($c['button']['label']) ?></button>
+            <?php elseif ($kind === 'checkin'): ?>
+                <button class="cl-btn is-primary is-block" type="button" data-t-action="checkin" data-t-id="<?= (int)$t['id'] ?>">Отметиться</button>
+            <?php elseif ($kind === 'registered'): ?>
+                <span class="cl-btn is-block is-done"><?= e($c['button']['label']) ?></span>
+            <?php elseif ($kind === 'in'): ?>
+                <a class="cl-btn is-primary is-block" href="<?= e($url) ?>">Вы в турнире</a>
+            <?php elseif (in_array($kind, ['full', 'rating', 'soon'], true)): ?>
+                <span class="cl-btn is-block" aria-disabled="true"><?= e($c['button']['label']) ?></span>
+            <?php else: ?>
+                <a class="cl-btn is-block" href="<?= e($url) ?>"><?= e($c['button']['label']) ?></a>
+            <?php endif; ?>
+            <?php if ($c['can_leave']): ?><button class="cl-btn is-ghost is-sm" type="button" data-t-action="unregister" data-t-id="<?= (int)$t['id'] ?>" data-t-confirm="Отменить запись? Взнос вернётся полностью.">Отменить запись</button><?php endif; ?>
+        </div>
+    </article>
+<?php endforeach; ?>
 </div>
 <?php endif; ?>
-<script>
-(() => { const update=()=>document.querySelectorAll('[data-tournament-start]').forEach(el=>{const left=new Date(el.dataset.tournamentStart.replace(' ','T')).getTime()-Date.now();if(left<=0){el.textContent='стартует';return;}const d=Math.floor(left/86400000),h=Math.floor(left%86400000/3600000),m=Math.floor(left%3600000/60000),sec=Math.floor(left%60000/1000);el.textContent=(d?d+' д ':'')+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0');});update();setInterval(update,1000);})();
-</script>
+</div>
+<script src="<?= e(app_url('/assets/js/tournaments.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <?php render_footer(); ?>

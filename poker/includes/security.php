@@ -148,7 +148,7 @@ function maintenance_exempt_request(): bool
     $script = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
     if (in_array($script,['install.php','cron.php','login.php','logout.php'],true)) return true;
     $path = str_replace('\\','/',(string)($_SERVER['SCRIPT_NAME'] ?? ''));
-    return strpos($path,'/payment/') !== false || strpos($path,'/admin/') !== false;
+    return strpos($path,'/payment/') !== false || strpos($path,'/admin/') !== false || defined('POKER_INTERNAL_API');
 }
 
 function enforce_maintenance_mode(): void
@@ -256,6 +256,9 @@ function run_scheduled_maintenance(bool $force = false): array
                 } catch (Throwable $ignored) {}
             }
         } catch (Throwable $ignored) {}
+    }
+    if (function_exists('tournaments_tick')) {
+        try { $tick = tournaments_tick(true); $result['tournament_steps'] = (int)($tick['steps'] ?? 0); } catch (Throwable $e) { $result['tournament_steps'] = -1; error_log('tournaments_tick: '.$e->getMessage()); }
     }
     try {
         $result['expired_invites'] = (int)$pdo->exec("UPDATE room_invitations SET status='expired',responded_at=COALESCE(responded_at,NOW()) WHERE status='pending' AND expires_at<NOW()");

@@ -297,40 +297,6 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             else $pdo->prepare('INSERT INTO league_definitions (league_key,name,short_name,min_rating,icon,css_class,reward_coins,reward_dice,reward_xp,sort_order,is_active) VALUES (?,?,?,?,?,?,?,?,?,?,?)')->execute([$key,$name,$short,$min,$icon,$css,$coins,$dice,$xp,$sort,$active]);
             league_definitions($pdo,true);flash('success','Лига сохранена.');redirect(admin_url('leagues'));
         }
-        if($action==='save_tournament'){
-            $id=(int)($_POST['tournament_id']??0);
-            $title=mb_substr(trim((string)($_POST['title']??'')),0,100);
-            $description=mb_substr(trim((string)($_POST['description']??'')),0,255);
-            $startsRaw=trim((string)($_POST['starts_at']??''));
-            $endsRaw=trim((string)($_POST['ends_at']??''));
-            $registrationRaw=trim((string)($_POST['registration_opens_at']??''));
-            $starts=strtotime($startsRaw);$ends=$endsRaw!==''?strtotime($endsRaw):false;$registration=$registrationRaw!==''?strtotime($registrationRaw):false;
-            if($title===''||$starts===false)throw new RuntimeException('Укажите название и дату старта турнира.');
-            if($ends!==false&&$ends<=$starts)throw new RuntimeException('Завершение турнира должно быть позже старта.');
-            $status=(string)($_POST['status']??'registration');
-            if(!in_array($status,['scheduled','registration','running','finished','cancelled'],true))$status='registration';
-            $accent=strtoupper(trim((string)($_POST['accent_color']??'#DDBA68')));
-            if(!preg_match('/^#[0-9A-F]{6}$/',$accent))$accent='#DDBA68';
-            $values=[
-                $title,$description,$registration!==false?date('Y-m-d H:i:s',$registration):null,date('Y-m-d H:i:s',$starts),
-                $ends!==false?date('Y-m-d H:i:s',$ends):null,max(5,min(10080,(int)($_POST['notify_before_minutes']??60))),
-                max(2,min(10000,(int)($_POST['max_players']??32))),max(0,(int)($_POST['entry_fee']??0)),
-                max(0,(int)($_POST['prize_coins']??0)),max(0,(int)($_POST['reward_dice']??0)),$accent,
-                isset($_POST['is_featured'])?1:0,max(0,(int)($_POST['min_rating']??0)),$status
-            ];
-            if($id>0){
-                $values[]=$id;
-                $pdo->prepare('UPDATE tournaments SET title=?,description=?,registration_opens_at=?,starts_at=?,ends_at=?,notify_before_minutes=?,max_players=?,entry_fee=?,prize_coins=?,reward_dice=?,accent_color=?,is_featured=?,min_rating=?,status=? WHERE id=?')->execute($values);
-            }else{
-                $pdo->prepare('INSERT INTO tournaments (title,description,registration_opens_at,starts_at,ends_at,notify_before_minutes,max_players,entry_fee,prize_coins,reward_dice,accent_color,is_featured,min_rating,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute($values);
-            }
-            flash('success','Турнир сохранён.');redirect(admin_url('tournaments'));
-        }
-        if($action==='cancel_tournament'){
-            $id=(int)($_POST['tournament_id']??0);
-            $pdo->prepare("UPDATE tournaments SET status='cancelled' WHERE id=?")->execute([$id]);
-            flash('success','Турнир отменён.');redirect(admin_url('tournaments'));
-        }
         if($action==='save_season_settings'){
             $enabled=isset($_POST['season_enabled'])?'1':'0';
             $months=(string)max(1,min(12,(int)($_POST['season_duration_months']??3)));
@@ -529,21 +495,12 @@ render_legacy_header('Админ-панель');
 </section>
 <?php elseif($section==='leagues'): $leagues=db()->query('SELECT * FROM league_definitions ORDER BY min_rating,sort_order,id')->fetchAll();$new=['id'=>0,'league_key'=>'','name'=>'','short_name'=>'','min_rating'=>2500,'icon'=>'★','css_class'=>'legend','reward_coins'=>50000,'reward_dice'=>200,'reward_xp'=>1500,'sort_order'=>100,'is_active'=>1]; ?>
 <div class="section-head"><div><span class="eyebrow">Сезонная экономика</span><h1>Лиги и награды</h1></div></div><div class="league-admin-grid"><?php foreach(array_merge($leagues,[$new])as$l): ?><form method="post" class="panel league-admin-card"><?= csrf_field() ?><input type="hidden" name="action" value="save_league"><input type="hidden" name="league_id" value="<?= (int)$l['id'] ?>"><div class="form-row"><label>Ключ<input name="league_key" value="<?= e((string)$l['league_key']) ?>" required></label><label>CSS-класс<input name="css_class" value="<?= e((string)$l['css_class']) ?>" required></label></div><div class="form-row"><label>Название<input name="name" value="<?= e((string)$l['name']) ?>" required></label><label>Короткое<input name="short_name" value="<?= e((string)$l['short_name']) ?>" required></label></div><div class="form-row three-cols"><label>Рейтинг<input name="min_rating" type="number" min="0" value="<?= (int)$l['min_rating'] ?>"></label><label>Знак<input name="icon" value="<?= e((string)$l['icon']) ?>"></label><label>Порядок<input name="sort_order" type="number" value="<?= (int)$l['sort_order'] ?>"></label></div><div class="form-row three-cols"><label>Монеты<input name="reward_coins" type="number" min="0" value="<?= (int)$l['reward_coins'] ?>"></label><label>Кости<input name="reward_dice" type="number" min="0" value="<?= (int)$l['reward_dice'] ?>"></label><label>Опыт<input name="reward_xp" type="number" min="0" value="<?= (int)$l['reward_xp'] ?>"></label></div><label class="check-inline"><input type="checkbox" name="is_active" <?= (int)$l['is_active']?'checked':'' ?>> активна</label><button class="btn btn-primary btn-wide">Сохранить</button></form><?php endforeach; ?></div>
-<?php elseif($section==='tournaments'): $tournaments=db()->query("SELECT t.*,(SELECT COUNT(*) FROM tournament_entries te WHERE te.tournament_id=t.id) joined FROM tournaments t ORDER BY t.starts_at DESC,t.id DESC LIMIT 100")->fetchAll(); $blankTournament=['id'=>0,'title'=>'','description'=>'','registration_opens_at'=>'','starts_at'=>date('Y-m-d\\TH:i',time()+86400),'ends_at'=>date('Y-m-d\\TH:i',time()+93600),'notify_before_minutes'=>setting_int('tournament_default_notify_minutes',60,5,10080),'max_players'=>32,'entry_fee'=>250,'prize_coins'=>15000,'reward_dice'=>0,'accent_color'=>'#DDBA68','is_featured'=>1,'min_rating'=>0,'status'=>'registration','joined'=>0]; ?>
-<div class="section-head"><div><span class="eyebrow">События клуба</span><h1>Редактор турниров</h1><p>Создавайте турниры, задавайте время подсветки, взносы, призы и ограничения рейтинга.</p></div></div>
-<div class="admin-tournament-grid">
-<?php foreach(array_merge([$blankTournament],$tournaments) as $index=>$t): $isNew=(int)$t['id']===0; ?>
-<form method="post" class="panel admin-tournament-card" style="--tournament-accent:<?= e((string)$t['accent_color']) ?>">
-<?= csrf_field() ?><input type="hidden" name="action" value="save_tournament"><input type="hidden" name="tournament_id" value="<?= (int)$t['id'] ?>">
-<div class="admin-card-title"><span><?= game_icon('trophy') ?></span><div><small><?= $isNew?'НОВОЕ СОБЫТИЕ':'TOURNAMENT #'.(int)$t['id'] ?></small><h2><?= $isNew?'Создать турнир':e((string)$t['title']) ?></h2></div><?php if(!$isNew): ?><i><?= (int)$t['joined'] ?> участников</i><?php endif; ?></div>
-<label>Название<input name="title" maxlength="100" value="<?= e((string)$t['title']) ?>" required></label><label>Описание<textarea name="description" rows="2" maxlength="255"><?= e((string)$t['description']) ?></textarea></label>
-<div class="form-row three-cols"><label>Регистрация с<input type="datetime-local" name="registration_opens_at" value="<?= $t['registration_opens_at']?e(date('Y-m-d\\TH:i',strtotime((string)$t['registration_opens_at']))):'' ?>"></label><label>Старт<input type="datetime-local" name="starts_at" value="<?= e(date('Y-m-d\\TH:i',strtotime((string)$t['starts_at']))) ?>" required></label><label>Завершение<input type="datetime-local" name="ends_at" value="<?= $t['ends_at']?e(date('Y-m-d\\TH:i',strtotime((string)$t['ends_at']))):'' ?>"></label></div>
-<div class="form-row three-cols"><label>Макс. игроков<input type="number" min="2" max="10000" name="max_players" value="<?= (int)$t['max_players'] ?>"></label><label>Взнос, монеты<input type="number" min="0" name="entry_fee" value="<?= (int)$t['entry_fee'] ?>"></label><label>Мин. рейтинг<input type="number" min="0" name="min_rating" value="<?= (int)$t['min_rating'] ?>"></label></div>
-<div class="form-row three-cols"><label>Приз, монеты<input type="number" min="0" name="prize_coins" value="<?= (int)$t['prize_coins'] ?>"></label><label>Приз, кости<input type="number" min="0" name="reward_dice" value="<?= (int)$t['reward_dice'] ?>"></label><label>Уведомлять за, мин.<input type="number" min="5" max="10080" name="notify_before_minutes" value="<?= (int)$t['notify_before_minutes'] ?>"></label></div>
-<div class="form-row three-cols"><label>Статус<select name="status"><?php foreach(['scheduled'=>'Запланирован','registration'=>'Регистрация','running'=>'Идёт','finished'=>'Завершён','cancelled'=>'Отменён'] as$value=>$label): ?><option value="<?= e($value) ?>" <?= (string)$t['status']===$value?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></label><label>Акцент<input name="accent_color" value="<?= e((string)$t['accent_color']) ?>" pattern="#[0-9A-Fa-f]{6}"></label><label class="check-card compact-check"><input type="checkbox" name="is_featured" <?= (int)$t['is_featured']?'checked':'' ?>><span><b>Подсвечивать</b><small>Показывать в лобби</small></span></label></div>
-<div class="admin-form-actions"><button class="btn btn-primary"><?= $isNew?'Создать турнир':'Сохранить' ?></button><?php if(!$isNew&&(string)$t['status']!=='cancelled'): ?><button class="btn btn-danger" name="action" value="cancel_tournament" formnovalidate>Отменить</button><?php endif; ?></div>
-</form><?php endforeach; ?>
-</div>
+<?php elseif($section==='tournaments'): $tournaments=db()->query("SELECT t.id,t.title,t.format,t.status,t.starts_at,t.max_players,t.entry_fee,(SELECT COUNT(*) FROM tournament_entries te WHERE te.tournament_id=t.id AND te.status NOT IN ('withdrawn','refunded')) joined FROM tournaments t ORDER BY t.starts_at DESC,t.id DESC LIMIT 60")->fetchAll(); ?>
+<div class="section-head"><div><span class="eyebrow">События клуба</span><h1>Турниры</h1><p>Турниры создаются и ведутся в админке Кооператива: «Покер на костях» → «Турниры». Там же судейство, отчёт по деньгам, шаблоны и журнал действий. Здесь только список для справки.</p></div></div>
+<section class="panel"><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>#</th><th>Название</th><th>Статус</th><th>Старт</th><th>Игроки</th><th>Взнос</th><th></th></tr></thead><tbody>
+<?php foreach($tournaments as $t): ?><tr><td><?= (int)$t['id'] ?></td><td><?= e((string)$t['title']) ?></td><td><?= e(tournament_status_label((string)$t['status'])) ?></td><td><?= e(date('d.m H:i',strtotime((string)$t['starts_at']))) ?></td><td><?= (int)$t['joined'] ?> / <?= (int)$t['max_players'] ?></td><td><?= number_format((int)$t['entry_fee'],0,'',' ') ?></td><td><a class="btn btn-secondary btn-small" href="<?= e(app_url('tournament.php?id='.(int)$t['id'])) ?>" target="_blank" rel="noopener">Открыть</a></td></tr><?php endforeach; ?>
+<?php if(!$tournaments): ?><tr><td colspan="7">Турниров пока нет.</td></tr><?php endif; ?>
+</tbody></table></div></section>
 <?php elseif($section==='seasons'): process_season_rollover(); $season=current_season(db(),true); $seasonHistory=db()->query("SELECT s.*,(SELECT username FROM season_results sr JOIN users u ON u.id=sr.user_id WHERE sr.season_id=s.id ORDER BY sr.final_rank LIMIT 1) champion FROM seasons s ORDER BY s.id DESC LIMIT 12")->fetchAll(); ?>
 <div class="section-head"><div><span class="eyebrow">Рейтинговые циклы</span><h1>Сезоны</h1><p>Автоматический сброс рейтинга по окончании периода с сохранением итоговой таблицы.</p></div></div>
 <div class="season-admin-layout"><form method="post" class="panel season-settings-card"><?= csrf_field() ?><input type="hidden" name="action" value="save_season_settings"><div class="admin-card-title"><span><?= game_icon('rating') ?></span><div><small>SEASON ENGINE</small><h2>Автоматический сезон</h2></div></div><label class="check-card"><input type="checkbox" name="season_enabled" <?= setting('season_enabled','0')==='1'?'checked':'' ?>><span><b>Сезоны включены</b><small>Рейтинг сбрасывается автоматически</small></span></label><div class="form-row"><label>Длительность, месяцев<input type="number" min="1" max="12" name="season_duration_months" value="<?= setting_int('season_duration_months',3,1,12) ?>"></label><label>Рейтинг после сброса<input type="number" min="0" name="season_reset_rating" value="<?= setting_int('season_reset_rating',0,0,1000000) ?>"></label></div><label>Шаблон названия<input name="season_name_pattern" value="<?= e((string)setting('season_name_pattern','Сезон {n}')) ?>"><small>Используйте {n} для номера сезона.</small></label><label>Следующий сброс<input type="datetime-local" name="season_next_reset_at" value="<?= setting('season_next_reset_at','')?e(date('Y-m-d\\TH:i',strtotime((string)setting('season_next_reset_at')))):'' ?>"></label><button class="btn btn-primary btn-wide">Сохранить сезоны</button></form>

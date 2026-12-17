@@ -637,6 +637,189 @@ function apply_stage1528_migration(PDO $pdo): void
 }
 
 /**
+ * 1.5.29 — турниры: жизненный цикл, сетка, матчи за закрытыми столами, призы.
+ * Старые турниры (только запись, без игры) закрываются с возвратом взносов.
+ */
+function apply_stage1529_migration(PDO $pdo): void
+{
+    $fresh = !database_column_exists($pdo, 'tournaments', 'format');
+    $tCols = [
+        'format' => "VARCHAR(8) NOT NULL DEFAULT 'cup' AFTER description",
+        'min_players' => "SMALLINT UNSIGNED NOT NULL DEFAULT 4 AFTER max_players",
+        'checkin_minutes' => "SMALLINT UNSIGNED NOT NULL DEFAULT 15 AFTER min_players",
+        'match_rounds' => "TINYINT UNSIGNED NOT NULL DEFAULT 12 AFTER checkin_minutes",
+        'final_best_of' => "TINYINT UNSIGNED NOT NULL DEFAULT 1 AFTER match_rounds",
+        'turn_seconds' => "SMALLINT UNSIGNED NOT NULL DEFAULT 45 AFTER final_best_of",
+        'rake_percent' => "TINYINT UNSIGNED NOT NULL DEFAULT 10 AFTER reward_dice",
+        'prize_scheme' => "VARCHAR(255) NULL AFTER rake_percent",
+        'prize_table' => "VARCHAR(500) NULL AFTER prize_scheme",
+        'bracket_size' => "SMALLINT UNSIGNED NOT NULL DEFAULT 0",
+        'players_count' => "SMALLINT UNSIGNED NOT NULL DEFAULT 0",
+        'fees_total' => "BIGINT NOT NULL DEFAULT 0",
+        'rake_total' => "BIGINT NOT NULL DEFAULT 0",
+        'prize_pool' => "BIGINT NOT NULL DEFAULT 0",
+        'started_at' => "DATETIME NULL",
+        'finished_at' => "DATETIME NULL",
+        'champion_id' => "BIGINT UNSIGNED NULL",
+        'template_id' => "INT UNSIGNED NULL",
+        'cancel_reason' => "VARCHAR(255) NULL",
+    ];
+    foreach ($tCols as $col => $def) {
+        if (!database_column_exists($pdo, 'tournaments', $col)) $pdo->exec("ALTER TABLE tournaments ADD COLUMN $col $def");
+    }
+    if ($fresh) {
+        $pdo->exec("ALTER TABLE tournaments MODIFY status VARCHAR(16) NOT NULL DEFAULT 'draft'");
+        $pdo->exec("UPDATE tournaments SET status='announced' WHERE status='scheduled'");
+    }
+    if (!database_index_exists($pdo, 'tournaments', 'idx_tournaments_template')) {
+        $pdo->exec('ALTER TABLE tournaments ADD KEY idx_tournaments_template (template_id,status)');
+    }
+    $eCols = [
+        'status' => "VARCHAR(16) NOT NULL DEFAULT 'registered' AFTER user_id",
+        'seed' => "SMALLINT UNSIGNED NULL AFTER status",
+        'checked_in_at' => "DATETIME NULL",
+        'fee_paid' => "BIGINT NOT NULL DEFAULT 0",
+        'refund_coins' => "BIGINT NOT NULL DEFAULT 0",
+        'place' => "SMALLINT UNSIGNED NULL",
+        'prize_coins' => "BIGINT NOT NULL DEFAULT 0",
+        'prize_dice' => "INT UNSIGNED NOT NULL DEFAULT 0",
+        'eliminated_round' => "TINYINT UNSIGNED NULL",
+        'rating_bonus' => "INT NOT NULL DEFAULT 0",
+        'reg_ip' => "VARCHAR(45) NULL",
+    ];
+    foreach ($eCols as $col => $def) {
+        if (!database_column_exists($pdo, 'tournament_entries', $col)) $pdo->exec("ALTER TABLE tournament_entries ADD COLUMN $col $def");
+    }
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS tournament_matches (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            tournament_id BIGINT UNSIGNED NOT NULL,
+            round_no TINYINT UNSIGNED NOT NULL,
+            slot_no SMALLINT UNSIGNED NOT NULL,
+            player1_id BIGINT UNSIGNED NULL,
+            player2_id BIGINT UNSIGNED NULL,
+            seed1 SMALLINT UNSIGNED NULL,
+            seed2 SMALLINT UNSIGNED NULL,
+            winner_id BIGINT UNSIGNED NULL,
+            loser_id BIGINT UNSIGNED NULL,
+            next_match_id BIGINT UNSIGNED NULL,
+            next_slot TINYINT UNSIGNED NULL,
+            feeders_done TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            room_id BIGINT UNSIGNED NULL,
+            status VARCHAR(12) NOT NULL DEFAULT 'pending',
+            result_reason VARCHAR(16) NOT NULL DEFAULT 'normal',
+            score1 INT NULL,
+            score2 INT NULL,
+            best_of TINYINT UNSIGNED NOT NULL DEFAULT 1,
+            wins1 TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            wins2 TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            game_no TINYINT UNSIGNED NOT NULL DEFAULT 1,
+            ready_deadline_at DATETIME NULL,
+            p1_ready_at DATETIME NULL,
+            p2_ready_at DATETIME NULL,
+            stuck_flagged TINYINT(1) NOT NULL DEFAULT 0,
+            started_at DATETIME NULL,
+            finished_at DATETIME NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_tmatch_slot (tournament_id,round_no,slot_no),
+            KEY idx_tmatch_status (tournament_id,status),
+            KEY idx_tmatch_p1 (player1_id,status),
+            KEY idx_tmatch_p2 (player2_id,status),
+            KEY idx_tmatch_room (room_id),
+            CONSTRAINT fk_tmatch_tournament FOREIGN KEY (tournament_id) REFERENCES tournaments(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS tournament_log (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            tournament_id BIGINT UNSIGNED NOT NULL,
+            match_id BIGINT UNSIGNED NULL,
+            user_id BIGINT UNSIGNED NULL,
+            event VARCHAR(32) NOT NULL,
+            amount BIGINT NOT NULL DEFAULT 0,
+            details VARCHAR(500) NOT NULL DEFAULT '',
+            admin_id BIGINT UNSIGNED NULL,
+            admin_name VARCHAR(80) NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_tlog_tournament (tournament_id,id),
+            KEY idx_tlog_user (user_id,event)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS tournament_templates (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            title VARCHAR(100) NOT NULL,
+            description VARCHAR(255) NOT NULL DEFAULT '',
+            format VARCHAR(8) NOT NULL DEFAULT 'sitgo',
+            max_players SMALLINT UNSIGNED NOT NULL DEFAULT 4,
+            min_players SMALLINT UNSIGNED NOT NULL DEFAULT 4,
+            entry_fee BIGINT NOT NULL DEFAULT 0,
+            prize_coins BIGINT NOT NULL DEFAULT 0,
+            reward_dice INT UNSIGNED NOT NULL DEFAULT 0,
+            rake_percent TINYINT UNSIGNED NOT NULL DEFAULT 10,
+            match_rounds TINYINT UNSIGNED NOT NULL DEFAULT 6,
+            final_best_of TINYINT UNSIGNED NOT NULL DEFAULT 1,
+            turn_seconds SMALLINT UNSIGNED NOT NULL DEFAULT 45,
+            checkin_minutes SMALLINT UNSIGNED NOT NULL DEFAULT 15,
+            min_rating INT NOT NULL DEFAULT 0,
+            accent_color CHAR(7) NOT NULL DEFAULT '#DDBA68',
+            is_featured TINYINT(1) NOT NULL DEFAULT 0,
+            schedule_days VARCHAR(20) NOT NULL DEFAULT '1,2,3,4,5,6,7',
+            schedule_time CHAR(5) NOT NULL DEFAULT '21:00',
+            publish_hours SMALLINT UNSIGNED NOT NULL DEFAULT 24,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    if (!database_column_exists($pdo, 'game_rooms', 'tournament_match_id')) {
+        $pdo->exec('ALTER TABLE game_rooms ADD COLUMN tournament_match_id BIGINT UNSIGNED NULL, ADD KEY idx_rooms_tmatch (tournament_match_id)');
+    }
+    if (!database_column_exists($pdo, 'game_rooms', 'turn_seconds')) {
+        $pdo->exec('ALTER TABLE game_rooms ADD COLUMN turn_seconds SMALLINT UNSIGNED NULL');
+    }
+
+    if ($fresh) {
+        // Старые турниры были только записью: взносы списывались, игры и призов не было.
+        // Текущие закрываем как «Отменён» и возвращаем взносы — ровно один раз (refund_coins).
+        $old = $pdo->query("SELECT * FROM tournaments WHERE status IN ('announced','registration','running')")->fetchAll();
+        foreach ($old as $t) {
+            $pdo->beginTransaction();
+            try {
+                $entries = $pdo->prepare("SELECT * FROM tournament_entries WHERE tournament_id=? AND refund_coins=0 FOR UPDATE");
+                $entries->execute([(int)$t['id']]);
+                foreach ($entries->fetchAll() as $e) {
+                    $fee = max(0, (int)$t['entry_fee']);
+                    $pdo->prepare("UPDATE tournament_entries SET status='refunded',fee_paid=?,refund_coins=? WHERE id=?")->execute([$fee, $fee, (int)$e['id']]);
+                    if ($fee > 0) $pdo->prepare('UPDATE users SET coins=coins+? WHERE id=?')->execute([$fee, (int)$e['user_id']]);
+                    $pdo->prepare('INSERT INTO tournament_log (tournament_id,user_id,event,amount,details) VALUES (?,?,?,?,?)')
+                        ->execute([(int)$t['id'], (int)$e['user_id'], 'refund', $fee, 'Обновление турниров']);
+                    create_notification($pdo, (int)$e['user_id'], 'tournament_cancel', 'Взнос возвращён', 'Турниры обновились: «' . $t['title'] . '» закрыт, взнос ' . number_format($fee, 0, ',', ' ') . ' вернулся на счёт.', '/tournaments.php', 'tmigrate:' . (int)$t['id'] . ':' . (int)$e['user_id']);
+                }
+                $pdo->prepare("UPDATE tournaments SET status='cancelled',cancel_reason=?,finished_at=NOW() WHERE id=?")
+                    ->execute(['Турниры обновились: старая запись закрыта, взносы возвращены.', (int)$t['id']]);
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $e;
+            }
+        }
+        $pdo->exec("UPDATE tournament_entries e JOIN tournaments t ON t.id=e.tournament_id SET e.status='withdrawn' WHERE t.status IN ('finished','cancelled') AND e.status='registered'");
+
+        // Быстрые турниры: всегда открыт один на 4 и один на 8 игроков
+        $hasTpl = (int)$pdo->query('SELECT COUNT(*) FROM tournament_templates')->fetchColumn();
+        if ($hasTpl === 0) {
+            $tpl = $pdo->prepare('INSERT INTO tournament_templates (title,description,format,max_players,min_players,entry_fee,prize_coins,rake_percent,match_rounds,turn_seconds,accent_color) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+            $tpl->execute(['Быстрый на 4', 'Стартует, как только соберутся четверо. Матчи по 6 раундов.', 'sitgo', 4, 4, 100, 0, 10, 6, 45, '#3CE0A0']);
+            $tpl->execute(['Быстрый на 8', 'Восемь игроков, три раунда сетки. Матчи по 6 раундов.', 'sitgo', 8, 8, 250, 0, 10, 6, 45, '#7FB2FF']);
+        }
+    }
+    $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)')
+        ->execute(['schema_version', '1.5.29']);
+}
+
+/**
  * Добавили или убрали папку пака — время изменения каталога assets/gifs меняется.
  * Одна проверка stat на запрос, полное пересканирование только когда что-то поменялось.
  */
@@ -668,12 +851,13 @@ function run_migrations(): void
         $versionStmt = $pdo->prepare('SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1');
         $versionStmt->execute(['schema_version']);
         $installedVersion = (string)($versionStmt->fetchColumn() ?: '0.0.0');
-        if(version_compare($installedVersion,'1.5.28','>=')){combo_gif_refresh_if_changed($pdo);return;}
-        if(version_compare($installedVersion,'1.5.27','>=')){apply_stage1528_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.26','>=')){apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.25','>=')){apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.21','>=')){apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.13','>=')){apply_stage1520_migration($pdo);apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.29','>=')){combo_gif_refresh_if_changed($pdo);return;}
+        if(version_compare($installedVersion,'1.5.28','>=')){apply_stage1529_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.27','>=')){apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.26','>=')){apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.25','>=')){apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.21','>=')){apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.13','>=')){apply_stage1520_migration($pdo);apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.7','>=')){apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.3','>=')){apply_stage157_migration($pdo);apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.0','>=')){apply_stage153_migration($pdo);apply_stage157_migration($pdo);apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}

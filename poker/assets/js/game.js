@@ -353,7 +353,8 @@
       turnDeadlineMs = data.turn?.deadline_at ? Date.parse(data.turn.deadline_at) : 0;
       const signatureTurn = data.turn ? {...data.turn} : null;
       if (signatureTurn) delete signatureTurn.remaining_seconds;
-      const signature = JSON.stringify([data.room,data.players,data.scores,signatureTurn,data.rules,data.winner_ids,data.my_abandonment_reward]);
+      // hero_cards и tournament тоже в подписи: смена удачи или сбора на матч должна перерисовать стол
+      const signature = JSON.stringify([data.room,data.players,data.scores,signatureTurn,data.rules,data.winner_ids,data.my_abandonment_reward,data.hero_cards,data.tournament]);
       if (connectionLost) {
         // The link is back: drop the warning even when the table itself has not changed.
         connectionLost = false;
@@ -381,6 +382,8 @@
   const initialOf = name => String(name || '?').trim().charAt(0).toUpperCase() || '?';
 
   let heroState = null;
+  let tournament = null;
+  let tnTimer = 0;
   let heroComboKey = '';
   let collectorAtStart = null;
   let heroResultKey = '';
@@ -432,11 +435,24 @@
       held = turn?.held?.slice(0,5) || [false,false,false,false,false];
     }
 
-    setText('#roomName', room.name);
+    setText('#roomName', data.tournament?.title || room.name);
     setText('#roundNo', room.current_round);
     setText('#roundTotal', room.total_rounds || 12);
     setText('#stageName', rules ? (Number(room.current_round) <= 6 ? 'Школа' : 'Комбинации') : 'Клубный формат');
     setText('#potValue', formatNumber(room.pot));
+    tournament = data.tournament || null;
+    if (tournament) {
+      if (tournament.tiebreak) {
+        setText('#stageName', `Перебой ${tournament.tiebreak}`);
+        setText('#roundNo', room.total_rounds || 12);
+      }
+      setText('#tnStage', tournament.stage);
+      const series = $('#tnSeries');
+      if (series) {
+        series.hidden = Number(tournament.best_of) !== 3;
+        series.innerHTML = `Счёт <b>${Number(tournament.wins_me)}:${Number(tournament.wins_rival)}</b>`;
+      }
+    }
     setText('#activePlayersCount', data.active_count);
 
     heroState = data.hero_cards || null;
@@ -572,7 +588,7 @@
     const playedCount = categories.filter(item => item.played).length;
     const school = rules?.stage === 'school';
     const owner = !myTurn && currentPlayer ? ` · ${currentPlayer.username}` : '';
-    setText('#categoriesTitle', (rules ? (school ? 'Школа' : 'Комбинации') : 'Комбинация') + owner);
+    setText('#categoriesTitle', (rules ? (rules.stage === 'tiebreak' ? 'Перебой' : school ? 'Школа' : 'Комбинации') : 'Комбинация') + owner);
     setText('#categoriesProgress', categories.length ? `сыграно ${playedCount} из ${categories.length}` : '');
     setText('#comboDescription', selected && myTurn ? (selected.description || comboDescriptions[selected.key] || '') : '');
 
@@ -765,6 +781,14 @@
         makeRow(key === selectedCategory && Number(room?.current_player_id) === userId ? 'is-current-row' : '', categoryLabels[key] || key, players.map(player =>
           scoreCell(scores.find(item => item.category_key === key && Number(item.user_id) === Number(player.user_id)))));
       });
+      // Перебой (турнир, ничья): отдельные строки, в «Итого» не входят
+      const tiebreaks = [...new Set(scores.filter(item => /^tb\d$/.test(String(item.category_key))).map(item => item.category_key))].sort();
+      if (rules.stage === 'tiebreak' && rules.categories?.[0] && !tiebreaks.includes(rules.categories[0].key)) tiebreaks.push(rules.categories[0].key);
+      tiebreaks.forEach((key, index) => {
+        if (index === 0) makeRow('gt-sheet-section', 'Перебой', players.map(() => cell('')));
+        makeRow('', `Перебой ${key.slice(2)}`, players.map(player =>
+          scoreCell(scores.find(item => item.category_key === key && Number(item.user_id) === Number(player.user_id)))));
+      });
     } else {
       for (let round = 1; round <= totalRounds; round += 1) {
         makeRow('', `Раунд ${round}`, players.map(player => scoreCell(scores.find(item => Number(item.round_no) === round && Number(item.user_id) === Number(player.user_id)))));
@@ -821,7 +845,8 @@
     if (!layer) return;
     const waiting = data.room.status === 'waiting';
     layer.hidden = !waiting;
-    if (!waiting) return;
+    if (!waiting) { window.clearInterval(tnTimer); tnTimer = 0; return; }
+    if (data.tournament) { renderTournamentWaiting(data.tournament); return; }
     const enoughPlayers = Number(data.active_count) >= 2;
     setText('#waitingTitle', enoughPlayers ? 'Стол готов к игре' : 'Ожидаем игроков');
     setText('#waitingText', enoughPlayers
@@ -838,6 +863,32 @@
       start.disabled = !enoughPlayers;
       start.textContent = enoughPlayers ? 'Начать игру' : 'Нужен ещё игрок';
     }
+  }
+
+  /* Сбор на турнирный матч: кто на месте, отсчёт до неявки, старт сам через 10 с */
+  function renderTournamentWaiting(t) {
+    const both = t.present_me && t.present_rival;
+    setText('#waitingTitle', both ? 'Оба на месте' : 'Сбор на матч');
+    setText('#waitingText', both
+      ? `${t.stage} · ${t.title}. Первым ходит тот, кому выпал жребий.`
+      : `${t.stage} · ${t.title}. Ждём соперника. Не придёт до конца отсчёта — победа ваша.`);
+    const box = $('#tnCountdown');
+    if (!box) return;
+    window.clearInterval(tnTimer);
+    const deadline = both ? (t.start_at ? Date.parse(t.start_at) : 0) : (t.ready_deadline ? Date.parse(t.ready_deadline) : 0);
+    let asked = false;
+    const tick = () => {
+      if (!deadline) { box.hidden = true; return; }
+      const left = Math.max(0, Math.ceil((deadline - Date.now() - serverClockOffsetMs) / 1000));
+      box.hidden = false;
+      box.classList.toggle('is-start', both);
+      box.innerHTML = both
+        ? `<b>${left}</b><small>до начала матча</small>`
+        : `<b>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b><small>до неявки соперника</small>`;
+      if (left === 0 && !asked) { asked = true; loadState(); }
+    };
+    tick();
+    tnTimer = window.setInterval(tick, 1000);
   }
 
   function renderTurnStatus(players, room, myTurn, turn) {
@@ -1028,6 +1079,16 @@
   async function leaveCurrentRoom() {
     const playing = lastState?.room?.status === 'playing';
     const finished = ['finished', 'cancelled'].includes(String(lastState?.room?.status || ''));
+    const t = lastState?.tournament;
+    if (t) {
+      if (finished) { location.href = t.url; return; }
+      if (!await askConfirm('Это техническое поражение: вы выбудете из турнира, а соперник пройдёт дальше. Взнос не возвращается.', { title: 'Сдаться?', ok: 'Сдаться', danger: true })) return;
+      try {
+        await api('/api/room_leave.php', {method: 'POST', body: JSON.stringify({room_id: roomId})});
+        location.href = t.url;
+      } catch (error) { showToast(error.message, 'error'); }
+      return;
+    }
     if (finished) { location.href = base + '/lobby.php'; return; }
     const message = playing
       ? `Покинуть начавшуюся партию? Вы потеряете ставку и заплатите штраф ${leavePenaltyPercent}% ставки.`
@@ -1093,7 +1154,9 @@
     const standings = $('#resultStandings');
     if (!overlay || !title || !text || !standings) return;
 
-    if (data.room.status === 'cancelled') {
+    if (data.tournament) {
+      showTournamentResult(data, title, text);
+    } else if (data.room.status === 'cancelled') {
       title.textContent = 'Партия отменена';
       text.textContent = 'Администратор закрыл стол. Ставки возвращены.';
     } else if (data.room.finish_reason === 'abandonment') {
@@ -1126,6 +1189,54 @@
     // server (and the phone battery) forever on a finished room.
     if (typeof stopStatePolling === 'function') { stopStatePolling(); stopStatePolling = null; }
     if (turnRingTimer) { window.clearInterval(turnRingTimer); turnRingTimer = 0; }
+  }
+
+  /* Итог турнирного стола: дальше / выбыл / чемпион / следующая игра серии */
+  function showTournamentResult(data, title, text) {
+    const t = data.tournament;
+    const primary = $('#resultPrimary');
+    const icon = $('#resultOverlay .gt-result-icon');
+    const reasonNote = {surrender: 'Соперник сдался.', afk: 'Три пропуска хода подряд — техническое поражение.', no_show: 'Соперник не пришёл.', judge: 'Решение судьи.'};
+    if (primary) { primary.href = t.url; primary.textContent = 'К сетке'; }
+    const fx = window.PokerCards?.fx;
+    const cheer = big => {
+      if (!fx || fx.reduce?.()) return;
+      const r = icon?.getBoundingClientRect();
+      const x = r ? r.left + r.width / 2 : window.innerWidth / 2, y = r ? r.top + r.height / 2 : window.innerHeight / 3;
+      fx.burst?.(x, y, {count: big ? 80 : 46, speed: [200, 640]});
+      fx.ring?.(x, y, '#ffd66e', big ? 320 : 220);
+      fx.confetti?.(big ? 140 : 70);
+    };
+    if (data.room.status === 'cancelled') {
+      title.textContent = t.reason === 'cancelled' ? 'Турнир отменён' : 'Матч переигрывается';
+      text.textContent = t.reason === 'cancelled' ? 'Взнос возвращён. Подробности — на странице турнира.' : 'Стол закрыт без результата, для матча открыт новый стол.';
+      if (t.next_room_id && primary) { primary.href = `${base}/game.php?room=${t.next_room_id}`; primary.textContent = 'К новому столу'; }
+      return;
+    }
+    const wonGame = data.winner_ids.includes(userId);
+    if (t.match_won === null && t.next_room_id) {
+      title.textContent = wonGame ? 'Игра ваша!' : 'Игра за соперником';
+      text.textContent = `Счёт серии ${t.wins_me}:${t.wins_rival}. Следующая игра уже готова, первым ходит другой игрок.`;
+      if (primary) { primary.href = `${base}/game.php?room=${t.next_room_id}`; primary.textContent = 'К следующей игре'; }
+      if (wonGame) cheer(false);
+      return;
+    }
+    const why = t.reason && t.reason !== 'normal' ? ' ' + (reasonNote[t.reason] || '') : '';
+    if (t.champion) {
+      title.textContent = 'Вы чемпион!';
+      text.textContent = `«${t.title}» за вами.${t.prize > 0 ? ` Приз ${formatNumber(t.prize)} монет уже на счёте.` : ''}${why}`;
+      if (window.PokerCards?.celebrate && !localStorage.getItem('tn-champ-' + t.id)) {
+        localStorage.setItem('tn-champ-' + t.id, '1');
+        window.PokerCards.celebrate('Вы чемпион!', `«${t.title}»${t.prize > 0 ? ` · приз ${formatNumber(t.prize)} монет` : ''}`);
+      } else cheer(true);
+    } else if (t.match_won) {
+      title.textContent = 'Вы прошли дальше';
+      text.textContent = `${t.next_stage ? `Следующий этап — ${t.next_stage.toLowerCase()}. ` : ''}Когда соперник определится, окно «Ваш матч готов» появится на любой странице.${why}`;
+      cheer(false);
+    } else {
+      title.textContent = 'Вы выбыли';
+      text.textContent = `${t.place || 'Место определено'}${t.prize > 0 ? ` · приз ${formatNumber(t.prize)} монет` : ''}. Спасибо за игру!${t.reason === 'afk' ? ' Три пропуска хода подряд — техническое поражение.' : ''}`;
+    }
   }
 
   function renderHeroResult(data) {

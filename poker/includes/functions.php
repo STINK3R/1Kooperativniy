@@ -797,36 +797,32 @@ function process_season_rollover(bool $force = false): void
     }
 }
 
+/** Турниры теперь двигает движок (includes/tournaments.php). Оставлено для старых вызовов. */
 function sync_tournament_statuses(?PDO $pdo = null): void
 {
     static $done = false;
     if ($done) return;
     $done = true;
-    try {
-        $pdo = $pdo ?: db();
-        $pdo->exec("UPDATE tournaments SET status='finished' WHERE status='running' AND ends_at IS NOT NULL AND ends_at<=NOW()");
-        $pdo->exec("UPDATE tournaments SET status='running' WHERE status IN ('scheduled','registration') AND starts_at<=NOW() AND (ends_at IS NULL OR ends_at>NOW())");
-        $pdo->exec("UPDATE tournaments SET status='registration' WHERE status='scheduled' AND registration_opens_at IS NOT NULL AND registration_opens_at<=NOW() AND starts_at>NOW()");
-    } catch (Throwable $ignored) {}
+    try { if (function_exists('tournaments_tick')) tournaments_tick(); } catch (Throwable $ignored) {}
 }
 
+/** Точка на «Турнирах»: живые турниры и те, что скоро стартуют. */
 function tournament_alert_state(?PDO $pdo = null): array
 {
     try {
         $pdo = $pdo ?: db();
         sync_tournament_statuses($pdo);
-        $rows = $pdo->query("SELECT id,title,status,starts_at,notify_before_minutes FROM tournaments WHERE status IN ('scheduled','registration','running') ORDER BY starts_at ASC LIMIT 20")->fetchAll();
+        $rows = $pdo->query("SELECT id,title,status,starts_at,format FROM tournaments WHERE status IN ('announced','registration','checkin','running') AND format='cup' ORDER BY starts_at ASC LIMIT 20")->fetchAll();
         $soon = 0;
         $live = 0;
         $nearest = null;
         $now = time();
         foreach ($rows as $row) {
             $start = strtotime((string)$row['starts_at']) ?: 0;
-            $lead = max(5, (int)($row['notify_before_minutes'] ?? 60));
             if ((string)$row['status'] === 'running') {
                 $live++;
                 if ($nearest === null) $nearest = $row;
-            } elseif ($start >= $now && $start <= $now + ($lead * 60)) {
+            } elseif ($start >= $now && $start <= $now + 3600) {
                 $soon++;
                 if ($nearest === null) $nearest = $row;
             }
@@ -899,17 +895,15 @@ function sync_user_notifications(int $userId): void
     try {
         process_season_rollover();
         sync_tournament_statuses($pdo);
-        $now = time();
-        $stmt = $pdo->query("SELECT id,title,status,starts_at,notify_before_minutes FROM tournaments WHERE status IN ('scheduled','registration','running') ORDER BY starts_at ASC LIMIT 30");
+        // О конкретном турнире пишем только участникам (это делает движок). Всем —
+        // только анонс Кубка «на главной», один раз, и только тем, кто был с нами до анонса.
+        $stmt = $pdo->prepare("SELECT t.id,t.title,t.starts_at FROM tournaments t JOIN users u ON u.id=?
+            WHERE t.is_featured=1 AND t.format='cup' AND t.status IN ('announced','registration','checkin') AND t.starts_at>NOW() AND u.created_at<=t.created_at
+            ORDER BY t.starts_at ASC LIMIT 5");
+        $stmt->execute([$userId]);
         foreach ($stmt->fetchAll() as $tournament) {
             $id = (int)$tournament['id'];
-            $start = strtotime((string)$tournament['starts_at']) ?: 0;
-            $lead = max(5,(int)($tournament['notify_before_minutes'] ?? 60));
-            if ((string)$tournament['status'] === 'running') {
-                create_notification($pdo,$userId,'tournament_live','Турнир уже начался',(string)$tournament['title'] . ' проходит прямо сейчас.','/tournaments.php','tournament:live:' . $id);
-            } elseif ($start >= $now && $start <= $now + ($lead * 60)) {
-                create_notification($pdo,$userId,'tournament_soon','Турнир скоро начнётся',(string)$tournament['title'] . ' стартует ' . date('d.m в H:i',$start) . '.','/tournaments.php','tournament:soon:' . $id);
-            }
+            create_notification($pdo,$userId,'tournament_soon','Новый турнир',(string)$tournament['title'] . ' · старт ' . date('d.m в H:i',strtotime((string)$tournament['starts_at'])) . '.','/tournament.php?id=' . $id,'tournament:announce:' . $id);
         }
     } catch (Throwable $ignored) {}
 
@@ -955,6 +949,7 @@ function notification_icon(string $type): string
     $map = [
         'friend_gift'=>'gift','private_message'=>'chat','payment'=>'payments','shop'=>'shop','chat_warning'=>'bell','chat_mute'=>'muted',
         'league_reward'=>'league','daily_task'=>'missions','tournament_soon'=>'trophy','tournament_live'=>'trophy','season'=>'rating',
+        'tournament_checkin'=>'trophy','tournament_match'=>'table','tournament_result'=>'trophy','tournament_cancel'=>'trophy',
         'friend_request'=>'friends','friend_accept'=>'friends','room_invite'=>'table','room_invite_accepted'=>'table',
         'hero_pack'=>'cards','hero_card_won'=>'cards','hero_card_lost'=>'cards','hero_collector'=>'crown',
     ];

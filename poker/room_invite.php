@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         $roomStmt=$pdo->prepare('SELECT * FROM game_rooms WHERE id=? FOR UPDATE');
         $roomStmt->execute([(int)$row['room_id']]);
         $room=$roomStmt->fetch();
-        if(!$room || $room['status']!=='waiting') throw new RuntimeException('Стол уже недоступен.');
+        if(!$room || $room['status']!=='waiting' || !empty($room['tournament_match_id'])) throw new RuntimeException('Стол уже недоступен.');
         if(hero_room_allows_cards($room) && (int)($_POST['card_id'] ?? 0) <= 0) throw new RuntimeException('Это стол на карту: выберите карту для ставки.');
         join_waiting_room($pdo,$room,(int)$user['id']);
         if(hero_room_allows_cards($room)) hero_stake_place($pdo,$room,(int)$user['id'],(int)$_POST['card_id'],isset($_POST['card_combo'])?(string)$_POST['card_combo']:null);

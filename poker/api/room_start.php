@@ -14,6 +14,7 @@ try {
     $stmt->execute([$roomId]);
     $room = $stmt->fetch();
     if (!$room || $room['status'] !== 'waiting') throw new RuntimeException('Партия уже началась или стол закрыт.');
+    if (!empty($room['tournament_match_id'])) throw new RuntimeException('Турнирный матч начнётся сам, когда оба игрока будут за столом.');
     if ((int)$room['creator_id'] !== (int)$user['id']) throw new RuntimeException('Начать игру может только создатель стола.');
 
     start_waiting_room($pdo,$room);

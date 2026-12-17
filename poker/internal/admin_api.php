@@ -1,0 +1,67 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Внутренний мост для админки Кооператива.
+ *
+ * Бэкенд Кооператива вызывает этот скрипт напрямую через FastCGI (poker:9000),
+ * минуя nginx; снаружи путь /poker/internal/ закрыт. Запрос подписан общим
+ * секретом SERVER_SECRET: HMAC-SHA256 от «poker-admin:время.тело», окно ±60 секунд.
+ */
+
+define('POKER_INTERNAL_API', true);
+require __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/tournament_admin.php';
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+
+function internal_reply(int $code, array $data): never
+{
+    http_response_code($code);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$secret = (string)(app_config()['sso']['secret'] ?? '');
+$body = (string)file_get_contents('php://input');
+$ts = (int)($_SERVER['HTTP_X_COOP_TIMESTAMP'] ?? 0);
+$sig = strtolower((string)($_SERVER['HTTP_X_COOP_SIGNATURE'] ?? ''));
+if (strlen($secret) < 16 || $ts <= 0 || abs(time() - $ts) > 60
+    || !hash_equals(hash_hmac('sha256', 'poker-admin:' . $ts . '.' . $body, $secret), $sig)) {
+    internal_reply(403, ['error' => 'Доступ запрещён']);
+}
+
+$req = json_decode($body, true);
+if (!is_array($req)) internal_reply(400, ['error' => 'Неверный запрос']);
+$op = (string)($req['op'] ?? '');
+$in = is_array($req['data'] ?? null) ? $req['data'] : [];
+$admin = mb_substr(trim((string)($req['admin'] ?? 'Администратор')), 0, 80) ?: 'Администратор';
+$pdo = db();
+
+try {
+    // Перед чтением состояния — шаг движка, чтобы админ видел актуальные статусы
+    if (in_array($op, ['list', 'detail'], true)) {
+        try { tournaments_tick(); } catch (Throwable $ignored) {}
+    }
+    switch ($op) {
+        case 'list':
+            internal_reply(200, tadmin_list($pdo));
+        case 'detail':
+            internal_reply(200, tadmin_detail($pdo, (int)($in['id'] ?? 0)));
+        case 'save':
+        case 'action':
+            $pdo->beginTransaction();
+            $result = $op === 'save' ? tadmin_save($pdo, $in, $admin) : tadmin_action($pdo, (string)($in['action'] ?? ''), $in, $admin);
+            $pdo->commit();
+            internal_reply(200, ['ok' => true] + $result);
+    }
+    internal_reply(400, ['error' => 'Неизвестная операция']);
+} catch (RuntimeException $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    internal_reply(422, ['error' => $e->getMessage()]);
+} catch (Throwable $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    error_log('[poker internal] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+    internal_reply(500, ['error' => 'Ошибка сервера игры']);
+}

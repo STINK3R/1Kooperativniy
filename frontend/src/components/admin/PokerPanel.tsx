@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Ban, CircleAlert, Coins, Loader2, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { Ban, CircleAlert, Coins, Loader2, RefreshCw, Search, ShieldCheck, Trophy, Users } from 'lucide-react';
 import type { AdminApi } from './types';
+import PokerTournaments from './PokerTournaments';
 
 type Player = {
   id: number; username: string; email?: string; coop_user_id?: number | null;
@@ -12,6 +13,17 @@ type Api = AdminApi;
 const number = (value: unknown) => Number(value || 0).toLocaleString('ru-RU');
 
 export default function PokerPanel({ api }: { api: Api }) {
+  const [section, setSection] = useState<'players' | 'tournaments'>('players');
+  return <div className="space-y-4">
+    <div className="inline-flex rounded-2xl border border-[#C5D4EB] bg-white p-1">
+      {([['players', 'Игроки', Users], ['tournaments', 'Турниры', Trophy]] as const).map(([id, label, Icon]) =>
+        <button key={id} onClick={() => setSection(id)} className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold ${section === id ? 'bg-[#6BA5D7] text-white' : 'text-slate-600 hover:bg-[#EDF3FA]'}`}><Icon size={16} />{label}</button>)}
+    </div>
+    {section === 'players' ? <PokerPlayers api={api} /> : <PokerTournaments api={api} />}
+  </div>;
+}
+
+function PokerPlayers({ api }: { api: Api }) {
   const [players, setPlayers] = useState<Player[]>([]);
   const [total, setTotal] = useState(0);
   const [coins, setCoins] = useState(0);

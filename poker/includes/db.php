@@ -24,6 +24,9 @@ function db(): PDO
         PDO::ATTR_EMULATE_PREPARES => false,
         PDO::ATTR_STRINGIFY_FETCHES => false,
     ]);
+    // NOW() и CURRENT_TIMESTAMP в базе должны совпадать с date() в PHP: иначе на сервере
+    // с базой в UTC все интервалы (лимиты, таймеры, «онлайн», паки) сдвигаются на 3 часа.
+    $pdo->exec("SET time_zone = '" . date('P') . "'");
 
     return $pdo;
 }

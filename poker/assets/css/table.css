@@ -1039,3 +1039,23 @@ body.page-table [hidden] { display: none !important; }
   .gt-toast { left: 12px; right: 12px; width: auto; max-width: none; justify-content: center; transform: translateY(-8px); }
   .gt-toast.show { transform: none; }
 }
+
+/* ───────────── Турнирный стол ───────────── */
+.gt-bar.is-tournament .gt-bar-leave:hover { color: #ffb4b4; }
+.gt-bar-tn { color: var(--gt-muted); text-decoration: none; min-width: 0; }
+.gt-bar-tn:hover .gt-tn-title { color: var(--gt-text); }
+.gt-tn-badge { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 99px; background: color-mix(in srgb, var(--gt-gold) 16%, transparent); color: var(--gt-gold); }
+.gt-tn-badge .game-icon { width: 13px; height: 13px; }
+.gt-tn-badge b { font-weight: 650; }
+.gt-tn-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#tnSeries b { color: var(--gt-text); }
+.gt-tn-countdown { display: grid; justify-items: center; gap: 2px; width: 100%; }
+.gt-tn-countdown b { font: 800 34px/1 var(--gt-font); color: var(--gt-gold); font-variant-numeric: tabular-nums; }
+.gt-tn-countdown small { color: var(--gt-faint); font-size: 12.5px; }
+.gt-tn-countdown[hidden] { display: none; }
+@media (max-width: 640px) { .gt-tn-title { display: none !important; } }
+@media (max-width: 640px) {
+  .gt-bar.is-tournament .gt-bar-tn { display: flex; }
+  .gt-bar.is-tournament .gt-tn-badge { padding: 0; background: none; }
+  .gt-bar.is-tournament .gt-bar-tn > span:not(.gt-tn-title):not([hidden]) { display: inline-flex !important; }
+}

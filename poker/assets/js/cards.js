@@ -238,14 +238,16 @@
     /** Мягкое свечение заданного цвета — заготовка, рисуется drawImage. */
     const sprite = color => {
       if (sprites.has(color)) return sprites.get(color);
+      // Короткий #rgb → #rrggbb, иначе прозрачность дописать нельзя
+      const hex = /^#([0-9a-f]{3})$/i.test(color) ? '#' + color.slice(1).split('').map(ch => ch + ch).join('') : color;
       const c = document.createElement('canvas');
       c.width = c.height = 64;
       const g = c.getContext('2d');
       const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
       grad.addColorStop(0, 'rgba(255,255,255,1)');
-      grad.addColorStop(.18, color);
-      grad.addColorStop(.5, color + '55');
-      grad.addColorStop(1, color + '00');
+      grad.addColorStop(.18, hex);
+      grad.addColorStop(.5, hex + '55');
+      grad.addColorStop(1, hex + '00');
       g.fillStyle = grad;
       g.fillRect(0, 0, 64, 64);
       sprites.set(color, c);

@@ -3,14 +3,28 @@ declare(strict_types=1);
 
 const MAX_ROLLS = 3;
 
-function game_turn_seconds(): int
+function game_turn_seconds(?array $room = null): int
 {
+    // У турнирного стола своё время на ход (настройка турнира)
+    $own = (int)($room['turn_seconds'] ?? 0);
+    if ($own > 0) return max(10, min(120, $own));
     return setting_int('game_turn_seconds', 60, 10, 120);
 }
 
-function game_turn_deadline_sql(): string
+function game_turn_deadline_sql(?array $room = null): string
 {
-    return date('Y-m-d H:i:s', time() + game_turn_seconds());
+    return date('Y-m-d H:i:s', time() + game_turn_seconds($room));
+}
+
+/** Очки перебоя решают только ничью и в общий счёт не идут. */
+function score_counts_to_total(string $stage): bool
+{
+    return $stage !== 'tiebreak';
+}
+
+function classic_tiebreak_meta(): array
+{
+    return ['name' => 'Перебой', 'stage' => 'tiebreak', 'description' => 'Сумма пяти костей · решает ничью'];
 }
 
 function game_turn_is_expired(array $turn): bool
@@ -109,6 +123,7 @@ function room_effective_total_rounds(array $room): int
 
 function classic_stage_for_round(array $room, int $round): string
 {
+    if (!empty($room['tournament_match_id']) && $round > count(classic_category_plan($room))) return 'tiebreak';
     return $round <= 6 ? 'school' : 'poker';
 }
 
@@ -125,6 +140,10 @@ function classic_available_categories(PDO $pdo, array $room, int $userId): array
     $plan = classic_category_plan($room);
     $stage = classic_stage_for_round($room, (int)$room['current_round']);
     $used = array_flip(classic_used_category_keys($pdo,(int)$room['id'],$userId));
+    if ($stage === 'tiebreak') {
+        $key = 'tb' . max(1, (int)$room['current_round'] - count($plan));
+        return isset($used[$key]) ? [] : [$key => classic_tiebreak_meta()];
+    }
     $result = [];
     foreach ($plan as $key) {
         if (!isset($catalog[$key]) || $catalog[$key]['stage'] !== $stage || isset($used[$key])) continue;
@@ -136,6 +155,12 @@ function classic_available_categories(PDO $pdo, array $room, int $userId): array
 function score_classic_category(array $dice, string $categoryKey, int $rollsUsed): array
 {
     $catalog = classic_category_catalog();
+    if (preg_match('/^tb[1-9]$/', $categoryKey)) {
+        $dice = array_values(array_map('intval',array_slice($dice,0,5)));
+        if (count($dice)!==5 || min($dice)<1 || max($dice)>6) throw new RuntimeException('Сначала бросьте все пять костей.');
+        $meta = classic_tiebreak_meta();
+        return ['key'=>$categoryKey,'name'=>$meta['name'],'description'=>$meta['description'],'points'=>array_sum($dice),'valid'=>true,'stage'=>'tiebreak','first_roll'=>false];
+    }
     if (!isset($catalog[$categoryKey])) throw new RuntimeException('Неизвестная категория таблицы.');
     $dice = array_values(array_map('intval',array_slice($dice,0,5)));
     if (count($dice)!==5 || min($dice)<1 || max($dice)>6) throw new RuntimeException('Сначала бросьте все пять костей.');
@@ -259,19 +284,22 @@ function user_room(int $userId): ?array
 
 function create_turn_if_missing(PDO $pdo, int $roomId, int $round, int $userId): array
 {
+    $roomSeconds = $pdo->prepare('SELECT turn_seconds FROM game_rooms WHERE id=?');
+    $roomSeconds->execute([$roomId]);
+    $timing = ['turn_seconds' => (int)$roomSeconds->fetchColumn()];
     $stmt = $pdo->prepare('SELECT * FROM game_turns WHERE room_id = ? AND round_no = ? AND user_id = ? LIMIT 1');
     $stmt->execute([$roomId, $round, $userId]);
     $turn = $stmt->fetch();
     if ($turn) {
         if (($turn['status'] ?? '') === 'active' && empty($turn['deadline_at'])) {
-            $deadline = game_turn_deadline_sql();
+            $deadline = game_turn_deadline_sql($timing);
             $pdo->prepare('UPDATE game_turns SET deadline_at=? WHERE id=? AND deadline_at IS NULL')->execute([$deadline,(int)$turn['id']]);
             $turn['deadline_at'] = $deadline;
         }
         return $turn;
     }
 
-    $deadline = game_turn_deadline_sql();
+    $deadline = game_turn_deadline_sql($timing);
     $insert = $pdo->prepare(
         "INSERT INTO game_turns (room_id, round_no, user_id, dice_json, held_json, rolls_used, status, deadline_at)
          VALUES (?, ?, ?, '[0,0,0,0,0]', '[false,false,false,false,false]', 0, 'active', ?)"
@@ -288,6 +316,8 @@ function create_turn_if_missing(PDO $pdo, int $roomId, int $round, int $userId):
 function join_waiting_room(PDO $pdo, array $room, int $userId): int
 {
     if (($room['status'] ?? '') !== 'waiting') throw new RuntimeException('Стол уже недоступен.');
+    if (!empty($room['tournament_match_id'])) throw new RuntimeException('Это турнирный стол: за него садятся только участники матча.');
+    tournament_assert_free_for_tables($pdo, $userId);
 
     // Lock the player first, so two parallel joins can't both pass the "already seated" check.
     $wallet = $pdo->prepare('SELECT coins FROM users WHERE id=? AND is_banned=0 FOR UPDATE');
@@ -887,7 +917,7 @@ function bot_score_and_advance(PDO $pdo, array $room, array $turn, array $strate
          VALUES (?,?,?,?,?,?,?,?,?,1)'
     );
     $insert->execute([$roomId,(int)$room['current_round'],$currentId,$categoryKey,(string)$combo['name'],(int)$combo['points'],json_encode($dice),$rollsUsed,$stage]);
-    if ($insert->rowCount()===1) {
+    if ($insert->rowCount()===1 && score_counts_to_total($stage)) {
         $pdo->prepare('UPDATE game_players SET total_score=total_score+? WHERE room_id=? AND user_id=?')
             ->execute([(int)$combo['points'],$roomId,$currentId]);
     }
@@ -1003,6 +1033,20 @@ function process_expired_game_turn(PDO $pdo, int $roomId): bool
             return false;
         }
 
+        // Бот, чей ход «просрочен», доигрывает его своей обычной стратегией. Раньше за
+        // него делался случайный автоход, и бота можно было обыграть, просто перестав
+        // опрашивать стол во время его хода.
+        if (user_is_bot($pdo, (int)$turn['user_id'])) {
+            for ($step = 0; $step < MAX_ROLLS + 2; $step++) {
+                if (!process_bot_game_turn($pdo, $roomId, true)) break;
+                $check = $pdo->prepare('SELECT status FROM game_turns WHERE id=?');
+                $check->execute([(int)$turn['id']]);
+                if ($check->fetchColumn() !== 'active') break;
+            }
+            if ($ownTransaction) $pdo->commit();
+            return true;
+        }
+
         $dice = json_decode((string)$turn['dice_json'],true) ?: [0,0,0,0,0];
         $rollsUsed = (int)$turn['rolls_used'];
         if ($rollsUsed < 1) {
@@ -1031,11 +1075,16 @@ function process_expired_game_turn(PDO $pdo, int $roomId): bool
              VALUES (?,?,?,?,?,?,?,?,?,1)'
         );
         $insert->execute([$roomId,(int)$room['current_round'],(int)$turn['user_id'],$categoryKey,(string)$combo['name'],(int)$combo['points'],json_encode($dice),$rollsUsed,$stage]);
-        if ($insert->rowCount()===1) {
+        if ($insert->rowCount()===1 && score_counts_to_total($stage)) {
             $pdo->prepare('UPDATE game_players SET total_score=total_score+? WHERE room_id=? AND user_id=?')->execute([(int)$combo['points'],$roomId,(int)$turn['user_id']]);
         }
         $pdo->prepare("UPDATE game_turns SET dice_json=?,held_json='[false,false,false,false,false]',rolls_used=?,status='scored',combination_key=?,combination_name=?,points=? WHERE id=?")
             ->execute([json_encode($dice),$rollsUsed,$categoryKey,(string)$combo['name'],(int)$combo['points'],(int)$turn['id']]);
+        // Турнир: 3 автохода подряд — тех. поражение, дальше стол не продолжается
+        if (tournament_check_afk($pdo, $room, (int)$turn['user_id'])) {
+            if ($ownTransaction) $pdo->commit();
+            return true;
+        }
         advance_game($pdo,$room);
         if ($ownTransaction) $pdo->commit();
         return true;
@@ -1153,7 +1202,7 @@ function handle_player_abandonment(PDO $pdo, array $room, int $leaverId): array
     ];
 }
 
-function finish_room_by_forfeit(PDO $pdo, int $roomId): void
+function finish_room_by_forfeit(PDO $pdo, int $roomId, string $reason = 'abandonment'): void
 {
     $roomStmt = $pdo->prepare('SELECT * FROM game_rooms WHERE id = ? FOR UPDATE');
     $roomStmt->execute([$roomId]);
@@ -1175,6 +1224,9 @@ function finish_room_by_forfeit(PDO $pdo, int $roomId): void
             "UPDATE game_rooms SET status = 'finished', current_player_id = NULL, winner_id = ?, finish_reason = 'abandonment', finished_at = NOW() WHERE id = ?"
         )->execute([$winnerId, $roomId]);
         hero_cards_settle_room($pdo, $roomId);
+        if (!empty($room['tournament_match_id'])) {
+            tournament_on_room_finished($pdo, $roomId, $winnerId, in_array($reason, ['surrender', 'afk', 'judge', 'disqualified'], true) ? $reason : 'surrender');
+        }
         return;
     }
 
@@ -1182,6 +1234,13 @@ function finish_room_by_forfeit(PDO $pdo, int $roomId): void
         "UPDATE game_rooms SET status = 'cancelled', current_player_id = NULL, finish_reason = 'abandonment', finished_at = NOW() WHERE id = ?"
     )->execute([$roomId]);
     hero_cards_settle_room($pdo, $roomId);
+    finish_room_cancel_hook($pdo, $roomId, $room);
+}
+
+/** Стол закрыт без результата (админ, сбой). Турнирный матч переигрывается. */
+function finish_room_cancel_hook(PDO $pdo, int $roomId, array $room): void
+{
+    if (!empty($room['tournament_match_id'])) tournament_on_room_cancelled($pdo, $roomId);
 }
 
 function combo_gif_delay_seconds(): int
@@ -1238,7 +1297,7 @@ function advance_game(PDO $pdo, array $room): void
     }
 
     $nextRound = $round + 1;
-    if ($nextRound > room_effective_total_rounds($room)) {
+    if ($nextRound > room_effective_total_rounds($room) && !tournament_room_needs_tiebreak($pdo, $room, $round)) {
         finish_room($pdo, (int)$room['id']);
         return;
     }
@@ -1268,6 +1327,7 @@ function finish_room_cancelled(PDO $pdo, int $roomId): void
         "UPDATE game_rooms SET status = 'cancelled', current_player_id = NULL, finish_reason = 'admin_cancel', finished_at = NOW() WHERE id = ?"
     )->execute([$roomId]);
     hero_cards_settle_room($pdo, $roomId);
+    finish_room_cancel_hook($pdo, $roomId, $room);
 }
 
 function finish_room(PDO $pdo, int $roomId): void
@@ -1290,6 +1350,11 @@ function finish_room(PDO $pdo, int $roomId): void
 
     $topScore = max(array_map(static fn(array $p): int => (int)$p['total_score'], $players));
     $winners = array_values(array_filter($players, static fn(array $p): bool => (int)$p['total_score'] === $topScore));
+    if (!empty($room['tournament_match_id'])) {
+        // В турнире ничьей нет: перебой, затем покерная часть, затем посев
+        $tWinner = tournament_room_winner($pdo, $room);
+        $winners = array_values(array_filter($players, static fn(array $p): bool => (int)$p['user_id'] === $tWinner));
+    }
     // Stakes of players who abandoned are handled separately and are not part of the normal pot.
     $pot = (int)$room['entry_fee'] * count($players);
     $prize = count($winners) > 0 ? intdiv($pot, count($winners)) : 0;
@@ -1315,4 +1380,5 @@ function finish_room(PDO $pdo, int $roomId): void
         "UPDATE game_rooms SET status = 'finished', current_player_id = NULL, winner_id = ?, finish_reason = 'normal', finished_at = NOW() WHERE id = ?"
     )->execute([$winnerId, $roomId]);
     hero_cards_settle_room($pdo, $roomId);
+    if (!empty($room['tournament_match_id'])) tournament_on_room_finished($pdo, $roomId, $winnerId, 'normal');
 }

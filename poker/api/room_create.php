@@ -44,6 +44,7 @@ try {
     $pdo->beginTransaction();
     // Lock the player so two parallel "create" requests can't both pass the check below.
     $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([(int)$user['id']]);
+    tournament_assert_free_for_tables($pdo, (int)$user['id']);
     if (user_room((int)$user['id'])) {
         throw new RuntimeException('Сначала покиньте текущий стол.');
     }

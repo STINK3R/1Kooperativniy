@@ -22,6 +22,15 @@ try {
 
     $result = ['extra_penalty' => 0, 'reward_pool' => 0, 'distributed' => 0, 'ended' => false];
 
+    if (!empty($room['tournament_match_id'])) {
+        // Турнирный стол: уход = сдача. Штрафов обычных столов нет, взнос уже в турнире.
+        if (!in_array($room['status'], ['waiting', 'playing'], true)) throw new RuntimeException('Матч уже закончен.');
+        tournament_forfeit_player($pdo, $room, (int)$user['id'], 'surrender');
+        $pdo->commit();
+        current_user(true);
+        json_response(['ok' => true, 'extra_penalty' => 0, 'reward_pool' => 0, 'ended' => true, 'surrendered' => true]);
+    }
+
     if ($room['status'] === 'waiting') {
         if ((int)$room['creator_id'] === (int)$user['id']) {
             $pdo->prepare("UPDATE game_rooms SET status = 'cancelled', finish_reason = 'creator_left', finished_at = NOW() WHERE id = ?")

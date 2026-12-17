@@ -10,6 +10,11 @@ $stmt = db()->prepare('SELECT 1 FROM game_players WHERE room_id = ? AND user_id 
 $stmt->execute([$roomId, (int)$user['id']]);
 if (!$stmt->fetchColumn()) json_response(['ok' => false, 'error' => 'Нет доступа к партии.'], 403);
 
+if (!empty($room['tournament_match_id'])) {
+    // Турнирный стол: игрок открыл стол — он на месте; оба на месте — отсчёт и старт
+    try { tournament_mark_present(db(), $room, (int)$user['id']); tournament_check_ready_room(db(), $roomId); } catch (Throwable $ignored) {}
+    try { tournaments_tick(); } catch (Throwable $ignored) {}
+}
 try { process_bot_game_turn(db(),$roomId); } catch (Throwable $ignored) {}
 try { process_expired_game_turn(db(),$roomId); } catch (Throwable $ignored) {}
 $room = room_by_id($roomId);
@@ -48,7 +53,7 @@ if ($room['status'] === 'playing' && $room['current_player_id']) {
             'status' => $rawTurn['status'],
             'started_at' => (string)($rawTurn['created_at'] ?? ''),
             'deadline_at' => !empty($rawTurn['deadline_at']) ? date(DATE_ATOM,strtotime((string)$rawTurn['deadline_at'])) : null,
-            'remaining_seconds' => !empty($rawTurn['deadline_at']) ? max(0,strtotime((string)$rawTurn['deadline_at'])-time()) : game_turn_seconds(),
+            'remaining_seconds' => !empty($rawTurn['deadline_at']) ? max(0,strtotime((string)$rawTurn['deadline_at'])-time()) : game_turn_seconds($room),
             'combination' => $combo,
         ];
     }
@@ -72,7 +77,14 @@ if(room_uses_classic_rules($room)) {
         $usedStmt->execute([$roomId,$ownerId]);
         $usedByKey=[];
         foreach($usedStmt->fetchAll() as $usedRow) $usedByKey[(string)$usedRow['combination_key']]=$usedRow;
-        foreach($plan as $key) {
+        $stageKeys=$plan;
+        if($stage==='tiebreak') {
+            // Перебой: одна строка «Перебой N», очки только решают ничью
+            $tbKey='tb'.max(1,(int)$room['current_round']-count($plan));
+            $catalog[$tbKey]=classic_tiebreak_meta();
+            $stageKeys=[$tbKey];
+        }
+        foreach($stageKeys as $key) {
             if(!isset($catalog[$key]) || (string)$catalog[$key]['stage']!==$stage) continue;
             $meta=$catalog[$key];
             if(isset($usedByKey[$key])) {
@@ -97,7 +109,7 @@ if(room_uses_classic_rules($room)) {
     }
     $classicState=[
         'stage'=>$stage,
-        'stage_name'=>(int)$room['current_round']<=6?'Обязательная игра · школа':'Покерные комбинации',
+        'stage_name'=>$stage==='tiebreak'?'Перебой · решает ничью':((int)$room['current_round']<=6?'Обязательная игра · школа':'Покерные комбинации'),
         'categories'=>$categories,
         'plan'=>$plan,
         'owner_user_id'=>$ownerId,
@@ -108,7 +120,7 @@ $activePlayers = array_values(array_filter($players, static fn($p) => $p['left_a
 $topScore = $activePlayers ? max(array_map(static fn($p) => (int)$p['total_score'], $activePlayers)) : 0;
 $winnerIds = [];
 if ($room['status'] === 'finished') {
-    if (($room['finish_reason'] ?? 'normal') === 'abandonment' && !empty($room['winner_id'])) {
+    if ((($room['finish_reason'] ?? 'normal') === 'abandonment' || !empty($room['tournament_match_id'])) && !empty($room['winner_id'])) {
         $winnerIds = [(int)$room['winner_id']];
     } else {
         $winnerIds = array_values(array_map(static fn($p) => (int)$p['user_id'], array_filter($activePlayers, static fn($p) => (int)$p['total_score'] === $topScore)));
@@ -162,7 +174,8 @@ $myAbandonmentReward = (int)$rewardStmt->fetchColumn();
 json_response([
     'ok' => true,
     'server_time' => date(DATE_ATOM),
-    'turn_seconds' => game_turn_seconds(),
+    'turn_seconds' => game_turn_seconds($room),
+    'tournament' => !empty($room['tournament_match_id']) ? tournament_room_state(db(), $room, (int)$user['id']) : null,
     'room' => [
         'id' => (int)$room['id'], 'name' => $room['name'], 'status' => $room['status'],
         'current_round' => (int)$room['current_round'], 'current_player_id' => $room['current_player_id'] ? (int)$room['current_player_id'] : null,

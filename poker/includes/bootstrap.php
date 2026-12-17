@@ -26,6 +26,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/game_logic.php';
 require_once __DIR__ . '/hero_cards.php';
+require_once __DIR__ . '/tournaments.php';
 require_once __DIR__ . '/migrations.php';
 run_migrations();
 process_season_rollover();

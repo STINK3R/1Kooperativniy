@@ -15,6 +15,7 @@ try {
     $stmt->execute([$roomId]);
     $room = $stmt->fetch();
     if (!$room || $room['status'] !== 'waiting') throw new RuntimeException('Приглашать друзей можно только до начала партии.');
+    if (!empty($room['tournament_match_id'])) throw new RuntimeException('На турнирный стол приглашать нельзя.');
 
     $member = $pdo->prepare('SELECT 1 FROM game_players WHERE room_id=? AND user_id=? AND left_at IS NULL');
     $member->execute([$roomId,$uid]);

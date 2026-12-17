@@ -193,6 +193,22 @@ $equippedStyleId = (int)($user['nickname_style_id'] ?? 0);
             </div>
         </section>
 
+        <?php $trophies = tournament_trophies(db(), $profileId); if ($trophies): $tWins = count(array_filter($trophies, static fn($t) => (int)$t['place'] === 1)); ?>
+        <section class="cl-card">
+            <div class="cl-card-head"><h2>Трофеи <small><?= $tWins ?> <?= $tWins === 1 ? 'победа' : (($tWins % 10 >= 2 && $tWins % 10 <= 4 && ($tWins % 100 < 12 || $tWins % 100 > 14)) ? 'победы' : 'побед') ?> в турнирах</small></h2><a class="cl-link" href="<?= e(app_url('/tournaments.php?tab=archive')) ?>">Архив<?= game_icon('arrow') ?></a></div>
+            <div class="tn-trophies">
+                <?php foreach (array_slice($trophies, 0, 8) as $trophy): $place = (int)$trophy['place']; $tier = $place === 1 ? 'gold' : ($place === 2 ? 'silver' : ($place === 3 ? 'bronze' : 'plain')); ?>
+                    <a class="tn-trophy is-<?= $tier ?>" href="<?= e(app_url('/tournament.php?id=' . (int)$trophy['id'])) ?>" title="<?= e((string)$trophy['title']) ?>">
+                        <span class="tn-trophy-cup"><?= game_icon($place === 1 ? 'crown' : 'trophy') ?></span>
+                        <b><?= e(tournament_place_label($place)) ?></b>
+                        <small><?= e((string)$trophy['title']) ?></small>
+                        <em><?= e(date('d.m.Y', strtotime((string)$trophy['finished_at']))) ?><?= (int)$trophy['prize_coins'] > 0 ? ' · +' . number_format((int)$trophy['prize_coins'], 0, ',', ' ') : '' ?></em>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+        </section>
+        <?php endif; ?>
+
         <section class="cl-card">
             <div class="cl-card-head"><h2>Карты героев <small><?= count($heroOwned) ?> из <?= count($heroCards) ?></small></h2><a class="cl-link" href="<?= e(app_url('/collection.php' . ($isOwn ? '' : '?user=' . $profileId))) ?>">Вся коллекция<?= game_icon('arrow') ?></a></div>
             <div class="cl-card-body">
