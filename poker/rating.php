@@ -38,7 +38,7 @@ $initial = static fn(array $row): string => e(mb_strtoupper(mb_substr((string)$r
     <?php foreach ($podium as $index => $leader): $lg = league_info((int)$leader['rating']); ?>
         <a href="<?= e(app_url('/profile.php?id=' . (int)$leader['id'])) ?>">
             <span class="cl-place is-<?= $index + 1 ?>"><?= $index + 1 ?></span>
-            <span class="cl-avatar league-<?= e((string)$lg['class']) ?>"><?= $initial($leader) ?><i><?= (int)$leader['level'] ?></i></span>
+            <span class="cl-avatar league-<?= e((string)$lg['class']) ?>" style="<?= avatar_style((string)$leader['username']) ?>"><?= $initial($leader) ?><i><?= (int)$leader['level'] ?></i></span>
             <?= nickname_html((string)$leader['username'], $leader) ?>
             <small><?= (int)$leader['wins'] ?> побед</small>
             <strong><?= number_format((int)$leader['rating'], 0, ',', ' ') ?></strong>

@@ -104,7 +104,7 @@ $giftsLeft = max(0, $giftDailyLimit - $sentToday);
             <div class="cl-people-group">Заявки в друзья · <?= count($requests) ?></div>
             <?php foreach ($requests as $request): ?>
                 <div class="cl-row" data-request-id="<?= (int)$request['friendship_id'] ?>">
-                    <span class="cl-avatar is-sm"><?= $initial($request) ?></span>
+                    <span class="cl-avatar is-sm" style="<?= avatar_style((string)$request['username']) ?>"><?= $initial($request) ?></span>
                     <span class="cl-row-main"><span class="cl-row-title"><?= nickname_html((string)$request['username'], $request) ?></span><small>ур. <?= (int)$request['level'] ?> · рейтинг <?= (int)$request['rating'] ?></small></span>
                     <span class="cl-row-end"><button class="cl-btn is-sm is-primary" data-friend-action="accept">Принять</button><button class="cl-btn is-sm is-ghost" data-friend-action="decline" aria-label="Отклонить">✕</button></span>
                 </div>
@@ -114,7 +114,7 @@ $giftsLeft = max(0, $giftDailyLimit - $sentToday);
         <?php if ($quickDialog): ?>
             <div class="cl-people-group">Новый диалог</div>
             <div class="cl-row is-clickable"<?= $personAttrs($quickDialog, false) ?> data-auto-open="1">
-                <span class="cl-avatar is-sm"><?= $initial($quickDialog) ?></span>
+                <span class="cl-avatar is-sm" style="<?= avatar_style((string)$quickDialog['username']) ?>"><?= $initial($quickDialog) ?></span>
                 <span class="cl-row-main"><span class="cl-row-title"><?= nickname_html((string)$quickDialog['username'],$quickDialog) ?></span><small>ур. <?= (int)$quickDialog['level'] ?> · не в друзьях</small></span>
             </div>
         <?php endif; ?>
@@ -123,7 +123,7 @@ $giftsLeft = max(0, $giftDailyLimit - $sentToday);
             <div class="cl-people-group">Диалоги</div>
             <?php foreach ($recentDialogs as $dialog): $online = $isOnline($dialog); ?>
                 <div class="cl-row is-clickable"<?= $personAttrs($dialog, false) ?>>
-                    <span class="cl-avatar is-sm"><?= $initial($dialog) ?></span>
+                    <span class="cl-avatar is-sm" style="<?= avatar_style((string)$dialog['username']) ?>"><?= $initial($dialog) ?></span>
                     <span class="cl-row-main"><span class="cl-row-title"><?= nickname_html((string)$dialog['username'],$dialog) ?></span><span class="cl-row-sub"><span class="cl-dot <?= $online?'is-on':'' ?>"></span><?= $online?'в сети':'не в сети' ?></span></span>
                     <?php if((int)$dialog['unread']>0): ?><i class="cl-badge"><?= min(99,(int)$dialog['unread']) ?></i><?php endif; ?>
                 </div>
@@ -134,7 +134,7 @@ $giftsLeft = max(0, $giftDailyLimit - $sentToday);
         <?php if (!$friends): ?><div class="cl-empty" style="padding:18px 20px 26px"><small>Добавьте игрока по нику или через меню ника в чате.</small></div><?php endif; ?>
         <?php foreach ($friends as $friend): $online = $isOnline($friend); ?>
             <div class="cl-row is-clickable"<?= $personAttrs($friend, true) ?>>
-                <span class="cl-avatar is-sm"><?= $initial($friend) ?></span>
+                <span class="cl-avatar is-sm" style="<?= avatar_style((string)$friend['username']) ?>"><?= $initial($friend) ?></span>
                 <span class="cl-row-main"><span class="cl-row-title"><?= nickname_html((string)$friend['username'], $friend) ?></span><span class="cl-row-sub"><span class="cl-dot <?= $online?'is-on':'' ?>"></span><?= $online?'в сети':'не в сети' ?> · ур. <?= (int)$friend['level'] ?></span></span>
                 <span class="cl-row-end">
                     <?php if ((int)$friend['unread'] > 0): ?><i class="cl-badge"><?= min(99,(int)$friend['unread']) ?></i><?php endif; ?>

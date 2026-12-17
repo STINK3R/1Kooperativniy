@@ -413,6 +413,32 @@ function setting_int(string $key, int $default, int $min = 0, int $max = 1000000
     return max($min, min($max, $value));
 }
 
+/**
+ * Цвет аватара по нику: один и тот же игрок везде одного цвета.
+ * Оттенки подобраны вручную, чтобы на тёмном фоне все читались одинаково.
+ */
+function avatar_style(string $username): string
+{
+    static $hues = [152, 172, 196, 214, 250, 276, 318, 342, 14, 32, 48, 96];
+    $key = mb_strtolower(trim($username));
+    return '--hue:' . $hues[crc32($key) % count($hues)];
+}
+
+/** Тон значка в строке списка: по смыслу значка, а не по месту на странице. */
+function icon_tone(string $icon): string
+{
+    $tones = [
+        'dice' => '#34d399', 'table' => '#34d399', 'play' => '#34d399',
+        'trophy' => '#f5b841', 'crown' => '#f5b841', 'coins' => '#f5b841',
+        'chat' => '#38bdf8', 'friends' => '#38bdf8', 'profile' => '#38bdf8',
+        'gift' => '#f472b6', 'heart' => '#f472b6',
+        'rating' => '#60a5fa', 'league' => '#60a5fa', 'seasons' => '#2dd4bf',
+        'missions' => '#22d3ee', 'target' => '#22d3ee',
+        'inventory' => '#c084fc', 'collection' => '#c084fc', 'shop' => '#c084fc', 'cards' => '#c084fc',
+    ];
+    return $tones[$icon] ?? '#2dd4bf';
+}
+
 function game_icon(string $name, string $class = ''): string
 {
     $safeName = preg_replace('/[^a-z0-9_-]/i', '', $name) ?: 'dice';

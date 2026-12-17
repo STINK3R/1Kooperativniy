@@ -25,7 +25,7 @@ render_header('Ежедневные задания', 'missions');
     <div class="cl-list" data-daily-tasks>
     <?php foreach ($tasks as $task): $percent=min(100,(int)round($task['progress']/max(1,$task['target'])*100)); $ready=$task['completed'] && !$task['claimed']; ?>
         <div class="cl-task <?= $ready ? 'is-ready' : '' ?> <?= $task['claimed'] ? 'is-claimed' : '' ?>">
-            <span class="cl-row-icon"><?= game_icon((string)$task['icon']) ?></span>
+            <span class="cl-row-icon is-tone" style="--tone:<?= icon_tone((string)$task['icon']) ?>"><?= game_icon((string)$task['icon']) ?></span>
             <div class="cl-task-main">
                 <b><?= e($task['title']) ?></b>
                 <p><?= e($task['description']) ?></p>

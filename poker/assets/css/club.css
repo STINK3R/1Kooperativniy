@@ -1442,3 +1442,149 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
 .tn-trophy b { margin-top: 4px; font-size: 14px; }
 .tn-trophy small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cl-muted); font-size: 12.5px; }
 .tn-trophy em { font-style: normal; color: var(--cl-faint); font-size: 12px; }
+
+/* ───────────── Цвет ─────────────
+ * У каждого раздела свой оттенок (--nav-c). Им подкрашены значок в меню,
+ * свечение фона и кромка карточек на странице этого раздела. Золото
+ * по-прежнему значит действие и награду: главные кнопки, монеты, призы.
+ */
+.nav-lobby { --nav-c: #34d399; }
+.nav-tournaments { --nav-c: #f5a524; }
+.nav-missions { --nav-c: #22d3ee; }
+.nav-collection { --nav-c: #c084fc; }
+.nav-rating { --nav-c: #60a5fa; }
+.nav-leagues { --nav-c: #f472b6; }
+.nav-seasons { --nav-c: #2dd4bf; }
+.nav-shop { --nav-c: #facc15; }
+.nav-inventory { --nav-c: #fb7185; }
+.nav-friends { --nav-c: #38bdf8; }
+.nav-profile { --nav-c: #e6be68; }
+
+body.page-lobby { --page-c: #34d399; --page-c2: #22d3ee; }
+body.page-tournaments { --page-c: #f5a524; --page-c2: #f472b6; }
+body.page-missions { --page-c: #22d3ee; --page-c2: #34d399; }
+body.page-collection { --page-c: #c084fc; --page-c2: #f472b6; }
+body.page-rating { --page-c: #60a5fa; --page-c2: #c084fc; }
+body.page-leagues { --page-c: #f472b6; --page-c2: #c084fc; }
+body.page-seasons { --page-c: #2dd4bf; --page-c2: #60a5fa; }
+body.page-shop { --page-c: #facc15; --page-c2: #fb7185; }
+body.page-inventory { --page-c: #fb7185; --page-c2: #c084fc; }
+body.page-friends { --page-c: #38bdf8; --page-c2: #34d399; }
+body.page-profile { --page-c: #e6be68; --page-c2: #60a5fa; }
+
+body.page-club {
+  background:
+    radial-gradient(900px 520px at 78% -160px, color-mix(in srgb, var(--page-c, #34d399) 13%, transparent), transparent 70%),
+    radial-gradient(700px 460px at -10% 108%, color-mix(in srgb, var(--page-c2, #a78bfa) 8%, transparent), transparent 70%),
+    var(--cl-bg);
+  background-attachment: fixed;
+}
+
+/* Меню: значки в цвете раздела, активный пункт — подложка того же цвета */
+.cl-nav a[class*="nav-"] .game-icon { color: color-mix(in srgb, var(--nav-c) 72%, var(--cl-muted)); transition: color .15s ease; }
+.cl-nav a[class*="nav-"]:hover .game-icon { color: var(--nav-c); }
+.cl-nav a[class*="nav-"].is-active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--nav-c) 17%, transparent), color-mix(in srgb, var(--nav-c) 6%, transparent));
+  color: color-mix(in srgb, var(--nav-c) 55%, #fff);
+}
+.cl-nav a[class*="nav-"].is-active .game-icon { color: var(--nav-c); }
+.cl-nav a[class*="nav-"].is-active::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--nav-c);
+  box-shadow: 0 0 12px var(--nav-c);
+}
+
+/* Нижняя панель на телефоне: цвет только у открытого раздела, чтобы не пестрило */
+.cl-tabbar a[class*="nav-"].is-active { color: color-mix(in srgb, var(--nav-c) 60%, #fff); }
+.cl-tabbar a[class*="nav-"].is-active .game-icon { color: var(--nav-c); filter: drop-shadow(0 0 8px color-mix(in srgb, var(--nav-c) 55%, transparent)); }
+.cl-tabbar a[class*="nav-"].is-active::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 22px;
+  height: 3px;
+  margin-left: -11px;
+  border-radius: 0 0 3px 3px;
+  background: var(--nav-c);
+}
+.cl-more-grid a[class*="nav-"] .game-icon { color: var(--nav-c); }
+.cl-more-grid a[class*="nav-"].is-active { background: color-mix(in srgb, var(--nav-c) 14%, var(--cl-s2)); color: color-mix(in srgb, var(--nav-c) 55%, #fff); }
+
+/* Заголовок страницы: тонкая цветная черта под названием */
+.cl-head h1::after {
+  content: "";
+  display: block;
+  width: 44px;
+  height: 3px;
+  margin-top: 10px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--page-c, var(--cl-gold)), var(--page-c2, transparent));
+}
+@media (max-width: 640px) { .cl-head h1::after { width: 34px; margin-top: 8px; } }
+
+/* Карточки: еле заметный отсвет цвета раздела сверху */
+.cl-card {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--page-c, #34d399) 5%, transparent), transparent 140px),
+    var(--cl-s1);
+  border-color: color-mix(in srgb, var(--page-c, #fff) 9%, var(--cl-line));
+}
+
+/* Значки в строках: тон по смыслу значка */
+.cl-row-icon.is-tone:not(.is-gold) {
+  background: color-mix(in srgb, var(--tone) 15%, transparent);
+  color: var(--tone);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 22%, transparent);
+}
+.cl-task.is-claimed .cl-row-icon.is-tone { filter: saturate(.4); }
+
+/* Аватары: цвет по нику, кольцо — цвет лиги */
+.cl-avatar[style*="--hue"] {
+  background:
+    radial-gradient(120% 120% at 30% 20%, hsl(var(--hue) 55% 34%), hsl(var(--hue) 45% 16%) 70%);
+  color: hsl(var(--hue) 90% 86%);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+}
+
+/* Лобби: столы */
+.cl-room-mark { background: color-mix(in srgb, #34d399 14%, var(--cl-s2)); color: #34d399; }
+.cl-room.is-card-room .cl-room-mark { background: color-mix(in srgb, #c084fc 16%, var(--cl-s2)); color: #d8b4fe; }
+.cl-room.is-active .cl-room-mark { background: var(--cl-gold-soft); color: var(--cl-gold); }
+.cl-room-bot { background: rgba(167, 139, 250, .14); color: #c4b5fd; }
+
+/* Рейтинг: призовые места с цветом медали */
+.cl-podium a { position: relative; overflow: hidden; }
+.cl-podium a::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(90% 70% at 50% 0, color-mix(in srgb, var(--medal, transparent) 22%, transparent), transparent 70%); }
+.cl-podium a > * { position: relative; }
+.cl-podium a:has(.cl-place.is-1) { --medal: #f2c94c; border-color: color-mix(in srgb, #f2c94c 35%, transparent); }
+.cl-podium a:has(.cl-place.is-2) { --medal: #c9d3dd; border-color: color-mix(in srgb, #c9d3dd 28%, transparent); }
+.cl-podium a:has(.cl-place.is-3) { --medal: #d38b52; border-color: color-mix(in srgb, #d38b52 30%, transparent); }
+
+/* Профиль: цифры статистики в своих цветах */
+.cl-stat b { color: var(--stat-c, var(--cl-text)); }
+.cl-stats > .cl-stat:nth-child(4n+1) { --stat-c: #93c5fd; }
+.cl-stats > .cl-stat:nth-child(4n+2) { --stat-c: #6ee7b7; }
+.cl-stats > .cl-stat:nth-child(4n+3) { --stat-c: #f9a8d4; }
+.cl-stats > .cl-stat:nth-child(4n+4) { --stat-c: #fcd34d; }
+
+/* Лиги: строка текущей лиги и значки в цвете лиги */
+.cl-league-row.is-current { background: linear-gradient(90deg, color-mix(in srgb, var(--ring, var(--cl-gold)) 16%, transparent), transparent 75%); }
+.cl-league-now { background: radial-gradient(80% 120% at 0 50%, color-mix(in srgb, var(--ring, var(--cl-gold)) 14%, transparent), transparent 70%), var(--cl-s1); }
+
+/* Магазин: сцена товара в цвете раздела */
+.cl-product-stage { background: radial-gradient(120% 90% at 50% 100%, color-mix(in srgb, var(--page-c, #34d399) 14%, transparent), transparent 62%), var(--cl-s2); }
+.cl-product:hover { border-color: color-mix(in srgb, var(--page-c, #fff) 35%, transparent); transform: translateY(-2px); }
+
+/* Прогресс: зелёный → цвет раздела → золото */
+.cl-bar > i { background: linear-gradient(90deg, var(--cl-green), color-mix(in srgb, var(--page-c, var(--cl-green)) 70%, var(--cl-gold)), var(--cl-gold)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cl-product:hover { transform: none; }
+}

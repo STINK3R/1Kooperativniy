@@ -71,7 +71,7 @@ function render_header(string $title, string $active = ''): void
         $count = $key === 'friends' ? $friendRequests : 0;
         $host = isset($badgeHosts[$key]) ? ' data-nav-badge="' . e($badgeHosts[$key]) . '"' : '';
         $current = $navActive === $key;
-        return '<a class="' . e(trim($class . ($current ? ' is-active' : ''))) . '" href="' . e(app_url($item[0])) . '"' . $host . ($current ? ' aria-current="page"' : '') . '>'
+        return '<a class="' . e(trim('nav-' . $key . ' ' . $class . ($current ? ' is-active' : ''))) . '" href="' . e(app_url($item[0])) . '"' . $host . ($current ? ' aria-current="page"' : '') . '>'
             . game_icon($item[1]) . '<span>' . e($item[2]) . '</span>'
             . ($count > 0 ? '<i class="cl-badge">' . min(99, $count) . '</i>' : '') . '</a>';
     };
@@ -115,7 +115,7 @@ function render_header(string $title, string $active = ''): void
         <div class="cl-side-foot">
             <a class="cl-me<?= $navActive === 'profile' ? ' is-active' : '' ?>" href="<?= e(app_url('/profile.php')) ?>">
                 <?php $league = league_info((int)$user['rating']); ?>
-                <span class="cl-avatar league-<?= e((string)$league['class']) ?><?= !empty($user['hero_collector_at']) ? ' collector-frame' : '' ?>"><?= e(mb_strtoupper(mb_substr((string)$user['username'], 0, 1))) ?><i><?= (int)$user['level'] ?></i></span>
+                <span class="cl-avatar league-<?= e((string)$league['class']) ?><?= !empty($user['hero_collector_at']) ? ' collector-frame' : '' ?>" style="<?= avatar_style((string)$user['username']) ?>"><?= e(mb_strtoupper(mb_substr((string)$user['username'], 0, 1))) ?><i><?= (int)$user['level'] ?></i></span>
                 <span class="cl-me-copy"><?= nickname_html((string)$user['username'], $user) ?><small><?= !empty($user['hero_collector_at']) ? 'Коллекционер РефСейл' : e((string)$league['short']) . ' · ' . number_format((int)$user['rating'], 0, ',', ' ') ?></small></span>
             </a>
             <div class="cl-side-links">
@@ -254,7 +254,7 @@ function render_footer(): void
 <?php if ($user): ?>
 <nav class="cl-tabbar" aria-label="Разделы">
     <?php foreach ($tabs as $key): $item = $nav[$key]; $count = $key === 'friends' ? $friendRequests : 0; ?>
-        <a class="<?= $navActive === $key ? 'is-active' : '' ?>" href="<?= e(app_url($item[0])) ?>" data-nav-badge="<?= e($badgeHosts[$key] ?? '') ?>"<?= $navActive === $key ? ' aria-current="page"' : '' ?>><?= game_icon($item[1]) ?><span><?= e($item[2]) ?></span><?php if ($count > 0): ?><i class="cl-badge"><?= min(99, $count) ?></i><?php endif; ?></a>
+        <a class="nav-<?= e($key) ?><?= $navActive === $key ? ' is-active' : '' ?>" href="<?= e(app_url($item[0])) ?>" data-nav-badge="<?= e($badgeHosts[$key] ?? '') ?>"<?= $navActive === $key ? ' aria-current="page"' : '' ?>><?= game_icon($item[1]) ?><span><?= e($item[2]) ?></span><?php if ($count > 0): ?><i class="cl-badge"><?= min(99, $count) ?></i><?php endif; ?></a>
     <?php endforeach; ?>
     <button type="button" class="<?= in_array($navActive, $more, true) ? 'is-active' : '' ?>" data-more-open aria-expanded="false" aria-controls="clMore"><?= game_icon('modules') ?><span>Ещё</span></button>
 </nav>
@@ -263,7 +263,7 @@ function render_footer(): void
     <div class="cl-more-sheet" role="dialog" aria-label="Другие разделы">
         <div class="cl-more-grid">
             <?php foreach ($more as $key): $item = $nav[$key]; ?>
-                <a class="<?= $navActive === $key ? 'is-active' : '' ?>" href="<?= e(app_url($item[0])) ?>"<?= isset($badgeHosts[$key]) ? ' data-nav-badge="' . e($badgeHosts[$key]) . '"' : '' ?>><?= game_icon($item[1]) ?><span><?= e($item[2]) ?></span></a>
+                <a class="nav-<?= e($key) ?><?= $navActive === $key ? ' is-active' : '' ?>" href="<?= e(app_url($item[0])) ?>"<?= isset($badgeHosts[$key]) ? ' data-nav-badge="' . e($badgeHosts[$key]) . '"' : '' ?>><?= game_icon($item[1]) ?><span><?= e($item[2]) ?></span></a>
             <?php endforeach; ?>
             <?php if ((int)$user['is_admin'] === 1): ?><a href="<?= e(admin_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
         </div>

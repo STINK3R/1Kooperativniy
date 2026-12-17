@@ -140,7 +140,7 @@ services:
     depends_on:
       poker-db:
         condition: service_healthy
-    environment:
+    environment: &poker-env
       POKER_DB_HOST: poker-db
       POKER_DB_PORT: "3306"
       POKER_DB_NAME: ${POKER_DB_NAME:-poker}
@@ -156,6 +156,22 @@ services:
     volumes:
       - ./poker:/var/www/poker:ro
       - poker_storage:/var/www/poker/storage
+
+  # Фоновые задачи игры раз в минуту: старт турниров и создание матчей,
+  # ходы ботов, просроченные ходы, очистка. Без него турниры сами не стартуют.
+  poker-cron:
+    build:
+      context: .
+      dockerfile: Dockerfile.poker
+    restart: always
+    depends_on:
+      poker-db:
+        condition: service_healthy
+    environment: *poker-env
+    volumes:
+      - ./poker:/var/www/poker:ro
+      - poker_storage:/var/www/poker/storage
+    command: ["sh", "-c", "trap 'exit 0' TERM INT; while true; do php /var/www/poker/cron.php > /dev/null; sleep 60 & wait $$!; done"]
 
   adminer:
     image: adminer:latest

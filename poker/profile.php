@@ -86,7 +86,7 @@ $equippedStyleId = (int)($user['nickname_style_id'] ?? 0);
 <div data-profile-page data-profile-id="<?= $profileId ?>">
     <section class="cl-card" style="margin-bottom:18px">
         <div class="cl-profile">
-            <span class="cl-avatar is-lg league-<?= e((string)$league['class']) ?><?= $isCollector ? ' collector-frame' : '' ?>"><?= e($userInitial) ?><i><?= (int)$user['level'] ?></i></span>
+            <span class="cl-avatar is-lg league-<?= e((string)$league['class']) ?><?= $isCollector ? ' collector-frame' : '' ?>" style="<?= avatar_style((string)$user['username']) ?>"><?= e($userInitial) ?><i><?= (int)$user['level'] ?></i></span>
             <div>
                 <div class="cl-profile-name"><h1><?= nickname_html((string)$user['username'],$user) ?></h1><?php if ($isCollector): ?><span class="collector-title">Коллекционер РефСейл</span><?php endif; ?></div>
                 <div class="cl-profile-meta">
@@ -167,7 +167,7 @@ $equippedStyleId = (int)($user['nickname_style_id'] ?? 0);
             <div class="cl-list">
                 <?php foreach (array_slice($achievements,0,4) as $achievement): ?>
                     <div class="cl-row cl-achv <?= $achievement['complete']?'is-complete':'' ?>">
-                        <span class="cl-row-icon"><?= game_icon((string)$achievement['icon']) ?></span>
+                        <span class="cl-row-icon is-tone" style="--tone:<?= icon_tone((string)$achievement['icon']) ?>"><?= game_icon((string)$achievement['icon']) ?></span>
                         <span class="cl-achv-main"><b><?= e((string)$achievement['title']) ?></b><p><?= e((string)$achievement['description']) ?></p><span class="cl-bar is-gold"><i style="width:<?= (int)$achievement['percent'] ?>%"></i></span></span>
                         <span class="cl-achv-count"><?= min((int)$achievement['value'],(int)$achievement['target']) ?>/<?= (int)$achievement['target'] ?></span>
                     </div>

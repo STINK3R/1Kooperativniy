@@ -67,7 +67,7 @@ $tournamentStatus = $tournamentAlerts['live'] > 0 ? 'live' : ($tournamentAlerts[
                 <div class="cl-card-head"><h2>Сегодня</h2></div>
                 <div class="cl-list">
                     <a class="cl-row" href="<?= e(app_url('/missions.php')) ?>" data-feature-notice="missions">
-                        <span class="cl-row-icon <?= $taskReady > 0 ? 'is-gold' : '' ?>"><?= game_icon('missions') ?></span>
+                        <span class="cl-row-icon is-tone <?= $taskReady > 0 ? 'is-gold' : '' ?>" style="--tone:<?= icon_tone('missions') ?>"><?= game_icon('missions') ?></span>
                         <span class="cl-row-main">
                             <b><?= $taskReady > 0 ? 'Награда за задание ждёт' : 'Задания дня' ?></b>
                             <small>Выполнено <?= $taskDone ?> из <?= count($tasks) ?></small>
@@ -76,7 +76,7 @@ $tournamentStatus = $tournamentAlerts['live'] > 0 ? 'live' : ($tournamentAlerts[
                         <?php if ($missionNoticeCount > 0): ?><span class="feature-notice-badge"><?= min(99, $missionNoticeCount) ?></span><?php endif; ?>
                     </a>
                     <a class="cl-row<?= $tRow['hot'] ? ' is-hot' : '' ?>" href="<?= e(app_url($tRow['url'])) ?>" data-feature-notice="tournament">
-                        <span class="cl-row-icon<?= $tRow['hot'] ? ' is-gold' : '' ?>"><?= game_icon('trophy') ?></span>
+                        <span class="cl-row-icon is-tone<?= $tRow['hot'] ? ' is-gold' : '' ?>" style="--tone:#f59e0b"><?= game_icon('trophy') ?></span>
                         <span class="cl-row-main">
                             <b><?= e((string)$tRow['title']) ?></b>
                             <small><?= e((string)$tRow['sub']) ?></small>
@@ -85,7 +85,7 @@ $tournamentStatus = $tournamentAlerts['live'] > 0 ? 'live' : ($tournamentAlerts[
                         <?php if ($tournamentNoticeCount > 0): ?><span class="feature-notice-badge"><?= min(99, $tournamentNoticeCount) ?></span><?php endif; ?>
                     </a>
                     <a class="cl-row" href="<?= e(app_url('/leagues.php')) ?>" data-feature-notice="leagues">
-                        <span class="cl-row-icon league-<?= e((string)$league['class']) ?>" style="color:var(--ring)"><?= game_icon('league') ?></span>
+                        <span class="cl-row-icon is-tone league-<?= e((string)$league['class']) ?>" style="--tone:var(--ring)"><?= game_icon('league') ?></span>
                         <span class="cl-row-main">
                             <b><?= e((string)$league['name']) ?></b>
                             <small>Рейтинг <?= number_format((int)$user['rating'], 0, ',', ' ') ?><?= !empty($league['next']) ? ' · до следующей ' . max(0, (int)$league['next']['min'] - (int)$user['rating']) : '' ?></small>
