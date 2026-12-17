@@ -191,6 +191,10 @@ if ($player && (int)$player['is_banned'] === 1) {
     sso_fail('Ваш игровой аккаунт заблокирован.', 403);
 }
 
+if (!$player && setting('registration_enabled', '1') !== '1') {
+    sso_fail('Новые игроки сейчас не принимаются. Загляните позже.', 403);
+}
+
 if (!$player) {
     $username = sso_unique_username($pdo, $displayName !== '' ? $displayName : 'Участник');
     // No password: this account can only ever be entered through SSO.

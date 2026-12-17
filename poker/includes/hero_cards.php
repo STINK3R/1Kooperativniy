@@ -209,11 +209,22 @@ function hero_cards_all(PDO $pdo, bool $refresh = false): array
     return $cache;
 }
 
+/**
+ * Где лежит арт карт. Загруженный из админки — в storage/cards (на сервере
+ * папка кода смонтирована только для чтения), арт, который пришёл вместе
+ * с игрой, — в assets/cards. Загруженный важнее.
+ */
+function hero_art_upload_dir(): string { return dirname(__DIR__) . '/storage/cards'; }
+function hero_art_bundled_dir(): string { return dirname(__DIR__) . '/assets/cards'; }
+
 function hero_card_art_path(string $code): string
 {
-    foreach (HERO_ART_EXTENSIONS as $ext) {
-        $file = dirname(__DIR__) . '/assets/cards/' . $code . '.' . $ext;
-        if (is_file($file)) return $file;
+    if (!preg_match('/^[a-z0-9_]{2,48}$/', $code)) return '';
+    foreach ([hero_art_upload_dir(), hero_art_bundled_dir()] as $dir) {
+        foreach (HERO_ART_EXTENSIONS as $ext) {
+            $file = $dir . '/' . $code . '.' . $ext;
+            if (is_file($file)) return $file;
+        }
     }
     return '';
 }
@@ -222,39 +233,66 @@ function hero_card_art_url(string $code): string
 {
     $file = hero_card_art_path($code);
     if ($file === '') return '';
-    return app_url('/assets/cards/' . basename($file)) . '?v=' . (string)@filemtime($file);
+    $version = (string)@filemtime($file);
+    if (str_starts_with($file, hero_art_upload_dir() . '/')) {
+        return app_url('/card_art.php?c=' . rawurlencode($code) . '&v=' . $version);
+    }
+    return app_url('/assets/cards/' . basename($file)) . '?v=' . $version;
 }
 
-/**
- * Сохранить загруженный арт карты. Принимаются только настоящие картинки
- * WebP, PNG или JPEG до 3 МБ; имя файла — код карты, расширение — по типу картинки.
- */
+/** Сохранить загруженный через форму арт карты. */
 function hero_card_store_art(string $code, array $upload): void
 {
-    if (!preg_match('/^[a-z0-9_]{2,48}$/', $code)) throw new RuntimeException('Некорректный код карты.');
     if ((int)($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string)($upload['tmp_name'] ?? ''))) {
         throw new RuntimeException('Файл не загружен.');
     }
-    if ((int)($upload['size'] ?? 0) > 3 * 1024 * 1024) throw new RuntimeException('Файл больше 3 МБ.');
-    $info = @getimagesize((string)$upload['tmp_name']);
+    hero_card_store_art_bytes($code, (string)file_get_contents((string)$upload['tmp_name']));
+}
+
+/**
+ * Сохранить арт карты из содержимого файла. Принимаются только настоящие
+ * картинки WebP, PNG или JPEG до 3 МБ и не меньше 200×200; имя файла — код
+ * карты, расширение — по типу картинки.
+ */
+function hero_card_store_art_bytes(string $code, string $bytes): void
+{
+    if (!preg_match('/^[a-z0-9_]{2,48}$/', $code)) throw new RuntimeException('Некорректный код карты.');
+    if ($bytes === '') throw new RuntimeException('Файл пустой.');
+    if (strlen($bytes) > 3 * 1024 * 1024) throw new RuntimeException('Файл больше 3 МБ.');
+    $info = @getimagesizefromstring($bytes);
     $types = [IMAGETYPE_WEBP => 'webp', IMAGETYPE_PNG => 'png', IMAGETYPE_JPEG => 'jpg'];
     if (!$info || !isset($types[$info[2]])) throw new RuntimeException('Нужна картинка WebP, PNG или JPEG.');
     if ($info[0] < 200 || $info[1] < 200) throw new RuntimeException('Картинка слишком маленькая: нужно хотя бы 200×200.');
-    $dir = dirname(__DIR__) . '/assets/cards';
-    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) throw new RuntimeException('Папка assets/cards недоступна для записи.');
-    hero_card_delete_art($code);
+    $dir = hero_art_upload_dir();
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) throw new RuntimeException('Хранилище игры недоступно для записи.');
     $target = $dir . '/' . $code . '.' . $types[$info[2]];
-    if (!move_uploaded_file((string)$upload['tmp_name'], $target)) throw new RuntimeException('Не удалось сохранить файл: проверьте права на папку assets/cards.');
+    $tmp = $target . '.part';
+    if (@file_put_contents($tmp, $bytes) !== strlen($bytes) || !@rename($tmp, $target)) {
+        @unlink($tmp);
+        throw new RuntimeException('Не удалось сохранить файл в хранилище игры.');
+    }
     @chmod($target, 0644);
+    // Старые версии другого формата больше не нужны
+    foreach (HERO_ART_EXTENSIONS as $ext) {
+        $old = $dir . '/' . $code . '.' . $ext;
+        if ($old !== $target && is_file($old)) @unlink($old);
+    }
 }
 
-function hero_card_delete_art(string $code): void
+/**
+ * Удалить арт карты. Возвращает false, если остался арт, который пришёл
+ * вместе с игрой и лежит в папке только для чтения.
+ */
+function hero_card_delete_art(string $code): bool
 {
-    if (!preg_match('/^[a-z0-9_]{2,48}$/', $code)) return;
-    foreach (HERO_ART_EXTENSIONS as $ext) {
-        $file = dirname(__DIR__) . '/assets/cards/' . $code . '.' . $ext;
-        if (is_file($file)) @unlink($file);
+    if (!preg_match('/^[a-z0-9_]{2,48}$/', $code)) return true;
+    foreach ([hero_art_upload_dir(), hero_art_bundled_dir()] as $dir) {
+        foreach (HERO_ART_EXTENSIONS as $ext) {
+            $file = $dir . '/' . $code . '.' . $ext;
+            if (is_file($file)) @unlink($file);
+        }
     }
+    return hero_card_art_path($code) === '';
 }
 
 /** Карта в виде, который отдаётся в браузер. */
@@ -301,7 +339,7 @@ function hero_card_html(array $card, array $options = []): string
     $tag = !empty($options['button']) ? 'button type="button"' : 'div';
     $close = !empty($options['button']) ? 'button' : 'div';
     $data = ' data-card-id="' . (int)$pub['id'] . '"';
-    return '<' . $tag . ' class="' . e(implode(' ', $classes)) . '" style="' . $style . '"' . $data . ' title="' . e($pub['name'] . ' · ' . $pub['rarity_name']) . '">'
+    return '<' . $tag . ' class="' . e(implode(' ', $classes)) . '" style="' . $style . '"' . $data . ' title="' . e($name . ' · ' . $pub['rarity_name']) . '">'
         . '<span class="hc-top"><span class="hc-rarity">' . e($pub['rarity_name']) . '</span>' . $badge . '</span>'
         . '<span class="hc-art">' . $art . '</span>'
         . '<span class="hc-name">' . e($name) . '</span>'
@@ -619,6 +657,7 @@ function hero_room_allows_cards(array $room): bool
 function hero_stake_place(PDO $pdo, array $room, int $userId, int $cardId, ?string $comboKey): array
 {
     if (!hero_room_allows_cards($room)) throw new RuntimeException('Этот стол без игры на карты.');
+    if (!hero_cards_enabled()) throw new RuntimeException('Игра на карты героев сейчас выключена.');
     $owned = hero_user_cards($pdo, $userId, true);
     if (!isset($owned[$cardId])) throw new RuntimeException('Этой карты нет в вашей коллекции.');
     if ($owned[$cardId]['staked_room_id'] !== null) throw new RuntimeException('Эта карта уже стоит на другом столе.');

@@ -18,6 +18,13 @@ try {
         if (!$targetId) throw new RuntimeException('Игрок не найден.');
         if ($targetId === $uid) throw new RuntimeException('Нельзя добавить самого себя.');
         if (users_have_block_relation($uid,$targetId)) throw new RuntimeException('Заявка недоступна из-за чёрного списка.');
+        // Без потолка заявками можно засыпать уведомлениями всех игроков клуба.
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM friendships WHERE requester_id = ? AND status = 'pending'");
+        $stmt->execute([$uid]);
+        if ((int)$stmt->fetchColumn() >= 30) throw new RuntimeException('У вас 30 заявок без ответа. Дождитесь ответов или отмените старые.');
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM friendships WHERE requester_id = ? AND updated_at >= DATE_SUB(NOW(), INTERVAL 1 DAY)");
+        $stmt->execute([$uid]);
+        if ((int)$stmt->fetchColumn() >= 40) throw new RuntimeException('Сегодня отправлено слишком много заявок. Попробуйте завтра.');
         $stmt = $pdo->prepare('SELECT * FROM friendships WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?) LIMIT 1');
         $stmt->execute([$uid,$targetId,$targetId,$uid]);
         $existing = $stmt->fetch();
@@ -27,7 +34,7 @@ try {
             // After a decline the same sender waits a day, so a request can't be re-sent over and over.
             if ($existing['status'] === 'declined' && (int)$existing['requester_id'] === $uid
                 && strtotime((string)$existing['updated_at']) > time() - 86400) {
-                throw new RuntimeException('Игрок отклонил заявку. Отправить её снова можно через сутки.');
+                throw new RuntimeException('Отправить заявку этому игроку снова можно через сутки.');
             }
             $stmt = $pdo->prepare("UPDATE friendships SET requester_id = ?, addressee_id = ?, status = 'pending', updated_at=NOW() WHERE id = ?");
             $stmt->execute([$uid,$targetId,(int)$existing['id']]);
@@ -71,6 +78,13 @@ try {
     }
     if ($action === 'remove') {
         if ((int)$friendship['requester_id'] !== $uid && (int)$friendship['addressee_id'] !== $uid) throw new RuntimeException('Нет доступа.');
+        if ($friendship['status'] !== 'accepted' && (int)$friendship['requester_id'] === $uid) {
+            // Свою заявку отправитель отзывает, но запись остаётся: иначе
+            // «отозвать и отправить снова» обходит суточную паузу и лимиты.
+            $pdo->prepare("UPDATE friendships SET status = 'declined', updated_at = NOW() WHERE id = ?")->execute([$friendshipId]);
+            $pdo->prepare("UPDATE notifications SET is_read=1 WHERE user_id=? AND event_key=?")->execute([(int)$friendship['addressee_id'],'friend_request:'.$friendshipId]);
+            json_response(['ok'=>true,'message'=>'Заявка отозвана.']);
+        }
         $pdo->prepare('DELETE FROM friendships WHERE id = ?')->execute([$friendshipId]);
         json_response(['ok'=>true,'message'=>'Игрок удалён из друзей.']);
     }

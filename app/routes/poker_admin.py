@@ -205,3 +205,34 @@ def api_poker_tournament_action():
     if not isinstance(data, dict) or not isinstance(data.get('action'), str):
         return jsonify({"error": "Неверный запрос"}), 400
     return _bridge('action', data)
+
+
+# ── Hero cards ──────────────────────────────────────────────────────────────
+# Balance, card catalogue, art and per-player tools. The game validates
+# everything; art arrives here as a data URL and is stored by the game.
+
+HERO_ACTIONS = {'settings_save', 'card_save', 'art_upload', 'art_delete', 'give_pack', 'give_card', 'take_card'}
+
+
+@bp.route("/api/admin/poker/hero")
+def api_poker_hero():
+    return _bridge('hero_overview')
+
+
+@bp.route("/api/admin/poker/hero/player")
+def api_poker_hero_player():
+    query = (request.args.get('user') or '').strip()[:80]
+    if not query:
+        return jsonify({"error": "Укажите ник или ID игрока"}), 400
+    return _bridge('hero_player', {'user': query})
+
+
+@bp.route("/api/admin/poker/hero/action", methods=["POST"])
+def api_poker_hero_action():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or data.get('action') not in HERO_ACTIONS:
+        return jsonify({"error": "Неверный запрос"}), 400
+    image = data.get('image')
+    if image is not None and (not isinstance(image, str) or len(image) > 4_500_000):
+        return jsonify({"error": "Картинка больше 3 МБ"}), 400
+    return _bridge('hero_action', data)

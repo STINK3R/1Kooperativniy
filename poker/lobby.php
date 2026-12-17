@@ -95,6 +95,7 @@ $tournamentStatus = $tournamentAlerts['live'] > 0 ? 'live' : ($tournamentAlerts[
                 </div>
             </section>
 
+            <?php if (setting('lobby_chat_enabled', '1') === '1'): ?>
             <section class="cl-card cl-chat" id="clubChat">
                 <div class="cl-card-head"><h2>Чат клуба</h2><span class="cl-online"><span class="cl-dot is-on"></span>в реальном времени</span></div>
                 <div id="chatMessages" class="cl-chat-stream chat-messages"><div class="cl-chat-empty">Загружаем сообщения…</div></div>
@@ -103,6 +104,7 @@ $tournamentStatus = $tournamentAlerts['live'] > 0 ? 'live' : ($tournamentAlerts[
                     <button class="cl-btn is-primary" type="submit" aria-label="Отправить"><?= game_icon('arrow') ?></button>
                 </form>
             </section>
+            <?php endif; ?>
         </div>
     </div>
 </div>

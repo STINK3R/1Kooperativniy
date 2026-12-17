@@ -12,6 +12,7 @@ declare(strict_types=1);
 define('POKER_INTERNAL_API', true);
 require __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/tournament_admin.php';
+require_once __DIR__ . '/../includes/hero_admin.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -54,6 +55,15 @@ try {
             $pdo->beginTransaction();
             $result = $op === 'save' ? tadmin_save($pdo, $in, $admin) : tadmin_action($pdo, (string)($in['action'] ?? ''), $in, $admin);
             $pdo->commit();
+            internal_reply(200, ['ok' => true] + $result);
+        // Карточки героев: свои транзакции внутри действий
+        case 'hero_overview':
+            internal_reply(200, hadmin_overview($pdo));
+        case 'hero_player':
+            internal_reply(200, hadmin_player($pdo, (string)($in['user'] ?? '')));
+        case 'hero_action':
+            $result = hadmin_action($pdo, (string)($in['action'] ?? ''), $in);
+            error_log('[poker internal] hero ' . (string)($in['action'] ?? '') . ' by ' . $admin);
             internal_reply(200, ['ok' => true] + $result);
     }
     internal_reply(400, ['error' => 'Неизвестная операция']);

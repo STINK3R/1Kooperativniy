@@ -133,6 +133,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $isBanned=isset($_POST['is_banned'])?1:0;$isAdmin=isset($_POST['is_admin'])?1:0;
             if($uid===(int)$admin['id']&&$isAdmin!==1)throw new RuntimeException('Нельзя снять права администратора с текущего аккаунта.');
             $pdo->prepare("UPDATE users SET coins=?,dice_currency=?,is_banned=?,is_admin=?,ban_reason=CASE WHEN ?=0 THEN '' WHEN ban_reason='' THEN 'Блокировка из админки' ELSE ban_reason END,banned_at=CASE WHEN ?=0 THEN NULL ELSE COALESCE(banned_at,NOW()) END WHERE id=?")->execute([$coins,$dice,$isBanned,$isAdmin,$isBanned,$isBanned,$uid]);
+            if($isBanned===1){$pdo->beginTransaction();player_ban_cleanup($pdo,$uid);$pdo->commit();}
             flash('success','Пользователь обновлён.');redirect(admin_url('users'));
         }
         if($action==='moderate_chat'){
@@ -212,60 +213,25 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $heroBack=admin_url('hero-cards');
             $heroUserParam=trim((string)($_POST['hero_user']??''));
             if($heroUserParam!=='')$heroBack.='&hero_user='.rawurlencode($heroUserParam);
+            require_once dirname(__DIR__).'/includes/hero_admin.php';
             if($action==='save_hero_settings'){
-                $values=[];
-                foreach(hero_balance_limits() as $key=>[$min,$max]){
-                    if($key==='hero_cards_enabled'){$values[$key]=isset($_POST[$key])?1:0;continue;}
-                    if(!isset($_POST[$key]))continue;
-                    $values[$key]=max($min,min($max,(int)$_POST[$key]));
-                }
-                $weights=0;foreach(['common','rare','epic','legendary'] as $r)$weights+=(int)($values['hero_weight_'.$r]??hero_setting('hero_weight_'.$r));
-                if($weights<=0)throw new RuntimeException('Сумма шансов выпадения должна быть больше нуля.');
-                admin_save_settings($pdo,$values);
+                $in=$_POST;$in['hero_cards_enabled']=isset($_POST['hero_cards_enabled'])?1:0;
+                hadmin_action($pdo,'settings_save',$in);
                 flash('success','Настройки карточек сохранены.');redirect(admin_url('hero-cards'));
             }
             if($action==='save_hero_card'){
-                $cardId=(int)($_POST['card_id']??0);
-                $factions=hero_factions();
-                $name=mb_substr(trim((string)($_POST['name']??'')),0,60);
-                $description=mb_substr(trim((string)($_POST['description']??'')),0,180);
-                $icon=mb_substr(trim((string)($_POST['icon']??'')),0,4);
-                $rarity=(string)($_POST['rarity']??'common');
-                if(!isset(hero_rarity_meta()[$rarity]))throw new RuntimeException('Неизвестная редкость.');
-                $sort=max(0,min(100000,(int)($_POST['sort_order']??0)));
-                $active=isset($_POST['is_active'])?1:0;
-                if(mb_strlen($name)<2)throw new RuntimeException('Укажите имя героя.');
-                if($cardId>0){
-                    $stmt=$pdo->prepare('SELECT * FROM hero_cards WHERE id=?');$stmt->execute([$cardId]);$card=$stmt->fetch();
-                    if(!$card)throw new RuntimeException('Карта не найдена.');
-                    $faction=(string)$card['faction'];
-                }else{
-                    $code=strtolower(trim((string)($_POST['code']??'')));
-                    if(!preg_match('/^[a-z0-9_]{2,48}$/',$code))throw new RuntimeException('Код карты: 2–48 символов, латиница, цифры и «_».');
-                    $faction=(string)($_POST['faction']??'');
-                    if(!isset($factions[$faction]))throw new RuntimeException('Выберите фракцию.');
-                    $exists=$pdo->prepare('SELECT 1 FROM hero_cards WHERE code=?');$exists->execute([$code]);
-                    if($exists->fetchColumn())throw new RuntimeException('Карта с таким кодом уже есть.');
-                }
-                // Легендарные живут только во фракции легенд: у них нет своей комбинации, игрок выбирает её перед партией.
-                if(($faction==='legend')!==($rarity==='legendary'))throw new RuntimeException($faction==='legend'?'Во фракции легенд карты только легендарные.':'Легендарной может быть только карта фракции легенд.');
-                if($icon==='')$icon=(string)$factions[$faction]['icon'];
-                if($cardId>0){
-                    if(!$active&&(int)$card['is_active']===1&&hero_card_active_stakes($pdo,$cardId)>0)throw new RuntimeException('Карта стоит на столе в идущей партии. Выключить её можно после окончания.');
-                    $pdo->prepare('UPDATE hero_cards SET name=?,description=?,icon=?,rarity=?,sort_order=?,is_active=? WHERE id=?')->execute([$name,$description,$icon,$rarity,$sort,$active,$cardId]);
-                    flash('success','Карта «'.$name.'» сохранена.');
-                }else{
-                    $pdo->prepare('INSERT INTO hero_cards (code,faction,combo_key,name,rarity,icon,description,sort_order,is_active) VALUES (?,?,?,?,?,?,?,?,?)')
-                        ->execute([$code,$faction,$factions[$faction]['combo'],$name,$rarity,$icon,$description,$sort?:9000,$active]);
-                    flash('success','Карта «'.$name.'» добавлена. Игроки с полной коллекцией сохраняют титул.');
-                }
+                $in=$_POST;$in['is_active']=isset($_POST['is_active'])?1:0;
+                $result=hadmin_action($pdo,'card_save',$in);
+                $faction=(string)($_POST['faction']??'');
+                if((int)($_POST['card_id']??0)>0){$stmt=$pdo->prepare('SELECT faction FROM hero_cards WHERE id=?');$stmt->execute([(int)$_POST['card_id']]);$faction=(string)$stmt->fetchColumn();}
+                flash('success',$result['message']);
                 redirect(admin_url('hero-cards').'&faction='.rawurlencode($faction).'#catalog');
             }
             if($action==='upload_hero_art'||$action==='delete_hero_art'){
                 $stmt=$pdo->prepare('SELECT code,name,faction FROM hero_cards WHERE id=?');$stmt->execute([(int)($_POST['card_id']??0)]);$card=$stmt->fetch();
                 if(!$card)throw new RuntimeException('Карта не найдена.');
                 if($action==='upload_hero_art'){hero_card_store_art((string)$card['code'],$_FILES['art']??[]);flash('success','Арт для «'.$card['name'].'» загружен.');}
-                else{hero_card_delete_art((string)$card['code']);flash('success','Арт «'.$card['name'].'» удалён, на карте снова значок.');}
+                else{$result=hadmin_action($pdo,'art_delete',['card_id'=>(int)$_POST['card_id']]);flash('success',$result['message']);}
                 redirect(admin_url('hero-cards').'&faction='.rawurlencode((string)$card['faction']).'#catalog');
             }
             $target=admin_find_user($pdo,$heroUserParam);

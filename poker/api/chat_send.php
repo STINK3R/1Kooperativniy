@@ -8,6 +8,7 @@ verify_csrf($data['csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null));
 $channel = ($data['channel'] ?? 'lobby') === 'room' ? 'room' : 'lobby';
 $roomId = $channel === 'room' ? (int)($data['room_id'] ?? 0) : null;
 $message = trim(preg_replace('/\s+/u', ' ', (string)($data['message'] ?? '')) ?? '');
+if ($channel === 'lobby' && setting('lobby_chat_enabled', '1') !== '1') json_response(['ok'=>false,'error'=>'Общий чат сейчас выключен.'],403);
 $mute = chat_mute_status($user);
 if ($mute['active']) json_response(['ok'=>false,'error'=>'Чат временно отключён до ' . date('d.m.Y H:i', strtotime((string)$mute['until'])) . '.'],403);
 if ($message === '' || mb_strlen($message) > 300) json_response(['ok' => false, 'error' => 'Сообщение должно содержать от 1 до 300 символов.'], 422);

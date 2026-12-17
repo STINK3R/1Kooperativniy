@@ -385,9 +385,11 @@ function render_legacy_header(string $title, string $active = ''): void
                     <span class="pw-utility-icon"><?= game_icon('friends') ?><?php if ($friendRequests > 0): ?><i class="nav-badge" title="Новые заявки в друзья"><?= min(99, $friendRequests) ?></i><?php endif; ?></span>
                     <span class="pw-utility-copy"><small>Общение</small><b>Друзья</b></span>
                 </a>
+                <?php if (setting('lobby_chat_enabled', '1') === '1'): ?>
                 <a class="pw-utility-item pw-utility-button" href="<?= e(app_url('/lobby.php#clubChat')) ?>">
                     <span class="pw-utility-icon"><?= game_icon('chat') ?></span><span class="pw-utility-copy"><small>Клубный</small><b>Чат</b></span>
                 </a>
+                <?php endif; ?>
             </div>
             <?php if ($showProfile): ?>
                 <a class="pw-header-profile league-<?= e((string)$league['class']) ?>" href="<?= e(app_url('/profile.php')) ?>">
@@ -453,7 +455,7 @@ function render_legacy_footer(): void
             <a href="<?= e(app_url('/leagues.php')) ?>"><?= game_icon('league') ?><span>Лиги</span></a>
             <a href="<?= e(app_url('/rating.php')) ?>"><?= game_icon('rating') ?><span>Рейтинг</span></a>
             <a href="<?= e(app_url('/inventory.php')) ?>"><?= game_icon('inventory') ?><span>Инвентарь</span></a>
-            <a href="<?= e(app_url('/lobby.php#clubChat')) ?>"><?= game_icon('chat') ?><span>Чат клуба</span></a>
+            <?php if (setting('lobby_chat_enabled', '1') === '1'): ?><a href="<?= e(app_url('/lobby.php#clubChat')) ?>"><?= game_icon('chat') ?><span>Чат клуба</span></a><?php endif; ?>
             <?php if ((int)$user['is_admin'] === 1): ?><a href="<?= e(admin_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
         </div>
     </details>

@@ -327,6 +327,7 @@
     showNextCelebration();
   }
 
+  let rollInFlight = false;
   async function loadState() {
     if (stateRequest) stateRequest.abort();
     const controller = new AbortController();
@@ -989,6 +990,9 @@
     if (!button || button.disabled || (useLuck && (!luckButton || luckButton.disabled))) return;
     button.disabled = true;
     if (luckButton) luckButton.disabled = true;
+    // Пока кости крутятся, опрос сервера не перерисовывает стол: иначе итог
+    // броска (и удачи) появляется раньше, чем закончилась анимация.
+    rollInFlight = true;
     try { beginDiceRollAnimation(); } catch (_) {}
     try { playDiceSound(); } catch (_) {}
     const animationStarted=performance.now();
@@ -1003,10 +1007,12 @@
       const wait=Math.max(0,(luckFx ? 3400 : 720)-(performance.now()-animationStarted));
       await new Promise(resolve=>window.setTimeout(resolve,wait));
       tray?.classList.remove('is-luck-rolling');
+      rollInFlight = false;
       await loadState();finishDiceRollAnimation();
       if (data.luck) { if (luckFx) luckFx.finish(data.luck); else showLuckResult(data.luck); }
       else luckFx?.cancel();
     } catch (error) {
+      rollInFlight = false;
       tray?.classList.remove('is-luck-rolling');
       luckFx?.cancel();
       finishDiceRollAnimation();
@@ -1676,7 +1682,7 @@
   } else {
     loadState();
     loadChat();
-    const stateTimer = window.setInterval(loadState, 1800);
+    const stateTimer = window.setInterval(() => { if (!rollInFlight) loadState(); }, 1800);
     const chatTimer = window.setInterval(loadChat, 3500);
     stopStatePolling = () => window.clearInterval(stateTimer);
     stopChatPolling = () => window.clearInterval(chatTimer);

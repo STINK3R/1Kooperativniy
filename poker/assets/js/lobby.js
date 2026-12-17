@@ -222,6 +222,7 @@
   });
 
   async function loadChat() {
+    if (!document.getElementById('chatMessages')) return;
     try {
       const response = await fetch(base + '/api/chat_list.php?channel=lobby', {cache:'no-store'});
       const data = await response.json();

@@ -43,3 +43,7 @@ pgdata/
 
 # Duplicate files
 logo VIP.png
+
+# Poker: card art uploaded from the admin lives in the storage volume
+poker/storage/cards/
+poker/storage/cache/

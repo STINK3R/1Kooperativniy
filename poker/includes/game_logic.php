@@ -1105,6 +1105,41 @@ function match_reward_value(int $baseValue, array $room): int
     return $scaled;
 }
 
+/** Стол брошен раньше, чем сыграны два полных раунда. */
+function room_left_too_early(array $room): bool
+{
+    return (int)($room['current_round'] ?? 1) < 3;
+}
+
+/**
+ * Даёт ли партия рейтинг и опыт. Одна и та же пара живых игроков получает их
+ * не больше чем за rated_pair_daily_limit партий в сутки, иначе рейтинг
+ * перегоняют между своими аккаунтами. Партии с ботами не ограничены.
+ */
+function room_results_rated(PDO $pdo, array $room): bool
+{
+    $limit = setting_int('rated_pair_daily_limit', 5, 1, 100);
+    $roomId = (int)$room['id'];
+    $stmt = $pdo->prepare('SELECT gp.user_id FROM game_players gp JOIN users u ON u.id = gp.user_id WHERE gp.room_id = ? AND u.is_bot = 0');
+    $stmt->execute([$roomId]);
+    $humans = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    if (count($humans) < 2) return true;
+    $pair = $pdo->prepare(
+        "SELECT COUNT(*) FROM game_rooms gr
+         JOIN game_players a ON a.room_id = gr.id AND a.user_id = ?
+         JOIN game_players b ON b.room_id = gr.id AND b.user_id = ?
+         WHERE gr.status = 'finished' AND gr.tournament_match_id IS NULL
+           AND gr.finished_at >= CURRENT_DATE() AND gr.id <> ?"
+    );
+    for ($i = 0; $i < count($humans); $i++) {
+        for ($j = $i + 1; $j < count($humans); $j++) {
+            $pair->execute([$humans[$i], $humans[$j], $roomId]);
+            if ((int)$pair->fetchColumn() >= $limit) return false;
+        }
+    }
+    return true;
+}
+
 function abandonment_percent_for_position(int $position): int
 {
     if ($position === 1) return setting_int('abandon_reward_first', 50, 0, 100);
@@ -1216,10 +1251,17 @@ function finish_room_by_forfeit(PDO $pdo, int $roomId, string $reason = 'abandon
     if (count($activeIds) === 1) {
         $winnerId = $activeIds[0];
         // The match cannot continue, so the remaining player's own stake is returned.
-        $pdo->prepare('UPDATE users SET coins = coins + ?, wins = wins + 1 WHERE id = ?')
-            ->execute([(int)$room['entry_fee'], $winnerId]);
-        change_user_rating($pdo, $winnerId, match_reward_value(10, $room));
-        award_xp($pdo, $winnerId, match_reward_value(60, $room));
+        // Партия, брошенная в первых раундах, и пары, которые слишком часто играют
+        // друг с другом, не дают ни победы, ни рейтинга, ни опыта: иначе их накручивают
+        // вторым аккаунтом, который садится за стол и сразу выходит.
+        $rated = !empty($room['tournament_match_id'])
+            || (!room_left_too_early($room) && room_results_rated($pdo, $room));
+        $pdo->prepare('UPDATE users SET coins = coins + ?, wins = wins + ? WHERE id = ?')
+            ->execute([(int)$room['entry_fee'], $rated ? 1 : 0, $winnerId]);
+        if ($rated) {
+            change_user_rating($pdo, $winnerId, match_reward_value(10, $room));
+            award_xp($pdo, $winnerId, match_reward_value(60, $room));
+        }
         $pdo->prepare(
             "UPDATE game_rooms SET status = 'finished', current_player_id = NULL, winner_id = ?, finish_reason = 'abandonment', finished_at = NOW() WHERE id = ?"
         )->execute([$winnerId, $roomId]);
@@ -1359,19 +1401,24 @@ function finish_room(PDO $pdo, int $roomId): void
     $pot = (int)$room['entry_fee'] * count($players);
     $prize = count($winners) > 0 ? intdiv($pot, count($winners)) : 0;
     $winnerIds = array_map(static fn(array $p): int => (int)$p['user_id'], $winners);
+    $rated = !empty($room['tournament_match_id']) || room_results_rated($pdo, $room);
 
     foreach ($players as $player) {
         $playerId = (int)$player['user_id'];
         if (in_array($playerId, $winnerIds, true)) {
             $pdo->prepare('UPDATE users SET coins = coins + ?, wins = wins + 1 WHERE id = ?')
                 ->execute([$prize, $playerId]);
-            change_user_rating($pdo, $playerId, match_reward_value(15, $room));
-            award_xp($pdo, $playerId, match_reward_value(80, $room));
+            if ($rated) {
+                change_user_rating($pdo, $playerId, match_reward_value(15, $room));
+                award_xp($pdo, $playerId, match_reward_value(80, $room));
+            }
         } else {
             $pdo->prepare('UPDATE users SET losses = losses + 1 WHERE id = ?')
                 ->execute([$playerId]);
-            change_user_rating($pdo, $playerId, match_reward_value(-5, $room));
-            award_xp($pdo, $playerId, match_reward_value(35, $room));
+            if ($rated) {
+                change_user_rating($pdo, $playerId, match_reward_value(-5, $room));
+                award_xp($pdo, $playerId, match_reward_value(35, $room));
+            }
         }
     }
 
@@ -1381,4 +1428,100 @@ function finish_room(PDO $pdo, int $roomId): void
     )->execute([$winnerId, $roomId]);
     hero_cards_settle_room($pdo, $roomId);
     if (!empty($room['tournament_match_id'])) tournament_on_room_finished($pdo, $roomId, $winnerId, 'normal');
+}
+
+/**
+ * Убрать заблокированного игрока отовсюду, где он держит других: открытые и
+ * идущие столы, ставки карт, записи на турниры. Вызывающий держит транзакцию.
+ * Турнирные шаги идут через судейские действия админки: до старта — снятие
+ * с возвратом взноса, в идущем турнире — дисквалификация. Каждый шаг в своей
+ * точке сохранения, чтобы сбой одного не откатывал остальные.
+ */
+function player_ban_cleanup(PDO $pdo, int $userId): int
+{
+    require_once __DIR__ . '/tournament_admin.php';
+    $done = 0;
+    $entries = $pdo->prepare(
+        "SELECT te.tournament_id, te.status, t.status AS t_status FROM tournament_entries te
+         JOIN tournaments t ON t.id = te.tournament_id
+         WHERE te.user_id = ? AND te.status IN ('registered','checked_in','playing')
+           AND t.status IN ('announced','registration','checkin','running')"
+    );
+    $entries->execute([$userId]);
+    foreach ($entries->fetchAll() as $entry) {
+        $action = $entry['t_status'] === 'running' ? ($entry['status'] === 'playing' ? 'disqualify' : null) : 'kick';
+        if ($action === null) continue;
+        $pdo->exec('SAVEPOINT ban_step');
+        try {
+            tadmin_action($pdo, $action, ['id' => (int)$entry['tournament_id'], 'user_id' => $userId, 'reason' => 'Аккаунт заблокирован.'], 'Система');
+            $done++;
+        } catch (Throwable $e) {
+            $pdo->exec('ROLLBACK TO SAVEPOINT ban_step');
+            error_log('ban cleanup tournament ' . $entry['tournament_id'] . ': ' . $e->getMessage());
+        }
+    }
+    $rooms = $pdo->prepare(
+        "SELECT gr.id FROM game_players gp JOIN game_rooms gr ON gr.id = gp.room_id
+         WHERE gp.user_id = ? AND gp.left_at IS NULL AND gr.status IN ('waiting','playing')"
+    );
+    $rooms->execute([$userId]);
+    foreach (array_map('intval', $rooms->fetchAll(PDO::FETCH_COLUMN)) as $roomId) {
+        $pdo->exec('SAVEPOINT ban_step');
+        try {
+            $lock = $pdo->prepare('SELECT * FROM game_rooms WHERE id = ? FOR UPDATE');
+            $lock->execute([$roomId]);
+            $room = $lock->fetch();
+            if (!$room || !in_array($room['status'], ['waiting', 'playing'], true)) continue;
+            if (!empty($room['tournament_match_id'])) {
+                tournament_forfeit_player($pdo, $room, $userId, 'disqualified');
+            } elseif ($room['status'] === 'waiting') {
+                if ((int)$room['creator_id'] === $userId) {
+                    $pdo->prepare("UPDATE game_rooms SET status='cancelled',finish_reason='admin_ban',finished_at=NOW() WHERE id=?")->execute([$roomId]);
+                    $pdo->prepare('UPDATE game_players SET left_at=NOW() WHERE room_id=? AND left_at IS NULL')->execute([$roomId]);
+                    hero_stake_release($pdo, $roomId);
+                } else {
+                    $pdo->prepare('UPDATE game_players SET left_at=NOW() WHERE room_id=? AND user_id=? AND left_at IS NULL')->execute([$roomId, $userId]);
+                    hero_stake_release($pdo, $roomId, $userId);
+                }
+            } else {
+                $pdo->prepare('UPDATE game_players SET left_at=NOW() WHERE room_id=? AND user_id=? AND left_at IS NULL')->execute([$roomId, $userId]);
+                handle_player_abandonment($pdo, $room, $userId);
+            }
+            $done++;
+        } catch (Throwable $e) {
+            $pdo->exec('ROLLBACK TO SAVEPOINT ban_step');
+            error_log('ban cleanup room ' . $roomId . ': ' . $e->getMessage());
+        }
+    }
+    return $done;
+}
+
+/**
+ * Бан ставят и из админки Кооператива, которая меняет только флаг. Здесь
+ * подбираются заблокированные игроки, которые ещё сидят за столами или
+ * записаны на турниры.
+ */
+function banned_players_sweep(PDO $pdo, int $limit = 5): int
+{
+    $ids = $pdo->query(
+        "SELECT u.id FROM users u WHERE u.is_banned = 1 AND (
+            EXISTS (SELECT 1 FROM game_players gp JOIN game_rooms gr ON gr.id = gp.room_id
+                    WHERE gp.user_id = u.id AND gp.left_at IS NULL AND gr.status IN ('waiting','playing'))
+         OR EXISTS (SELECT 1 FROM tournament_entries te JOIN tournaments t ON t.id = te.tournament_id
+                    WHERE te.user_id = u.id AND te.status IN ('registered','checked_in','playing')
+                      AND t.status IN ('announced','registration','checkin','running')))
+         LIMIT " . max(1, $limit)
+    )->fetchAll(PDO::FETCH_COLUMN);
+    $done = 0;
+    foreach ($ids as $id) {
+        try {
+            $pdo->beginTransaction();
+            $done += player_ban_cleanup($pdo, (int)$id);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('banned sweep ' . $id . ': ' . $e->getMessage());
+        }
+    }
+    return $done;
 }

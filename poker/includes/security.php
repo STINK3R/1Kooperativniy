@@ -38,6 +38,20 @@ function enforce_https_setting(): void
     }
 }
 
+/** Сколько секунд старый номер сессии ещё пускает после смены. */
+const SESSION_ROTATE_GRACE = 300;
+
+/** Перейти на другой номер сессии, сохранив данные; браузер получит новый cookie. */
+function session_switch_to(string $newId, ?array $data = null): void
+{
+    session_write_close();
+    // Номер создан сервером, поэтому строгий режим здесь не нужен
+    ini_set('session.use_strict_mode', '0');
+    session_id($newId);
+    session_start();
+    if ($data !== null) $_SESSION = $data;
+}
+
 function secure_session_runtime(): void
 {
     if (session_status() !== PHP_SESSION_ACTIVE) return;
@@ -45,15 +59,38 @@ function secure_session_runtime(): void
     $idleLimit = setting_int('session_idle_minutes', 180, 15, 1440) * 60;
     $rotateEvery = setting_int('session_rotate_minutes', 30, 5, 240) * 60;
 
+    // Запрос пришёл со старым номером сессии, который уже сменён. Так бывает,
+    // когда опрос стола ушёл одновременно со сменой номера. Пять минут старый
+    // номер пускает и пересаживает браузер на новый, потом перестаёт.
+    if (isset($_SESSION['_obsolete_at'])) {
+        $newId = (string)($_SESSION['_new_session_id'] ?? '');
+        if ($newId === '' || $now - (int)$_SESSION['_obsolete_at'] > SESSION_ROTATE_GRACE) {
+            $_SESSION = [];
+            return;
+        }
+        session_switch_to($newId);
+        return;
+    }
+
     if (isset($_SESSION['_last_activity']) && $now - (int)$_SESSION['_last_activity'] > $idleLimit) {
         logout_user();
         redirect('/login.php?expired=1');
     }
     $_SESSION['_last_activity'] = $now;
 
-    if (!isset($_SESSION['_session_rotated_at']) || $now - (int)$_SESSION['_session_rotated_at'] > $rotateEvery) {
-        session_regenerate_id(true);
+    if (!isset($_SESSION['_session_rotated_at'])) {
+        // Новая сессия: менять номер незачем, вход и так выдаёт свежий
         $_SESSION['_session_rotated_at'] = $now;
+    } elseif ($now - (int)$_SESSION['_session_rotated_at'] > $rotateEvery) {
+        // Старый номер не удаляется сразу: параллельные запросы с ним иначе
+        // получают пустую сессию и выбрасывают игрока из аккаунта.
+        $data = $_SESSION;
+        $data['_session_rotated_at'] = $now;
+        $newId = session_create_id();
+        if ($newId === false) return;
+        $_SESSION['_obsolete_at'] = $now;
+        $_SESSION['_new_session_id'] = $newId;
+        session_switch_to($newId, $data);
     }
 }
 

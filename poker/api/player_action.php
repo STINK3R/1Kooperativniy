@@ -6,6 +6,14 @@ $user = require_auth(true);
 $data = input_json();
 verify_csrf($data['csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null));
 
+/** Ошибка модерации: понятный ответ вместо пустой страницы 500. */
+function player_action_failed(Throwable $e): never
+{
+    if ($e instanceof RuntimeException) json_response(['ok'=>false,'error'=>$e->getMessage()],422);
+    error_log('player_action: ' . $e->getMessage());
+    json_response(['ok'=>false,'error'=>'Не удалось выполнить действие. Попробуйте ещё раз.'],500);
+}
+
 $actorId = (int)$user['id'];
 $targetId = (int)($data['target_user_id'] ?? 0);
 $action = strtolower(trim((string)($data['action'] ?? '')));
@@ -48,7 +56,7 @@ if ($action === 'warn') {
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $e;
+        player_action_failed($e);
     }
     json_response(['ok'=>true,'message'=>'Предупреждение выдано.']);
 }
@@ -67,37 +75,21 @@ if ($action === 'mute') {
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $e;
+        player_action_failed($e);
     }
     json_response(['ok'=>true,'message'=>'Чат игрока отключён на '.$minutes.' мин.']);
 }
 if ($action === 'ban') {
     $pdo->beginTransaction();
     try {
-        $roomStmt = $pdo->prepare("SELECT gr.*,gp.id game_player_id FROM game_players gp JOIN game_rooms gr ON gr.id=gp.room_id WHERE gp.user_id=? AND gp.left_at IS NULL AND gr.status IN ('waiting','playing') FOR UPDATE");
-        $roomStmt->execute([$targetId]);
-        foreach ($roomStmt->fetchAll() as $activeRoom) {
-            if ((string)$activeRoom['status'] === 'waiting') {
-                if ((int)$activeRoom['creator_id'] === $targetId) {
-                    $pdo->prepare("UPDATE game_rooms SET status='cancelled',finish_reason='admin_ban',finished_at=NOW() WHERE id=?")->execute([(int)$activeRoom['id']]);
-                    $pdo->prepare('UPDATE game_players SET left_at=NOW() WHERE room_id=? AND left_at IS NULL')->execute([(int)$activeRoom['id']]);
-                    hero_stake_release($pdo,(int)$activeRoom['id']);
-                } else {
-                    $pdo->prepare('UPDATE game_players SET left_at=NOW() WHERE id=?')->execute([(int)$activeRoom['game_player_id']]);
-                    hero_stake_release($pdo,(int)$activeRoom['id'],$targetId);
-                }
-            } else {
-                $pdo->prepare('UPDATE game_players SET left_at=NOW() WHERE id=?')->execute([(int)$activeRoom['game_player_id']]);
-                handle_player_abandonment($pdo,$activeRoom,$targetId);
-            }
-        }
+        player_ban_cleanup($pdo, $targetId);
         $pdo->prepare("UPDATE users SET is_banned=1,ban_reason=?,banned_at=NOW(),chat_muted_until=NULL WHERE id=?")->execute([$reason,$targetId]);
         $pdo->prepare("INSERT INTO moderation_actions (admin_id,target_user_id,action_type,reason) VALUES (?,?,'ban',?)")
             ->execute([$actorId,$targetId,$reason]);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $e;
+        player_action_failed($e);
     }
     json_response(['ok'=>true,'message'=>'Игрок заблокирован.']);
 }

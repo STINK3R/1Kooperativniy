@@ -344,7 +344,14 @@ function tadmin_report(PDO $pdo, array $t): array
     $out = $payouts + $rake + $refunds;
     $unpaid = $in - $out;
     $held = in_array((string)$t['status'], ['registration', 'checkin', 'announced', 'draft'], true) ? $fees - $refunds : 0;
-    $ok = (string)$t['status'] === 'finished' ? $unpaid === 0 : ((string)$t['status'] === 'cancelled' ? $unpaid >= 0 : true);
+    if ((string)$t['status'] === 'cancelled') {
+        // Сходится, когда каждому вернули ровно взнос минус уже выплаченный приз
+        $check = $pdo->prepare("SELECT COUNT(*) FROM tournament_entries WHERE tournament_id=? AND status IN ('refunded','eliminated') AND refund_coins <> GREATEST(0, CAST(fee_paid AS SIGNED) - CAST(prize_coins AS SIGNED))");
+        $check->execute([$id]);
+        $ok = (int)$check->fetchColumn() === 0;
+    } else {
+        $ok = (string)$t['status'] === 'finished' ? $unpaid === 0 : true;
+    }
     return [
         'fees' => $fees, 'guarantee' => $guarantee, 'rake' => $rake, 'refunds' => $refunds, 'payouts' => $payouts, 'dice' => (int)$s['dice'],
         'pool' => (int)$t['prize_pool'], 'places' => $places, 'in' => $in, 'out' => $out,
@@ -352,7 +359,8 @@ function tadmin_report(PDO $pdo, array $t): array
         'in_progress' => $held, 'balanced' => $ok,
         'note' => match ((string)$t['status']) {
             'finished' => $unpaid === 0 ? 'Сходится до монеты: взносы и гарантия = выплаты + комиссия + возвраты.' : 'Расхождение ' . number_format($unpaid, 0, ',', ' ') . ' монет — проверьте журнал.',
-            'cancelled' => 'Турнир отменён: взносы активных игроков возвращены, призы выбывших до отмены остались у них. Невыплаченная часть фонда (' . number_format(max(0, $unpaid), 0, ',', ' ') . ') не списывалась.',
+            'cancelled' => 'Турнир отменён: взносы возвращены всем, комиссия не взята. Кто успел получить приз за место, получил только разницу до взноса.'
+                . ($unpaid >= 0 ? ' Гарантия клуба не потрачена (' . number_format($unpaid, 0, ',', ' ') . ').' : ' Призы выбывших превысили их взносы: клуб доплатил ' . number_format(-$unpaid, 0, ',', ' ') . '.'),
             'running' => 'Турнир идёт: выплаты начисляются по мере выбывания.',
             default => 'До старта взносы лежат в турнире (' . number_format($held, 0, ',', ' ') . ' монет); при отмене вернутся полностью.',
         },

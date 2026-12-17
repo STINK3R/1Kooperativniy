@@ -189,10 +189,14 @@ function tournament_log(PDO $pdo, int $tournamentId, string $event, array $o = [
         ]);
 }
 
-/** Возврат взноса ровно один раз: refund_coins ставится только если ещё 0. */
-function tournament_refund_entry(PDO $pdo, array $t, array $entry, string $newStatus, string $why): int
+/**
+ * Возврат взноса ровно один раз: refund_coins ставится только если ещё 0.
+ * $amount — сколько вернуть, если не весь взнос (при отмене тому, кто уже
+ * получил приз за место, возвращается только разница).
+ */
+function tournament_refund_entry(PDO $pdo, array $t, array $entry, string $newStatus, string $why, ?int $amount = null): int
 {
-    $fee = (int)$entry['fee_paid'];
+    $fee = $amount !== null ? max(0, min($amount, (int)$entry['fee_paid'])) : (int)$entry['fee_paid'];
     $stmt = $pdo->prepare('UPDATE tournament_entries SET status=?, refund_coins=? WHERE id=? AND refund_coins=0');
     $stmt->execute([$newStatus, $fee, (int)$entry['id']]);
     if ($stmt->rowCount() !== 1) return 0;
@@ -594,13 +598,24 @@ function tournament_cancel(PDO $pdo, array $t, string $reason, ?int $adminId = n
         $pdo->prepare("UPDATE game_rooms SET status='cancelled',current_player_id=NULL,finish_reason='tournament_cancelled',finished_at=NOW() WHERE id=? AND status IN ('waiting','playing')")->execute([(int)$roomId]);
     }
     $pdo->prepare("UPDATE tournament_matches SET status='finished',result_reason='cancelled',finished_at=NOW() WHERE tournament_id=? AND status<>'finished'")->execute([$id]);
-    $entries = $pdo->prepare("SELECT * FROM tournament_entries WHERE tournament_id=? AND status IN ('registered','checked_in','playing') FOR UPDATE");
+    // Взнос возвращается всем, в том числе уже выбывшим: турнир не состоялся.
+    // Кто успел получить приз за место, получает только разницу до взноса.
+    $entries = $pdo->prepare("SELECT * FROM tournament_entries WHERE tournament_id=? AND status IN ('registered','checked_in','playing','eliminated') FOR UPDATE");
     $entries->execute([$id]);
     foreach ($entries->fetchAll() as $e) {
-        $fee = tournament_refund_entry($pdo, $t, $e, 'refunded', 'Турнир отменён');
-        tournament_notify($pdo, (int)$e['user_id'], 'tournament_cancel', 'Турнир отменён', '«' . $t['title'] . '»: ' . $reason . ($fee > 0 && mb_strpos($reason, 'возвращ') === false ? ' Взнос возвращён.' : ''), $t, 'cancel');
+        $active = in_array((string)$e['status'], ['registered', 'checked_in', 'playing'], true);
+        $due = max(0, (int)$e['fee_paid'] - (int)$e['prize_coins']);
+        $fee = tournament_refund_entry($pdo, $t, $e, $active ? 'refunded' : (string)$e['status'], 'Турнир отменён', $due);
+        $tail = '';
+        if ((int)$e['prize_coins'] > 0) {
+            $tail = $fee > 0 ? ' Возвращено ' . number_format($fee, 0, ',', ' ') . ', приз за место остаётся у вас.' : ' Приз за место остаётся у вас.';
+        } elseif ($fee > 0 && mb_strpos($reason, 'возвращ') === false) {
+            $tail = ' Взнос возвращён.';
+        }
+        tournament_notify($pdo, (int)$e['user_id'], 'tournament_cancel', 'Турнир отменён', '«' . $t['title'] . '»: ' . $reason . $tail, $t, 'cancel');
     }
-    $pdo->prepare("UPDATE tournaments SET status='cancelled',cancel_reason=?,finished_at=NOW() WHERE id=?")->execute([mb_substr($reason, 0, 255), $id]);
+    // Взносы вернулись, поэтому комиссия с отменённого турнира не берётся
+    $pdo->prepare("UPDATE tournaments SET status='cancelled',cancel_reason=?,rake_total=0,finished_at=NOW() WHERE id=?")->execute([mb_substr($reason, 0, 255), $id]);
     tournament_log($pdo, $id, 'cancel', ['details' => $reason, 'admin_id' => $adminId, 'admin_name' => $adminName]);
 }
 
@@ -925,6 +940,7 @@ function tournaments_tick(bool $force = false): array
     try {
         if (!$force && !tournament_tick_claim($pdo, 4)) return $out;
     } catch (Throwable $e) { return $out; }
+    try { banned_players_sweep($pdo); } catch (Throwable $e) { error_log('banned sweep: ' . $e->getMessage()); }
     tournament_spawn_templates($pdo);
     $ids = $pdo->query("SELECT id FROM tournaments WHERE status IN ('announced','registration','checkin','running')")->fetchAll(PDO::FETCH_COLUMN);
     foreach ($ids as $id) {

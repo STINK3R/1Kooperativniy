@@ -606,12 +606,12 @@ function latest_chat_warning(int $userId): ?array
 function daily_task_progress(PDO $pdo, int $userId, string $type): int
 {
     if ($type === 'play_games') {
-        $stmt = $pdo->prepare("SELECT COUNT(DISTINCT gr.id) FROM game_rooms gr JOIN game_players gp ON gp.room_id=gr.id WHERE gp.user_id=? AND gr.status='finished' AND gr.finished_at >= CURRENT_DATE()");
+        $stmt = $pdo->prepare("SELECT COUNT(DISTINCT gr.id) FROM game_rooms gr JOIN game_players gp ON gp.room_id=gr.id WHERE gp.user_id=? AND gr.status='finished' AND gr.finished_at >= CURRENT_DATE() AND NOT (gr.finish_reason='abandonment' AND gr.current_round < 3 AND gr.tournament_match_id IS NULL)");
         $stmt->execute([$userId]);
         return (int)$stmt->fetchColumn();
     }
     if ($type === 'win_games') {
-        $stmt = $pdo->prepare("SELECT COUNT(*) FROM game_rooms WHERE winner_id=? AND status='finished' AND finished_at >= CURRENT_DATE()");
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM game_rooms WHERE winner_id=? AND status='finished' AND finished_at >= CURRENT_DATE() AND NOT (finish_reason='abandonment' AND current_round < 3 AND tournament_match_id IS NULL)");
         $stmt->execute([$userId]);
         return (int)$stmt->fetchColumn();
     }
