@@ -12,11 +12,13 @@
                         things to claim and prize card packs to open. RefSale
                         shows them on its «Бонусы» page.
 """
+import time
+
 from flask import Blueprint, jsonify, request
 
 from ..auth import create_poker_token, require_auth
 from ..db import _row_to_dict, get_db
-from ..utils import _ensure_local_forum, sanitize_string
+from ..utils import _ensure_local_forum, rate_limited, sanitize_string
 
 bp = Blueprint('membership', __name__)
 
@@ -147,6 +149,8 @@ def api_poker_token():
 _BONUS_ITEM_FIELDS = ("id", "title", "image", "place", "tournament", "region_label", "status", "status_label",
                       "expires_at", "expires_label", "created_at_label", "overdue", "track", "note", "url")
 _BONUS_PACK_FIELDS = ("count", "title", "from", "source", "expires_at", "expires_label", "url")
+_BONUS_CACHE_SECONDS = 5
+_bonus_cache: dict[int, tuple[float, dict]] = {}
 
 
 @bp.route("/api/poker/bonuses")
@@ -154,21 +158,35 @@ def api_poker_bonuses():
     uid, err = require_auth()
     if err:
         return err
-    from ..poker_bridge import PokerBridgeError, call
-    try:
-        status, result = call("user_bonuses", {"coop_user_id": int(uid)}, "RefSale: бонусы")
-    except PokerBridgeError as e:
-        return jsonify({"error": str(e)}), e.status
-    if status >= 400:
-        return jsonify({"error": result.get("error") or "Сервер игры ответил с ошибкой"}), 502
-    def pick(row, keys):
-        return {k: row.get(k) for k in keys}
+    uid = int(uid)
+    now = time.monotonic()
+    cached = _bonus_cache.get(uid)
+    if cached and now - cached[0] < _BONUS_CACHE_SECONDS:
+        # Частые обновления страницы не ходят в игру: каждый запрос — это вызов PHP
+        payload = cached[1]
+    else:
+        if rate_limited():
+            return jsonify({"error": "Слишком много запросов, попробуйте через минуту"}), 429
+        from ..poker_bridge import PokerBridgeError, call
+        try:
+            status, result = call("user_bonuses", {"coop_user_id": uid}, "RefSale: бонусы")
+        except PokerBridgeError as e:
+            return jsonify({"error": str(e)}), e.status
+        if status >= 400:
+            return jsonify({"error": result.get("error") or "Сервер игры ответил с ошибкой"}), 502
 
-    response = jsonify({
-        "items": [pick(r, _BONUS_ITEM_FIELDS) for r in result.get("items") or [] if isinstance(r, dict)],
-        "packs": [pick(r, _BONUS_PACK_FIELDS) for r in result.get("packs") or [] if isinstance(r, dict)],
-        "player": bool(result.get("player")),
-        "server_time": result.get("server_time"),
-    })
+        def pick(row, keys):
+            return {k: row.get(k) for k in keys}
+
+        payload = {
+            "items": [pick(r, _BONUS_ITEM_FIELDS) for r in result.get("items") or [] if isinstance(r, dict)],
+            "packs": [pick(r, _BONUS_PACK_FIELDS) for r in result.get("packs") or [] if isinstance(r, dict)],
+            "player": bool(result.get("player")),
+            "server_time": result.get("server_time"),
+        }
+        if len(_bonus_cache) > 5000:
+            _bonus_cache.clear()
+        _bonus_cache[uid] = (now, payload)
+    response = jsonify(payload)
     response.headers["Cache-Control"] = "private, no-store"
     return response

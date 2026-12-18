@@ -529,7 +529,7 @@ function tournament_prizes_expire(PDO $pdo): array
         $pdo->prepare('UPDATE tournament_prize_claims SET reminded_at=NOW() WHERE id=? AND reminded_at IS NULL')->execute([(int)$c['id']]);
         $t = tournament_by_id($pdo, (int)$c['tournament_id']);
         if ($t) tournament_notify($pdo, (int)$c['user_id'], 'tournament_prize', 'Приз скоро сгорит',
-            'Укажите адрес для «' . $c['prize_title'] . '» до ' . tournament_date_label((string)$c['expires_at']) . '.', $t, 'claim' . (int)$c['id'] . '_soon');
+            'Укажите адрес для «' . $c['prize_title'] . '» до ' . tournament_date_label((string)$c['expires_at']) . '.', $t, 'claim' . (int)$c['id'] . '_soon' . date('ymdHi', strtotime((string)$c['expires_at'])));
         $result['claims_reminded']++;
     }
     $over = $pdo->query("SELECT * FROM tournament_prize_claims WHERE status='contacts' AND expires_at IS NOT NULL AND expires_at <= NOW() ORDER BY id LIMIT 200")->fetchAll();
@@ -540,7 +540,7 @@ function tournament_prizes_expire(PDO $pdo): array
         $t = tournament_by_id($pdo, (int)$c['tournament_id']);
         if ($t) {
             tournament_notify($pdo, (int)$c['user_id'], 'tournament_prize', 'Срок приза истёк',
-                'Адрес для «' . $c['prize_title'] . '» не указан вовремя, приз сгорел.', $t, 'claim' . (int)$c['id'] . '_expired');
+                'Адрес для «' . $c['prize_title'] . '» не указан вовремя, приз сгорел.', $t, 'claim' . (int)$c['id'] . '_expired' . date('ymdHi', strtotime((string)$c['expires_at'])));
             tournament_log($pdo, (int)$t['id'], 'prize_delivery', ['user_id' => (int)$c['user_id'], 'details' => '«' . $c['prize_title'] . '»: срок истёк']);
         }
         $result['claims_expired']++;

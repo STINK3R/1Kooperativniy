@@ -728,7 +728,7 @@ function tadmin_action(PDO $pdo, string $action, array $in, string $admin): arra
                     'expired' => 'Срок приза «' . $c['prize_title'] . '» истёк' . ($note !== '' ? ': ' . $note : '.'),
                     default => '',
                 };
-                if ($text !== '') tournament_notify($pdo, (int)$c['user_id'], 'tournament_prize', 'Ваш приз', $text, $t, 'claim' . (int)$c['id'] . '_' . $status);
+                if ($text !== '') tournament_notify($pdo, (int)$c['user_id'], 'tournament_prize', 'Ваш приз', $text, $t, 'claim' . (int)$c['id'] . '_' . $status . '_' . time());
                 tournament_log($pdo, (int)$c['tournament_id'], 'prize_delivery', ['user_id' => (int)$c['user_id'], 'details' => $c['prize_title'] . ': ' . TOURNAMENT_CLAIM_STATUSES[$status], 'admin_name' => $admin]);
             }
             return ['message' => 'Сохранено: ' . mb_strtolower(TOURNAMENT_CLAIM_STATUSES[$status]) . '.'];
