@@ -172,6 +172,9 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .cc-pack.is-waiting .cc-pack-box { filter: grayscale(.85) brightness(.6); box-shadow: none; }
 @keyframes ccPackPulse { 50% { transform: translateY(-4px) rotate(-2deg); box-shadow: 0 16px 34px rgba(255,214,110,.42), inset 0 0 0 2px rgba(255,255,255,.5); } }
 .cc-pack small { color: var(--cl-muted, rgba(255,255,255,.6)); font-size: 12px; }
+.cc-pack small.cc-pack-until { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--cl-gold, #f5c451); font-weight: 600; }
+.cc-pack small.cc-pack-until.is-urgent { color: #ff7a6b; }
+.cc-pack-until .game-icon { width: 13px; height: 13px; }
 
 .cc-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--cl-muted, rgba(255,255,255,.6)); }
 .cc-legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 3px; background: var(--c); vertical-align: -1px; }
@@ -410,6 +413,8 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   .cc-stats > span:nth-child(3) { display: none; }
   .cc-pack { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; justify-items: start; gap: 12px; padding: 10px 12px; }
   .cc-pack .cl-btn { grid-column: auto; width: auto; }
+  .cc-pack.has-until { grid-template-columns: auto minmax(0, 1fr); }
+  .cc-pack.has-until .cl-btn { grid-column: 1 / -1; width: 100%; }
   .cc-pack-box { width: 40px; height: 52px; font-size: 20px; border-radius: 8px; }
   .cc-faction { padding: 14px 0 14px 14px; }
   .cc-faction-head { margin-bottom: 10px; padding-right: 14px; }

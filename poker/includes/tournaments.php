@@ -171,6 +171,57 @@ function tournament_region_phrase(string $region): string
     return ['moscow' => 'вручение в Москве', 'rubel' => 'доставка по России и Беларуси'][$region] ?? '';
 }
 
+/** Срок действия приза по умолчанию: вещь — забрать, паки — открыть. */
+const TOURNAMENT_PRIZE_DAYS = ['item' => 14, 'packs' => 30];
+
+function tournament_days_word(int $n): string
+{
+    $n = abs($n) % 100;
+    $n1 = $n % 10;
+    if ($n > 10 && $n < 20) return 'дней';
+    if ($n1 === 1) return 'день';
+    if ($n1 >= 2 && $n1 <= 4) return 'дня';
+    return 'дней';
+}
+
+/** «14 дней» */
+function tournament_days_label(int $days): string
+{
+    return $days . ' ' . tournament_days_word($days);
+}
+
+/** «забрать в течение 14 дней» / «открыть в течение 30 дней» — для анонса до турнира. */
+function tournament_special_validity(array $r): string
+{
+    $n = (int)($r['days'] ?? TOURNAMENT_PRIZE_DAYS[$r['kind']] ?? 14);
+    // «в течение» — родительный падеж: 1 дня, 21 дня, 3 дней, 14 дней
+    $days = $n . ' ' . ($n % 10 === 1 && $n % 100 !== 11 ? 'дня' : 'дней');
+    return $r['kind'] === 'item' ? 'забрать в течение ' . $days . ' после турнира' : 'открыть в течение ' . $days;
+}
+
+/** «5 января, 19:00» по Москве. */
+function tournament_date_label($when): string
+{
+    $ts = is_int($when) ? $when : strtotime((string)$when);
+    if (!$ts) return '';
+    $months = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+    // Неразрывные пробелы: «22 декабря» и «3 дня» не разъезжаются по строкам
+    $label = (int)date('j', $ts) . "\u{00A0}" . $months[(int)date('n', $ts) - 1];
+    if (date('Y', $ts) !== date('Y')) $label .= ' ' . date('Y', $ts);
+    return $label . ', ' . date('H:i', $ts);
+}
+
+/** «осталось 3 дня» / «осталось 5 ч» / «меньше часа» до даты. */
+function tournament_left_label($when): string
+{
+    $left = (is_int($when) ? $when : strtotime((string)$when)) - time();
+    if ($left <= 0) return 'срок истёк';
+    if ($left < 3600) return 'меньше часа';
+    if ($left < 86400) return 'осталось ' . (int)floor($left / 3600) . "\u{00A0}ч";
+    $days = (int)floor($left / 86400);
+    return ($days % 10 === 1 && $days % 100 !== 11 ? 'остался ' : 'осталось ') . str_replace(' ', "\u{00A0}", tournament_days_label($days));
+}
+
 function tournament_prize_dir(): string
 {
     return dirname(__DIR__) . '/storage/prizes';
@@ -225,7 +276,9 @@ function tournament_special_prizes(array $t): array
         $packs = max(0, min(10, (int)($r['packs'] ?? 0)));
         if ($kind === 'item' && $title === '') continue;
         if ($kind === 'packs' && $packs < 1) continue;
-        $out[] = ['place' => $place, 'kind' => $kind, 'title' => $kind === 'item' ? $title : '', 'image' => tournament_prize_image_valid($image) ? $image : null, 'packs' => $kind === 'packs' ? $packs : 0];
+        $days = (int)($r['days'] ?? 0);
+        $days = $days >= 1 ? min(365, $days) : TOURNAMENT_PRIZE_DAYS[$kind];
+        $out[] = ['place' => $place, 'kind' => $kind, 'title' => $kind === 'item' ? $title : '', 'image' => tournament_prize_image_valid($image) ? $image : null, 'packs' => $kind === 'packs' ? $packs : 0, 'days' => $days];
     }
     usort($out, static fn(array $a, array $b): int => [$a['place'], $a['kind'] === 'item' ? 0 : 1] <=> [$b['place'], $b['kind'] === 'item' ? 0 : 1]);
     return $out;
@@ -251,17 +304,19 @@ function tournament_special_validate($value, string $region): array
         if (!in_array($kind, ['item', 'packs'], true)) throw new RuntimeException("Приз $n: выберите тип — вещь или паки.");
         if (isset($seen[$place . $kind])) throw new RuntimeException('Для ' . tournament_place_label($place) . ' уже есть такой приз.');
         $seen[$place . $kind] = true;
+        $days = (int)($r['days'] ?? 0);
+        if ($days < 1 || $days > 365) throw new RuntimeException("Приз $n: срок действия — от 1 до 365 дней.");
         if ($kind === 'item') {
             $title = mb_substr(trim((string)($r['title'] ?? '')), 0, 120);
             if (mb_strlen($title) < 2) throw new RuntimeException("Приз $n: укажите название вещи.");
             $image = (string)($r['image'] ?? '');
             if ($image !== '' && (!tournament_prize_image_valid($image) || !is_file(tournament_prize_dir() . '/' . $image))) throw new RuntimeException("Приз $n: картинка не найдена, загрузите её заново.");
-            $clean[] = ['place' => $place, 'kind' => 'item', 'title' => $title, 'image' => $image !== '' ? $image : null, 'packs' => 0];
+            $clean[] = ['place' => $place, 'kind' => 'item', 'title' => $title, 'image' => $image !== '' ? $image : null, 'packs' => 0, 'days' => $days];
         } else {
             $packs = (int)($r['packs'] ?? 0);
             if ($packs < 1 || $packs > 10) throw new RuntimeException("Приз $n: паков — от 1 до 10.");
             if (!hero_cards_enabled()) throw new RuntimeException('Карты героев выключены — паки в призах недоступны.');
-            $clean[] = ['place' => $place, 'kind' => 'packs', 'title' => '', 'image' => null, 'packs' => $packs];
+            $clean[] = ['place' => $place, 'kind' => 'packs', 'title' => '', 'image' => null, 'packs' => $packs, 'days' => $days];
         }
     }
     $hasItem = (bool)array_filter($clean, static fn(array $r): bool => $r['kind'] === 'item');
@@ -299,8 +354,10 @@ function tournament_award_special(PDO $pdo, array $t, int $userId, int $place): 
     foreach (tournament_special_for_place($t, $place) as $r) {
         if ($r['kind'] === 'packs') {
             $one = (int)$r['packs'] === 1;
+            $until = time() + (int)$r['days'] * 86400;
             $given = hero_grant_bonus_packs($pdo, $userId, (int)$r['packs'], 'prize', 't' . (int)$t['id'],
-                $one ? 'Призовой пак' : 'Призовые паки', '«' . $t['title'] . '»: ' . tournament_place_label($place) . ' — ' . $r['packs'] . ' ' . hero_packs_word((int)$r['packs']) . ' карт героев. Откройте ' . ($one ? 'его' : 'их') . ' в коллекции!');
+                $one ? 'Призовой пак' : 'Призовые паки', '«' . $t['title'] . '»: ' . tournament_place_label($place) . ' — ' . $r['packs'] . ' ' . hero_packs_word((int)$r['packs']) . ' карт героев. Откройте ' . ($one ? 'его' : 'их') . ' в коллекции до ' . tournament_date_label($until) . ' — потом ' . ($one ? 'он сгорит' : 'они сгорят') . '.',
+                date('Y-m-d H:i:s', $until));
             $packs += $given;
             $labels[] = tournament_special_label($r);
             tournament_log($pdo, (int)$t['id'], 'prize', ['user_id' => $userId, 'details' => tournament_place_label($place) . ': ' . tournament_special_label($r)]);
@@ -308,10 +365,12 @@ function tournament_award_special(PDO $pdo, array $t, int $userId, int $place): 
             $exists = $pdo->prepare('SELECT id FROM tournament_prize_claims WHERE tournament_id=? AND user_id=? AND place=? AND prize_title=? LIMIT 1');
             $exists->execute([(int)$t['id'], $userId, $place, $r['title']]);
             if (!$exists->fetchColumn()) {
-                $pdo->prepare('INSERT INTO tournament_prize_claims (tournament_id,user_id,place,prize_title,prize_image,region) VALUES (?,?,?,?,?,?)')
-                    ->execute([(int)$t['id'], $userId, $place, $r['title'], $r['image'], (string)($t['prize_region'] ?: 'rubel')]);
+                $until = time() + (int)$r['days'] * 86400;
+                $pdo->prepare('INSERT INTO tournament_prize_claims (tournament_id,user_id,place,prize_title,prize_image,region,expires_at) VALUES (?,?,?,?,?,?,?)')
+                    ->execute([(int)$t['id'], $userId, $place, $r['title'], $r['image'], (string)($t['prize_region'] ?: 'rubel'), date('Y-m-d H:i:s', $until)]);
                 tournament_notify($pdo, $userId, 'tournament_prize', 'Вы выиграли «' . $r['title'] . '»',
-                    ((string)$t['prize_region'] === 'moscow' ? 'Приз вручается в Москве. Укажите, как с вами связаться и куда привезти.' : 'Доставим по России и Беларуси. Укажите адрес или пункт выдачи.'),
+                    ((string)$t['prize_region'] === 'moscow' ? 'Приз вручается в Москве. Укажите, как с вами связаться и куда привезти' : 'Доставим по России и Беларуси. Укажите адрес или пункт выдачи')
+                    . ' до ' . tournament_date_label($until) . ' — потом приз сгорит.',
                     $t, 'item' . $place . '_' . substr(md5($r['title']), 0, 6));
             }
             $items[] = $r['title'];
@@ -340,7 +399,7 @@ function tournament_entry_gifts(array $e): array
 /* Доставка вещей: заявки победителей */
 
 const TOURNAMENT_CLAIM_STATUSES = [
-    'contacts' => 'Ждём адрес', 'ready' => 'Адрес получен', 'sent' => 'Отправлен', 'delivered' => 'Вручён', 'refused' => 'Отказ',
+    'contacts' => 'Ждём адрес', 'ready' => 'Адрес получен', 'sent' => 'Отправлен', 'delivered' => 'Вручён', 'refused' => 'Отказ', 'expired' => 'Срок истёк',
 ];
 
 function tournament_claim_public(array $c): array
@@ -350,7 +409,10 @@ function tournament_claim_public(array $c): array
         'title' => (string)$c['prize_title'], 'image' => tournament_prize_image_url($c['prize_image'] ?? null),
         'region' => (string)$c['region'], 'region_label' => tournament_region_label((string)$c['region']),
         'status' => (string)$c['status'], 'status_label' => TOURNAMENT_CLAIM_STATUSES[(string)$c['status']] ?? (string)$c['status'],
-        'editable' => in_array((string)$c['status'], ['contacts', 'ready'], true),
+        'editable' => in_array((string)$c['status'], ['contacts', 'ready'], true) && !tournament_claim_overdue($c),
+        'expires_at' => !empty($c['expires_at']) ? date(DATE_ATOM, strtotime((string)$c['expires_at'])) : null,
+        'expires_label' => !empty($c['expires_at']) ? tournament_date_label((string)$c['expires_at']) : '',
+        'created_at_label' => !empty($c['created_at']) ? tournament_date_label((string)$c['created_at']) : '',
         'recipient' => (string)($c['recipient'] ?? ''), 'phone' => (string)($c['phone'] ?? ''), 'country' => (string)($c['country'] ?? ''),
         'city' => (string)($c['city'] ?? ''), 'address' => (string)($c['address'] ?? ''), 'comment' => (string)($c['comment'] ?? ''),
         'track' => (string)($c['track'] ?? ''), 'note' => (string)($c['admin_note'] ?? ''),
@@ -368,7 +430,7 @@ function tournament_claims_for_user(PDO $pdo, int $userId, ?int $tournamentId = 
 /** Сколько выигранных вещей ждут адреса — для напоминания на странице турниров. */
 function tournament_claims_waiting(PDO $pdo, int $userId): array
 {
-    $stmt = $pdo->prepare("SELECT c.*,t.title tournament_title FROM tournament_prize_claims c JOIN tournaments t ON t.id=c.tournament_id WHERE c.user_id=? AND c.status='contacts' ORDER BY c.id LIMIT 5");
+    $stmt = $pdo->prepare("SELECT c.*,t.title tournament_title FROM tournament_prize_claims c JOIN tournaments t ON t.id=c.tournament_id WHERE c.user_id=? AND c.status='contacts' AND (c.expires_at IS NULL OR c.expires_at > NOW()) ORDER BY c.expires_at IS NULL, c.expires_at, c.id LIMIT 5");
     $stmt->execute([$userId]);
     return $stmt->fetchAll();
 }
@@ -380,6 +442,7 @@ function tournament_claim_save_contacts(PDO $pdo, int $userId, int $claimId, arr
     $stmt->execute([$claimId, $userId]);
     $c = $stmt->fetch();
     if (!$c) throw new RuntimeException('Приз не найден.');
+    if ((string)$c['status'] === 'expired' || tournament_claim_overdue($c)) throw new RuntimeException('Срок получения приза истёк.');
     if (!in_array((string)$c['status'], ['contacts', 'ready'], true)) throw new RuntimeException('Приз уже отправлен — адрес изменить нельзя. Напишите в поддержку.');
     $clean = static fn($v, int $max): string => mb_substr(trim(preg_replace('/\s+/u', ' ', (string)$v) ?? ''), 0, $max);
     $recipient = $clean($in['recipient'] ?? '', 120);
@@ -408,9 +471,100 @@ function tournament_claim_save_contacts(PDO $pdo, int $userId, int $claimId, arr
 function tournament_claims_wipe(PDO $pdo): int
 {
     $stmt = $pdo->prepare("UPDATE tournament_prize_claims SET recipient=NULL,phone=NULL,address=NULL,comment=NULL,wiped_at=NOW()
-        WHERE status IN ('delivered','refused') AND wiped_at IS NULL AND closed_at < NOW() - INTERVAL 90 DAY");
+        WHERE status IN ('delivered','refused','expired') AND wiped_at IS NULL AND closed_at < NOW() - INTERVAL 90 DAY");
     $stmt->execute();
     return $stmt->rowCount();
+}
+
+/**
+ * Призы игрока со сроками — для инвентаря в игре и вкладки «Бонусы» в RefSale:
+ * выигранные вещи (с этапом доставки) и неоткрытые призовые паки.
+ */
+function tournament_user_bonuses(PDO $pdo, int $userId): array
+{
+    $stmt = $pdo->prepare("SELECT c.*,t.title tournament_title FROM tournament_prize_claims c JOIN tournaments t ON t.id=c.tournament_id
+        WHERE c.user_id=? ORDER BY FIELD(c.status,'contacts','ready','sent','delivered','expired','refused'), c.id DESC LIMIT 30");
+    $stmt->execute([$userId]);
+    $items = array_map(static fn(array $c): array => tournament_claim_public($c) + [
+        'tournament' => (string)$c['tournament_title'],
+        'url' => app_url('/tournament.php?id=' . (int)$c['tournament_id'] . '#prize'),
+        'overdue' => tournament_claim_overdue($c),
+    ], $stmt->fetchAll());
+    $titles = [];
+    $packs = [];
+    foreach (hero_expiring_packs($pdo, $userId) as $r) {
+        $tid = preg_match('/^t(\d+)$/', (string)$r['source_ref'], $m) ? (int)$m[1] : 0;
+        if ($tid && !isset($titles[$tid])) {
+            $t = tournament_by_id($pdo, $tid);
+            $titles[$tid] = $t ? (string)$t['title'] : '';
+        }
+        $n = (int)$r['n'];
+        $packs[] = [
+            'count' => $n, 'title' => $n . ' ' . hero_packs_word($n) . ' карт героев',
+            'source' => (string)$r['source'], 'from' => $tid ? ($titles[$tid] ?? '') : ((string)$r['source'] === 'admin' ? 'Подарок клуба' : ''),
+            'expires_at' => date(DATE_ATOM, strtotime((string)$r['expires_at'])), 'expires_label' => tournament_date_label((string)$r['expires_at']),
+            'url' => app_url('/collection.php'),
+        ];
+    }
+    return ['items' => $items, 'packs' => $packs, 'server_time' => date(DATE_ATOM)];
+}
+
+/** Адрес не указан, а срок вышел. Указанный вовремя адрес сроком больше не ограничен. */
+function tournament_claim_overdue(array $c): bool
+{
+    return (string)$c['status'] === 'contacts' && !empty($c['expires_at']) && strtotime((string)$c['expires_at']) <= time();
+}
+
+/**
+ * Сроки призов (раз в минуту из фоновых задач):
+ * - за 2 дня до конца — напоминание; адрес так и не указан — вещь сгорает;
+ * - неоткрытые призовые паки сгорают в свой срок, за 2 дня — напоминание.
+ */
+function tournament_prizes_expire(PDO $pdo): array
+{
+    $result = ['claims_reminded' => 0, 'claims_expired' => 0, 'packs_expired' => 0, 'packs_reminded' => 0];
+    $soon = $pdo->query("SELECT * FROM tournament_prize_claims WHERE status='contacts' AND expires_at IS NOT NULL AND reminded_at IS NULL
+        AND expires_at > NOW() AND expires_at <= NOW() + INTERVAL 2 DAY ORDER BY id LIMIT 200")->fetchAll();
+    foreach ($soon as $c) {
+        $pdo->prepare('UPDATE tournament_prize_claims SET reminded_at=NOW() WHERE id=? AND reminded_at IS NULL')->execute([(int)$c['id']]);
+        $t = tournament_by_id($pdo, (int)$c['tournament_id']);
+        if ($t) tournament_notify($pdo, (int)$c['user_id'], 'tournament_prize', 'Приз скоро сгорит',
+            'Укажите адрес для «' . $c['prize_title'] . '» до ' . tournament_date_label((string)$c['expires_at']) . '.', $t, 'claim' . (int)$c['id'] . '_soon');
+        $result['claims_reminded']++;
+    }
+    $over = $pdo->query("SELECT * FROM tournament_prize_claims WHERE status='contacts' AND expires_at IS NOT NULL AND expires_at <= NOW() ORDER BY id LIMIT 200")->fetchAll();
+    foreach ($over as $c) {
+        $upd = $pdo->prepare("UPDATE tournament_prize_claims SET status='expired',closed_at=NOW() WHERE id=? AND status='contacts'");
+        $upd->execute([(int)$c['id']]);
+        if (!$upd->rowCount()) continue;
+        $t = tournament_by_id($pdo, (int)$c['tournament_id']);
+        if ($t) {
+            tournament_notify($pdo, (int)$c['user_id'], 'tournament_prize', 'Срок приза истёк',
+                'Адрес для «' . $c['prize_title'] . '» не указан вовремя, приз сгорел.', $t, 'claim' . (int)$c['id'] . '_expired');
+            tournament_log($pdo, (int)$t['id'], 'prize_delivery', ['user_id' => (int)$c['user_id'], 'details' => '«' . $c['prize_title'] . '»: срок истёк']);
+        }
+        $result['claims_expired']++;
+    }
+    // Паки: напоминание одной строкой на игрока, потом сгорание
+    $soonPacks = $pdo->query("SELECT user_id,COUNT(*) n,MIN(expires_at) until,MIN(id) first_id FROM hero_packs WHERE opened_at IS NULL AND expires_at IS NOT NULL
+        AND expires_at > NOW() AND expires_at <= NOW() + INTERVAL 2 DAY GROUP BY user_id LIMIT 500")->fetchAll();
+    foreach ($soonPacks as $r) {
+        $n = (int)$r['n'];
+        create_notification($pdo, (int)$r['user_id'], 'hero_pack', $n === 1 ? 'Призовой пак скоро сгорит' : 'Призовые паки скоро сгорят',
+            'Откройте ' . $n . ' ' . hero_packs_word($n) . ' до ' . tournament_date_label((string)$r['until']) . '.', '/collection.php', 'hero_pack_soon:' . (int)$r['first_id']);
+        $result['packs_reminded']++;
+    }
+    $gone = $pdo->query("SELECT user_id,COUNT(*) n,MAX(id) last_id FROM hero_packs WHERE opened_at IS NULL AND expires_at IS NOT NULL AND expires_at <= NOW() GROUP BY user_id LIMIT 500")->fetchAll();
+    foreach ($gone as $r) {
+        $del = $pdo->prepare('DELETE FROM hero_packs WHERE user_id=? AND opened_at IS NULL AND expires_at IS NOT NULL AND expires_at <= NOW()');
+        $del->execute([(int)$r['user_id']]);
+        $n = $del->rowCount();
+        if (!$n) continue;
+        create_notification($pdo, (int)$r['user_id'], 'hero_pack', $n === 1 ? 'Призовой пак сгорел' : 'Призовые паки сгорели',
+            $n . ' ' . hero_packs_word($n) . ' не открыли вовремя.', '/collection.php', 'hero_pack_gone:' . (int)$r['last_id']);
+        $result['packs_expired'] += $n;
+    }
+    return $result;
 }
 
 /** Суммы на одного игрока по группам мест. Остаток округления уходит победителю при выплате. */
@@ -1462,6 +1616,7 @@ function tournament_special_public(array $t): array
         'place' => tournament_place_label($r['place']), 'place_no' => $r['place'], 'each' => $r['place'] >= 3,
         'kind' => $r['kind'], 'title' => tournament_special_label($r), 'packs' => $r['packs'],
         'image' => $r['kind'] === 'item' ? tournament_prize_image_url($r['image']) : null,
+        'days' => $r['days'], 'validity' => tournament_special_validity($r),
     ], tournament_special_prizes($t));
 }
 

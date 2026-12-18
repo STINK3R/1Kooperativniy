@@ -52,6 +52,14 @@ try {
             internal_reply(200, tadmin_detail($pdo, (int)($in['id'] ?? 0)));
         case 'claims':
             internal_reply(200, tadmin_claims($pdo, (string)($in['status'] ?? '')));
+        // Призы участника для вкладки «Бонусы» в RefSale: кооператив знает только своего участника
+        case 'user_bonuses': {
+            $coopId = (int)($in['coop_user_id'] ?? 0);
+            $stmt = $pdo->prepare('SELECT id FROM users WHERE coop_user_id=? AND coop_user_id>0 LIMIT 1');
+            $stmt->execute([$coopId]);
+            $pokerId = (int)$stmt->fetchColumn();
+            internal_reply(200, $pokerId > 0 ? tournament_user_bonuses($pdo, $pokerId) + ['player' => true] : ['items' => [], 'packs' => [], 'player' => false, 'server_time' => date(DATE_ATOM)]);
+        }
         case 'save':
         case 'action':
             $pdo->beginTransaction();

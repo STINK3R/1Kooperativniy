@@ -297,6 +297,7 @@ function run_scheduled_maintenance(bool $force = false): array
     if (function_exists('tournaments_tick')) {
         try { $tick = tournaments_tick(true); $result['tournament_steps'] = (int)($tick['steps'] ?? 0); } catch (Throwable $e) { $result['tournament_steps'] = -1; error_log('tournaments_tick: '.$e->getMessage()); }
         try { $result['prize_contacts_wiped'] = tournament_claims_wipe(db()); } catch (Throwable $e) { error_log('tournament_claims_wipe: '.$e->getMessage()); }
+        try { $result['prizes_expiry'] = tournament_prizes_expire(db()); } catch (Throwable $e) { error_log('tournament_prizes_expire: '.$e->getMessage()); }
     }
     try {
         $result['expired_invites'] = (int)$pdo->exec("UPDATE room_invitations SET status='expired',responded_at=COALESCE(responded_at,NOW()) WHERE status='pending' AND expires_at<NOW()");

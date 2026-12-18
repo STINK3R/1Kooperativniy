@@ -1470,6 +1470,7 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
 .tn-trophy-gift .game-icon { width: 12px; height: 12px; flex: none; }
 .tn-callout.is-prize .tn-callout-icon { overflow: hidden; }
 .tn-callout.is-prize .tn-callout-icon img { width: 100%; height: 100%; object-fit: cover; }
+.tn-callout.is-prize .tn-callout-text small { white-space: normal; color: var(--cl-gold); font-weight: 600; }
 
 .tn-claims { display: grid; gap: 12px; margin-top: 14px; scroll-margin-top: calc(var(--cl-top-h, 64px) + 16px); }
 .tn-claims[hidden] { display: none; }
@@ -1497,6 +1498,48 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
   .tn-claim-grid { grid-template-columns: 1fr; }
   .tn-claim-head .cl-tag { align-self: flex-start; }
   .tn-claim-actions .cl-btn.is-primary { flex: 1; }
+}
+
+.tn-gift-valid { display: inline-flex; align-items: center; gap: 4px; color: var(--cl-gold); font-size: 12.5px; font-weight: 600; }
+.tn-gift-valid .game-icon { width: 13px; height: 13px; flex: none; }
+.tn-gift.is-row.is-packs .tn-gift-valid { color: var(--cl-violet); }
+.tn-claim-deadline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--cl-gold) 10%, var(--cl-s2)); color: var(--cl-muted); font-size: 14px; }
+.tn-claim-deadline > .game-icon { width: 16px; height: 16px; color: var(--cl-gold); flex: none; }
+.tn-claim-deadline > span { flex: 1; min-width: 12em; }
+.tn-claim-deadline b { color: var(--cl-text); }
+.tn-claim-left { font: 700 17px/1 var(--cl-font); color: var(--cl-gold) !important; font-variant-numeric: tabular-nums; }
+.tn-claim.is-expired { opacity: .85; }
+.tn-region-valid { display: flex; gap: 8px; align-items: flex-start; margin: -8px 0 16px; padding: 10px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--cl-gold) 10%, var(--cl-s2)); color: var(--cl-text); font-size: 14px; }
+.tn-region-valid .game-icon { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--cl-gold); }
+
+/* Инвентарь → Призы */
+.inv-prizes { display: grid; gap: 10px; }
+.inv-prize { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 14px;
+  border: 1px solid var(--cl-line-2); border-radius: var(--cl-r); background: var(--cl-s1); }
+.inv-prize.is-contacts { border-color: color-mix(in srgb, var(--cl-gold) 45%, transparent);
+  background: radial-gradient(100% 160% at 0 0, color-mix(in srgb, var(--cl-gold) 14%, transparent), transparent 60%), var(--cl-s1); }
+.inv-prize.is-packs { border-color: color-mix(in srgb, var(--cl-violet) 35%, transparent);
+  background: radial-gradient(100% 160% at 0 0, color-mix(in srgb, var(--cl-violet) 12%, transparent), transparent 60%), var(--cl-s1); }
+.tn-gift-img.is-packs { color: var(--cl-violet); background: color-mix(in srgb, var(--cl-violet) 14%, var(--cl-s3)); }
+.inv-prize-main { min-width: 0; display: grid; gap: 2px; }
+.inv-prize-main small { color: var(--cl-faint); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-prize-main b { font-size: 16.5px; font-weight: 650; overflow-wrap: anywhere; }
+.inv-prize-deadline { display: inline-flex; align-items: center; gap: 6px; color: var(--cl-gold); font-size: 13.5px; font-weight: 600; }
+.inv-prize-deadline .game-icon { width: 14px; height: 14px; flex: none; }
+.inv-prize.is-urgent .inv-prize-deadline { color: #ff9d9d; }
+.inv-prize-note { color: var(--cl-muted); font-size: 13.5px; }
+.inv-prize-side { display: grid; justify-items: end; gap: 8px; }
+.inv-prize-h { margin: 22px 0 10px; font: 650 18px/1.2 var(--cl-font); }
+.inv-prize-foot { margin-top: 16px; font-size: 13px; max-width: 70ch; }
+@media (max-width: 560px) {
+  .inv-prize { grid-template-columns: auto minmax(0, 1fr); padding: 12px; gap: 12px; }
+  .inv-prize .tn-gift-img { width: 50px; height: 50px; }
+  .inv-prize-side { grid-column: 1 / -1; grid-template-columns: auto 1fr; align-items: center; justify-items: start; }
+  .inv-prize-side .cl-btn { justify-self: end; }
+  .inv-prize-side:has(> .cl-btn:only-child) { grid-template-columns: 1fr; }
+  .inv-prize-side .cl-btn:only-child { width: 100%; }
 }
 
 .tn-region .cl-modal-card h2 { display: flex; align-items: center; gap: 8px; font-size: 20px; }

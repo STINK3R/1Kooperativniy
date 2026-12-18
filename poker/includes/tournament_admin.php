@@ -132,12 +132,13 @@ function tadmin_claims(PDO $pdo, string $status): array
 {
     $where = isset(TOURNAMENT_CLAIM_STATUSES[$status]) ? 'WHERE c.status=?' : "WHERE c.status IN ('contacts','ready','sent')";
     $stmt = $pdo->prepare("SELECT c.*,u.username,t.title tournament_title FROM tournament_prize_claims c JOIN users u ON u.id=c.user_id JOIN tournaments t ON t.id=c.tournament_id
-        $where ORDER BY FIELD(c.status,'ready','contacts','sent','delivered','refused'), c.id DESC LIMIT 200");
+        $where ORDER BY FIELD(c.status,'ready','contacts','sent','delivered','refused','expired'), c.id DESC LIMIT 200");
     $stmt->execute(isset(TOURNAMENT_CLAIM_STATUSES[$status]) ? [$status] : []);
     $rows = array_map(static fn(array $c): array => tournament_claim_public($c) + [
         'user_id' => (int)$c['user_id'], 'user' => (string)$c['username'], 'tournament' => (string)$c['tournament_title'],
         'created_at' => tadmin_iso($c['created_at']), 'contacts_at' => tadmin_iso($c['contacts_at']), 'sent_at' => tadmin_iso($c['sent_at']),
         'closed_at' => tadmin_iso($c['closed_at']), 'wiped' => $c['wiped_at'] !== null,
+        'overdue' => tournament_claim_overdue($c),
     ], $stmt->fetchAll());
     $counts = [];
     foreach ($pdo->query('SELECT status,COUNT(*) n FROM tournament_prize_claims GROUP BY status') as $r) $counts[(string)$r['status']] = (int)$r['n'];
@@ -711,8 +712,12 @@ function tadmin_action(PDO $pdo, string $action, array $in, string $admin): arra
             $track = mb_substr(trim((string)($in['track'] ?? $c['track'] ?? '')), 0, 80);
             $note = mb_substr(trim((string)($in['note'] ?? $c['admin_note'] ?? '')), 0, 255);
             $pdo->prepare('UPDATE tournament_prize_claims SET status=?,track=?,admin_note=?,sent_at=IF(?=\'sent\',COALESCE(sent_at,NOW()),sent_at),
-                closed_at=IF(? IN (\'delivered\',\'refused\'),COALESCE(closed_at,NOW()),NULL) WHERE id=?')
+                closed_at=IF(? IN (\'delivered\',\'refused\',\'expired\'),COALESCE(closed_at,NOW()),NULL) WHERE id=?')
                 ->execute([$status, $track !== '' ? $track : null, $note !== '' ? $note : null, $status, $status, (int)$c['id']]);
+            // Вернули «Ждём адрес» после сгорания — даём игроку хотя бы неделю
+            if ($status === 'contacts' && (string)$c['status'] !== 'contacts' && (empty($c['expires_at']) || strtotime((string)$c['expires_at']) < time() + 86400)) {
+                $pdo->prepare('UPDATE tournament_prize_claims SET expires_at=NOW() + INTERVAL 7 DAY,reminded_at=NULL WHERE id=?')->execute([(int)$c['id']]);
+            }
             $t = tournament_by_id($pdo, (int)$c['tournament_id']);
             if ($t && $status !== (string)$c['status']) {
                 $text = match ($status) {
@@ -720,12 +725,31 @@ function tadmin_action(PDO $pdo, string $action, array $in, string $admin): arra
                     'delivered' => 'Приз «' . $c['prize_title'] . '» отмечен как вручённый. Спасибо за игру!',
                     'refused' => 'Заявка на приз «' . $c['prize_title'] . '» закрыта' . ($note !== '' ? ': ' . $note : '.') ,
                     'contacts' => 'Проверьте адрес доставки приза «' . $c['prize_title'] . '»' . ($note !== '' ? ': ' . $note : '.'),
+                    'expired' => 'Срок приза «' . $c['prize_title'] . '» истёк' . ($note !== '' ? ': ' . $note : '.'),
                     default => '',
                 };
                 if ($text !== '') tournament_notify($pdo, (int)$c['user_id'], 'tournament_prize', 'Ваш приз', $text, $t, 'claim' . (int)$c['id'] . '_' . $status);
                 tournament_log($pdo, (int)$c['tournament_id'], 'prize_delivery', ['user_id' => (int)$c['user_id'], 'details' => $c['prize_title'] . ': ' . TOURNAMENT_CLAIM_STATUSES[$status], 'admin_name' => $admin]);
             }
             return ['message' => 'Сохранено: ' . mb_strtolower(TOURNAMENT_CLAIM_STATUSES[$status]) . '.'];
+        }
+        case 'claim_extend': {
+            $stmt = $pdo->prepare('SELECT * FROM tournament_prize_claims WHERE id=? FOR UPDATE');
+            $stmt->execute([(int)($in['claim_id'] ?? 0)]);
+            $c = $stmt->fetch();
+            if (!$c) tadmin_fail('Заявка не найдена.');
+            if (!in_array((string)$c['status'], ['contacts', 'expired'], true)) tadmin_fail('Продлить можно, пока адрес не указан или срок уже истёк.');
+            $days = tadmin_int($in['days'] ?? 7, 1, 90, 'Продление');
+            $base = max(time(), strtotime((string)($c['expires_at'] ?? '')) ?: time());
+            $until = date('Y-m-d H:i:s', $base + $days * 86400);
+            $pdo->prepare("UPDATE tournament_prize_claims SET status='contacts',expires_at=?,reminded_at=NULL,closed_at=NULL WHERE id=?")->execute([$until, (int)$c['id']]);
+            $t = tournament_by_id($pdo, (int)$c['tournament_id']);
+            if ($t) {
+                tournament_notify($pdo, (int)$c['user_id'], 'tournament_prize', 'Срок приза продлён',
+                    'Укажите адрес для «' . $c['prize_title'] . '» до ' . tournament_date_label($until) . '.', $t, 'claim' . (int)$c['id'] . '_ext' . date('ymdHi', strtotime($until)));
+                tournament_log($pdo, (int)$c['tournament_id'], 'prize_delivery', ['user_id' => (int)$c['user_id'], 'details' => $c['prize_title'] . ': срок продлён до ' . tournament_date_label($until), 'admin_name' => $admin]);
+            }
+            return ['message' => 'Срок продлён до ' . tournament_date_label($until) . '.'];
         }
         case 'settings_save': {
             $save = $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)');

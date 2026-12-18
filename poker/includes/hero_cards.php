@@ -450,7 +450,8 @@ function hero_stake_options(PDO $pdo, int $userId): array
 function hero_pack_ensure(PDO $pdo, int $userId): ?array
 {
     if (hero_cards_enabled()) hero_weekly_pack_issue($pdo, $userId);
-    $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? AND opened_at IS NULL ORDER BY id LIMIT 1');
+    // Сначала те, что скоро сгорят
+    $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? AND opened_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY expires_at IS NULL, expires_at, id LIMIT 1');
     $stmt->execute([$userId]);
     return $stmt->fetch() ?: null;
 }
@@ -487,9 +488,18 @@ function hero_weekly_pack_issue(PDO $pdo, int $userId): void
 /** Сколько паков ждут открытия (недельный + бонусные). */
 function hero_unopened_packs(PDO $pdo, int $userId): int
 {
-    $stmt = $pdo->prepare('SELECT COUNT(*) FROM hero_packs WHERE user_id=? AND opened_at IS NULL');
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM hero_packs WHERE user_id=? AND opened_at IS NULL AND (expires_at IS NULL OR expires_at > NOW())');
     $stmt->execute([$userId]);
     return (int)$stmt->fetchColumn();
+}
+
+/** Неоткрытые паки со сроком: [{n, until, source}] по датам сгорания — для инвентаря и бонусов. */
+function hero_expiring_packs(PDO $pdo, int $userId): array
+{
+    $stmt = $pdo->prepare("SELECT source,source_ref,expires_at,COUNT(*) n FROM hero_packs WHERE user_id=? AND opened_at IS NULL AND expires_at > NOW()
+        GROUP BY source,source_ref,expires_at ORDER BY expires_at LIMIT 50");
+    $stmt->execute([$userId]);
+    return $stmt->fetchAll();
 }
 
 /** Когда придёт следующий недельный пак (null — недельный ещё не открыт). */
@@ -507,7 +517,7 @@ function hero_next_pack_at(PDO $pdo, int $userId): ?int
  * Бонусные паки: приз турнира или подарок админа. Вызывать внутри транзакции.
  * Неоткрытых бонусных паков у игрока не больше 50 — защита от ошибок в настройках.
  */
-function hero_grant_bonus_packs(PDO $pdo, int $userId, int $count, string $source, string $ref, string $title, string $text): int
+function hero_grant_bonus_packs(PDO $pdo, int $userId, int $count, string $source, string $ref, string $title, string $text, ?string $expiresAt = null): int
 {
     $count = max(0, min(20, $count));
     if ($count === 0) return 0;
@@ -515,10 +525,10 @@ function hero_grant_bonus_packs(PDO $pdo, int $userId, int $count, string $sourc
     $stmt->execute([$userId]);
     $room = max(0, 50 - (int)$stmt->fetchColumn());
     $count = min($count, $room);
-    $insert = $pdo->prepare('INSERT INTO hero_packs (user_id,issued_at,source,source_ref) VALUES (?,NOW(),?,?)');
+    $insert = $pdo->prepare('INSERT INTO hero_packs (user_id,issued_at,source,source_ref,expires_at) VALUES (?,NOW(),?,?,?)');
     $lastId = 0;
     for ($i = 0; $i < $count; $i++) {
-        $insert->execute([$userId, $source, mb_substr($ref, 0, 64)]);
+        $insert->execute([$userId, $source, mb_substr($ref, 0, 64), $expiresAt]);
         $lastId = (int)$pdo->lastInsertId();
     }
     if ($count > 0) create_notification($pdo, $userId, 'hero_pack', $title, $text, '/collection.php', 'hero_pack:' . $lastId);
@@ -596,7 +606,7 @@ function hero_pack_open(PDO $pdo, int $userId): array
     $pdo->beginTransaction();
     try {
         $pdo->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$userId]);
-        $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? AND opened_at IS NULL ORDER BY id LIMIT 1 FOR UPDATE');
+        $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? AND opened_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY expires_at IS NULL, expires_at, id LIMIT 1 FOR UPDATE');
         $stmt->execute([$userId]);
         $pack = $stmt->fetch();
         if (!$pack) throw new RuntimeException('Неоткрытых паков нет.');

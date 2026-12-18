@@ -81,10 +81,13 @@ render_header($title, 'collection');
     </div>
     <?php if ($isOwn): ?>
         <?php if ($pack): ?>
-            <div class="cc-pack is-ready">
+            <div class="cc-pack is-ready<?= !empty($pack['expires_at']) ? ' has-until' : '' ?>">
                 <span class="cc-pack-box" aria-hidden="true">🎁</span>
                 <?php $packTitle = ['prize' => 'Призовой пак', 'admin' => 'Пак в подарок'][(string)($pack['source'] ?? '')] ?? 'Пак недели готов'; ?>
-                <div><b><?= e($packTitle) ?><?= $packCount > 1 ? ' · ещё ' . ($packCount - 1) . ' ' . e(hero_packs_word($packCount - 1)) . ' ждут' : '' ?></b><br><small><?= hero_pack_size() ?> карт · минимум одна новая</small></div>
+                <div><b><?= e($packTitle) ?><?= $packCount > 1 ? ' · ещё ' . ($packCount - 1) . ' ' . e(hero_packs_word($packCount - 1)) . ' ждут' : '' ?></b><br><small><?= hero_pack_size() ?> карт · минимум одна новая</small>
+                    <?php if (!empty($pack['expires_at'])): $packUntil = strtotime((string)$pack['expires_at']); ?>
+                        <small class="cc-pack-until<?= $packUntil - time() < 172800 ? ' is-urgent' : '' ?>"><?= game_icon('history') ?>Открыть до <?= e(tournament_date_label($packUntil)) ?> · <?= e(tournament_left_label($packUntil)) ?></small>
+                    <?php endif; ?></div>
                 <button class="cl-btn is-primary" type="button" data-pack-open><?= game_icon('sparkles') ?>Открыть пак</button>
             </div>
         <?php elseif (!hero_cards_enabled()): ?>

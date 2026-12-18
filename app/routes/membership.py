@@ -8,6 +8,9 @@
 - POST /api/poker/token a token of ours for the dice game: the game checks our
                         signature and keys players by the member id. Only
                         for approved members, like the cooperative itself.
+- GET  /api/poker/bonuses the member's tournament prizes with their deadlines:
+                        things to claim and prize card packs to open. RefSale
+                        shows them on its «Бонусы» page.
 """
 from flask import Blueprint, jsonify, request
 
@@ -138,3 +141,34 @@ def api_poker_token():
         }), 403
     name = user.get("full_name") or ""
     return jsonify({"token": create_poker_token(uid, name), "name": name})
+
+
+# Only what the «Бонусы» page shows: no delivery contacts leave the game here.
+_BONUS_ITEM_FIELDS = ("id", "title", "image", "place", "tournament", "region_label", "status", "status_label",
+                      "expires_at", "expires_label", "created_at_label", "overdue", "track", "note", "url")
+_BONUS_PACK_FIELDS = ("count", "title", "from", "source", "expires_at", "expires_label", "url")
+
+
+@bp.route("/api/poker/bonuses")
+def api_poker_bonuses():
+    uid, err = require_auth()
+    if err:
+        return err
+    from ..poker_bridge import PokerBridgeError, call
+    try:
+        status, result = call("user_bonuses", {"coop_user_id": int(uid)}, "RefSale: бонусы")
+    except PokerBridgeError as e:
+        return jsonify({"error": str(e)}), e.status
+    if status >= 400:
+        return jsonify({"error": result.get("error") or "Сервер игры ответил с ошибкой"}), 502
+    def pick(row, keys):
+        return {k: row.get(k) for k in keys}
+
+    response = jsonify({
+        "items": [pick(r, _BONUS_ITEM_FIELDS) for r in result.get("items") or [] if isinstance(r, dict)],
+        "packs": [pick(r, _BONUS_PACK_FIELDS) for r in result.get("packs") or [] if isinstance(r, dict)],
+        "player": bool(result.get("player")),
+        "server_time": result.get("server_time"),
+    })
+    response.headers["Cache-Control"] = "private, no-store"
+    return response

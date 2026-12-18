@@ -3,8 +3,11 @@ declare(strict_types=1);
 require __DIR__ . '/includes/bootstrap.php';
 require __DIR__ . '/includes/layout.php';
 $user=require_auth();
-$tab=(string)($_GET['tab'] ?? $_POST['return_tab'] ?? 'dice');
-if(!in_array($tab,['dice','nicknames','achievements','gifts','gif'],true))$tab='dice';
+$bonuses=tournament_user_bonuses(db(),(int)$user['id']);
+$activePrizes=count(array_filter($bonuses['items'],static fn(array $c):bool=>in_array($c['status'],['contacts','ready','sent'],true)))+count($bonuses['packs']);
+$tab=(string)($_GET['tab'] ?? $_POST['return_tab'] ?? ($activePrizes>0?'prizes':'dice'));
+if(!in_array($tab,['prizes','dice','nicknames','achievements','gifts','gif'],true))$tab='dice';
+if($tab==='prizes')mark_notifications_read((int)$user['id'],['tournament_prize']);
 $error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
     try{
@@ -65,6 +68,7 @@ $gifSelStmt=db()->prepare('SELECT item_id,outcome,weight FROM user_combo_gif_sel
 render_header('Инвентарь','inventory');
 $achievementsDone = count(array_filter($achievements, static fn(array $item): bool => (bool)$item['complete']));
 $tabs = [
+    'prizes' => ['trophy', 'Призы', $activePrizes ?: null],
     'dice' => ['dice', 'Кости', count($diceSkins)],
     'nicknames' => ['sparkles', 'Эффекты ника', count($nicknameStyles)],
     'gif' => ['gift', 'GIF-пак', null],
@@ -75,7 +79,7 @@ $tabs = [
 <header class="cl-head">
     <div>
         <h1>Инвентарь</h1>
-        <p class="cl-head-desc">Всё, что у вас есть: скины, эффекты, реакции, достижения и подарки.</p>
+        <p class="cl-head-desc">Всё, что у вас есть: призы турниров, скины, эффекты, реакции, достижения и подарки.</p>
     </div>
 </header>
 <?php if($error):?><div class="cl-alert is-error" style="margin-bottom:16px"><?= e($error) ?></div><?php endif;?>
@@ -85,7 +89,65 @@ $tabs = [
     <?php endforeach; ?>
 </nav>
 
-<?php if($tab==='dice'): ?>
+<?php if($tab==='prizes'):
+    $active=array_values(array_filter($bonuses['items'],static fn(array $c):bool=>in_array($c['status'],['contacts','ready','sent'],true)));
+    $history=array_values(array_filter($bonuses['items'],static fn(array $c):bool=>!in_array($c['status'],['contacts','ready','sent'],true)));
+?>
+    <?php if(!$active && !$bonuses['packs'] && !$history): ?>
+        <div class="cl-card"><div class="cl-empty"><?= game_icon('trophy') ?><b>Призов пока нет</b><small>Вещи и паки карт за места в турнирах появятся здесь — со сроком, до которого их нужно забрать.</small><a class="cl-btn is-sm is-primary" style="margin-top:8px" href="<?= e(app_url('/tournaments.php')) ?>">К турнирам</a></div></div>
+    <?php else: ?>
+    <div class="inv-prizes">
+        <?php foreach($active as $c): $urgent=$c['status']==='contacts' && $c['expires_at'] && strtotime($c['expires_at'])-time()<2*86400; ?>
+        <article class="inv-prize is-<?= e($c['status']) ?><?= $urgent?' is-urgent':'' ?>">
+            <span class="tn-gift-img"><?php if($c['image']): ?><img src="<?= e($c['image']) ?>" alt="" loading="lazy"><?php else: ?><?= game_icon('gift') ?><?php endif; ?></span>
+            <div class="inv-prize-main">
+                <small><?= e($c['place']) ?> · <?= e($c['tournament']) ?></small>
+                <b><?= e($c['title']) ?></b>
+                <?php if($c['status']==='contacts' && $c['expires_label']!==''): ?>
+                    <span class="inv-prize-deadline"><?= game_icon('history') ?>Укажите адрес до <?= e($c['expires_label']) ?> · <?= e(tournament_left_label($c['expires_at'])) ?></span>
+                <?php elseif($c['status']==='ready'): ?>
+                    <span class="inv-prize-note">Адрес получен — мы свяжемся перед отправкой.</span>
+                <?php elseif($c['status']==='sent'): ?>
+                    <span class="inv-prize-note">В пути<?= $c['track']!=='' ? ': ' . e($c['track']) : '' ?>.</span>
+                <?php endif; ?>
+            </div>
+            <div class="inv-prize-side">
+                <span class="cl-tag <?= $c['status']==='contacts'?'is-gold':($c['status']==='sent'?'is-blue':'is-green') ?>"><?= e($c['status_label']) ?></span>
+                <a class="cl-btn is-sm<?= $c['status']==='contacts'?' is-primary':'' ?>" href="<?= e($c['url']) ?>"><?= $c['status']==='contacts'?'Указать адрес':'Подробнее' ?></a>
+            </div>
+        </article>
+        <?php endforeach; ?>
+        <?php foreach($bonuses['packs'] as $p): $urgent=strtotime($p['expires_at'])-time()<2*86400; ?>
+        <article class="inv-prize is-packs<?= $urgent?' is-urgent':'' ?>">
+            <span class="tn-gift-img is-packs"><?= game_icon('cards') ?></span>
+            <div class="inv-prize-main">
+                <small><?= $p['from']!=='' ? e($p['from']) : 'Призовые паки' ?></small>
+                <b><?= e($p['title']) ?></b>
+                <span class="inv-prize-deadline"><?= game_icon('history') ?>Открыть до <?= e($p['expires_label']) ?> · <?= e(tournament_left_label($p['expires_at'])) ?></span>
+            </div>
+            <div class="inv-prize-side"><a class="cl-btn is-sm is-primary" href="<?= e($p['url']) ?>">Открыть</a></div>
+        </article>
+        <?php endforeach; ?>
+        <?php if(!$active && !$bonuses['packs']): ?><div class="cl-card"><div class="cl-empty"><?= game_icon('trophy') ?><b>Активных призов нет</b><small>Новые призы турниров появятся здесь.</small></div></div><?php endif; ?>
+    </div>
+    <?php if($history): ?>
+    <h2 class="inv-prize-h">История</h2>
+    <section class="cl-card">
+        <div class="cl-list">
+        <?php foreach($history as $c): ?>
+            <a class="cl-row" href="<?= e($c['url']) ?>">
+                <span class="cl-row-icon"><?= game_icon('gift') ?></span>
+                <span class="cl-row-main"><b><?= e($c['title']) ?></b><span class="cl-row-sub"><?= e($c['place']) ?> · <?= e($c['tournament']) ?><?= $c['created_at_label']!=='' ? ' · ' . e($c['created_at_label']) : '' ?></span></span>
+                <span class="cl-tag <?= $c['status']==='delivered'?'is-green':'is-red' ?>"><?= e($c['status_label']) ?></span>
+            </a>
+        <?php endforeach; ?>
+        </div>
+    </section>
+    <?php endif; ?>
+    <?php endif; ?>
+    <p class="cl-muted inv-prize-foot">Вещь нужно забрать — указать адрес — до срока, иначе она сгорает. Призовые паки сгорают, если их не открыть вовремя. Эти же призы видны в RefSale во вкладке «Бонусы».</p>
+
+<?php elseif($tab==='dice'): ?>
     <?php if(!$diceSkins): ?>
         <div class="cl-card"><div class="cl-empty"><?= game_icon('dice') ?><b>Скинов пока нет</b><small>Купленные скины появятся здесь.</small><a class="cl-btn is-sm is-primary" style="margin-top:8px" href="<?= e(app_url('/shop.php?tab=dice')) ?>">В магазин</a></div></div>
     <?php else: ?>
