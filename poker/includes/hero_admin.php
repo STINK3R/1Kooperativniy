@@ -72,15 +72,22 @@ function hadmin_player(PDO $pdo, string $query): array
     foreach (hero_user_cards($pdo, $uid) as $cardId => $row) {
         $owned[] = ['card_id' => (int)$cardId, 'staked_room_id' => $row['staked_room_id'] !== null ? (int)$row['staked_room_id'] : null];
     }
-    $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? ORDER BY id DESC LIMIT 1');
+    $stmt = $pdo->prepare("SELECT * FROM hero_packs WHERE user_id=? AND source='weekly' ORDER BY id DESC LIMIT 1");
     $stmt->execute([$uid]);
     $pack = $stmt->fetch() ?: null;
-    $packInfo = ['state' => 'none', 'text' => 'Пак ещё не выдавался.'];
+    $packInfo = ['state' => 'none', 'text' => 'Недельный пак ещё не выдавался.'];
     if ($pack && $pack['opened_at'] === null) {
-        $packInfo = ['state' => 'waiting', 'text' => 'Лежит неоткрытый с ' . date('d.m H:i', strtotime((string)$pack['issued_at'])) . '.'];
+        $packInfo = ['state' => 'waiting', 'text' => 'Недельный пак лежит неоткрытый с ' . date('d.m H:i', strtotime((string)$pack['issued_at'])) . '.'];
     } elseif ($pack) {
         $next = strtotime((string)$pack['issued_at']) + hero_pack_interval_days() * 86400;
-        $packInfo = ['state' => 'opened', 'text' => 'Открыт ' . date('d.m H:i', strtotime((string)$pack['opened_at'])) . ', следующий ' . date('d.m H:i', $next) . '.'];
+        $packInfo = ['state' => 'opened', 'text' => 'Недельный открыт ' . date('d.m H:i', strtotime((string)$pack['opened_at'])) . ', следующий ' . date('d.m H:i', $next) . '.'];
+    }
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM hero_packs WHERE user_id=? AND source<>'weekly' AND opened_at IS NULL");
+    $stmt->execute([$uid]);
+    $bonus = (int)$stmt->fetchColumn();
+    if ($bonus > 0) {
+        $packInfo['state'] = 'waiting';
+        $packInfo['text'] .= ' Бонусных неоткрытых: ' . $bonus . '.';
     }
     $stmt = $pdo->prepare(
         'SELECT l.action, l.created_at, l.room_id, hc.name AS card_name, u.username AS other_name

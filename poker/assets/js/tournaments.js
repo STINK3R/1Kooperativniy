@@ -21,11 +21,11 @@
     setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 4200);
   };
 
-  const action = async (name, id) => {
+  const action = async (name, id, extra = {}) => {
     const response = await fetch(base + '/api/tournament_action.php', {
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': csrf()},
-      body: JSON.stringify({action: name, tournament_id: id, csrf: csrf()}),
+      body: JSON.stringify({...extra, action: name, tournament_id: id, csrf: csrf()}),
     });
     const data = await response.json().catch(() => ({ok: false, error: 'Сервер не ответил. Попробуйте ещё раз.'}));
     if (!data.ok) throw new Error(data.error || 'Не получилось.');
@@ -49,14 +49,68 @@
 
   let onChanged = () => window.location.reload();
 
+  const PIN = '<svg class="game-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+  const REGION_TEXT = {
+    moscow: {
+      title: 'Приз вручают в Москве',
+      text: 'Привезём курьером по Москве или передадим при встрече. Участвуйте, если сможете забрать приз в Москве.',
+      check: 'Смогу получить приз в Москве',
+    },
+    rubel: {
+      title: 'Доставка по России и Беларуси',
+      text: 'Отправим по адресу или в пункт выдачи в России или Беларуси. В другие страны приз не доставляется.',
+      check: 'Приз можно доставить мне в Россию или Беларусь',
+    },
+  };
+
+  /* Перед записью на турнир с вещевым призом игрок подтверждает, что сможет его получить. */
+  const confirmRegion = (region, prize, image) => new Promise(resolve => {
+    const copy = REGION_TEXT[region] || REGION_TEXT.rubel;
+    const modal = document.createElement('div');
+    modal.className = 'cl-modal tn-region';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-labelledby', 'tnRegionTitle');
+    modal.innerHTML = `<div class="cl-modal-card">
+      <button type="button" class="cl-modal-close" data-close aria-label="Закрыть">×</button>
+      <div class="tn-region-prize"><span class="tn-gift-img">${image ? `<img src="${esc(image)}" alt="">` : icon('gift')}</span>
+        <span><small>Главный приз</small><b>${esc(prize || 'Приз')}</b></span></div>
+      <h2 id="tnRegionTitle">${PIN}${esc(copy.title)}</h2>
+      <p>${esc(copy.text)}</p>
+      <label class="tn-region-check"><input type="checkbox" data-ok> <span>${esc(copy.check)}</span></label>
+      <div class="cl-modal-actions"><button type="button" class="cl-btn" data-close>Отмена</button><button type="button" class="cl-btn is-primary" data-go disabled>Участвовать</button></div>
+    </div>`;
+    const previous = document.activeElement;
+    const close = result => {
+      document.removeEventListener('keydown', onKey);
+      modal.remove();
+      previous?.focus?.();
+      resolve(result);
+    };
+    const onKey = e => { if (e.key === 'Escape') close(false); };
+    document.addEventListener('keydown', onKey);
+    modal.addEventListener('click', e => { if (e.target === modal || e.target.closest('[data-close]')) close(false); });
+    const box = modal.querySelector('[data-ok]');
+    const go = modal.querySelector('[data-go]');
+    box.addEventListener('change', () => { go.disabled = !box.checked; });
+    go.addEventListener('click', () => close(true));
+    document.body.appendChild(modal);
+    box.focus();
+  });
+
   document.addEventListener('click', async event => {
     const button = event.target.closest('[data-t-action]');
     if (!button || button.disabled) return;
     const question = button.dataset.tConfirm;
     if (question && !window.confirm(question)) return;
+    const extra = {};
+    if (button.dataset.tAction === 'register' && button.dataset.tRegion) {
+      if (!await confirmRegion(button.dataset.tRegion, button.dataset.tPrize, button.dataset.tPrizeImg)) return;
+      extra.region_ok = true;
+    }
     button.disabled = true;
     try {
-      const data = await action(button.dataset.tAction, Number(button.dataset.tId));
+      const data = await action(button.dataset.tAction, Number(button.dataset.tId), extra);
       toast(button.dataset.tAction === 'surrender' ? 'Матч сдан' : 'Готово', data.message);
       const coins = document.querySelector('[data-wallet-coins]');
       if (coins && typeof data.coins === 'number') coins.textContent = fmt(data.coins);
@@ -97,7 +151,21 @@
   const renderHead = () => {
     $('[data-t-sub]').innerHTML = `<span class="cl-tag ${statusTone[state.status] || ''}">${state.status === 'running' ? 'LIVE' : esc(state.status_label)}</span>
       <span>${esc(state.format_label)}</span><span>${esc(state.starts_label)}</span><span>${state.taken} / ${state.max_players} мест</span>`;
+    const special = state.special || [];
+    const items = special.filter(r => r.kind === 'item');
+    const main = items[0] || null;
+    const noCoins = state.pool <= 0 && special.length > 0;
+    $('[data-t-pool]').hidden = noCoins;
+    $('[data-t-pool-label]').hidden = noCoins;
     $('[data-t-pool]').innerHTML = `${icon('coins')}${fmt(state.pool)}${state.reward_dice > 0 ? `<em>+${state.reward_dice} костей</em>` : ''}`;
+    const giftBox = $('[data-t-gift]');
+    giftBox.hidden = !special.length;
+    if (special.length) {
+      const rest = special.filter(r => r !== main);
+      giftBox.innerHTML = (main ? `<div class="tn-gift is-hero"><span class="tn-gift-img">${main.image ? `<img src="${esc(main.image)}" alt="">` : icon('gift')}</span>
+          <span class="tn-gift-text"><small>${esc(main.place)}${main.each ? ', каждому' : ''}</small><b>${esc(main.title)}</b>${state.region_phrase ? `<span class="tn-gift-region">${PIN}${esc(state.region_phrase)}</span>` : ''}</span></div>` : '')
+        + (rest.length ? `<div class="tn-gift-chips">${rest.map(r => `<span class="tn-chip is-${esc(r.kind)}">${esc(r.place)}: ${esc(r.title)}</span>`).join('')}</div>` : '');
+    }
     const timer = $('[data-t-timer]');
     timer.hidden = !state.deadline;
     if (state.deadline) {
@@ -109,7 +177,8 @@
     const buttons = [];
     const fee = state.entry_fee > 0 ? ` за ${fmt(state.entry_fee)}` : ' бесплатно';
     if (state.actions.includes('checkin')) buttons.push(`<button class="cl-btn is-primary" type="button" data-t-action="checkin" data-t-id="${id}">Отметиться</button>`);
-    if (state.actions.includes('register')) buttons.push(`<button class="cl-btn is-primary" type="button" data-t-action="register" data-t-id="${id}">${state.format === 'sitgo' ? 'Войти' : 'Участвовать'}${fee}</button>`);
+    const regionAttrs = items.length && state.region ? ` data-t-region="${esc(state.region)}" data-t-prize="${esc(main.title)}" data-t-prize-img="${esc(main.image || '')}"` : '';
+    if (state.actions.includes('register')) buttons.push(`<button class="cl-btn is-primary" type="button" data-t-action="register" data-t-id="${id}"${regionAttrs}>${state.format === 'sitgo' ? 'Войти' : 'Участвовать'}${fee}</button>`);
     if (state.actions.includes('unregister')) buttons.push(`<button class="cl-btn is-ghost is-sm" type="button" data-t-action="unregister" data-t-id="${id}" data-t-confirm="Отменить запись? Взнос вернётся полностью.">Отменить запись</button>`);
     if (!buttons.length && ['registration', 'checkin'].includes(state.status) && !state.me) {
       buttons.push(`<span class="cl-btn" aria-disabled="true">${state.taken >= state.max_players ? 'Мест нет' : 'Запись недоступна'}</span>`);
@@ -132,6 +201,85 @@
     box.innerHTML = `<span class="tn-path-icon">${icon(pathIcon[p.kind] || 'trophy')}</span>
       <div class="tn-path-text"><small>Мой путь</small><b>${esc(p.title)}</b><span>${esc(p.text)}</span></div>${timer}${cta}`;
   };
+
+  /* Выигранные вещи: форма «куда доставить» и статус отправки */
+  let claimsKey = '';
+  const claimStatus = {
+    contacts: ['is-gold', 'Ждём ваш адрес'], ready: ['is-green', 'Адрес получен'], sent: ['is-blue', 'Отправлен'],
+    delivered: ['is-green', 'Вручён'], refused: ['is-red', 'Заявка закрыта'],
+  };
+  const claimForm = c => {
+    const moscow = c.region === 'moscow';
+    const field = (name, label, value, attrs = '') => `<label class="cl-field"><span>${label}</span><input class="cl-input" name="${name}" value="${esc(value)}" ${attrs}></label>`;
+    return `<form class="tn-claim-form" data-claim-form="${c.id}" ${c.status === 'ready' ? 'hidden' : ''}>
+      <div class="tn-claim-grid">
+        ${field('recipient', 'Получатель', c.recipient, 'autocomplete="name" maxlength="80" required')}
+        ${field('phone', 'Телефон', c.phone, 'type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 900 000-00-00" maxlength="24" required')}
+        ${moscow ? '' : `<label class="cl-field"><span>Страна</span><select class="cl-select" name="country">${['Россия', 'Беларусь'].map(v => `<option${(c.country || 'Россия') === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+        ${field('city', 'Город', c.city, 'autocomplete="address-level2" maxlength="80" required')}`}
+        <label class="cl-field is-wide"><span>${moscow ? 'Адрес в Москве или станция метро' : 'Адрес или пункт выдачи (СДЭК, Почта, Boxberry)'}</span><input class="cl-input" name="address" value="${esc(c.address)}" autocomplete="street-address" maxlength="255" required></label>
+        <label class="cl-field is-wide"><span>Комментарий <small>необязательно</small></span><input class="cl-input" name="comment" value="${esc(c.comment)}" maxlength="255" placeholder="${moscow ? 'Удобное время, подъезд, этаж' : 'Индекс, удобный способ связи'}"></label>
+      </div>
+      <div class="tn-claim-actions"><button class="cl-btn is-primary" type="submit">${c.status === 'ready' ? 'Сохранить изменения' : 'Отправить адрес'}</button>
+        ${c.status === 'ready' ? '<button class="cl-btn is-ghost" type="button" data-claim-cancel>Отмена</button>' : ''}</div>
+      <p class="tn-small cl-muted">Контакты видит только администратор клуба. Они удаляются через 90 дней после вручения.</p>
+    </form>`;
+  };
+  const claimCard = c => {
+    const [tone, label] = claimStatus[c.status] || ['', c.status_label];
+    let body = '';
+    if (c.status === 'contacts') body = `<p class="tn-claim-lead">${c.region === 'moscow' ? 'Приз вручается в Москве. Укажите, как с вами связаться и куда привезти.' : 'Доставим по России и Беларуси. Укажите адрес или пункт выдачи.'}</p>`;
+    if (c.status === 'ready') body = `<div class="tn-claim-summary"><b>${esc(c.recipient)}</b><span>${esc(c.phone)}</span><span>${esc([c.country, c.city, c.address].filter(Boolean).join(', '))}</span>${c.comment ? `<span>${esc(c.comment)}</span>` : ''}</div>
+      <p class="tn-claim-lead">Мы свяжемся перед отправкой. Адрес можно изменить, пока приз не отправлен.</p>
+      <button class="cl-btn is-sm" type="button" data-claim-edit>Изменить адрес</button>`;
+    if (c.status === 'sent') body = `<p class="tn-claim-lead">Приз в пути${c.track ? `: <b>${esc(c.track)}</b>` : ''}.</p>`;
+    if (c.status === 'delivered') body = '<p class="tn-claim-lead">Приз вручён. Поздравляем с победой!</p>';
+    if (c.status === 'refused') body = '<p class="tn-claim-lead">Заявка на приз закрыта.</p>';
+    const note = c.note ? `<p class="tn-claim-note">${icon('chat')}<span>${esc(c.note)}</span></p>` : '';
+    return `<article class="tn-claim is-${esc(c.status)}" data-claim="${c.id}">
+      <div class="tn-claim-head"><span class="tn-gift-img">${c.image ? `<img src="${esc(c.image)}" alt="">` : icon('gift')}</span>
+        <span class="tn-gift-text"><small>Ваш приз · ${esc(c.place)}</small><b>${esc(c.title)}</b></span>
+        <span class="cl-tag ${tone}">${esc(label)}</span></div>
+      ${body}${note}${c.editable ? claimForm(c) : ''}</article>`;
+  };
+  const renderClaims = () => {
+    const box = $('[data-t-claims]');
+    const claims = state.claims || [];
+    const key = JSON.stringify(claims);
+    if (key === claimsKey) return;
+    // Не перерисовываем, пока игрок заполняет форму
+    if (box.querySelector('form:not([hidden]) input:focus, form[data-dirty]')) return;
+    claimsKey = key;
+    box.hidden = !claims.length;
+    box.innerHTML = claims.map(claimCard).join('');
+  };
+  page.addEventListener('input', e => { e.target.closest('[data-claim-form]')?.setAttribute('data-dirty', '1'); });
+  page.addEventListener('click', e => {
+    const card = e.target.closest('[data-claim]');
+    if (!card) return;
+    const form = card.querySelector('[data-claim-form]');
+    if (e.target.closest('[data-claim-edit]')) { form.hidden = false; e.target.closest('[data-claim-edit]').hidden = true; form.querySelector('input')?.focus(); }
+    if (e.target.closest('[data-claim-cancel]')) { form.removeAttribute('data-dirty'); claimsKey = ''; renderClaims(); }
+  });
+  page.addEventListener('submit', async e => {
+    const form = e.target.closest('[data-claim-form]');
+    if (!form) return;
+    e.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    submit.disabled = true;
+    try {
+      const contacts = Object.fromEntries(new FormData(form).entries());
+      const data = await action('prize_contacts', id, {claim_id: Number(form.dataset.claimForm), contacts});
+      toast('Готово', data.message);
+      form.removeAttribute('data-dirty');
+      claimsKey = '';
+      if (data.state) { state = data.state; renderAll(); }
+    } catch (error) {
+      toast('Не получилось', error.message, true);
+    } finally {
+      submit.disabled = false;
+    }
+  });
 
   const matchCard = m => {
     const side = (player, score, seat) => {
@@ -180,14 +328,26 @@
         <a href="${base}/profile.php?id=${p.id}">${nick(p)}</a>
         <span class="tn-player-rating">${fmt(p.rating)}</span>
         <span class="tn-player-status is-${esc(p.status)}">${esc(p.place || entryLabel[p.status] || p.status)}</span>
-        <span class="tn-player-prize">${p.prize > 0 ? '+' + fmt(p.prize) : ''}</span></div>`).join('')}</div>`;
+        <span class="tn-player-prize">${p.prize > 0 ? '+' + fmt(p.prize) : ''}${p.prize_packs > 0 ? `<em class="tn-chip is-packs" title="Паки карт">+${p.prize_packs} ${icon('cards')}</em>` : ''}${p.prize_item ? `<em class="tn-chip is-item" title="${esc(p.prize_item)}">${icon('gift')}</em>` : ''}</span></div>`).join('')}</div>`;
     paintNicks(box);
   };
 
   const renderPrizes = () => {
     const box = $('[data-t-panel="prizes"]');
-    const rows = state.prizes.map(p => `<div class="tn-prize"><b>${esc(p.place)}</b><span>${p.pct !== null && p.pct !== undefined ? p.pct + '%' : ''}</span><strong>${icon('coins')}${fmt(p.amount)}${p.place.startsWith('3') || p.place.startsWith('5') || p.place.startsWith('9') ? ' <small>каждому</small>' : ''}</strong></div>`).join('');
+    const rows = state.prizes.map((p, i) => `<div class="tn-prize${i === 0 ? ' is-first' : ''}"><b>${esc(p.place)}</b><span>${p.pct !== null && p.pct !== undefined ? p.pct + '%' : ''}</span><strong>${icon('coins')}${fmt(p.amount)}${p.place.startsWith('3') || p.place.startsWith('5') || p.place.startsWith('9') ? ' <small>каждому</small>' : ''}</strong></div>`).join('');
+    const special = state.special || [];
+    const gifts = special.length ? `<div class="tn-gifts">${special.map(r => `<div class="tn-gift is-row is-${esc(r.kind)}">
+        <span class="tn-gift-img">${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : icon(r.kind === 'packs' ? 'cards' : 'gift')}</span>
+        <span class="tn-gift-text"><small>${esc(r.place)}${r.each ? ', каждому' : ''}</small><b>${esc(r.title)}</b>
+        ${r.kind === 'packs' ? '<span class="tn-gift-region">придут в коллекцию сразу</span>' : (state.region_phrase ? `<span class="tn-gift-region">${PIN}${esc(state.region_phrase)}</span>` : '')}</span></div>`).join('')}</div>` : '';
+    if (state.pool <= 0 && special.length) {
+      box.innerHTML = `<div class="cl-card cl-card-pad tn-prizes"><div class="tn-prize-sum"><span>Особые призы</span></div>${gifts}
+        ${state.reward_dice > 0 ? `<div class="tn-prize"><b>Чемпиону</b><span></span><strong>+${state.reward_dice} костей</strong></div>` : ''}
+        <p class="cl-muted tn-small">${special.some(r => r.kind === 'item') ? 'Победитель укажет адрес на этой странице — приз отправит администратор клуба.' : 'Паки начисляются сразу, как только место определено.'}</p></div>`;
+      return;
+    }
     box.innerHTML = `<div class="cl-card cl-card-pad tn-prizes">
+      ${gifts}
       <div class="tn-prize-sum"><span>Фонд</span><b>${icon('coins')}${fmt(state.pool)}</b></div>
       <p class="cl-muted">Гарантия клуба ${fmt(state.guarantee)} + взносы участников${state.rake > 0 ? ` минус комиссия ${state.rake}%` : ''}. ${['running', 'finished'].includes(state.status) ? 'Распределение зафиксировано на старте.' : 'Фонд и доли пересчитываются с каждым участником; точные суммы фиксируются на старте.'}</p>
       ${rows}${state.reward_dice > 0 ? `<div class="tn-prize"><b>Чемпиону</b><span></span><strong>+${state.reward_dice} костей</strong></div>` : ''}
@@ -203,7 +363,9 @@
       ['Сбор', `Когда матч готов, у обоих ${state.ready_minutes} мин, чтобы сесть за стол. Оба на месте — старт через 10 с. Не пришёл — поражение и −10 рейтинга. Не пришли оба — выбывают оба.`],
       ['Ничья', 'Перебой: дополнительный ход на сумму костей. До 3 перебоев, затем решает покерная часть, затем посев.'],
       ['Тех. поражение', '3 автоматических хода подряд или кнопка «Сдаться».'],
-      ['Деньги', 'Взнос списывается при записи и возвращается, если вы отменили запись, не отметились или турнир отменён.'],
+      ['Деньги', state.entry_fee > 0 ? 'Взнос списывается при записи и возвращается, если вы отменили запись, не отметились или турнир отменён.' : 'Вход бесплатный.'],
+      ...((state.special || []).some(r => r.kind === 'item') ? [['Приз-вещь', `${state.region === 'moscow' ? 'Вручается в Москве: курьером или при встрече.' : 'Доставка по России и Беларуси: по адресу или в пункт выдачи.'} Победитель указывает контакты на этой странице. Их видит только администратор клуба, через 90 дней после вручения они удаляются.`]] : []),
+      ...((state.special || []).some(r => r.kind === 'packs') ? [['Паки карт', 'Призовые паки приходят в коллекцию сразу и не мешают недельному паку.']] : []),
       ['Столы', 'Пока вы в турнире, за обычные столы садиться нельзя — иначе можно пропустить свой матч.'],
     ];
     box.innerHTML = `<div class="cl-card tn-rules">${items.map(([k, v]) => `<div><b>${esc(k)}</b><p>${esc(v)}</p></div>`).join('')}</div>`;
@@ -212,6 +374,7 @@
   const renderAll = () => {
     renderHead();
     renderPath();
+    renderClaims();
     renderBracket();
     renderPlayers();
     renderPrizes();
@@ -223,7 +386,12 @@
       celebrated = true;
       if (!localStorage.getItem(key)) {
         localStorage.setItem(key, '1');
-        window.PokerCards.celebrate('Вы чемпион!', `«${state.title}» · приз ${fmt(state.me.prize)} монет${state.reward_dice > 0 ? ` и ${state.reward_dice} костей` : ''}.`);
+        const gifts = [];
+        if (state.me.prize > 0) gifts.push(`${fmt(state.me.prize)} монет`);
+        if (state.reward_dice > 0) gifts.push(`${state.reward_dice} костей`);
+        if (state.me.prize_packs > 0) gifts.push(`${state.me.prize_packs} пак. карт`);
+        if (state.me.prize_item) gifts.push(`«${state.me.prize_item}»`);
+        window.PokerCards.celebrate('Вы чемпион!', `«${state.title}»${gifts.length ? ' · приз: ' + gifts.join(', ') : ''}.`);
       }
     }
   };

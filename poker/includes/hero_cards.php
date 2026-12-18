@@ -442,55 +442,97 @@ function hero_stake_options(PDO $pdo, int $userId): array
 /* ───────────────────────── Паки ───────────────────────── */
 
 /**
- * Выдать недельный пак, если пора. Неоткрытых паков не больше одного: пока
- * старый не открыт, новый не приходит. Следующий — через 7 дней после выдачи
- * предыдущего.
+ * Выдать недельный пак, если пора, и вернуть первый неоткрытый пак (любой).
+ * Недельных неоткрытых — не больше одного: пока старый не открыт, новый не приходит.
+ * Следующий — через 7 дней после выдачи предыдущего. Бонусные паки (приз турнира,
+ * подарок админа) лежат отдельно и недельную очередь не задерживают.
  */
 function hero_pack_ensure(PDO $pdo, int $userId): ?array
 {
-    if (!hero_cards_enabled()) {
-        $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? AND opened_at IS NULL ORDER BY id LIMIT 1');
-        $stmt->execute([$userId]);
-        return $stmt->fetch() ?: null;
-    }
-    $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? ORDER BY id DESC LIMIT 1');
+    if (hero_cards_enabled()) hero_weekly_pack_issue($pdo, $userId);
+    $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? AND opened_at IS NULL ORDER BY id LIMIT 1');
     $stmt->execute([$userId]);
-    $last = $stmt->fetch() ?: null;
-    if ($last && $last['opened_at'] === null) return $last;
-    if ($last && strtotime((string)$last['issued_at']) > time() - hero_pack_interval_days() * 86400) return null;
+    return $stmt->fetch() ?: null;
+}
 
-    $pdo->beginTransaction();
+function hero_weekly_pack_due(?array $lastWeekly): bool
+{
+    return !$lastWeekly || ($lastWeekly['opened_at'] !== null && strtotime((string)$lastWeekly['issued_at']) <= time() - hero_pack_interval_days() * 86400);
+}
+
+function hero_weekly_pack_issue(PDO $pdo, int $userId): void
+{
+    $stmt = $pdo->prepare("SELECT * FROM hero_packs WHERE user_id=? AND source='weekly' ORDER BY id DESC LIMIT 1");
+    $stmt->execute([$userId]);
+    if (!hero_weekly_pack_due($stmt->fetch() ?: null)) return;
+
+    $own = !$pdo->inTransaction();
+    if ($own) $pdo->beginTransaction();
     try {
         $pdo->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$userId]);
-        $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE');
+        $stmt = $pdo->prepare("SELECT * FROM hero_packs WHERE user_id=? AND source='weekly' ORDER BY id DESC LIMIT 1 FOR UPDATE");
         $stmt->execute([$userId]);
-        $last = $stmt->fetch() ?: null;
-        $due = !$last || ($last['opened_at'] !== null && strtotime((string)$last['issued_at']) <= time() - hero_pack_interval_days() * 86400);
-        if ($due) {
-            $pdo->prepare('INSERT INTO hero_packs (user_id,issued_at) VALUES (?,NOW())')->execute([$userId]);
+        if (hero_weekly_pack_due($stmt->fetch() ?: null)) {
+            $pdo->prepare("INSERT INTO hero_packs (user_id,issued_at,source) VALUES (?,NOW(),'weekly')")->execute([$userId]);
             $id = (int)$pdo->lastInsertId();
             create_notification($pdo, $userId, 'hero_pack', 'Новый пак карточек', hero_pack_size() . ' ' . hero_cards_word(hero_pack_size()) . ' героев ждут в коллекции. Откройте пак!', '/collection.php', 'hero_pack:' . $id);
         }
-        $pdo->commit();
+        if ($own) $pdo->commit();
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ($own && $pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
-    $stmt = $pdo->prepare('SELECT * FROM hero_packs WHERE user_id=? ORDER BY id DESC LIMIT 1');
-    $stmt->execute([$userId]);
-    $last = $stmt->fetch() ?: null;
-    return $last && $last['opened_at'] === null ? $last : null;
 }
 
-/** Когда придёт следующий пак (если сейчас неоткрытого нет). */
+/** Сколько паков ждут открытия (недельный + бонусные). */
+function hero_unopened_packs(PDO $pdo, int $userId): int
+{
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM hero_packs WHERE user_id=? AND opened_at IS NULL');
+    $stmt->execute([$userId]);
+    return (int)$stmt->fetchColumn();
+}
+
+/** Когда придёт следующий недельный пак (null — недельный ещё не открыт). */
 function hero_next_pack_at(PDO $pdo, int $userId): ?int
 {
-    $stmt = $pdo->prepare('SELECT issued_at,opened_at FROM hero_packs WHERE user_id=? ORDER BY id DESC LIMIT 1');
+    $stmt = $pdo->prepare("SELECT issued_at,opened_at FROM hero_packs WHERE user_id=? AND source='weekly' ORDER BY id DESC LIMIT 1");
     $stmt->execute([$userId]);
     $last = $stmt->fetch();
     if (!$last) return time();
     if ($last['opened_at'] === null) return null;
     return strtotime((string)$last['issued_at']) + hero_pack_interval_days() * 86400;
+}
+
+/**
+ * Бонусные паки: приз турнира или подарок админа. Вызывать внутри транзакции.
+ * Неоткрытых бонусных паков у игрока не больше 50 — защита от ошибок в настройках.
+ */
+function hero_grant_bonus_packs(PDO $pdo, int $userId, int $count, string $source, string $ref, string $title, string $text): int
+{
+    $count = max(0, min(20, $count));
+    if ($count === 0) return 0;
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM hero_packs WHERE user_id=? AND opened_at IS NULL AND source<>'weekly'");
+    $stmt->execute([$userId]);
+    $room = max(0, 50 - (int)$stmt->fetchColumn());
+    $count = min($count, $room);
+    $insert = $pdo->prepare('INSERT INTO hero_packs (user_id,issued_at,source,source_ref) VALUES (?,NOW(),?,?)');
+    $lastId = 0;
+    for ($i = 0; $i < $count; $i++) {
+        $insert->execute([$userId, $source, mb_substr($ref, 0, 64)]);
+        $lastId = (int)$pdo->lastInsertId();
+    }
+    if ($count > 0) create_notification($pdo, $userId, 'hero_pack', $title, $text, '/collection.php', 'hero_pack:' . $lastId);
+    return $count;
+}
+
+function hero_packs_word(int $n): string
+{
+    $n = abs($n) % 100;
+    $n1 = $n % 10;
+    if ($n > 10 && $n < 20) return 'паков';
+    if ($n1 === 1) return 'пак';
+    if ($n1 >= 2 && $n1 <= 4) return 'пака';
+    return 'паков';
 }
 
 function hero_pick_rarity(array $allowed): string
@@ -952,20 +994,16 @@ function hero_card_active_stakes(PDO $pdo, int $cardId): int
     return (int)$stmt->fetchColumn();
 }
 
-/** Выдать пак вне очереди. Неоткрытый пак у игрока может быть только один. */
+/** Выдать пак вне очереди: бонусный, недельную очередь не задерживает. */
 function hero_admin_give_pack(PDO $pdo, int $userId): int
 {
     $pdo->beginTransaction();
     try {
         $pdo->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$userId]);
-        $stmt = $pdo->prepare('SELECT id FROM hero_packs WHERE user_id=? AND opened_at IS NULL LIMIT 1');
-        $stmt->execute([$userId]);
-        if ($stmt->fetchColumn()) throw new RuntimeException('У игрока уже лежит неоткрытый пак.');
-        $pdo->prepare('INSERT INTO hero_packs (user_id,issued_at) VALUES (?,NOW())')->execute([$userId]);
-        $id = (int)$pdo->lastInsertId();
-        create_notification($pdo, $userId, 'hero_pack', 'Новый пак карточек', 'Вам выдали пак карт героев. Откройте его в коллекции!', '/collection.php', 'hero_pack:' . $id);
+        $given = hero_grant_bonus_packs($pdo, $userId, 1, 'admin', 'admin', 'Новый пак карточек', 'Вам выдали пак карт героев. Откройте его в коллекции!');
+        if ($given === 0) throw new RuntimeException('У игрока уже 50 неоткрытых бонусных паков.');
         $pdo->commit();
-        return $id;
+        return $given;
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;

@@ -109,7 +109,39 @@ function tadmin_row(PDO $pdo, array $t): array
         'template_id' => $t['template_id'] ? (int)$t['template_id'] : null, 'champion' => $champion,
         'cancel_reason' => $t['cancel_reason'] ? (string)$t['cancel_reason'] : null,
         'stage' => $t['status'] === 'running' ? tournament_current_stage($pdo, $t) : '',
+        'special_label' => tadmin_special_label($t), 'prize_region' => (string)$t['prize_region'],
     ];
+}
+
+/** Призы для формы админки: с адресом картинки для превью. */
+function tadmin_special_form(array $t): array
+{
+    return array_map(static fn(array $r): array => $r + ['image_url' => $r['image'] ? tournament_prize_image_url($r['image']) : null], tournament_special_prizes($t));
+}
+
+function tadmin_special_label(array $t): string
+{
+    $rows = tournament_special_prizes($t);
+    if (!$rows) return '';
+    $first = $rows[0];
+    return tournament_place_label($first['place']) . ': ' . tournament_special_label($first) . (count($rows) > 1 ? ' и ещё ' . (count($rows) - 1) : '');
+}
+
+/** Доставка призов: заявки победителей с контактами. */
+function tadmin_claims(PDO $pdo, string $status): array
+{
+    $where = isset(TOURNAMENT_CLAIM_STATUSES[$status]) ? 'WHERE c.status=?' : "WHERE c.status IN ('contacts','ready','sent')";
+    $stmt = $pdo->prepare("SELECT c.*,u.username,t.title tournament_title FROM tournament_prize_claims c JOIN users u ON u.id=c.user_id JOIN tournaments t ON t.id=c.tournament_id
+        $where ORDER BY FIELD(c.status,'ready','contacts','sent','delivered','refused'), c.id DESC LIMIT 200");
+    $stmt->execute(isset(TOURNAMENT_CLAIM_STATUSES[$status]) ? [$status] : []);
+    $rows = array_map(static fn(array $c): array => tournament_claim_public($c) + [
+        'user_id' => (int)$c['user_id'], 'user' => (string)$c['username'], 'tournament' => (string)$c['tournament_title'],
+        'created_at' => tadmin_iso($c['created_at']), 'contacts_at' => tadmin_iso($c['contacts_at']), 'sent_at' => tadmin_iso($c['sent_at']),
+        'closed_at' => tadmin_iso($c['closed_at']), 'wiped' => $c['wiped_at'] !== null,
+    ], $stmt->fetchAll());
+    $counts = [];
+    foreach ($pdo->query('SELECT status,COUNT(*) n FROM tournament_prize_claims GROUP BY status') as $r) $counts[(string)$r['status']] = (int)$r['n'];
+    return ['claims' => $rows, 'counts' => $counts, 'statuses' => TOURNAMENT_CLAIM_STATUSES];
 }
 
 function tadmin_settings(): array
@@ -179,6 +211,15 @@ function tadmin_attention(PDO $pdo): array
             'text' => $r['title'] . ' · ' . tournament_round_name((int)$r['round_no'], tournament_bracket_rounds((int)$r['bracket_size'])) . ' · проиграл ' . ($names[(int)$r['winner_id']]['name'] ?? 'сопернику')];
     }
 
+    // Призы-вещи: адрес получен — пора отправлять; адрес не указан неделю — напомнить
+    $rows = $pdo->query("SELECT c.id,c.tournament_id,c.prize_title,c.status,c.created_at,u.username FROM tournament_prize_claims c JOIN users u ON u.id=c.user_id
+        WHERE c.status='ready' OR (c.status='contacts' AND c.created_at < NOW() - INTERVAL 7 DAY) ORDER BY c.id LIMIT 30")->fetchAll();
+    foreach ($rows as $r) {
+        $items[] = ['kind' => 'claim', 'tournament_id' => (int)$r['tournament_id'], 'claim_id' => (int)$r['id'],
+            'title' => $r['status'] === 'ready' ? 'Отправьте приз «' . $r['prize_title'] . '»' : $r['username'] . ': адрес не указан уже неделю',
+            'text' => $r['status'] === 'ready' ? 'Победитель ' . $r['username'] . ' указал адрес. Раздел «Доставка».' : '«' . $r['prize_title'] . '» · напишите победителю или закройте заявку.'];
+    }
+
     // Пары, которые часто встречаются в турнирах (3+ раза за неделю)
     $stmt = $pdo->prepare("SELECT LEAST(player1_id,player2_id) a, GREATEST(player1_id,player2_id) b, COUNT(*) n
         FROM tournament_matches WHERE status='finished' AND player1_id IS NOT NULL AND player2_id IS NOT NULL AND finished_at>=?
@@ -224,6 +265,7 @@ function tadmin_list(PDO $pdo): array
         'templates' => $tplOut,
         'settings' => tadmin_settings(),
         'attention' => tadmin_attention($pdo),
+        'claims_open' => (int)$pdo->query("SELECT COUNT(*) FROM tournament_prize_claims WHERE status IN ('contacts','ready','sent')")->fetchColumn(),
         'server_time' => date(DATE_ATOM),
     ];
 }
@@ -239,6 +281,8 @@ function tadmin_template_out(array $tpl): array
         'accent_color' => (string)$tpl['accent_color'], 'is_featured' => (bool)$tpl['is_featured'],
         'schedule_days' => array_values(array_filter(array_map('intval', explode(',', (string)$tpl['schedule_days'])))),
         'schedule_time' => (string)$tpl['schedule_time'], 'publish_hours' => (int)$tpl['publish_hours'], 'is_active' => (bool)$tpl['is_active'],
+        'special_prizes' => tadmin_special_form($tpl), 'prize_region' => (string)($tpl['prize_region'] ?? ''),
+        'special_label' => tadmin_special_label($tpl),
     ];
 }
 
@@ -246,10 +290,11 @@ function tadmin_template_out(array $tpl): array
 function tadmin_locked_fields(PDO $pdo, array $t): array
 {
     $all = ['format', 'starts_at', 'registration_opens_at', 'min_players', 'max_players', 'checkin_minutes', 'match_rounds', 'final_best_of',
-        'turn_seconds', 'entry_fee', 'prize_coins', 'reward_dice', 'rake_percent', 'prize_scheme', 'min_rating'];
+        'turn_seconds', 'entry_fee', 'prize_coins', 'reward_dice', 'rake_percent', 'prize_scheme', 'min_rating', 'special_prizes', 'prize_region'];
     if (!in_array((string)$t['status'], ['draft', 'announced', 'registration'], true) || (string)$t['format'] === 'sitgo') return $all;
     $locked = ['format'];
-    if (tournament_taken($pdo, (int)$t['id']) > 0) $locked = array_merge($locked, ['entry_fee', 'rake_percent', 'min_rating']);
+    // Записавшиеся шли за этими условиями: взнос и призы-вещи после первой записи не меняются
+    if (tournament_taken($pdo, (int)$t['id']) > 0) $locked = array_merge($locked, ['entry_fee', 'rake_percent', 'min_rating', 'special_prizes', 'prize_region']);
     return $locked;
 }
 
@@ -268,6 +313,7 @@ function tadmin_detail(PDO $pdo, int $id): array
             'status' => (string)$e['status'], 'seed' => $e['seed'] !== null ? (int)$e['seed'] : null,
             'place' => $e['place'] ? (int)$e['place'] : null, 'place_label' => tournament_place_label($e['place'] ? (int)$e['place'] : null),
             'fee_paid' => (int)$e['fee_paid'], 'refund' => (int)$e['refund_coins'], 'prize' => (int)$e['prize_coins'], 'prize_dice' => (int)$e['prize_dice'],
+            'prize_packs' => (int)$e['prize_packs'], 'prize_item' => (string)($e['prize_item'] ?? ''),
             'checked_in_at' => tadmin_iso($e['checked_in_at']), 'joined_at' => tadmin_iso($e['joined_at'] ?? null),
         ];
     }
@@ -310,6 +356,8 @@ function tadmin_detail(PDO $pdo, int $id): array
     $form['starts_at'] = tadmin_local($t['starts_at']);
     $form['registration_opens_at'] = tadmin_local($t['registration_opens_at']);
     $form['prize_scheme'] = $t['prize_scheme'] ? (json_decode((string)$t['prize_scheme'], true) ?: null) : null;
+    $form['special_prizes'] = tadmin_special_form($t);
+    $form['prize_region'] = (string)$t['prize_region'];
 
     return [
         'tournament' => tadmin_row($pdo, $t) + ['started_at' => tadmin_iso($t['started_at']), 'finished_at' => tadmin_iso($t['finished_at']), 'bracket_size' => (int)$t['bracket_size'], 'players_count' => (int)$t['players_count']],
@@ -403,13 +451,21 @@ function tadmin_values(array $in, bool $sitgo): array
     $v['accent_color'] = tadmin_accent($in['accent_color'] ?? '');
     $v['is_featured'] = !empty($in['is_featured']) ? 1 : 0;
     $v['prize_scheme'] = tadmin_scheme($in['prize_scheme'] ?? null);
-    if ($v['entry_fee'] === 0 && $v['prize_coins'] === 0) tadmin_fail('Нужен взнос или гарантия клуба — иначе призового фонда не будет.');
+    if (!empty($in['__special_locked'])) {
+        // Призы уже заблокированы (есть записавшиеся) — берём как есть, без повторной проверки
+        $v['special_prizes'] = $in['special_prizes'] ?? null;
+        $v['prize_region'] = (string)($in['prize_region'] ?? '');
+    } else {
+        [$v['special_prizes'], $v['prize_region']] = tournament_special_validate($in['special_prizes'] ?? null, (string)($in['prize_region'] ?? ''));
+    }
+    if ($v['entry_fee'] === 0 && $v['prize_coins'] === 0 && $v['special_prizes'] === null) tadmin_fail('Нужен взнос, гарантия клуба или приз — иначе играть не за что.');
     return $v;
 }
 
 /** Создать или изменить Кубок. Быстрые турниры создаются только из шаблонов. */
 function tadmin_save(PDO $pdo, array $in, string $admin): array
 {
+    unset($in['__special_locked']); // служебный флаг — только изнутри, не из запроса
     $id = (int)($in['id'] ?? 0);
     if ($id === 0) {
         $v = tadmin_values($in, false);
@@ -420,11 +476,11 @@ function tadmin_save(PDO $pdo, array $in, string $admin): array
         $publish = !empty($in['publish']);
         $status = !$publish ? 'draft' : ($v['registration_opens_at'] && strtotime($v['registration_opens_at']) > time() ? 'announced' : 'registration');
         $pdo->prepare('INSERT INTO tournaments (title,description,format,registration_opens_at,starts_at,max_players,min_players,checkin_minutes,match_rounds,final_best_of,turn_seconds,
-                entry_fee,prize_coins,reward_dice,rake_percent,prize_scheme,min_rating,accent_color,is_featured,status)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                entry_fee,prize_coins,reward_dice,rake_percent,prize_scheme,min_rating,accent_color,is_featured,status,special_prizes,prize_region)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
             ->execute([$v['title'], $v['description'], 'cup', $v['registration_opens_at'], $v['starts_at'], $v['max_players'], $v['min_players'], $v['checkin_minutes'],
                 $v['match_rounds'], $v['final_best_of'], $v['turn_seconds'], $v['entry_fee'], $v['prize_coins'], $v['reward_dice'], $v['rake_percent'],
-                $v['prize_scheme'], $v['min_rating'], $v['accent_color'], $v['is_featured'], $status]);
+                $v['prize_scheme'], $v['min_rating'], $v['accent_color'], $v['is_featured'], $status, $v['special_prizes'], $v['prize_region']]);
         $newId = (int)$pdo->lastInsertId();
         tournament_log($pdo, $newId, 'admin_create', ['details' => $publish ? 'Создан и опубликован' : 'Создан черновик', 'admin_name' => $admin]);
         return ['id' => $newId, 'message' => $publish ? 'Кубок опубликован.' : 'Черновик сохранён. Опубликуйте, когда будет готов.'];
@@ -447,7 +503,8 @@ function tadmin_save(PDO $pdo, array $in, string $admin): array
     $editable = in_array((string)$t['status'], ['draft', 'announced', 'registration'], true) && (string)$t['format'] !== 'sitgo';
     if ($editable) {
         // Заблокированные поля берутся из турнира, чтобы их проверка не мешала сохранить остальное
-        foreach ($locked as $k) if (array_key_exists($k, $t)) $in[$k] = $k === 'prize_scheme' ? $t[$k] : $t[$k];
+        foreach ($locked as $k) if (array_key_exists($k, $t)) $in[$k] = $t[$k];
+        if (in_array('special_prizes', $locked, true)) $in['__special_locked'] = true;
         $v = tadmin_values(['title' => $title] + $in, false);
         $v['starts_at'] = tadmin_datetime($in['starts_at'] ?? '', 'Старт', true);
         $v['registration_opens_at'] = tadmin_datetime($in['registration_opens_at'] ?? '', 'Регистрация с', false);
@@ -456,7 +513,7 @@ function tadmin_save(PDO $pdo, array $in, string $admin): array
         if ($v['max_players'] < $taken) tadmin_fail('Уже записано ' . $taken . ' — максимум не может быть меньше.');
         if ($v['starts_at'] !== (string)$t['starts_at'] && strtotime($v['starts_at']) < time() + $v['checkin_minutes'] * 60 + 60) tadmin_fail('Новый старт слишком близко: отметка должна успеть пройти.');
         foreach (['starts_at', 'registration_opens_at', 'min_players', 'max_players', 'checkin_minutes', 'match_rounds', 'final_best_of', 'turn_seconds',
-            'entry_fee', 'prize_coins', 'reward_dice', 'rake_percent', 'prize_scheme', 'min_rating'] as $k) {
+            'entry_fee', 'prize_coins', 'reward_dice', 'rake_percent', 'prize_scheme', 'min_rating', 'special_prizes', 'prize_region'] as $k) {
             if (in_array($k, $locked, true)) continue;
             $old = $t[$k] === null ? null : (string)$t[$k];
             $new = $v[$k] === null ? null : (string)$v[$k];
@@ -635,6 +692,41 @@ function tadmin_action(PDO $pdo, string $action, array $in, string $admin): arra
             $pdo->prepare('DELETE FROM tournament_templates WHERE id=?')->execute([$id]);
             return ['message' => 'Шаблон удалён.'];
         }
+        case 'prize_image': {
+            $data = (string)($in['image'] ?? '');
+            if (preg_match('~^data:[a-z/+.-]+;base64,~i', $data)) $data = substr($data, strpos($data, ',') + 1);
+            $bytes = base64_decode($data, true);
+            if ($bytes === false || $bytes === '') tadmin_fail('Файл повреждён. Выберите картинку ещё раз.');
+            $name = tournament_prize_store_image($bytes);
+            return ['message' => 'Картинка загружена. Не забудьте сохранить турнир.', 'image' => $name, 'url' => tournament_prize_image_url($name)];
+        }
+        case 'claim_update': {
+            $stmt = $pdo->prepare('SELECT * FROM tournament_prize_claims WHERE id=? FOR UPDATE');
+            $stmt->execute([(int)($in['claim_id'] ?? 0)]);
+            $c = $stmt->fetch();
+            if (!$c) tadmin_fail('Заявка не найдена.');
+            $status = (string)($in['status'] ?? $c['status']);
+            if (!isset(TOURNAMENT_CLAIM_STATUSES[$status])) tadmin_fail('Неизвестный статус.');
+            if ($status === 'sent' && trim((string)($in['track'] ?? '')) === '' && (string)$c['region'] !== 'moscow') tadmin_fail('Укажите трек-номер или способ доставки.');
+            $track = mb_substr(trim((string)($in['track'] ?? $c['track'] ?? '')), 0, 80);
+            $note = mb_substr(trim((string)($in['note'] ?? $c['admin_note'] ?? '')), 0, 255);
+            $pdo->prepare('UPDATE tournament_prize_claims SET status=?,track=?,admin_note=?,sent_at=IF(?=\'sent\',COALESCE(sent_at,NOW()),sent_at),
+                closed_at=IF(? IN (\'delivered\',\'refused\'),COALESCE(closed_at,NOW()),NULL) WHERE id=?')
+                ->execute([$status, $track !== '' ? $track : null, $note !== '' ? $note : null, $status, $status, (int)$c['id']]);
+            $t = tournament_by_id($pdo, (int)$c['tournament_id']);
+            if ($t && $status !== (string)$c['status']) {
+                $text = match ($status) {
+                    'sent' => 'Приз «' . $c['prize_title'] . '» отправлен' . ($track !== '' ? ': ' . $track : '') . '.',
+                    'delivered' => 'Приз «' . $c['prize_title'] . '» отмечен как вручённый. Спасибо за игру!',
+                    'refused' => 'Заявка на приз «' . $c['prize_title'] . '» закрыта' . ($note !== '' ? ': ' . $note : '.') ,
+                    'contacts' => 'Проверьте адрес доставки приза «' . $c['prize_title'] . '»' . ($note !== '' ? ': ' . $note : '.'),
+                    default => '',
+                };
+                if ($text !== '') tournament_notify($pdo, (int)$c['user_id'], 'tournament_prize', 'Ваш приз', $text, $t, 'claim' . (int)$c['id'] . '_' . $status);
+                tournament_log($pdo, (int)$c['tournament_id'], 'prize_delivery', ['user_id' => (int)$c['user_id'], 'details' => $c['prize_title'] . ': ' . TOURNAMENT_CLAIM_STATUSES[$status], 'admin_name' => $admin]);
+            }
+            return ['message' => 'Сохранено: ' . mb_strtolower(TOURNAMENT_CLAIM_STATUSES[$status]) . '.'];
+        }
         case 'settings_save': {
             $save = $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)');
             $save->execute(['tournament_ready_seconds', (string)tadmin_int($in['tournament_ready_seconds'] ?? 180, 60, 600, 'Время на сбор')]);
@@ -647,6 +739,7 @@ function tadmin_action(PDO $pdo, string $action, array $in, string $admin): arra
 
 function tadmin_template_save(PDO $pdo, array $in, string $admin): array
 {
+    unset($in['__special_locked']);
     $id = (int)($in['template_id'] ?? 0);
     $format = ($in['format'] ?? 'sitgo') === 'cup' ? 'cup' : 'sitgo';
     if ($format === 'sitgo') {
@@ -662,16 +755,16 @@ function tadmin_template_save(PDO $pdo, array $in, string $admin): array
     $publish = tadmin_int($in['publish_hours'] ?? 24, 1, 336, 'Публиковать за, часов');
     $fields = [$v['title'], $v['description'], $format, $v['max_players'], $v['min_players'], $v['entry_fee'], $v['prize_coins'], $v['reward_dice'],
         $v['rake_percent'], $v['match_rounds'], $v['final_best_of'], $v['turn_seconds'], $v['checkin_minutes'], $v['min_rating'], $v['accent_color'],
-        $v['is_featured'], implode(',', $days ?: [1, 2, 3, 4, 5, 6, 7]), $time, $publish];
+        $v['is_featured'], implode(',', $days ?: [1, 2, 3, 4, 5, 6, 7]), $time, $publish, $v['special_prizes'], $v['prize_region']];
     if ($id > 0) {
         $fields[] = $id;
         $pdo->prepare('UPDATE tournament_templates SET title=?,description=?,format=?,max_players=?,min_players=?,entry_fee=?,prize_coins=?,reward_dice=?,rake_percent=?,
-            match_rounds=?,final_best_of=?,turn_seconds=?,checkin_minutes=?,min_rating=?,accent_color=?,is_featured=?,schedule_days=?,schedule_time=?,publish_hours=? WHERE id=?')->execute($fields);
+            match_rounds=?,final_best_of=?,turn_seconds=?,checkin_minutes=?,min_rating=?,accent_color=?,is_featured=?,schedule_days=?,schedule_time=?,publish_hours=?,special_prizes=?,prize_region=? WHERE id=?')->execute($fields);
         return ['message' => 'Шаблон сохранён. Изменения коснутся следующих турниров.', 'template_id' => $id];
     }
     $pdo->prepare('INSERT INTO tournament_templates (title,description,format,max_players,min_players,entry_fee,prize_coins,reward_dice,rake_percent,
-        match_rounds,final_best_of,turn_seconds,checkin_minutes,min_rating,accent_color,is_featured,schedule_days,schedule_time,publish_hours,is_active)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)')->execute($fields);
+        match_rounds,final_best_of,turn_seconds,checkin_minutes,min_rating,accent_color,is_featured,schedule_days,schedule_time,publish_hours,special_prizes,prize_region,is_active)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)')->execute($fields);
     $newId = (int)$pdo->lastInsertId();
     if ($format === 'sitgo') tournament_spawn_sitgo($pdo, $newId);
     return ['message' => $format === 'sitgo' ? 'Шаблон создан, первый турнир уже открыт.' : 'Шаблон создан. Кубки появятся за ' . $publish . ' ч до старта.', 'template_id' => $newId];

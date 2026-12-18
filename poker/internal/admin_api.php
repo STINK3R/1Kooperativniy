@@ -50,6 +50,8 @@ try {
             internal_reply(200, tadmin_list($pdo));
         case 'detail':
             internal_reply(200, tadmin_detail($pdo, (int)($in['id'] ?? 0)));
+        case 'claims':
+            internal_reply(200, tadmin_claims($pdo, (string)($in['status'] ?? '')));
         case 'save':
         case 'action':
             $pdo->beginTransaction();

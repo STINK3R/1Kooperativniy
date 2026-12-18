@@ -150,6 +150,269 @@ function tournament_scheme_total(array $scheme): float
     return round($total, 2);
 }
 
+/* ───────────── Особые призы: вещи и паки карт ─────────────
+ * У турнира может быть список призов по местам, кроме монет:
+ *  - item  — вещь (название + картинка), доставка по Москве или по России и Беларуси;
+ *  - packs — N паков карт героев, приходят в коллекцию сразу.
+ * Хранится JSON в tournaments.special_prizes: [{"place":1,"kind":"item","title":"…","image":"…","packs":0}].
+ * Место 3 — каждому из 3–4 мест, 5 — каждому из 5–8, 9 — каждому из 9–16.
+ */
+
+const TOURNAMENT_PRIZE_PLACES = [1, 2, 3, 5, 9];
+
+function tournament_region_label(string $region): string
+{
+    return ['moscow' => 'Москва', 'rubel' => 'Россия и Беларусь'][$region] ?? '';
+}
+
+/** «приз вручается в Москве» / «доставка по России и Беларуси» */
+function tournament_region_phrase(string $region): string
+{
+    return ['moscow' => 'вручение в Москве', 'rubel' => 'доставка по России и Беларуси'][$region] ?? '';
+}
+
+function tournament_prize_dir(): string
+{
+    return dirname(__DIR__) . '/storage/prizes';
+}
+
+function tournament_prize_image_valid(string $name): bool
+{
+    return (bool)preg_match('/^[a-f0-9]{20}\.(webp|png|jpg)$/', $name);
+}
+
+function tournament_prize_image_url(?string $name): ?string
+{
+    $name = (string)$name;
+    if (!tournament_prize_image_valid($name)) return null;
+    $path = tournament_prize_dir() . '/' . $name;
+    if (!is_file($path)) return null;
+    return app_url('/prize_art.php?f=' . $name);
+}
+
+/** Сохранить картинку приза (байты из админки). Возвращает имя файла. */
+function tournament_prize_store_image(string $bytes): string
+{
+    if (strlen($bytes) > 3 * 1024 * 1024) throw new RuntimeException('Картинка больше 3 МБ.');
+    $info = @getimagesizefromstring($bytes);
+    $ext = match ($info['mime'] ?? '') { 'image/webp' => 'webp', 'image/png' => 'png', 'image/jpeg' => 'jpg', default => '' };
+    if ($ext === '') throw new RuntimeException('Нужна картинка WEBP, PNG или JPG.');
+    if ((int)$info[0] < 160 || (int)$info[1] < 160) throw new RuntimeException('Картинка слишком маленькая: нужно хотя бы 160×160.');
+    $dir = tournament_prize_dir();
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) throw new RuntimeException('Не удалось создать папку для картинок призов.');
+    $name = bin2hex(random_bytes(10)) . '.' . $ext;
+    $tmp = $dir . '/' . $name . '.part';
+    if (@file_put_contents($tmp, $bytes) !== strlen($bytes) || !@rename($tmp, $dir . '/' . $name)) {
+        @unlink($tmp);
+        throw new RuntimeException('Не удалось сохранить картинку.');
+    }
+    return $name;
+}
+
+/** Призы турнира (или шаблона) из JSON — только корректные строки. */
+function tournament_special_prizes(array $t): array
+{
+    $rows = json_decode((string)($t['special_prizes'] ?? ''), true);
+    if (!is_array($rows)) return [];
+    $out = [];
+    foreach ($rows as $r) {
+        if (!is_array($r)) continue;
+        $place = (int)($r['place'] ?? 0);
+        $kind = (string)($r['kind'] ?? '');
+        if (!in_array($place, TOURNAMENT_PRIZE_PLACES, true) || !in_array($kind, ['item', 'packs'], true)) continue;
+        $title = mb_substr(trim((string)($r['title'] ?? '')), 0, 120);
+        $image = (string)($r['image'] ?? '');
+        $packs = max(0, min(10, (int)($r['packs'] ?? 0)));
+        if ($kind === 'item' && $title === '') continue;
+        if ($kind === 'packs' && $packs < 1) continue;
+        $out[] = ['place' => $place, 'kind' => $kind, 'title' => $kind === 'item' ? $title : '', 'image' => tournament_prize_image_valid($image) ? $image : null, 'packs' => $kind === 'packs' ? $packs : 0];
+    }
+    usort($out, static fn(array $a, array $b): int => [$a['place'], $a['kind'] === 'item' ? 0 : 1] <=> [$b['place'], $b['kind'] === 'item' ? 0 : 1]);
+    return $out;
+}
+
+/**
+ * Проверка призов из админки. Возвращает [json|null, region].
+ * Вещь требует регион вручения; паки — включённые карты героев.
+ */
+function tournament_special_validate($value, string $region): array
+{
+    if (is_string($value)) $value = json_decode($value, true);
+    $rows = is_array($value) ? $value : [];
+    if (count($rows) > 8) throw new RuntimeException('Не больше 8 особых призов.');
+    $clean = [];
+    $seen = [];
+    foreach ($rows as $i => $r) {
+        if (!is_array($r)) continue;
+        $n = $i + 1;
+        $place = (int)($r['place'] ?? 0);
+        $kind = (string)($r['kind'] ?? '');
+        if (!in_array($place, TOURNAMENT_PRIZE_PLACES, true)) throw new RuntimeException("Приз $n: выберите место.");
+        if (!in_array($kind, ['item', 'packs'], true)) throw new RuntimeException("Приз $n: выберите тип — вещь или паки.");
+        if (isset($seen[$place . $kind])) throw new RuntimeException('Для ' . tournament_place_label($place) . ' уже есть такой приз.');
+        $seen[$place . $kind] = true;
+        if ($kind === 'item') {
+            $title = mb_substr(trim((string)($r['title'] ?? '')), 0, 120);
+            if (mb_strlen($title) < 2) throw new RuntimeException("Приз $n: укажите название вещи.");
+            $image = (string)($r['image'] ?? '');
+            if ($image !== '' && (!tournament_prize_image_valid($image) || !is_file(tournament_prize_dir() . '/' . $image))) throw new RuntimeException("Приз $n: картинка не найдена, загрузите её заново.");
+            $clean[] = ['place' => $place, 'kind' => 'item', 'title' => $title, 'image' => $image !== '' ? $image : null, 'packs' => 0];
+        } else {
+            $packs = (int)($r['packs'] ?? 0);
+            if ($packs < 1 || $packs > 10) throw new RuntimeException("Приз $n: паков — от 1 до 10.");
+            if (!hero_cards_enabled()) throw new RuntimeException('Карты героев выключены — паки в призах недоступны.');
+            $clean[] = ['place' => $place, 'kind' => 'packs', 'title' => '', 'image' => null, 'packs' => $packs];
+        }
+    }
+    $hasItem = (bool)array_filter($clean, static fn(array $r): bool => $r['kind'] === 'item');
+    if ($hasItem && !in_array($region, ['moscow', 'rubel'], true)) throw new RuntimeException('Для приза-вещи укажите, где его вручают: Москва или Россия и Беларусь.');
+    return [$clean ? json_encode($clean, JSON_UNESCAPED_UNICODE) : null, $hasItem ? $region : ''];
+}
+
+function tournament_special_label(array $row): string
+{
+    return $row['kind'] === 'item' ? (string)$row['title'] : $row['packs'] . ' ' . hero_packs_word((int)$row['packs']) . ' карт героев';
+}
+
+/** Особые призы для группы мест (для 3–4 места — каждому). */
+function tournament_special_for_place(array $t, int $place): array
+{
+    return array_values(array_filter(tournament_special_prizes($t), static fn(array $r): bool => $r['place'] === $place));
+}
+
+/** Есть ли в турнире вещь — тогда нужна запись с подтверждением региона. */
+function tournament_has_item_prize(array $t): bool
+{
+    foreach (tournament_special_prizes($t) as $r) if ($r['kind'] === 'item') return true;
+    return false;
+}
+
+/**
+ * Выдать особые призы за место. Паки — сразу в коллекцию, вещь — заявка на доставку.
+ * Вызывается внутри транзакции турнира. Возвращает подписи призов для уведомлений.
+ */
+function tournament_award_special(PDO $pdo, array $t, int $userId, int $place): array
+{
+    $labels = [];
+    $packs = 0;
+    $items = [];
+    foreach (tournament_special_for_place($t, $place) as $r) {
+        if ($r['kind'] === 'packs') {
+            $one = (int)$r['packs'] === 1;
+            $given = hero_grant_bonus_packs($pdo, $userId, (int)$r['packs'], 'prize', 't' . (int)$t['id'],
+                $one ? 'Призовой пак' : 'Призовые паки', '«' . $t['title'] . '»: ' . tournament_place_label($place) . ' — ' . $r['packs'] . ' ' . hero_packs_word((int)$r['packs']) . ' карт героев. Откройте ' . ($one ? 'его' : 'их') . ' в коллекции!');
+            $packs += $given;
+            $labels[] = tournament_special_label($r);
+            tournament_log($pdo, (int)$t['id'], 'prize', ['user_id' => $userId, 'details' => tournament_place_label($place) . ': ' . tournament_special_label($r)]);
+        } else {
+            $exists = $pdo->prepare('SELECT id FROM tournament_prize_claims WHERE tournament_id=? AND user_id=? AND place=? AND prize_title=? LIMIT 1');
+            $exists->execute([(int)$t['id'], $userId, $place, $r['title']]);
+            if (!$exists->fetchColumn()) {
+                $pdo->prepare('INSERT INTO tournament_prize_claims (tournament_id,user_id,place,prize_title,prize_image,region) VALUES (?,?,?,?,?,?)')
+                    ->execute([(int)$t['id'], $userId, $place, $r['title'], $r['image'], (string)($t['prize_region'] ?: 'rubel')]);
+                tournament_notify($pdo, $userId, 'tournament_prize', 'Вы выиграли «' . $r['title'] . '»',
+                    ((string)$t['prize_region'] === 'moscow' ? 'Приз вручается в Москве. Укажите, как с вами связаться и куда привезти.' : 'Доставим по России и Беларуси. Укажите адрес или пункт выдачи.'),
+                    $t, 'item' . $place . '_' . substr(md5($r['title']), 0, 6));
+            }
+            $items[] = $r['title'];
+            $labels[] = '«' . $r['title'] . '»';
+            tournament_log($pdo, (int)$t['id'], 'prize', ['user_id' => $userId, 'details' => tournament_place_label($place) . ': ' . $r['title']]);
+        }
+    }
+    if ($packs > 0 || $items) {
+        $pdo->prepare('UPDATE tournament_entries SET prize_packs=prize_packs+?,prize_item=? WHERE tournament_id=? AND user_id=?')
+            ->execute([$packs, $items ? mb_substr(implode(', ', $items), 0, 160) : null, (int)$t['id'], $userId]);
+    }
+    return $labels;
+}
+
+/** Что получил игрок: монеты, кости, паки, вещь — списком для текстов. */
+function tournament_entry_gifts(array $e): array
+{
+    $out = [];
+    if ((int)$e['prize_coins'] > 0) $out[] = number_format((int)$e['prize_coins'], 0, ',', ' ') . ' монет';
+    if ((int)$e['prize_dice'] > 0) $out[] = (int)$e['prize_dice'] . ' костей';
+    if ((int)($e['prize_packs'] ?? 0) > 0) $out[] = (int)$e['prize_packs'] . ' ' . hero_packs_word((int)$e['prize_packs']) . ' карт';
+    if ((string)($e['prize_item'] ?? '') !== '') $out[] = '«' . $e['prize_item'] . '»';
+    return $out;
+}
+
+/* Доставка вещей: заявки победителей */
+
+const TOURNAMENT_CLAIM_STATUSES = [
+    'contacts' => 'Ждём адрес', 'ready' => 'Адрес получен', 'sent' => 'Отправлен', 'delivered' => 'Вручён', 'refused' => 'Отказ',
+];
+
+function tournament_claim_public(array $c): array
+{
+    return [
+        'id' => (int)$c['id'], 'tournament_id' => (int)$c['tournament_id'], 'place' => tournament_place_label((int)$c['place']),
+        'title' => (string)$c['prize_title'], 'image' => tournament_prize_image_url($c['prize_image'] ?? null),
+        'region' => (string)$c['region'], 'region_label' => tournament_region_label((string)$c['region']),
+        'status' => (string)$c['status'], 'status_label' => TOURNAMENT_CLAIM_STATUSES[(string)$c['status']] ?? (string)$c['status'],
+        'editable' => in_array((string)$c['status'], ['contacts', 'ready'], true),
+        'recipient' => (string)($c['recipient'] ?? ''), 'phone' => (string)($c['phone'] ?? ''), 'country' => (string)($c['country'] ?? ''),
+        'city' => (string)($c['city'] ?? ''), 'address' => (string)($c['address'] ?? ''), 'comment' => (string)($c['comment'] ?? ''),
+        'track' => (string)($c['track'] ?? ''), 'note' => (string)($c['admin_note'] ?? ''),
+    ];
+}
+
+function tournament_claims_for_user(PDO $pdo, int $userId, ?int $tournamentId = null): array
+{
+    $sql = 'SELECT * FROM tournament_prize_claims WHERE user_id=?' . ($tournamentId ? ' AND tournament_id=?' : '') . ' ORDER BY id DESC LIMIT 20';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($tournamentId ? [$userId, $tournamentId] : [$userId]);
+    return array_map('tournament_claim_public', $stmt->fetchAll());
+}
+
+/** Сколько выигранных вещей ждут адреса — для напоминания на странице турниров. */
+function tournament_claims_waiting(PDO $pdo, int $userId): array
+{
+    $stmt = $pdo->prepare("SELECT c.*,t.title tournament_title FROM tournament_prize_claims c JOIN tournaments t ON t.id=c.tournament_id WHERE c.user_id=? AND c.status='contacts' ORDER BY c.id LIMIT 5");
+    $stmt->execute([$userId]);
+    return $stmt->fetchAll();
+}
+
+/** Победитель указывает, куда доставить. Менять можно, пока приз не отправлен. */
+function tournament_claim_save_contacts(PDO $pdo, int $userId, int $claimId, array $in): string
+{
+    $stmt = $pdo->prepare('SELECT * FROM tournament_prize_claims WHERE id=? AND user_id=? FOR UPDATE');
+    $stmt->execute([$claimId, $userId]);
+    $c = $stmt->fetch();
+    if (!$c) throw new RuntimeException('Приз не найден.');
+    if (!in_array((string)$c['status'], ['contacts', 'ready'], true)) throw new RuntimeException('Приз уже отправлен — адрес изменить нельзя. Напишите в поддержку.');
+    $clean = static fn($v, int $max): string => mb_substr(trim(preg_replace('/\s+/u', ' ', (string)$v) ?? ''), 0, $max);
+    $recipient = $clean($in['recipient'] ?? '', 120);
+    $phone = preg_replace('/[^\d+]/', '', (string)($in['phone'] ?? '')) ?? '';
+    $address = $clean($in['address'] ?? '', 255);
+    $comment = $clean($in['comment'] ?? '', 255);
+    if (mb_strlen($recipient) < 2) throw new RuntimeException('Укажите имя получателя.');
+    if (!preg_match('/^\+?\d{10,15}$/', $phone)) throw new RuntimeException('Укажите телефон: 10–15 цифр, можно с +.');
+    if ((string)$c['region'] === 'moscow') {
+        $country = 'Россия';
+        $city = 'Москва';
+    } else {
+        $country = (string)($in['country'] ?? '') === 'Беларусь' ? 'Беларусь' : 'Россия';
+        $city = $clean($in['city'] ?? '', 80);
+        if (mb_strlen($city) < 2) throw new RuntimeException('Укажите город.');
+    }
+    if (mb_strlen($address) < 5) throw new RuntimeException((string)$c['region'] === 'moscow' ? 'Укажите адрес в Москве или удобную станцию метро.' : 'Укажите адрес или пункт выдачи (СДЭК, Почта, Boxberry).');
+    // Российский номер «8 999…» приводим к +7, чтобы курьеру было удобно звонить
+    if ($country === 'Россия' && preg_match('/^8(9\d{9})$/', $phone, $m)) $phone = '+7' . $m[1];
+    $pdo->prepare("UPDATE tournament_prize_claims SET recipient=?,phone=?,country=?,city=?,address=?,comment=?,status='ready',contacts_at=COALESCE(contacts_at,NOW()) WHERE id=?")
+        ->execute([$recipient, $phone, $country, $city, $address, $comment !== '' ? $comment : null, $claimId]);
+    return (string)$c['status'] === 'contacts' ? 'Спасибо! Адрес получен, мы свяжемся перед отправкой.' : 'Адрес обновлён.';
+}
+
+/** Контакты победителей не храним дольше нужного: через 90 дней после вручения или отказа — стираем. */
+function tournament_claims_wipe(PDO $pdo): int
+{
+    $stmt = $pdo->prepare("UPDATE tournament_prize_claims SET recipient=NULL,phone=NULL,address=NULL,comment=NULL,wiped_at=NOW()
+        WHERE status IN ('delivered','refused') AND wiped_at IS NULL AND closed_at < NOW() - INTERVAL 90 DAY");
+    $stmt->execute();
+    return $stmt->rowCount();
+}
+
 /** Суммы на одного игрока по группам мест. Остаток округления уходит победителю при выплате. */
 function tournament_prize_table(int $pool, array $scheme): array
 {
@@ -209,7 +472,8 @@ function tournament_refund_entry(PDO $pdo, array $t, array $entry, string $newSt
 
 function tournament_notify(PDO $pdo, int $userId, string $type, string $title, string $message, array $t, string $key): void
 {
-    create_notification($pdo, $userId, $type, $title, $message, '/tournament.php?id=' . (int)$t['id'], 't' . (int)$t['id'] . ':' . $key . ':' . $userId);
+    $link = '/tournament.php?id=' . (int)$t['id'] . ($type === 'tournament_prize' ? '#prize' : '');
+    create_notification($pdo, $userId, $type, $title, $message, $link, 't' . (int)$t['id'] . ':' . $key . ':' . $userId);
 }
 
 function tournament_by_id(PDO $pdo, int $id, bool $lock = false): ?array
@@ -259,7 +523,7 @@ function tournament_assert_free_for_tables(PDO $pdo, int $userId): void
 
 /* ───────────── Запись, отмена, отметка ───────────── */
 
-function tournament_register(PDO $pdo, int $tournamentId, int $userId): string
+function tournament_register(PDO $pdo, int $tournamentId, int $userId, bool $regionOk = false): string
 {
     $t = tournament_by_id($pdo, $tournamentId, true);
     if (!$t) throw new RuntimeException('Турнир не найден.');
@@ -275,6 +539,12 @@ function tournament_register(PDO $pdo, int $tournamentId, int $userId): string
     if (!$u || (int)$u['is_banned'] === 1) throw new RuntimeException('Игрок недоступен.');
     if ((int)$u['is_bot'] === 1) throw new RuntimeException('Боты в турнирах не участвуют.');
     if ((int)$u['rating'] < (int)$t['min_rating']) throw new RuntimeException('Нужен рейтинг от ' . number_format((int)$t['min_rating'], 0, ',', ' ') . '.');
+    // Вещь можно выиграть только там, где её вручают: игрок подтверждает это при записи
+    if (tournament_has_item_prize($t) && !$regionOk) {
+        throw new RuntimeException((string)$t['prize_region'] === 'moscow'
+            ? 'Подтвердите, что сможете получить приз в Москве.'
+            : 'Подтвердите, что приз можно доставить вам в Россию или Беларусь.');
+    }
 
     $entry = tournament_entry($pdo, $tournamentId, $userId, true);
     if ($entry && in_array((string)$entry['status'], ['registered', 'checked_in', 'playing'], true)) throw new RuntimeException('Вы уже записаны на этот турнир.');
@@ -299,7 +569,7 @@ function tournament_register(PDO $pdo, int $tournamentId, int $userId): string
     $ip = function_exists('request_ip') ? request_ip() : '';
     $ip = $ip === '0.0.0.0' ? null : $ip;
     if ($entry) {
-        $pdo->prepare('UPDATE tournament_entries SET status=?,fee_paid=?,refund_coins=0,checked_in_at=?,joined_at=NOW(),seed=NULL,place=NULL,prize_coins=0,prize_dice=0,reg_ip=? WHERE id=?')
+        $pdo->prepare('UPDATE tournament_entries SET status=?,fee_paid=?,refund_coins=0,checked_in_at=?,joined_at=NOW(),seed=NULL,place=NULL,prize_coins=0,prize_dice=0,prize_packs=0,prize_item=NULL,reg_ip=? WHERE id=?')
             ->execute([$newStatus, $fee, $newStatus === 'checked_in' ? date('Y-m-d H:i:s') : null, $ip, (int)$entry['id']]);
     } else {
         $pdo->prepare('INSERT INTO tournament_entries (tournament_id,user_id,status,fee_paid,checked_in_at,reg_ip) VALUES (?,?,?,?,?,?)')
@@ -549,7 +819,9 @@ function tournament_eliminate(PDO $pdo, array $t, int $userId, int $place, int $
         $pdo->prepare('UPDATE tournament_entries SET rating_bonus=? WHERE id=?')->execute([$bonus, (int)$entry['id']]);
     }
     if (!$disq) {
-        $msg = tournament_place_label($place) . ' в «' . $t['title'] . '»' . ($prize > 0 ? ' · приз ' . number_format($prize, 0, ',', ' ') . ' монет' : '') . '.';
+        $special = tournament_award_special($pdo, $t, $userId, $place);
+        $gifts = array_merge($prize > 0 ? [number_format($prize, 0, ',', ' ') . ' монет'] : [], $special);
+        $msg = tournament_place_label($place) . ' в «' . $t['title'] . '»' . ($gifts ? ' · приз: ' . implode(', ', $gifts) : '') . '.';
         tournament_notify($pdo, $userId, 'tournament_result', 'Вы выбыли', $msg, $t, 'out');
     }
 }
@@ -575,7 +847,9 @@ function tournament_complete(PDO $pdo, array $t, ?int $championId): void
         $name = $pdo->prepare('SELECT username FROM users WHERE id=?');
         $name->execute([$championId]);
         $champName = (string)$name->fetchColumn();
-        tournament_notify($pdo, $championId, 'tournament_result', 'Вы чемпион!', '«' . $t['title'] . '»: приз ' . number_format($prize, 0, ',', ' ') . ' монет' . ($dice > 0 ? ' и ' . $dice . ' костей' : '') . '.', $t, 'champ');
+        $special = tournament_award_special($pdo, $t, $championId, 1);
+        $gifts = array_merge($prize > 0 ? [number_format($prize, 0, ',', ' ') . ' монет'] : [], $dice > 0 ? [$dice . ' костей'] : [], $special);
+        tournament_notify($pdo, $championId, 'tournament_result', 'Вы чемпион!', '«' . $t['title'] . '»' . ($gifts ? ': ' . implode(', ', $gifts) : '') . '.', $t, 'champ');
         $all = $pdo->prepare("SELECT user_id FROM tournament_entries WHERE tournament_id=? AND user_id<>? AND seed IS NOT NULL");
         $all->execute([$id, $championId]);
         foreach ($all->fetchAll(PDO::FETCH_COLUMN) as $uid) {
@@ -848,14 +1122,15 @@ function tournament_from_template(PDO $pdo, array $tpl, string $status, string $
 {
     $pdo->prepare(
         'INSERT INTO tournaments (title,description,format,registration_opens_at,starts_at,max_players,min_players,entry_fee,prize_coins,reward_dice,rake_percent,
-          match_rounds,final_best_of,turn_seconds,checkin_minutes,min_rating,accent_color,is_featured,status,template_id)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+          match_rounds,final_best_of,turn_seconds,checkin_minutes,min_rating,accent_color,is_featured,status,template_id,special_prizes,prize_region)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
     )->execute([
         $tpl['title'], $tpl['description'], $tpl['format'], $regOpens, $startsAt, (int)$tpl['max_players'],
         $tpl['format'] === 'sitgo' ? (int)$tpl['max_players'] : max(2, (int)$tpl['min_players']),
         (int)$tpl['entry_fee'], (int)$tpl['prize_coins'], (int)$tpl['reward_dice'], (int)$tpl['rake_percent'],
         (int)$tpl['match_rounds'], (int)$tpl['final_best_of'], (int)$tpl['turn_seconds'], (int)$tpl['checkin_minutes'],
         (int)$tpl['min_rating'], $tpl['accent_color'], (int)$tpl['is_featured'], $status, (int)$tpl['id'],
+        $tpl['special_prizes'] ?? null, (string)($tpl['prize_region'] ?? ''),
     ]);
     return (int)$pdo->lastInsertId();
 }
@@ -982,7 +1257,7 @@ function tournament_step(PDO $pdo, int $id): bool
                 $list = $pdo->prepare("SELECT user_id FROM tournament_entries WHERE tournament_id=? AND status='registered'");
                 $list->execute([$id]);
                 foreach ($list->fetchAll(PDO::FETCH_COLUMN) as $uid) {
-                    tournament_notify($pdo, (int)$uid, 'tournament_checkin', 'Отметьтесь в турнире', '«' . $t['title'] . '» стартует в ' . date('H:i', $starts) . '. Без отметки взнос вернётся, но сыграть не получится.', $t, 'checkin');
+                    tournament_notify($pdo, (int)$uid, 'tournament_checkin', 'Отметьтесь в турнире', '«' . $t['title'] . '» стартует в ' . date('H:i', $starts) . '. ' . ((int)$t['entry_fee'] > 0 ? 'Без отметки взнос вернётся, но сыграть не получится.' : 'Без отметки сыграть не получится.'), $t, 'checkin');
                 }
                 $changed = true;
             }
@@ -1108,11 +1383,12 @@ function tournament_public_state(PDO $pdo, array $t, int $userId): array
         } elseif ($es === 'playing') {
             $path = ['kind' => 'waiting', 'title' => 'Вы в турнире', 'text' => 'Ждём, когда определится ваш следующий соперник.'];
         } elseif ($es === 'champion') {
-            $path = ['kind' => 'champion', 'title' => 'Вы чемпион!', 'text' => 'Приз ' . number_format((int)$mine['prize_coins'], 0, ',', ' ') . ' монет' . ((int)$mine['prize_dice'] > 0 ? ' и ' . (int)$mine['prize_dice'] . ' костей' : '') . '.'];
+            $path = ['kind' => 'champion', 'title' => 'Вы чемпион!', 'text' => tournament_entry_gifts($mine) ? 'Приз: ' . implode(', ', tournament_entry_gifts($mine)) . '.' : 'Поздравляем с победой!'];
         } elseif ($es === 'eliminated') {
-            $path = ['kind' => 'out', 'title' => 'Вы выбыли', 'text' => tournament_place_label((int)$mine['place']) . ((int)$mine['prize_coins'] > 0 ? ' · приз ' . number_format((int)$mine['prize_coins'], 0, ',', ' ') . ' монет' : '')];
+            $gifts = tournament_entry_gifts($mine);
+            $path = ['kind' => 'out', 'title' => 'Вы выбыли', 'text' => tournament_place_label((int)$mine['place']) . ($gifts ? ' · приз: ' . implode(', ', $gifts) : '')];
         } elseif ($es === 'registered' && $status === 'checkin') {
-            $path = ['kind' => 'checkin', 'title' => 'Отметьтесь', 'text' => 'Старт в ' . date('H:i', strtotime((string)$t['starts_at'])) . '. Без отметки вы не попадёте в сетку, взнос вернётся.'];
+            $path = ['kind' => 'checkin', 'title' => 'Отметьтесь', 'text' => 'Старт в ' . date('H:i', strtotime((string)$t['starts_at'])) . '. Без отметки вы не попадёте в сетку' . ((int)$t['entry_fee'] > 0 ? ', взнос вернётся.' : '.')];
         } elseif ($es === 'registered' && $t['format'] === 'sitgo') {
             $path = ['kind' => 'queue', 'title' => 'Вы в очереди', 'text' => 'Не уходите с сайта: турнир начнётся, как только наберутся все игроки.'];
         } elseif ($es === 'registered') {
@@ -1153,6 +1429,7 @@ function tournament_public_state(PDO $pdo, array $t, int $userId): array
             'id' => (int)$e['user_id'], 'name' => (string)$e['username'], 'style' => user_nickname_style($e), 'rating' => (int)$e['rating'],
             'seed' => $e['seed'] !== null ? (int)$e['seed'] : null, 'status' => (string)$e['status'],
             'place' => $e['place'] !== null ? tournament_place_label((int)$e['place']) : '', 'prize' => (int)$e['prize_coins'], 'me' => (int)$e['user_id'] === $userId,
+            'prize_packs' => (int)($e['prize_packs'] ?? 0), 'prize_item' => (string)($e['prize_item'] ?? ''),
         ];
     }
 
@@ -1168,9 +1445,24 @@ function tournament_public_state(PDO $pdo, array $t, int $userId): array
         'ready_minutes' => (int)ceil(setting_int('tournament_ready_seconds', 180, 60, 600) / 60),
         'cancel_reason' => (string)($t['cancel_reason'] ?? ''), 'champion' => $name($t['champion_id'] ? (int)$t['champion_id'] : null),
         'rounds' => array_values($rounds), 'my_round' => $myMatch['round'] ?? null, 'path' => $path, 'actions' => $actions,
-        'me' => $mine ? ['status' => (string)$mine['status'], 'place' => $mine['place'] !== null ? (int)$mine['place'] : null, 'prize' => (int)$mine['prize_coins']] : null,
+        'me' => $mine ? ['status' => (string)$mine['status'], 'place' => $mine['place'] !== null ? (int)$mine['place'] : null, 'prize' => (int)$mine['prize_coins'],
+            'prize_packs' => (int)($mine['prize_packs'] ?? 0), 'prize_item' => (string)($mine['prize_item'] ?? '')] : null,
         'participants' => $participants, 'prizes' => $prizes, 'server_time' => date(DATE_ATOM, $now),
+        'special' => tournament_special_public($t), 'region' => (string)($t['prize_region'] ?? ''),
+        'region_label' => tournament_region_label((string)($t['prize_region'] ?? '')),
+        'region_phrase' => tournament_region_phrase((string)($t['prize_region'] ?? '')),
+        'claims' => $userId > 0 ? tournament_claims_for_user($pdo, $userId, $id) : [],
     ];
+}
+
+/** Особые призы для страницы и списка: подпись места, картинка, текст. */
+function tournament_special_public(array $t): array
+{
+    return array_map(static fn(array $r): array => [
+        'place' => tournament_place_label($r['place']), 'place_no' => $r['place'], 'each' => $r['place'] >= 3,
+        'kind' => $r['kind'], 'title' => tournament_special_label($r), 'packs' => $r['packs'],
+        'image' => $r['kind'] === 'item' ? tournament_prize_image_url($r['image']) : null,
+    ], tournament_special_prizes($t));
 }
 
 /** Готовый матч игрока — для окна «Ваш матч готов» на любой странице клуба. */
@@ -1230,10 +1522,19 @@ function tournament_room_state(PDO $pdo, array $room, int $userId): ?array
 /** Трофеи игрока для профиля. */
 function tournament_trophies(PDO $pdo, int $userId): array
 {
-    $stmt = $pdo->prepare("SELECT e.place,e.prize_coins,t.id,t.title,t.finished_at FROM tournament_entries e JOIN tournaments t ON t.id=e.tournament_id
+    $stmt = $pdo->prepare("SELECT e.place,e.prize_coins,e.prize_packs,e.prize_item,t.id,t.title,t.finished_at FROM tournament_entries e JOIN tournaments t ON t.id=e.tournament_id
         WHERE e.user_id=? AND t.status='finished' AND e.place IS NOT NULL ORDER BY t.finished_at DESC LIMIT 30");
     $stmt->execute([$userId]);
     return $stmt->fetchAll();
+}
+
+/** Короткая подпись приза для лобби: вещь важнее монет. */
+function tournament_prize_short(array $t, int $pool): string
+{
+    $special = tournament_special_prizes($t);
+    foreach ($special as $r) if ($r['kind'] === 'item') return 'приз «' . $r['title'] . '»';
+    if ($pool > 0 || !$special) return 'фонд ' . number_format($pool, 0, ',', ' ');
+    return tournament_special_label($special[0]);
 }
 
 /* ───────────── Список турниров ───────────── */
@@ -1294,6 +1595,7 @@ function tournament_card(PDO $pdo, array $t, array $user): array
     }
     return [
         't' => $t, 'entry' => $entry, 'taken' => $taken, 'pool' => tournament_live_pool($pdo, $t), 'button' => $button,
+        'special' => tournament_special_public($t), 'needs_region' => tournament_has_item_prize($t),
         'can_leave' => $canLeave, 'when' => $when, 'champion' => $champion,
         'starts_ts' => strtotime((string)$t['starts_at']), 'countdown' => in_array($status, ['announced', 'registration', 'checkin'], true) && !($sitgo && $status === 'registration'),
     ];
@@ -1324,11 +1626,11 @@ function tournament_lobby_row(PDO $pdo, array $user): array
         return ['title' => $mine['title'], 'sub' => $sub, 'url' => $url, 'tag' => 'green', 'tag_text' => 'Вы в игре', 'hot' => false];
     }
     $live = $pdo->query("SELECT * FROM tournaments WHERE status='running' AND format='cup' ORDER BY is_featured DESC, started_at DESC LIMIT 1")->fetch();
-    if ($live) return ['title' => $live['title'], 'sub' => 'Идёт: ' . tournament_current_stage($pdo, $live) . ' · фонд ' . $fmt((int)$live['prize_pool']), 'url' => '/tournament.php?id=' . (int)$live['id'], 'tag' => 'live', 'tag_text' => 'LIVE', 'hot' => false];
+    if ($live) return ['title' => $live['title'], 'sub' => 'Идёт: ' . tournament_current_stage($pdo, $live) . ' · ' . tournament_prize_short($live, (int)$live['prize_pool']), 'url' => '/tournament.php?id=' . (int)$live['id'], 'tag' => 'live', 'tag_text' => 'LIVE', 'hot' => false];
     $next = $pdo->query("SELECT * FROM tournaments WHERE status IN ('announced','registration','checkin') AND format='cup' ORDER BY is_featured DESC, starts_at LIMIT 1")->fetch();
     if ($next) {
         $soon = strtotime((string)$next['starts_at']) - time() < 3600;
-        return ['title' => $next['title'], 'sub' => 'Старт ' . date('d.m в H:i', strtotime((string)$next['starts_at'])) . ' · фонд ' . $fmt(tournament_live_pool($pdo, $next)), 'url' => '/tournament.php?id=' . (int)$next['id'], 'tag' => $soon ? 'gold' : '', 'tag_text' => $soon ? 'Скоро' : '', 'hot' => false];
+        return ['title' => $next['title'], 'sub' => 'Старт ' . date('d.m в H:i', strtotime((string)$next['starts_at'])) . ' · ' . tournament_prize_short($next, tournament_live_pool($pdo, $next)), 'url' => '/tournament.php?id=' . (int)$next['id'], 'tag' => $soon ? 'gold' : '', 'tag_text' => $soon ? 'Скоро' : '', 'hot' => false];
     }
     $sitgo = $pdo->query("SELECT * FROM tournaments WHERE status='registration' AND format='sitgo' ORDER BY max_players LIMIT 1")->fetch();
     if ($sitgo) {

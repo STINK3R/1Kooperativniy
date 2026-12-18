@@ -25,9 +25,41 @@ $cards = array_map(static fn(array $t): array => tournament_card($pdo, $t, $user
 $sitgo = array_map(static fn(array $t): array => tournament_card($pdo, $t, $user),
     $pdo->query("SELECT t.* FROM tournaments t WHERE t.format='sitgo' AND (t.status='registration' OR (t.status='checkin' AND EXISTS (SELECT 1 FROM tournament_entries e WHERE e.tournament_id=t.id AND e.user_id=$uid AND e.status='checked_in'))) ORDER BY t.max_players, t.id LIMIT 6")->fetchAll());
 $readyMatch = tournament_ready_match_for_user($pdo, $uid);
+$waitingPrizes = tournament_claims_waiting($pdo, $uid);
 
 render_header('Турниры', 'tournaments');
 $fmt = static fn(int $n): string => number_format($n, 0, ',', ' ');
+
+const TN_PIN = '<svg class="game-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+/** Особые призы на карточке: первая вещь — крупно, остальное — короткими метками. */
+$gift = static function (array $c): string {
+    $special = $c['special'];
+    if (!$special) return '';
+    $items = array_values(array_filter($special, static fn(array $r): bool => $r['kind'] === 'item'));
+    $main = $items[0] ?? null;
+    $rest = array_values(array_filter($special, static fn(array $r): bool => $r !== $main));
+    $html = '';
+    if ($main) {
+        $region = tournament_region_phrase((string)$c['t']['prize_region']);
+        $html .= '<div class="tn-gift"><span class="tn-gift-img">' . ($main['image'] ? '<img src="' . e($main['image']) . '" alt="" loading="lazy">' : game_icon('gift')) . '</span>'
+            . '<span class="tn-gift-text"><small>' . e($main['place']) . ($main['each'] ? ', каждому' : '') . '</small><b>' . e($main['title']) . '</b>'
+            . ($region !== '' ? '<span class="tn-gift-region">' . TN_PIN . e($region) . '</span>' : '') . '</span></div>';
+    }
+    if ($rest) {
+        $html .= '<div class="tn-gift-chips">';
+        foreach (array_slice($rest, 0, 3) as $r) $html .= '<span class="tn-chip is-' . e($r['kind']) . '">' . e($r['place']) . ': ' . e($r['title']) . '</span>';
+        if (count($rest) > 3) $html .= '<span class="tn-chip">ещё ' . (count($rest) - 3) . '</span>';
+        $html .= '</div>';
+    }
+    return $html;
+};
+/** Атрибуты кнопки записи: для вещевого приза — подтверждение региона перед записью. */
+$regAttrs = static function (array $c): string {
+    if (!$c['needs_region']) return '';
+    $item = null;
+    foreach ($c['special'] as $r) if ($r['kind'] === 'item') { $item = $r; break; }
+    return ' data-t-region="' . e((string)$c['t']['prize_region']) . '" data-t-prize="' . e((string)($item['title'] ?? '')) . '" data-t-prize-img="' . e((string)($item['image'] ?? '')) . '"';
+};
 ?>
 <div data-tournaments-page>
 <header class="cl-head">
@@ -45,6 +77,14 @@ $fmt = static fn(int $n): string => number_format($n, 0, ',', ' ');
 </a>
 <?php endif; ?>
 
+<?php foreach ($waitingPrizes as $w): ?>
+<a class="tn-callout is-prize" href="<?= e(app_url('/tournament.php?id=' . (int)$w['tournament_id'] . '#prize')) ?>">
+    <span class="tn-callout-icon"><?php if (tournament_prize_image_valid((string)($w['prize_image'] ?? ''))): ?><img src="<?= e(tournament_prize_image_url($w['prize_image'])) ?>" alt=""><?php else: ?><?= game_icon('gift') ?><?php endif; ?></span>
+    <span class="tn-callout-text"><b>Вы выиграли «<?= e((string)$w['prize_title']) ?>»</b><small>Укажите, куда <?= $w['region'] === 'moscow' ? 'привезти' : 'доставить' ?> приз · <?= e((string)$w['tournament_title']) ?></small></span>
+    <span class="cl-btn is-primary is-sm">Указать</span>
+</a>
+<?php endforeach; ?>
+
 <?php if ($sitgo): ?>
 <section class="tn-quick" aria-label="Быстрые турниры">
     <div class="cl-section-title"><h2>Быстрые турниры <small>старт, как только соберутся все</small></h2></div>
@@ -58,9 +98,10 @@ $fmt = static fn(int $n): string => number_format($n, 0, ',', ' ');
             <div class="tn-seats" aria-label="<?= (int)$c['taken'] ?> из <?= $max ?> мест">
                 <?php for ($i = 0; $i < $max; $i++): ?><i class="<?= $i < $c['taken'] ? 'is-on' : '' ?>"></i><?php endfor; ?>
             </div>
+            <?php if ($c['special']): ?><div class="tn-gift-chips"><?php foreach (array_slice($c['special'], 0, 2) as $r): ?><span class="tn-chip is-<?= e($r['kind']) ?>"><?= e($r['place']) ?>: <?= e($r['title']) ?></span><?php endforeach; ?></div><?php endif; ?>
             <small class="cl-muted"><?php if ($t['status'] === 'checkin'): ?>Все на месте · старт через минуту<?php else: ?><?= (int)$c['taken'] ?> из <?= $max ?> · ждём ещё <?= max(0, $max - (int)$c['taken']) ?><?php endif; ?></small>
             <?php if ($c['button']['kind'] === 'register'): ?>
-                <button class="cl-btn is-primary is-block" type="button" data-t-action="register" data-t-id="<?= (int)$t['id'] ?>"><?= e($c['button']['label']) ?></button>
+                <button class="cl-btn is-primary is-block" type="button" data-t-action="register" data-t-id="<?= (int)$t['id'] ?>"<?= $regAttrs($c) ?>><?= e($c['button']['label']) ?></button>
             <?php elseif ($c['can_leave']): ?>
                 <button class="cl-btn is-block" type="button" data-t-action="unregister" data-t-id="<?= (int)$t['id'] ?>" data-t-confirm="Выйти из очереди? Взнос вернётся.">Вы в очереди · выйти</button>
             <?php else: ?>
@@ -94,11 +135,14 @@ $fmt = static fn(int $n): string => number_format($n, 0, ',', ' ');
             <?php elseif ($status === 'cancelled'): ?><span class="cl-tag is-red">Отменён</span><?php endif; ?>
         </a>
         <?php if ((string)$t['description'] !== ''): ?><p class="tn-card-desc"><?= e((string)$t['description']) ?></p><?php endif; ?>
+        <?= $gift($c) ?>
+        <?php if ($c['pool'] > 0 || !$c['special']): ?>
         <div class="tn-card-pool">
             <small><?= $status === 'finished' ? 'Разыграно' : 'Призовой фонд' ?></small>
             <b><?= game_icon('coins') ?><?= $fmt($c['pool']) ?></b>
             <?php if ((int)$t['reward_dice'] > 0): ?><span class="tn-dice">+<?= (int)$t['reward_dice'] ?> костей</span><?php endif; ?>
         </div>
+        <?php elseif ((int)$t['reward_dice'] > 0): ?><div class="tn-card-pool"><span class="tn-dice">+<?= (int)$t['reward_dice'] ?> костей чемпиону</span></div><?php endif; ?>
         <?php if ($c['champion']): ?><div class="tn-card-champ"><?= game_icon('crown') ?> Чемпион: <b><?= e($c['champion']) ?></b></div><?php endif; ?>
         <div class="tn-card-stats">
             <span><small>Места</small><b><?= (int)($status === 'finished' ? $t['players_count'] : $c['taken']) ?> / <?= (int)$t['max_players'] ?></b></span>
@@ -108,7 +152,7 @@ $fmt = static fn(int $n): string => number_format($n, 0, ',', ' ');
         </div>
         <div class="tn-card-actions">
             <?php if ($kind === 'register'): ?>
-                <button class="cl-btn is-primary is-block" type="button" data-t-action="register" data-t-id="<?= (int)$t['id'] ?>"><?= e($c['button']['label']) ?></button>
+                <button class="cl-btn is-primary is-block" type="button" data-t-action="register" data-t-id="<?= (int)$t['id'] ?>"<?= $regAttrs($c) ?>><?= e($c['button']['label']) ?></button>
             <?php elseif ($kind === 'checkin'): ?>
                 <button class="cl-btn is-primary is-block" type="button" data-t-action="checkin" data-t-id="<?= (int)$t['id'] ?>">Отметиться</button>
             <?php elseif ($kind === 'registered'): ?>

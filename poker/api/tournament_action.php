@@ -34,7 +34,8 @@ try {
         $message = 'Вы сдались. Матч засчитан сопернику.';
     } else {
         $message = match ($action) {
-            'register' => tournament_register($pdo, $tournamentId, $uid),
+            'register' => tournament_register($pdo, $tournamentId, $uid, !empty($data['region_ok'])),
+            'prize_contacts' => tournament_claim_save_contacts($pdo, $uid, (int)($data['claim_id'] ?? 0), (array)($data['contacts'] ?? [])),
             'unregister' => tournament_unregister($pdo, $tournamentId, $uid),
             'checkin' => tournament_checkin($pdo, $tournamentId, $uid),
             default => throw new RuntimeException('Неизвестное действие.'),

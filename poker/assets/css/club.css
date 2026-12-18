@@ -561,6 +561,7 @@ body.cl-lock { overflow: hidden; }
 .cl-tag.is-green { background: rgba(52, 211, 153, .12); color: var(--cl-green); }
 .cl-tag.is-red { background: rgba(255, 122, 122, .12); color: var(--cl-red); }
 .cl-tag.is-live { background: rgba(255, 122, 122, .14); color: #ff9d9d; }
+.cl-tag.is-blue { background: rgba(96, 165, 250, .14); color: #93c5fd; }
 .cl-tag.is-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: cl-pulse 1.4s ease-in-out infinite; }
 @keyframes cl-pulse { 50% { opacity: .3; } }
 
@@ -1416,11 +1417,98 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
 .tn-prize-sum { display: flex; align-items: center; justify-content: space-between; }
 .tn-prize-sum b { display: inline-flex; align-items: center; gap: 7px; color: var(--cl-gold); font-size: 24px; }
 .tn-prize { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 11px 14px; border-radius: 12px; background: var(--cl-s2); }
-.tn-prize:nth-of-type(1) { background: linear-gradient(90deg, color-mix(in srgb, var(--cl-gold) 18%, var(--cl-s2)), var(--cl-s2)); }
+.tn-prize.is-first { background: linear-gradient(90deg, color-mix(in srgb, var(--cl-gold) 18%, var(--cl-s2)), var(--cl-s2)); }
 .tn-prize > span { color: var(--cl-faint); font-size: 13px; }
 .tn-prize strong { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
 .tn-prize strong small { color: var(--cl-faint); font-weight: 500; }
 .tn-small { font-size: 13px; }
+
+/* Особые призы: вещь с картинкой, паки карт, доставка */
+.tn-gift { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px; border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--cl-gold) 32%, var(--cl-line));
+  background: radial-gradient(120% 140% at 0 0, color-mix(in srgb, var(--cl-gold) 16%, transparent), transparent 65%), var(--cl-s2); }
+.tn-gift-img { width: 58px; height: 58px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 12px;
+  background: color-mix(in srgb, var(--cl-gold) 14%, var(--cl-s3)); color: var(--cl-gold); box-shadow: 0 6px 18px rgba(0, 0, 0, .28); }
+.tn-gift-img img { width: 100%; height: 100%; object-fit: cover; }
+.tn-gift-img .game-icon { width: 26px; height: 26px; }
+.tn-gift-text { min-width: 0; display: grid; gap: 1px; }
+.tn-gift-text small { color: var(--cl-faint); font-size: 12.5px; }
+.tn-gift-text b { font-size: 16px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.tn-gift-region { display: inline-flex; align-items: center; gap: 4px; color: var(--cl-muted); font-size: 12.5px; }
+.tn-gift-region .game-icon { width: 13px; height: 13px; flex: none; color: var(--cl-gold); }
+.tn-gift.is-hero { padding: 12px; }
+.tn-gift.is-hero .tn-gift-img { width: 76px; height: 76px; border-radius: 16px; }
+.tn-gift.is-hero .tn-gift-text b { font: 700 20px/1.2 var(--cl-serif); }
+.tn-gift.is-row.is-packs { border-color: color-mix(in srgb, var(--cl-violet) 30%, var(--cl-line));
+  background: radial-gradient(120% 140% at 0 0, color-mix(in srgb, var(--cl-violet) 14%, transparent), transparent 65%), var(--cl-s2); }
+.tn-gift.is-row.is-packs .tn-gift-img { color: var(--cl-violet); background: color-mix(in srgb, var(--cl-violet) 14%, var(--cl-s3)); }
+.tn-gift.is-row .tn-gift-img { width: 48px; height: 48px; }
+.tn-gifts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.tn-gift-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tn-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 12.5px; font-style: normal; font-weight: 600;
+  background: var(--cl-s3); color: var(--cl-muted); }
+.tn-chip .game-icon { width: 13px; height: 13px; }
+.tn-chip.is-item { background: var(--cl-gold-soft); color: var(--cl-gold); }
+.tn-chip.is-packs { background: color-mix(in srgb, var(--cl-violet) 16%, transparent); color: var(--cl-violet); }
+.tn-player-prize { display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; }
+.tn-player-prize .tn-chip { padding: 2px 7px; }
+.tn-quick-card .tn-gift-chips { margin-top: -2px; }
+
+.tn-hero-main { grid-row: 1; grid-column: 1; }
+.tn-hero-pool { grid-row: 1; grid-column: 2; }
+.tn-hero-gift { grid-column: 1 / -1; display: grid; gap: 8px; }
+.tn-hero-gift[hidden] { display: none; }
+.tn-hero-gift .tn-gift { max-width: 520px; }
+@media (max-width: 640px) {
+  .tn-hero-pool { grid-row: auto; grid-column: 1; }
+  .tn-hero-gift .tn-gift { max-width: none; }
+  .tn-gift.is-hero .tn-gift-img { width: 64px; height: 64px; }
+  .tn-gift.is-hero .tn-gift-text b { font-size: 18px; }
+}
+
+.tn-trophy-gift { display: inline-flex; align-items: center; gap: 4px; color: var(--cl-gold) !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.tn-trophy-gift .game-icon { width: 12px; height: 12px; flex: none; }
+.tn-callout.is-prize .tn-callout-icon { overflow: hidden; }
+.tn-callout.is-prize .tn-callout-icon img { width: 100%; height: 100%; object-fit: cover; }
+
+.tn-claims { display: grid; gap: 12px; margin-top: 14px; scroll-margin-top: calc(var(--cl-top-h, 64px) + 16px); }
+.tn-claims[hidden] { display: none; }
+.tn-claim { display: grid; gap: 12px; padding: 16px; border-radius: var(--cl-r);
+  border: 1px solid color-mix(in srgb, var(--cl-gold) 40%, transparent);
+  background: radial-gradient(100% 160% at 0 0, color-mix(in srgb, var(--cl-gold) 16%, transparent), transparent 60%), var(--cl-s1); }
+.tn-claim.is-sent, .tn-claim.is-delivered, .tn-claim.is-refused { border-color: var(--cl-line-2); background: var(--cl-s1); }
+.tn-claim-head { display: flex; align-items: center; gap: 12px; }
+.tn-claim-head .tn-gift-text { flex: 1; }
+.tn-claim-lead { color: var(--cl-muted); font-size: 14.5px; }
+.tn-claim-lead b { color: var(--cl-text); }
+.tn-claim-summary { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--cl-s2); font-size: 14.5px; }
+.tn-claim-summary span { color: var(--cl-muted); }
+.tn-claim-note { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--cl-s2); color: var(--cl-muted); font-size: 14px; }
+.tn-claim-note .game-icon { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--cl-gold); }
+.tn-claim > .cl-btn { justify-self: start; }
+.tn-claim-form { display: grid; gap: 12px; }
+.tn-claim-form[hidden] { display: none; }
+.tn-claim-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.tn-claim-grid .is-wide { grid-column: 1 / -1; }
+.tn-claim-grid .cl-field small { color: var(--cl-faint); font-weight: 500; }
+.tn-claim-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .tn-claim { padding: 14px; }
+  .tn-claim-grid { grid-template-columns: 1fr; }
+  .tn-claim-head .cl-tag { align-self: flex-start; }
+  .tn-claim-actions .cl-btn.is-primary { flex: 1; }
+}
+
+.tn-region .cl-modal-card h2 { display: flex; align-items: center; gap: 8px; font-size: 20px; }
+.tn-region .cl-modal-card h2 .game-icon { width: 20px; height: 20px; color: var(--cl-gold); flex: none; }
+.tn-region-prize { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding-right: 36px; }
+.tn-region-prize > span:last-child { display: grid; min-width: 0; }
+.tn-region-prize small { color: var(--cl-faint); font-size: 12.5px; }
+.tn-region-prize b { font-size: 17px; }
+.tn-region-check { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--cl-line-2);
+  background: var(--cl-s2); cursor: pointer; font-weight: 600; }
+.tn-region-check input { width: 20px; height: 20px; flex: none; accent-color: var(--cl-gold); }
+.tn-region-check:has(input:checked) { border-color: color-mix(in srgb, var(--cl-gold) 55%, transparent); }
 
 .tn-rules { display: grid; }
 .tn-rules > div { display: grid; grid-template-columns: 150px 1fr; gap: 14px; padding: 13px 18px; }

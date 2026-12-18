@@ -10,7 +10,7 @@ if (!$t || $t['status'] === 'draft') {
     flash('error', 'Турнир не найден.');
     redirect('/tournaments.php');
 }
-mark_notifications_read((int)$user['id'], ['tournament_soon', 'tournament_live', 'tournament_checkin', 'tournament_result', 'tournament_cancel']);
+mark_notifications_read((int)$user['id'], ['tournament_soon', 'tournament_live', 'tournament_checkin', 'tournament_result', 'tournament_cancel', 'tournament_prize']);
 $state = tournament_public_state($pdo, $t, (int)$user['id']);
 render_header((string)$t['title'], 'tournaments');
 ?>
@@ -25,8 +25,9 @@ render_header((string)$t['title'], 'tournaments');
                 <p class="tn-hero-sub" data-t-sub></p>
             </div>
         </div>
+        <div class="tn-hero-gift" data-t-gift hidden></div>
         <div class="tn-hero-pool">
-            <small>Призовой фонд</small>
+            <small data-t-pool-label>Призовой фонд</small>
             <b data-t-pool></b>
             <span class="tn-hero-timer" data-t-timer hidden><small data-t-timer-label></small><b data-t-timer-value>…</b></span>
         </div>
@@ -34,6 +35,7 @@ render_header((string)$t['title'], 'tournaments');
     </header>
 
     <section class="tn-path" data-t-path hidden></section>
+    <section class="tn-claims" id="prize" data-t-claims hidden></section>
 
     <nav class="cl-tabs tn-tabs" role="tablist" aria-label="Разделы турнира">
         <button type="button" role="tab" class="is-active" data-t-tab="bracket">Сетка</button>

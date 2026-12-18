@@ -204,7 +204,16 @@ def api_poker_tournament_action():
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or not isinstance(data.get('action'), str):
         return jsonify({"error": "Неверный запрос"}), 400
+    image = data.get('image')
+    if image is not None and (not isinstance(image, str) or len(image) > 4_500_000):
+        return jsonify({"error": "Картинка больше 3 МБ"}), 400
     return _bridge('action', data)
+
+
+@bp.route("/api/admin/poker/tournaments/claims")
+def api_poker_tournament_claims():
+    status = (request.args.get('status') or '').strip()[:12]
+    return _bridge('claims', {'status': status})
 
 
 # ── Hero cards ──────────────────────────────────────────────────────────────

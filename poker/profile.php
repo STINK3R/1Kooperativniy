@@ -203,6 +203,7 @@ $equippedStyleId = (int)($user['nickname_style_id'] ?? 0);
                         <b><?= e(tournament_place_label($place)) ?></b>
                         <small><?= e((string)$trophy['title']) ?></small>
                         <em><?= e(date('d.m.Y', strtotime((string)$trophy['finished_at']))) ?><?= (int)$trophy['prize_coins'] > 0 ? ' · +' . number_format((int)$trophy['prize_coins'], 0, ',', ' ') : '' ?></em>
+                        <?php if ((string)($trophy['prize_item'] ?? '') !== ''): ?><em class="tn-trophy-gift"><?= game_icon('gift') ?><?= e((string)$trophy['prize_item']) ?></em><?php endif; ?>
                     </a>
                 <?php endforeach; ?>
             </div>

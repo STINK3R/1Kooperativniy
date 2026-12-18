@@ -17,10 +17,12 @@ if (!$owner) {
 }
 
 $pack = null;
+$packCount = 0;
 $nextPackAt = null;
 if ($isOwn) {
     try { hero_cards_reconcile_user($pdo, $ownerId); } catch (Throwable $ignored) {}
     try { $pack = hero_pack_ensure($pdo, $ownerId); } catch (Throwable $ignored) {}
+    $packCount = $pack ? hero_unopened_packs($pdo, $ownerId) : 0;
     if (!$pack) $nextPackAt = hero_next_pack_at($pdo, $ownerId);
     mark_notifications_read($ownerId, ['hero_pack', 'hero_card_won', 'hero_card_lost', 'hero_collector']);
 }
@@ -81,7 +83,8 @@ render_header($title, 'collection');
         <?php if ($pack): ?>
             <div class="cc-pack is-ready">
                 <span class="cc-pack-box" aria-hidden="true">🎁</span>
-                <div><b>Пак недели готов</b><br><small><?= hero_pack_size() ?> карт · минимум одна новая</small></div>
+                <?php $packTitle = ['prize' => 'Призовой пак', 'admin' => 'Пак в подарок'][(string)($pack['source'] ?? '')] ?? 'Пак недели готов'; ?>
+                <div><b><?= e($packTitle) ?><?= $packCount > 1 ? ' · ещё ' . ($packCount - 1) . ' ' . e(hero_packs_word($packCount - 1)) . ' ждут' : '' ?></b><br><small><?= hero_pack_size() ?> карт · минимум одна новая</small></div>
                 <button class="cl-btn is-primary" type="button" data-pack-open><?= game_icon('sparkles') ?>Открыть пак</button>
             </div>
         <?php elseif (!hero_cards_enabled()): ?>
