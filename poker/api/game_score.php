@@ -39,5 +39,6 @@ try {
     if(score_counts_to_total($stage)) $pdo->prepare('UPDATE game_players SET total_score=total_score+? WHERE room_id=? AND user_id=?')->execute([(int)$combo['points'],$roomId,(int)$user['id']]);
     advance_game($pdo,$room);
     $pdo->commit();
+    live_publish($roomId);
     json_response(['ok'=>true,'combination'=>$combo,'result_mode'=>$resultMode]);
 } catch(Throwable $e) { if($pdo->inTransaction())$pdo->rollBack(); json_response(['ok'=>false,'error'=>public_error_message($e)],422); }

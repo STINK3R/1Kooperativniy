@@ -86,6 +86,18 @@ $regAttrs = static function (array $c): string {
 </a>
 <?php endforeach; ?>
 
+<?php
+// Записан на турнир или ждёт приз — предложим уведомления на телефон
+$playsNow = $readyMatch || $waitingPrizes;
+if (!$playsNow) {
+    $stmt = db()->prepare("SELECT 1 FROM tournament_entries te JOIN tournaments t ON t.id=te.tournament_id
+        WHERE te.user_id=? AND te.status IN ('registered','checked_in','playing') AND t.status IN ('registration','checkin','running') LIMIT 1");
+    $stmt->execute([(int)$user['id']]);
+    $playsNow = (bool)$stmt->fetchColumn();
+}
+if ($playsNow) echo push_optin_html('Уведомления о турнире', 'Пришлём на телефон, когда пора отметиться, когда готов ваш матч и когда выигран приз.');
+?>
+
 <?php if ($sitgo): ?>
 <section class="tn-quick" aria-label="Быстрые турниры">
     <div class="cl-section-title"><h2>Быстрые турниры <small>старт, как только соберутся все</small></h2></div>

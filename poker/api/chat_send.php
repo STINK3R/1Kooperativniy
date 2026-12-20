@@ -28,4 +28,5 @@ if ($last && strtotime((string)$last) > time() - 1) { $pdo->rollBack(); json_res
 $stmt = $pdo->prepare('INSERT INTO chat_messages (user_id, room_id, channel, message) VALUES (?, ?, ?, ?)');
 $stmt->execute([(int)$user['id'], $roomId, $channel, $message]);
 $pdo->commit();
+if ($channel === 'room') live_publish((int)$roomId, 'chat');
 json_response(['ok' => true]);

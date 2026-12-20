@@ -61,6 +61,11 @@
   let celebrationReady = false;
   let stopStatePolling = null;
   let stopChatPolling = null;
+  // Поток мгновенных обновлений стола (см. liveConnect ниже)
+  let liveSource = null;
+  let liveToken = '';
+  let liveOk = false;
+  let liveRetryTimer = 0;
   let turnRingTimer = 0;
   let connectionLost = false;
   let gifCatalog = null;
@@ -350,6 +355,7 @@
         data.gif_selections = gifCatalog.gif_selections;
       }
       lastState = data;
+      if (data.live && !['finished', 'cancelled'].includes(data.room?.status)) liveConnect(data.live);
       if (data.server_time) serverClockOffsetMs = Date.parse(data.server_time) - Date.now();
       turnDeadlineMs = data.turn?.deadline_at ? Date.parse(data.turn.deadline_at) : 0;
       const signatureTurn = data.turn ? {...data.turn} : null;
@@ -1194,6 +1200,7 @@
     // The match is over: stop polling the table and the turn ring instead of hammering the
     // server (and the phone battery) forever on a finished room.
     if (typeof stopStatePolling === 'function') { stopStatePolling(); stopStatePolling = null; }
+    if (typeof stopLive === 'function') stopLive();
     if (turnRingTimer) { window.clearInterval(turnRingTimer); turnRingTimer = 0; }
   }
 
@@ -1676,9 +1683,74 @@
 
   turnRingTimer = window.setInterval(() => updateTurnRing(), 1000);
 
+  /*
+   * Мгновенные обновления стола (сервис poker-live, Server-Sent Events). Пока поток
+   * открыт, стол не опрашивается каждые 1,8 с: соперник бросил, записал очки, сел за
+   * стол или написал в чат — сервер сразу присылает «стол изменился», и состояние
+   * забирается одним запросом. Опрос остаётся редким страховочным, а частым — только
+   * там, где события рождает сам опрос: ход бота, истёкший таймер хода, сбор на
+   * турнирный матч. Нет потока (старый браузер, сервис недоступен) — опрос как раньше.
+   */
+  const FAST_POLL_MS = 1800;
+  const LIVE_POLL_MS = 15000;
+  function pokeState() { if (typeof stopStatePolling?.now === 'function') stopStatePolling.now(); else loadState(); }
+  function pokeChat() { if (typeof stopChatPolling?.now === 'function') stopChatPolling.now(); else loadChat(); }
+  function liveConnect(token) {
+    liveToken = token || liveToken;
+    if (!('EventSource' in window) || !liveToken || liveSource || resultShown) return;
+    window.clearTimeout(liveRetryTimer);
+    const source = new EventSource(base + '/live?t=' + encodeURIComponent(liveToken));
+    liveSource = source;
+    source.addEventListener('hello', () => {
+      // (Пере)подключились: что-то могло измениться, пока потока не было
+      const wasOff = !liveOk;
+      liveOk = true;
+      if (wasOff) { pokeState(); pokeChat(); }
+    });
+    source.addEventListener('room', event => {
+      let kind = 'state';
+      try { kind = JSON.parse(event.data).kind || 'state'; } catch (_) {}
+      if (kind === 'chat') pokeChat(); else pokeState();
+    });
+    source.onerror = () => {
+      // Поток оборвался: сразу спросить стол и до возвращения потока опрашивать часто
+      // (иначе следующий опрос ждал бы прежней спокойной паузы до 15 с)
+      if (liveOk) { liveOk = false; pokeState(); pokeChat(); }
+      if (source.readyState === EventSource.CLOSED) {
+        // Отказ сервиса (пропуск истёк, сервис перегружен): новый пропуск придёт со следующим состоянием
+        source.close();
+        if (liveSource === source) liveSource = null;
+        liveRetryTimer = window.setTimeout(() => liveConnect(), 10000);
+      }
+    };
+  }
+  function stopLive() {
+    window.clearTimeout(liveRetryTimer);
+    if (liveSource) { liveSource.close(); liveSource = null; }
+    liveOk = false;
+  }
+  window.addEventListener('pagehide', stopLive);
+  function statePollDelay() {
+    if (!liveOk || !lastState) return FAST_POLL_MS;
+    const room = lastState.room || {};
+    const t = lastState.tournament;
+    // Сбор на турнирный матч засчитывает опрос стола
+    if (t && room.status === 'waiting') return 2500;
+    if (room.status === 'playing') {
+      const current = (lastState.players || []).find(player => Number(player.user_id) === Number(room.current_player_id));
+      if (current?.is_bot) return FAST_POLL_MS; // бот ходит, когда стол спрашивают
+      if (turnDeadlineMs) {
+        const left = turnDeadlineMs - (Date.now() + serverClockOffsetMs);
+        // К концу таймера — спросить стол: он засчитает автоход
+        return left < 2500 ? FAST_POLL_MS : Math.min(LIVE_POLL_MS, left + 800);
+      }
+    }
+    return LIVE_POLL_MS;
+  }
+
   if (window.PokerWarsScheduler) {
-    stopStatePolling = window.PokerWarsScheduler(loadState, 1800, 8000);
-    stopChatPolling = window.PokerWarsScheduler(loadChat, 3500, 20000);
+    stopStatePolling = window.PokerWarsScheduler(loadState, statePollDelay, 8000);
+    stopChatPolling = window.PokerWarsScheduler(loadChat, () => (liveOk ? 30000 : 3500), 20000);
   } else {
     loadState();
     loadChat();

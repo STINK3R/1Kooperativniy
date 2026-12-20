@@ -885,17 +885,48 @@ function apply_stage1531_migration(PDO $pdo): void
 }
 
 /**
+ * 1.5.32 — очередь push-уведомлений: важное из игры (призы, сроки, «матч готов»)
+ * уходит на телефон через RefSale.
+ */
+function apply_stage1532_migration(PDO $pdo): void
+{
+    $pdo->exec("CREATE TABLE IF NOT EXISTS push_outbox (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NOT NULL,
+        event_key VARCHAR(120) NOT NULL,
+        title VARCHAR(120) NOT NULL,
+        body VARCHAR(255) NOT NULL DEFAULT '',
+        url VARCHAR(255) NOT NULL DEFAULT '',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        expires_at DATETIME NOT NULL,
+        next_try_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+        lock_token CHAR(16) NULL,
+        locked_until DATETIME NULL,
+        sent_at DATETIME NULL,
+        UNIQUE KEY uq_push_event (user_id,event_key),
+        KEY idx_push_pending (sent_at,next_try_at),
+        KEY idx_push_lock (lock_token)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)')
+        ->execute(['schema_version', '1.5.32']);
+}
+
+/**
  * Добавили или убрали папку пака — время изменения каталога assets/gifs меняется.
  * Одна проверка stat на запрос, полное пересканирование только когда что-то поменялось.
  */
-function combo_gif_refresh_if_changed(PDO $pdo): void
+function combo_gif_refresh_if_changed(PDO $pdo, ?string $storedStamp = null): void
 {
     $stamp = (string)@filemtime(dirname(__DIR__) . '/assets/gifs');
     if ($stamp === '') return;
 
-    $stmt = $pdo->prepare('SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1');
-    $stmt->execute(['combo_gif_library_stamp']);
-    if ((string)$stmt->fetchColumn() === $stamp) return;
+    if ($storedStamp === null) {
+        $stmt = $pdo->prepare('SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1');
+        $stmt->execute(['combo_gif_library_stamp']);
+        $storedStamp = (string)$stmt->fetchColumn();
+    }
+    if ($storedStamp === $stamp) return;
 
     combo_gif_sync_library($pdo);
     $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)')
@@ -913,18 +944,20 @@ function run_migrations(): void
     $pdo = db();
 
     try {
-        $versionStmt = $pdo->prepare('SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1');
-        $versionStmt->execute(['schema_version']);
-        $installedVersion = (string)($versionStmt->fetchColumn() ?: '0.0.0');
-        if(version_compare($installedVersion,'1.5.31','>=')){combo_gif_refresh_if_changed($pdo);return;}
-        if(version_compare($installedVersion,'1.5.30','>=')){apply_stage1531_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.29','>=')){apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.28','>=')){apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.27','>=')){apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.26','>=')){apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.25','>=')){apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.21','>=')){apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.13','>=')){apply_stage1520_migration($pdo);apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);return;}
+        // One query on every request: the schema version and the reactions stamp together
+        $stamps = $pdo->query("SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('schema_version','combo_gif_library_stamp')")
+            ->fetchAll(PDO::FETCH_KEY_PAIR);
+        $installedVersion = (string)(($stamps['schema_version'] ?? '') ?: '0.0.0');
+        if(version_compare($installedVersion,'1.5.32','>=')){combo_gif_refresh_if_changed($pdo, (string)($stamps['combo_gif_library_stamp'] ?? ''));return;}
+        if(version_compare($installedVersion,'1.5.31','>=')){apply_stage1532_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.30','>=')){apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.29','>=')){apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.28','>=')){apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.27','>=')){apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.26','>=')){apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.25','>=')){apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.21','>=')){apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.13','>=')){apply_stage1520_migration($pdo);apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.7','>=')){apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.3','>=')){apply_stage157_migration($pdo);apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.0','>=')){apply_stage153_migration($pdo);apply_stage157_migration($pdo);apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}

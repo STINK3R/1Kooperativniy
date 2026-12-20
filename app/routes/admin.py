@@ -20,11 +20,13 @@ bp = Blueprint('admin', __name__)
 # Auth guard is app-level in app/__init__.py — protects all /api/admin/* across all blueprints
 
 
-def _activate_order_subscriptions(cur, order_id, user_id):
+def _activate_order_subscriptions(cur, order_id, user_id, table="coop_orders"):
     """When an order is marked 'done', check if it contains subscription items and activate them.
     Subscriptions are activated automatically in coop_user_subscriptions table."""
     try:
-        cur.execute("SELECT items FROM coop_orders WHERE id = %s", (order_id,))
+        if table not in ("coop_orders", "coop_vip_orders"):
+            return
+        cur.execute(f"SELECT items FROM {table} WHERE id = %s", (order_id,))
         row = cur.fetchone()
         if not row:
             return
@@ -49,10 +51,12 @@ def _activate_order_subscriptions(cur, order_id, user_id):
         pass
 
 
-def _deactivate_order_subscriptions(cur, order_id, user_id):
+def _deactivate_order_subscriptions(cur, order_id, user_id, table="coop_orders"):
     """When an order is moved AWAY from 'done', deactivate its subscriptions."""
     try:
-        cur.execute("SELECT items FROM coop_orders WHERE id = %s", (order_id,))
+        if table not in ("coop_orders", "coop_vip_orders"):
+            return
+        cur.execute(f"SELECT items FROM {table} WHERE id = %s", (order_id,))
         row = cur.fetchone()
         if not row:
             return

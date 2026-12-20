@@ -120,11 +120,34 @@ function pull_flashes(): array
     return is_array($items) ? $items : [];
 }
 
+/** Settings read on every request: fetched together by the first setting() call. */
+const SETTINGS_EVERY_REQUEST = ['season_enabled', 'force_https', 'session_idle_minutes', 'session_rotate_minutes', 'maintenance_mode'];
+
 function setting(string $key, $default = null)
 {
     static $cache = [];
+    static $absent = [];
+    static $preloaded = false;
+    if (!$preloaded) {
+        // One query instead of one per setting on every request
+        $preloaded = true;
+        try {
+            $marks = implode(',', array_fill(0, count(SETTINGS_EVERY_REQUEST), '?'));
+            $stmt = db()->prepare("SELECT setting_key, setting_value FROM settings WHERE setting_key IN ($marks)");
+            $stmt->execute(SETTINGS_EVERY_REQUEST);
+            $cache = $stmt->fetchAll(PDO::FETCH_KEY_PAIR) + $cache;
+            foreach (SETTINGS_EVERY_REQUEST as $hot) {
+                if (!array_key_exists($hot, $cache)) $absent[$hot] = true;
+            }
+        } catch (Throwable $exception) {
+            // fall back to one query per key below
+        }
+    }
     if (array_key_exists($key, $cache)) {
         return $cache[$key];
+    }
+    if (isset($absent[$key])) {
+        return $default;
     }
 
     try {
@@ -548,6 +571,8 @@ function create_notification(PDO $pdo, int $userId, string $type, string $title,
         if ($eventKey !== '') {
             $stmt = $pdo->prepare('INSERT IGNORE INTO notifications (user_id,type,title,message,link_url,event_key) VALUES (?,?,?,?,?,?)');
             $stmt->execute([$userId,$type,$title,$message,$link,$eventKey]);
+            // Новое важное уведомление (приз, срок, матч) — ещё и пушем на телефон
+            if ($stmt->rowCount() === 1 && function_exists('push_enqueue')) push_enqueue($pdo, $userId, $type, $title, $message, $link, $eventKey);
             return;
         }
         $stmt = $pdo->prepare('INSERT INTO notifications (user_id,type,title,message,link_url) VALUES (?,?,?,?,?)');

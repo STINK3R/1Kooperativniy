@@ -15,7 +15,9 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
     session_name((string)($config['app']['session_name'] ?? 'POKERWARSSESSID'));
     session_set_cookie_params([
         'lifetime' => 0,
-        'path' => '/',
+        // Only the game's own paths: with '/', every request to refsale.ru
+        // (RefSale, the cooperative) carried the game session too.
+        'path' => rtrim((string)($config['app']['base_url'] ?? ''), '/') . '/',
         'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
         'httponly' => true,
         'samesite' => 'Lax',
@@ -24,6 +26,8 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 }
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/push.php';
+require_once __DIR__ . '/live.php';
 require_once __DIR__ . '/game_logic.php';
 require_once __DIR__ . '/hero_cards.php';
 require_once __DIR__ . '/tournaments.php';

@@ -33,6 +33,30 @@ function game_turn_is_expired(array $turn): bool
     return $deadline !== '' && strtotime($deadline) <= time();
 }
 
+/**
+ * Дешёвая проверка без блокировок: нужно ли сейчас что-то делать за стол — ход бота
+ * или просроченный ход. Опрос стола зовёт обработчики (они блокируют строки стола
+ * и хода) только когда это так; иначе каждый опрос брал бы блокировки впустую.
+ */
+function game_room_turn_work_due(PDO $pdo, int $roomId): bool
+{
+    $stmt = $pdo->prepare(
+        'SELECT r.status, r.current_player_id, u.is_bot, t.id turn_id, t.status turn_status, t.deadline_at
+         FROM game_rooms r
+         LEFT JOIN users u ON u.id = r.current_player_id
+         LEFT JOIN game_turns t ON t.room_id = r.id AND t.round_no = r.current_round AND t.user_id = r.current_player_id
+         WHERE r.id = ? LIMIT 1'
+    );
+    $stmt->execute([$roomId]);
+    $row = $stmt->fetch();
+    if (!$row || ($row['status'] ?? '') !== 'playing' || empty($row['current_player_id'])) return false;
+    if ((int)($row['is_bot'] ?? 0) === 1) return true;
+    if (empty($row['turn_id'])) return true; // хода ещё нет — обработчик его создаст
+    if (($row['turn_status'] ?? '') !== 'active') return false;
+    if (trim((string)($row['deadline_at'] ?? '')) === '') return true; // проставит срок хода
+    return game_turn_is_expired($row);
+}
+
 function roll_dice(array $current, array $held): array
 {
     $dice = array_values(array_map('intval', array_pad(array_slice($current, 0, 5), 5, 0)));
@@ -1157,6 +1181,7 @@ function abandonment_percent_for_position(int $position): int
  */
 function handle_player_abandonment(PDO $pdo, array $room, int $leaverId): array
 {
+    if (function_exists('live_publish')) live_publish((int)$room['id']);
     $roomId = (int)$room['id'];
     $entryFee = max(0, (int)$room['entry_fee']);
 
@@ -1239,6 +1264,7 @@ function handle_player_abandonment(PDO $pdo, array $room, int $leaverId): array
 
 function finish_room_by_forfeit(PDO $pdo, int $roomId, string $reason = 'abandonment'): void
 {
+    if (function_exists('live_publish')) live_publish($roomId);
     $roomStmt = $pdo->prepare('SELECT * FROM game_rooms WHERE id = ? FOR UPDATE');
     $roomStmt->execute([$roomId]);
     $room = $roomStmt->fetch();
@@ -1311,6 +1337,7 @@ function celebration_lock_active(array $room): bool
 
 function advance_game(PDO $pdo, array $room): void
 {
+    if (function_exists('live_publish')) live_publish((int)$room['id']);
     $playersStmt = $pdo->prepare('SELECT * FROM game_players WHERE room_id = ? AND left_at IS NULL ORDER BY seat_no');
     $playersStmt->execute([(int)$room['id']]);
     $players = $playersStmt->fetchAll();
@@ -1354,6 +1381,7 @@ function advance_game(PDO $pdo, array $room): void
 /** Admin/server cancellation: only active players get their own stake back. */
 function finish_room_cancelled(PDO $pdo, int $roomId): void
 {
+    if (function_exists('live_publish')) live_publish($roomId);
     $roomStmt = $pdo->prepare('SELECT * FROM game_rooms WHERE id = ? FOR UPDATE');
     $roomStmt->execute([$roomId]);
     $room = $roomStmt->fetch();
@@ -1374,6 +1402,7 @@ function finish_room_cancelled(PDO $pdo, int $roomId): void
 
 function finish_room(PDO $pdo, int $roomId): void
 {
+    if (function_exists('live_publish')) live_publish($roomId);
     $roomStmt = $pdo->prepare('SELECT * FROM game_rooms WHERE id = ? FOR UPDATE');
     $roomStmt->execute([$roomId]);
     $room = $roomStmt->fetch();

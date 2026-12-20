@@ -270,9 +270,25 @@ def fmt_order_items(raw_items) -> str:
 # User lookup
 # ──────────────────────────────────────────────
 def find_user_by_tg(username: str) -> dict | None:
+    """Account that named this Telegram username on the site — used only to link."""
     safe = sanitize(username, 64)
     rows = db_query("SELECT * FROM coop_users WHERE telegram_username = %s LIMIT 1", (safe,))
     return rows[0] if rows else None
+
+
+def find_user_by_chat(chat_id) -> dict | None:
+    """Account linked to this chat. Orders, statuses and the profile are shown
+    only here: a username is a claim anyone can type into a profile, and
+    usernames change hands in Telegram."""
+    rows = db_query("SELECT * FROM coop_users WHERE telegram_chat_id = %s LIMIT 1", (str(chat_id),))
+    return rows[0] if rows else None
+
+
+LINKED_ELSEWHERE_TEXT = (
+    "🔒 Этот аккаунт уже привязан к другому Telegram.\n\n"
+    "Если аккаунт ваш, измените Telegram в профиле на сайте и сохраните — "
+    "старая привязка сбросится, и можно будет привязать этот чат."
+)
 
 
 # ──────────────────────────────────────────────
@@ -345,7 +361,13 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
 
-    db_execute("UPDATE coop_users SET telegram_chat_id = %s WHERE id = %s", (str(chat_id), user['id']))
+    if existing_chat_id:
+        await msg.reply_text(LINKED_ELSEWHERE_TEXT, reply_markup=main_menu_kb(is_linked=False))
+        return
+    db_execute(
+        "UPDATE coop_users SET telegram_chat_id = %s WHERE id = %s AND telegram_chat_id IS NULL",
+        (str(chat_id), user['id']),
+    )
 
     await msg.reply_text(
         f"✅ <b>Аккаунт привязан!</b>\n\n"
@@ -360,9 +382,9 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
 # /orders
 # ──────────────────────────────────────────────
 async def send_orders(chat_id: int, username: str, msg_obj, *, edit: bool = False) -> None:
-    user = find_user_by_tg(username)
+    user = find_user_by_chat(chat_id)
     if not user:
-        text = "❌ Аккаунт не найден. Зарегистрируйтесь на сайте."
+        text = "❌ Этот чат не привязан к аккаунту. Нажмите /start, чтобы привязать."
         kb = main_menu_kb(is_linked=False)
         if edit:
             await msg_obj.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
@@ -399,11 +421,7 @@ async def cmd_orders(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     if rate_limited(update.effective_user.id):
         await update.effective_message.reply_text("⏳ Подождите минуту.")
         return
-    username = update.effective_user.username
-    if not username:
-        await update.effective_message.reply_text("❌ Установите username в настройках Telegram.")
-        return
-    await send_orders(update.effective_chat.id, username, update.effective_message)
+    await send_orders(update.effective_chat.id, update.effective_user.username or "", update.effective_message)
 
 
 # ──────────────────────────────────────────────
@@ -418,11 +436,8 @@ async def send_status(order_id: str, chat_id: int, username: str, msg_obj, *, ed
             await msg_obj.reply_text(text, reply_markup=back_to_orders_kb())
         return
 
-    user_id = None
-    if username:
-        user = find_user_by_tg(username)
-        if user:
-            user_id = user["id"]
+    user = find_user_by_chat(chat_id)
+    user_id = user["id"] if user else None
 
     data = db_query("SELECT * FROM coop_orders WHERE id = %s LIMIT 1", (int(order_id),))
     if not data:
@@ -434,7 +449,9 @@ async def send_status(order_id: str, chat_id: int, username: str, msg_obj, *, ed
         return
 
     o = data[0]
-    if user_id and o.get("user_id") and o["user_id"] != user_id and not is_admin(chat_id):
+    # Only the buyer's linked chat (or an admin) sees an order — not guests' orders,
+    # not anybody's order from a chat that isn't linked.
+    if not is_admin(chat_id) and (not user_id or o.get("user_id") != user_id):
         text = f"❌ Заказ #{order_id} не принадлежит вашему аккаунту."
         if edit:
             await msg_obj.edit_text(text, reply_markup=back_to_orders_kb())
@@ -493,8 +510,7 @@ async def cmd_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     if rate_limited(update.effective_user.id):
         await update.effective_message.reply_text("⏳ Подождите минуту.")
         return
-    username = update.effective_user.username or ""
-    user = find_user_by_tg(username) if username else None
+    user = find_user_by_chat(update.effective_chat.id)
     linked = user is not None
     await update.effective_message.reply_text(
         WELCOME_TEXT,
@@ -541,7 +557,13 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
                 reply_markup=main_menu_kb(),
             )
             return
-        db_execute("UPDATE coop_users SET telegram_chat_id = %s WHERE id = %s", (str(chat_id), user['id']))
+        if existing:
+            await msg.edit_text(LINKED_ELSEWHERE_TEXT, reply_markup=main_menu_kb(is_linked=False))
+            return
+        db_execute(
+            "UPDATE coop_users SET telegram_chat_id = %s WHERE id = %s AND telegram_chat_id IS NULL",
+            (str(chat_id), user['id']),
+        )
         display = get_display_name(user)
         await msg.edit_text(
             f"✅ <b>Аккаунт привязан!</b>\n\n"
@@ -552,9 +574,6 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         )
 
     elif data == "orders":
-        if not username:
-            await msg.edit_text("❌ Установите username в настройках Telegram.")
-            return
         await send_orders(chat_id, username, msg, edit=True)
 
     elif data.startswith("status_"):
@@ -565,9 +584,9 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         await msg.edit_text(HELP_TEXT, parse_mode=ParseMode.HTML, reply_markup=back_kb())
 
     elif data == "profile":
-        user = find_user_by_tg(username) if username else None
+        user = find_user_by_chat(chat_id)
         if not user:
-            await msg.edit_text("❌ Аккаунт не найден.", reply_markup=back_kb())
+            await msg.edit_text("❌ Этот чат не привязан к аккаунту. Нажмите /start.", reply_markup=back_kb())
             return
         display = get_display_name(user)
         reg_date = fmt_date(user.get("created_at", ""))
@@ -598,7 +617,7 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
                 reply_markup=admin_kb,
             )
             return
-        user = find_user_by_tg(username) if username else None
+        user = find_user_by_chat(chat_id)
         linked = user is not None
         await msg.edit_text(
             WELCOME_TEXT,

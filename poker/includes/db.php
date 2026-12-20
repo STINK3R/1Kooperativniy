@@ -21,7 +21,11 @@ function db(): PDO
     $pdo = new PDO($dsn, $db['user'], $db['pass'], [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false,
+        // Client-side placeholders: one round trip per query instead of three
+        // (prepare, execute, close) — the table poll runs a few dozen. Values are
+        // still escaped by the driver, and PHP 8.1+ returns native ints/floats here too.
+        PDO::ATTR_EMULATE_PREPARES => true,
+        PDO::MYSQL_ATTR_MULTI_STATEMENTS => false,
         PDO::ATTR_STRINGIFY_FETCHES => false,
     ]);
     // NOW() и CURRENT_TIMESTAMP в базе должны совпадать с date() в PHP: иначе на сервере

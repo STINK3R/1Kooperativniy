@@ -31,6 +31,7 @@ try {
         $lock->execute([(int)$roomRow['id']]);
         $room = $lock->fetch();
         tournament_forfeit_player($pdo, $room, $uid, 'surrender');
+        live_publish((int)$room['id']);
         $message = 'Вы сдались. Матч засчитан сопернику.';
     } else {
         $message = match ($action) {

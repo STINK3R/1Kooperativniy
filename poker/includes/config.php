@@ -36,6 +36,14 @@ return [
         // Used by the game for its own signing needs.
         'app_key' => $env('POKER_APP_KEY', ''),
     ],
+    // Мгновенное обновление стола: сервис poker-live (UDP-сигнал «стол изменился»)
+    'live' => [
+        'udp' => $env('LIVE_UDP', ''),
+    ],
+    // Push на телефон: очередь уходит бэкенду кооператива, он — в RefSale
+    'push' => [
+        'url' => $env('COOP_PUSH_URL', 'http://backend:5000/api/internal/poker/push'),
+    ],
     // Shared with the Flask backend — this is what makes single sign-on work.
     'sso' => [
         'secret' => $env('SERVER_SECRET', ''),

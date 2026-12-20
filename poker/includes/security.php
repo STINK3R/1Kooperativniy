@@ -289,7 +289,7 @@ function run_scheduled_maintenance(bool $force = false): array
             )->fetchAll(PDO::FETCH_COLUMN);
             foreach ($botRooms as $botRoomId) {
                 try {
-                    if (process_bot_game_turn($pdo,(int)$botRoomId,true)) $result['bot_turns']++;
+                    if (process_bot_game_turn($pdo,(int)$botRoomId,true)) { $result['bot_turns']++; live_publish((int)$botRoomId); }
                 } catch (Throwable $ignored) {}
             }
         } catch (Throwable $ignored) {}
@@ -306,7 +306,7 @@ function run_scheduled_maintenance(bool $force = false): array
         try {
             $rooms = $pdo->query("SELECT DISTINCT gr.id FROM game_rooms gr JOIN game_turns gt ON gt.room_id=gr.id AND gt.round_no=gr.current_round AND gt.user_id=gr.current_player_id WHERE gr.status='playing' AND gt.status='active' AND gt.deadline_at IS NOT NULL AND gt.deadline_at<=NOW() ORDER BY gr.id LIMIT 50")->fetchAll(PDO::FETCH_COLUMN);
             foreach ($rooms as $roomId) {
-                try { if (process_expired_game_turn($pdo,(int)$roomId)) $result['expired_turns']++; } catch (Throwable $ignored) {}
+                try { if (process_expired_game_turn($pdo,(int)$roomId)) { $result['expired_turns']++; live_publish((int)$roomId); } } catch (Throwable $ignored) {}
             }
         } catch (Throwable $ignored) {}
     }
@@ -314,6 +314,10 @@ function run_scheduled_maintenance(bool $force = false): array
     try { $result['login_attempts']=$pdo->exec("DELETE FROM login_attempts WHERE attempted_at<DATE_SUB(NOW(),INTERVAL 30 DAY)"); } catch (Throwable $ignored) {}
     try { $result['audit_logs']=$pdo->exec("DELETE FROM admin_audit_logs WHERE created_at<DATE_SUB(NOW(),INTERVAL 365 DAY)"); } catch (Throwable $ignored) {}
     $result['cache']=clear_runtime_cache();
+    // Пуши — последним шагом: сюда попадает всё, что этот проход создал
+    if (function_exists('push_flush')) {
+        try { $result['push'] = push_flush($pdo, 200, true); } catch (Throwable $e) { error_log('push_flush: '.$e->getMessage()); }
+    }
     try {
         $stmt=$pdo->prepare("INSERT INTO cron_runs (job_key,last_run_at,last_status,details) VALUES ('maintenance',NOW(),'success',?) ON DUPLICATE KEY UPDATE last_run_at=NOW(),last_status='success',details=VALUES(details)");
         $stmt->execute([json_encode($result,JSON_UNESCAPED_UNICODE)]);

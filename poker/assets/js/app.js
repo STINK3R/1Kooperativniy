@@ -95,26 +95,38 @@
 })();
 
 (() => {
-  /** Visibility-aware polling prevents duplicate requests and reduces load in background tabs. */
+  /**
+   * Visibility-aware polling prevents duplicate requests and reduces load in background tabs.
+   * visibleDelay may be a function (the delay is re-read after every run). The returned stop
+   * function also has .now(): run the task right away (a live "table changed" signal).
+   */
   window.PokerWarsScheduler = (task, visibleDelay = 5000, hiddenDelay = 30000) => {
     let timer = 0;
     let stopped = false;
     let running = false;
+    let again = false;
+    const visible = () => (typeof visibleDelay === 'function' ? visibleDelay() : visibleDelay);
+    const nextDelay = () => (document.hidden ? Math.max(hiddenDelay, visible()) : visible());
     const schedule = delay => {
       window.clearTimeout(timer);
       if (!stopped) timer = window.setTimeout(run, delay);
     };
     const run = async () => {
       if (stopped) return;
-      if (running) { schedule(document.hidden ? hiddenDelay : visibleDelay); return; }
+      if (running) { again = true; return; }
       running = true;
       try { await task(); } catch (_) {}
-      finally { running = false; schedule(document.hidden ? hiddenDelay : visibleDelay); }
+      finally {
+        running = false;
+        if (again) { again = false; schedule(0); } else schedule(nextDelay());
+      }
     };
     const onVisibility = () => schedule(document.hidden ? Math.min(hiddenDelay, 5000) : 100);
     document.addEventListener('visibilitychange', onVisibility);
     run();
-    return () => { stopped = true; window.clearTimeout(timer); document.removeEventListener('visibilitychange', onVisibility); };
+    const stop = () => { stopped = true; window.clearTimeout(timer); document.removeEventListener('visibilitychange', onVisibility); };
+    stop.now = () => { if (!stopped) { if (running) again = true; else schedule(0); } };
+    return stop;
   };
 })();
 
@@ -593,4 +605,100 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('resize', markTabs);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+
+/**
+ * «Включить уведомления» в игре. Подписка — та же, что в RefSale (один сайт,
+ * один service worker /sw.js): push о призах, сроках и «ваш матч готов»
+ * приходят через RefSale. Разрешение спрашиваем только по нажатию кнопки.
+ */
+(() => {
+ // app.js подключён в <head>: блоки на странице появятся только после разбора документа
+ const start = () => {
+  const boxes = document.querySelectorAll('[data-push-optin]');
+  if (!boxes.length) return;
+  const DISMISS_KEY = 'kokon_push_optin_hidden';
+  const TOKEN_KEY = 'coop_token';
+  const ua = navigator.userAgent;
+  const isIOS = /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && 'ontouchend' in document);
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const toast = (text, type) => window.PokerUI?.toast(text, type);
+  const hiddenUntil = Number(localStorage.getItem(DISMISS_KEY) || 0);
+  if (hiddenUntil > Date.now()) return;
+
+  const b64ToBytes = (b64) => {
+    const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  };
+  const authHeaders = () => {
+    let token = '';
+    try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch { /* приватный режим */ }
+    return token ? { Authorization: 'Bearer ' + token } : {};
+  };
+  const show = (box, mode) => {
+    const button = box.querySelector('[data-push-optin-on]');
+    if (mode === 'ios') {
+      box.querySelector('[data-push-optin-text]').textContent = 'Добавьте RefSale на экран «Домой» (Safari → «Поделиться») и включите уведомления в профиле.';
+      button.hidden = true;
+    }
+    box.hidden = false;
+  };
+  const hideAll = () => boxes.forEach((b) => { b.hidden = true; });
+
+  const enable = async (button) => {
+    button.disabled = true;
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        toast(permission === 'denied' ? 'Уведомления запрещены в настройках браузера' : 'Уведомления не включены', 'error');
+        if (permission === 'denied') hideAll();
+        return;
+      }
+      const reg = (await navigator.serviceWorker.getRegistration('/')) || (await navigator.serviceWorker.register('/sw.js', { scope: '/' }));
+      await navigator.serviceWorker.ready;
+      const keyRes = await fetch('/api/push/key', { cache: 'no-store' });
+      const { publicKey } = await keyRes.json();
+      if (!publicKey) throw new Error('no key');
+      const sub = (await reg.pushManager.getSubscription())
+        || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) }));
+      const res = await fetch('/api/push/subscribe', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ subscription: sub.toJSON() }),
+      });
+      if (!res.ok) { toast('Войдите в RefSale, чтобы включить уведомления', 'error'); return; }
+      try { localStorage.setItem('refsale_push_endpoint', sub.endpoint); } catch { /* ignore */ }
+      // Нажал «Включить» здесь — значит, хочет и уведомления из игры
+      fetch('/api/notify/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ game: true }) }).catch(() => {});
+      hideAll();
+      toast('Уведомления включены: пришлём о призах, сроках и матчах', 'success');
+    } catch {
+      toast('Не удалось включить уведомления', 'error');
+    } finally {
+      button.disabled = false;
+    }
+  };
+
+  const init = async () => {
+    if (isIOS && !standalone) { boxes.forEach((b) => show(b, 'ios')); return; }
+    if (!supported || Notification.permission === 'denied') return;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/');
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      if (sub && Notification.permission === 'granted') return; // уже включены на этом устройстве
+    } catch { /* покажем кнопку */ }
+    boxes.forEach((b) => show(b, 'button'));
+  };
+
+  boxes.forEach((box) => {
+    box.querySelector('[data-push-optin-on]')?.addEventListener('click', (e) => enable(e.currentTarget));
+    box.querySelector('[data-push-optin-close]')?.addEventListener('click', () => {
+      localStorage.setItem(DISMISS_KEY, String(Date.now() + 14 * 24 * 3600 * 1000));
+      hideAll();
+    });
+  });
+  void init();
+ };
+ if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

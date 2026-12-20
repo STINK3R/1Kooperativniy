@@ -93,6 +93,7 @@ $tabs = [
     $active=array_values(array_filter($bonuses['items'],static fn(array $c):bool=>in_array($c['status'],['contacts','ready','sent'],true)));
     $history=array_values(array_filter($bonuses['items'],static fn(array $c):bool=>!in_array($c['status'],['contacts','ready','sent'],true)));
 ?>
+    <?= push_optin_html('Не пропустите срок приза', 'Пришлём на телефон, когда приз выигран и когда до конца срока останется меньше двух дней.') ?>
     <?php if(!$active && !$bonuses['packs'] && !$history): ?>
         <div class="cl-card"><div class="cl-empty"><?= game_icon('trophy') ?><b>Призов пока нет</b><small>Вещи и паки карт за места в турнирах появятся здесь — со сроком, до которого их нужно забрать.</small><a class="cl-btn is-sm is-primary" style="margin-top:8px" href="<?= e(app_url('/tournaments.php')) ?>">К турнирам</a></div></div>
     <?php else: ?>

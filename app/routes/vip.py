@@ -63,28 +63,69 @@ def api_vip_products():
                 # Schema might be missing on a fresh install — don't let this
                 # blank out the admin VIP catalog.
                 print(f"[/api/vip/products] seller merge failed: {e}")
+            # VIP prices are for VIP members and the admin, like member prices
+            # in the main catalog.
+            from ..auth import auth_user_id, is_admin_request
+            if not is_admin_request():
+                uid = auth_user_id()
+                is_vip = False
+                if uid:
+                    cur.execute("SELECT (to_jsonb(u) ->> 'is_vip')::boolean AS is_vip FROM coop_users u WHERE id = %s", (uid,))
+                    is_vip = bool((cur.fetchone() or {}).get("is_vip"))
+                if not is_vip:
+                    from .public import _hide_prices
+                    _hide_prices(prods)
         return jsonify(prods)
     except:
         return jsonify([])
 
 
-def _vip_item_price(cur, item: dict):
-    """Authoritative unit price for a VIP cart item, or None if unpriceable."""
+def _vip_cart_line(cur, item: dict):
+    """Rebuild a VIP cart line from the catalog, or None if it can't be sold.
+
+    Only the id and the quantity come from the client; name and price are the
+    catalog's. Seller goods must be VIP goods of a VIP seller, as in the catalog.
+    """
+    from .public import _cart_qty
+    sub_id = item.get("subscription_id")
+    if sub_id:
+        try:
+            sub_id = int(sub_id)
+        except (TypeError, ValueError):
+            return None
+        cur.execute(
+            "SELECT id, name, price FROM coop_subscriptions WHERE id = %s AND is_active = TRUE AND is_vip = TRUE LIMIT 1",
+            (sub_id,),
+        )
+        row = cur.fetchone()
+        if not row or row.get("price") is None:
+            return None
+        return {"id": -sub_id, "subscription_id": sub_id, "product_type": "subscription",
+                "name": f"VIP Подписка: {row['name']}", "qty": 1, "price": float(row["price"])}
+    qty = _cart_qty(item)
     try:
         iid = int(item.get("id") or 0)
     except (TypeError, ValueError):
         return None
-    try:
-        if iid > 0:
-            cur.execute("SELECT price FROM coop_vip_products WHERE id = %s LIMIT 1", (iid,))
-        elif iid < 0:
-            cur.execute("SELECT price FROM coop_seller_products WHERE id = %s LIMIT 1", (-iid,))
-        else:
-            return None
-        row = cur.fetchone()
-        return float(row["price"]) if row else None
-    except Exception:
+    if qty is None or iid == 0:
         return None
+    if iid > 0:
+        cur.execute("SELECT * FROM coop_vip_products WHERE id = %s LIMIT 1", (iid,))
+        row = cur.fetchone()
+    else:
+        cur.execute(
+            # to_jsonb: works on installs where the VIP-seller column wasn't added yet
+            """SELECT sp.*, (to_jsonb(u) ->> 'is_vip_seller')::boolean AS is_vip_seller FROM coop_seller_products sp
+               JOIN coop_users u ON u.id = sp.seller_id WHERE sp.id = %s LIMIT 1""",
+            (-iid,),
+        )
+        row = cur.fetchone()
+        if row and not (row.get("is_vip") and row.get("is_vip_seller")
+                        and (row.get("approval_status") or "approved") == "approved"):
+            return None
+    if not row or row.get("price") is None or row.get("is_available") is False:
+        return None
+    return {"id": iid, "name": row.get("name") or "Товар", "qty": qty, "price": float(row["price"])}
 
 
 @bp.route("/api/vip/orders", methods=["POST"])
@@ -118,27 +159,34 @@ def api_create_vip_order():
         return jsonify({"error": "Пустой заказ"}), 400
 
     def _item_subtotal(it):
-        try:
-            return float(it.get("price") or 0) * int(it.get("qty") or it.get("quantity") or 1)
-        except Exception:
-            return 0.0
+        return float(it["price"]) * int(it["qty"])
 
     order_user_id, auth_err = claimed_user_id(d.get("user_id"))
     if auth_err:
         return auth_err
     d["user_id"] = order_user_id
+    if not order_user_id:
+        return jsonify({"error": "Войдите, чтобы оформить VIP-заказ"}), 401
+    if len(items_list) > 200:
+        return jsonify({"error": "Слишком много позиций в заказе"}), 400
 
     try:
         with get_db() as cur:
-            # Prices from the database, not from the cart payload.
+            # The VIP catalog is for VIP members only — checked here, not just in the page.
+            cur.execute("SELECT (to_jsonb(u) ->> 'is_vip')::boolean AS is_vip FROM coop_users u WHERE id = %s LIMIT 1", (order_user_id,))
+            if not (cur.fetchone() or {}).get("is_vip"):
+                return jsonify({"error": "VIP-каталог доступен только VIP-участникам"}), 403
+            # Names, prices and quantities from the database, not from the cart payload.
+            priced = []
             for it in items_list:
                 if not isinstance(it, dict):
                     continue
-                price = _vip_item_price(cur, it)
-                if price is None:
-                    print(f"[/api/vip/orders] unpriceable item rejected: {it.get('id')} / {it.get('name')}")
+                line = _vip_cart_line(cur, it)
+                if line is None:
+                    print(f"[/api/vip/orders] cart item rejected: {str(it.get('id'))[:20]}")
                     return jsonify({"error": "Товар больше недоступен — обновите страницу"}), 409
-                it["price"] = price
+                priced.append(line)
+            items_list = priced
 
             # ── Classify items ──────────────────────────────────────
             regular_items = []
@@ -150,6 +198,9 @@ def api_create_vip_order():
                     iid = int(it.get("id") or 0)
                 except (TypeError, ValueError):
                     iid = 0
+                if it.get("subscription_id"):
+                    regular_items.append(it)  # VIP subscription: the VIP order, not a seller
+                    continue
                 if iid < 0:
                     orig_id = -iid
                     sp_row = None
@@ -437,6 +488,8 @@ def api_admin_update_vip_order(oid):
     payment_template_id = d.pop("payment_template_id", None)
     try:
         with get_db() as cur:
+            cur.execute("SELECT status FROM coop_vip_orders WHERE id = %s LIMIT 1", (oid,))
+            old_status = (cur.fetchone() or {}).get("status")
             _VIP_ORDER_COLS = {'status','comment','items','total','full_name','phone','address'}
             row = safe_update(cur, 'coop_vip_orders', _VIP_ORDER_COLS, d, 'id', oid)
             result = _row_to_dict(row)
@@ -444,6 +497,14 @@ def api_admin_update_vip_order(oid):
             new_status = d.get("status")
             if new_status and result:
                 uid = result.get("user_id")
+                # A VIP subscription bought through the VIP cart starts when the
+                # order is completed — the same rule as the regular catalog.
+                if uid and new_status != old_status:
+                    from .admin import _activate_order_subscriptions, _deactivate_order_subscriptions
+                    if old_status == "done":
+                        _deactivate_order_subscriptions(cur, oid, uid, table="coop_vip_orders")
+                    elif new_status == "done":
+                        _activate_order_subscriptions(cur, oid, uid, table="coop_vip_orders")
                 # Load payment template for "ready" VIP orders
                 payment_info = None
                 if new_status == "ready":

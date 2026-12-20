@@ -1,0 +1,9 @@
+# poker-live: instant table updates for the dice game (Server-Sent Events).
+# Standard library only, so the image is just Python.
+FROM python:3.12-alpine
+WORKDIR /app
+COPY poker-live/live.py /app/live.py
+USER nobody
+EXPOSE 8090 8091/udp
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:8090/health >/dev/null || exit 1
+CMD ["python", "-u", "/app/live.py"]

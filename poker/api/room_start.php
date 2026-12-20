@@ -19,6 +19,7 @@ try {
 
     start_waiting_room($pdo,$room);
     $pdo->commit();
+    live_publish($roomId);
     json_response(['ok' => true]);
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();

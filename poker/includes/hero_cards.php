@@ -531,7 +531,7 @@ function hero_grant_bonus_packs(PDO $pdo, int $userId, int $count, string $sourc
         $insert->execute([$userId, $source, mb_substr($ref, 0, 64), $expiresAt]);
         $lastId = (int)$pdo->lastInsertId();
     }
-    if ($count > 0) create_notification($pdo, $userId, 'hero_pack', $title, $text, '/collection.php', 'hero_pack:' . $lastId);
+    if ($count > 0) create_notification($pdo, $userId, 'hero_pack', $title, $text, '/collection.php', 'hero_bonus:' . $lastId);
     return $count;
 }
 

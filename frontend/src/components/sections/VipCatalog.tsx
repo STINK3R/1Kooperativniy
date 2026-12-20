@@ -154,7 +154,13 @@ export default function VipCatalog() {
   const handleCheckout = async () => {
     if (!user || cartCount === 0 || !orderForm.address.trim()) return;
     setSubmitting(true);
-    const items = cartItems.map(({ id, name, price, qty }) => ({ id, name, price, qty }));
+    // A subscription plan sits in the cart as -plan.id, like seller goods: mark it so the server
+    // prices it as a subscription and puts it in the VIP order.
+    const items = cartItems.map(({ id, name, price, qty }) => (
+      id < 0 && subMetaMap[id] && !products.some(p => p.id === id)
+        ? { id, name, price, qty: 1, subscription_id: -id }
+        : { id, name, price, qty }
+    ));
     try {
       const res = await fetch(`${API_BASE}/api/vip/orders`, {
         method: 'POST',

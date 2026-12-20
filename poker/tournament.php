@@ -34,6 +34,7 @@ render_header((string)$t['title'], 'tournaments');
         <div class="tn-hero-actions" data-t-actions></div>
     </header>
 
+    <?php if (!empty($state['me'])) echo push_optin_html('Уведомления о турнире', 'Пришлём на телефон, когда пора отметиться, когда готов ваш матч и когда выигран приз.'); ?>
     <section class="tn-path" data-t-path hidden></section>
     <section class="tn-claims" id="prize" data-t-claims hidden></section>
 

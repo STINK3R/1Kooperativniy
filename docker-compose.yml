@@ -54,6 +54,8 @@ services:
       POKER_DB_PASSWORD: '${POKER_DB_PASSWORD:?set POKER_DB_PASSWORD in .env}'
       # Members sign in with RefSale: the backend asks RefSale whose token it is
       REFSALE_API: ${REFSALE_API:-http://refsale-api:5000}
+      # Same value in RefSale's .env: lets the game's push notifications reach RefSale
+      REFSALE_LINK_SECRET: '${REFSALE_LINK_SECRET:-}'
     volumes:
       - uploads:/app/uploads
     ports:
@@ -68,6 +70,8 @@ services:
       # whose token a member holds. Not "edge": there both stacks' services
       # named "backend" would answer for each other.
       - refsale-sso
+      # The game: FastCGI to its php-fpm (poker_bridge) and its database
+      - game
 
   frontend:
     build:
@@ -95,6 +99,8 @@ services:
       - default
       # Shared with the RefSale stack: this nginx proxies refsale.ru to it.
       - edge
+      # The game's php-fpm and its live-updates service
+      - game
 
   bot:
     build:
@@ -131,6 +137,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 15
+    networks:
+      - game
 
   poker:
     build:
@@ -153,9 +161,16 @@ services:
       # Shared with the backend so the game can verify member tokens.
       SERVER_SECRET: '${SERVER_SECRET:?set SERVER_SECRET in .env, see .env.example}'
       SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost}
+      COOP_PUSH_URL: ${COOP_PUSH_URL:-http://backend:5000/api/internal/poker/push}
+      # Instant table updates: "table changed" signals to the poker-live service
+      LIVE_UDP: ${LIVE_UDP:-poker-live:8091}
     volumes:
       - ./poker:/var/www/poker:ro
       - poker_storage:/var/www/poker/storage
+    # Off the default network: php-fpm runs whatever a FastCGI client asks, so
+    # only nginx and the backend may reach it — not the bot or adminer.
+    networks:
+      - game
 
   # Фоновые задачи игры раз в минуту: старт турниров и создание матчей,
   # ходы ботов, просроченные ходы, очистка. Без него турниры сами не стартуют.
@@ -172,6 +187,20 @@ services:
       - ./poker:/var/www/poker:ro
       - poker_storage:/var/www/poker/storage
     command: ["sh", "-c", "trap 'exit 0' TERM INT; while true; do php /var/www/poker/cron.php > /dev/null; sleep 60 & wait $$!; done"]
+    networks:
+      - game
+
+  # Instant table updates (Server-Sent Events) for players at a table; the
+  # game signals it over UDP when a table changes. nginx: /kokonkoop/poker/live
+  poker-live:
+    build:
+      context: .
+      dockerfile: Dockerfile.live
+    restart: always
+    environment:
+      SERVER_SECRET: '${SERVER_SECRET:?set SERVER_SECRET in .env, see .env.example}'
+    networks:
+      - game
 
   adminer:
     image: adminer:latest
@@ -191,6 +220,9 @@ volumes:
   poker_storage:
 
 networks:
+  # The dice game: its php-fpm, database, cron and live service, plus nginx
+  # and the backend, which talk to it. Nothing else of this stack is on it.
+  game: {}
   # Fixed name so the RefSale stack can join it as an external network.
   edge:
     name: edge

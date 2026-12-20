@@ -12,11 +12,16 @@ if (!$stmt->fetchColumn()) json_response(['ok' => false, 'error' => 'Нет до
 
 if (!empty($room['tournament_match_id'])) {
     // Турнирный стол: игрок открыл стол — он на месте; оба на месте — отсчёт и старт
-    try { tournament_mark_present(db(), $room, (int)$user['id']); tournament_check_ready_room(db(), $roomId); } catch (Throwable $ignored) {}
+    try { tournament_mark_present(db(), $room, (int)$user['id']); if (tournament_check_ready_room(db(), $roomId)) live_publish($roomId); } catch (Throwable $ignored) {}
     try { tournaments_tick(); } catch (Throwable $ignored) {}
 }
-try { process_bot_game_turn(db(),$roomId); } catch (Throwable $ignored) {}
-try { process_expired_game_turn(db(),$roomId); } catch (Throwable $ignored) {}
+// Ход бота и просроченный ход делает тот, кто спросил стол, — остальным за столом сигнал
+$turnWorkDue = true;
+try { $turnWorkDue = game_room_turn_work_due(db(), $roomId); } catch (Throwable $ignored) {}
+if ($turnWorkDue) {
+    try { if (process_bot_game_turn(db(),$roomId)) live_publish($roomId); } catch (Throwable $ignored) {}
+    try { if (process_expired_game_turn(db(),$roomId)) live_publish($roomId); } catch (Throwable $ignored) {}
+}
 $room = room_by_id($roomId);
 if (!$room) json_response(['ok'=>false,'error'=>'Стол не найден.'],404);
 
@@ -174,6 +179,8 @@ $myAbandonmentReward = (int)$rewardStmt->fetchColumn();
 json_response([
     'ok' => true,
     'server_time' => date(DATE_ATOM),
+    // Пропуск на мгновенные обновления этого стола (нет — стол опрашивается как раньше)
+    'live' => live_enabled() ? live_token($roomId, (int)$user['id']) : null,
     'turn_seconds' => game_turn_seconds($room),
     'tournament' => !empty($room['tournament_match_id']) ? tournament_room_state(db(), $room, (int)$user['id']) : null,
     'room' => [

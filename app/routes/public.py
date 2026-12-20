@@ -7,6 +7,7 @@ Covers: /api/data, /api/register, /api/login, /api/user, /api/orders,
 """
 
 import json
+import re
 import secrets
 import string
 
@@ -14,7 +15,7 @@ from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
 from ..utils import rate_limited, rate_limited_auth, rate_limited_email, check_brute_force, record_login_fail, record_login_success, hash_password, verify_password, sanitize_string, validate_upload, _find_forum_by_normalized_address, _ensure_local_forum, normalize_address_key, sanitize_image_urls
-from ..auth import create_user_token, require_auth, require_self, claimed_user_id, invalidate_user_tokens
+from ..auth import create_user_token, require_auth, require_self, claimed_user_id, invalidate_user_tokens, auth_user_id
 from ..email_service import email_welcome, email_order_confirmation, email_admin_new_order, email_forgot_password, email_verification_code, email_seller_new_order
 from ..config import DEVELOPMENT_FEE, UPLOAD_DIR
 
@@ -217,7 +218,7 @@ def api_data():
             # those marked is_vip=TRUE — those are VIP-catalog-only.
             try:
                 cur.execute("""
-                    SELECT sp.*, u.full_name AS seller_name, u.phone AS seller_phone
+                    SELECT sp.*, u.full_name AS seller_name
                     FROM coop_seller_products sp
                     LEFT JOIN coop_users u ON sp.seller_id = u.id
                     WHERE COALESCE(sp.approval_status, 'approved') = 'approved'
@@ -495,10 +496,45 @@ def api_update_user(user_id):
         if k in d:
             v = (d[k] or "").strip()
             if k == "password":
-                if v and len(v) >= 6:
+                if v and len(v) < 6:
+                    return jsonify({"error": "Пароль минимум 6 символов"}), 400
+                if v:
+                    if len(v) > 200:
+                        return jsonify({"error": "Слишком длинный пароль"}), 400
                     updates["password"] = hash_password(v)
+            elif k == "email":
+                updates[k] = v[:255].lower()
             else:
-                updates[k] = v
+                updates[k] = v[:500]
+    if not updates:
+        return jsonify({"error": "Нечего обновлять"}), 400
+    try:
+        with get_db() as cur:
+            cur.execute("SELECT email, password, telegram_username FROM coop_users WHERE id = %s LIMIT 1", (user_id,))
+            current = cur.fetchone() or {}
+    except Exception:
+        return jsonify({"error": "Ошибка обновления"}), 500
+    if "email" in updates and updates["email"] == (current.get("email") or "").strip().lower():
+        updates.pop("email")
+    # Email and password recover the account: changing them needs the current
+    # password, so a stolen session can't become a stolen account.
+    if ("password" in updates or "email" in updates) and current.get("password"):
+        if not verify_password((d.get("current_password") or "").strip(), current["password"]):
+            return jsonify({"error": "Введите текущий пароль, чтобы сменить email или пароль", "need_current_password": True}), 403
+    if "email" in updates:
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", updates["email"]):
+            return jsonify({"error": "Проверьте email"}), 400
+        try:
+            with get_db() as cur:
+                cur.execute("SELECT 1 FROM coop_users WHERE LOWER(email) = %s AND id <> %s LIMIT 1", (updates["email"], user_id))
+                if cur.fetchone():
+                    return jsonify({"error": "Этот email уже занят"}), 409
+        except Exception:
+            return jsonify({"error": "Ошибка обновления"}), 500
+    # A new Telegram username unlinks the bot chat: the bot links a chat only
+    # to an account without one, so the member re-links from the new account.
+    telegram_changed = "telegram_username" in updates and \
+        updates["telegram_username"].lstrip("@").lower() != (current.get("telegram_username") or "").lstrip("@").lower()
     if not updates:
         return jsonify({"error": "Нечего обновлять"}), 400
     password_changed = "password" in updates
@@ -512,6 +548,8 @@ def api_update_user(user_id):
             # If address changed, ensure local forum exists for the new address
             if "address" in updates and updates["address"]:
                 _ensure_local_forum(cur, updates["address"])
+            if telegram_changed:
+                cur.execute("UPDATE coop_users SET telegram_chat_id = NULL WHERE id = %s", (user_id,))
             if password_changed:
                 # Kills every token issued before now — including any an
                 # attacker may be holding, which is the point of the change.
@@ -552,6 +590,18 @@ def api_forgot_password():
             )
             user = cur.fetchone()
             if not user:
+                return generic_ok
+            # One letter per account every 2 minutes, at most 5 an hour: the
+            # form can't be used to flood somebody's inbox.
+            cur.execute(
+                """SELECT COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '2 minutes') AS recent,
+                          COUNT(*) AS hour
+                   FROM coop_password_reset_tokens
+                   WHERE user_id = %s AND created_at > NOW() - INTERVAL '1 hour'""",
+                (user['id'],)
+            )
+            sent = cur.fetchone() or {}
+            if (sent.get("recent") or 0) > 0 or (sent.get("hour") or 0) >= 5:
                 return generic_ok
             token = secrets.token_urlsafe(48)
             cur.execute(
@@ -607,36 +657,102 @@ def api_reset_password():
 
 
 # ── Orders ─────────────────────────────────────
-def _lookup_item_price(cur, item: dict):
-    """Authoritative unit price for a cart item, or None if it can't be priced.
+MAX_ITEM_QTY = 999
 
-    The cart is client state: without this every order could be placed at a
-    price the buyer made up.
+
+def _cart_qty(item: dict):
+    """Quantity of a cart line: a whole number 1..MAX_ITEM_QTY, else None.
+
+    A zero or negative quantity would subtract from the order total.
+    """
+    raw = item.get("qty", item.get("quantity", 1))
+    if isinstance(raw, bool):
+        return None
+    try:
+        qty = int(raw)
+    except (TypeError, ValueError):
+        return None
+    if isinstance(raw, float) and raw != qty:
+        return None
+    return qty if 1 <= qty <= MAX_ITEM_QTY else None
+
+
+def _has_active_subscription(cur, user_id) -> bool:
+    """Same rule as the catalog: any active plan or product subscription."""
+    if not user_id:
+        return False
+    cur.execute(
+        "SELECT 1 FROM coop_user_subscriptions WHERE user_id = %s AND is_active = TRUE AND expires_at > NOW() LIMIT 1",
+        (user_id,),
+    )
+    if cur.fetchone():
+        return True
+    cur.execute("SELECT to_regclass('coop_product_subscriptions') IS NOT NULL AS ok")
+    if not (cur.fetchone() or {}).get("ok"):
+        return False
+    cur.execute(
+        "SELECT 1 FROM coop_product_subscriptions WHERE user_id = %s AND is_active = TRUE AND expires_at > NOW() LIMIT 1",
+        (user_id,),
+    )
+    return bool(cur.fetchone())
+
+
+def _price_cart_item(cur, item: dict, user_id, check_access: bool = True):
+    """Rebuild a cart line from the database: (line, None) or (None, error).
+
+    The cart is client state, so only the id, the quantity and the subscription
+    id are taken from it; name and price come from the catalog. A subscription
+    line is always one subscription at its own price — the subscription id can
+    no longer put that price on another product.
     """
     sub_id = item.get("subscription_id")
     if sub_id:
         try:
-            cur.execute("SELECT price FROM coop_subscriptions WHERE id = %s LIMIT 1", (int(sub_id),))
-            row = cur.fetchone()
-            return float(row["price"]) if row else None
-        except Exception:
-            return None
+            sub_id = int(sub_id)
+        except (TypeError, ValueError):
+            return None, "unavailable"
+        if not user_id:
+            return None, "login"
+        cur.execute("SELECT id, name, price FROM coop_subscriptions WHERE id = %s AND is_active = TRUE LIMIT 1", (sub_id,))
+        row = cur.fetchone()
+        if not row or row.get("price") is None:
+            return None, "unavailable"
+        return {
+            "id": -sub_id, "subscription_id": sub_id, "product_type": "subscription",
+            "name": f"Подписка: {row['name']}", "qty": 1, "price": float(row["price"]),
+        }, None
+    qty = _cart_qty(item)
+    if qty is None:
+        return None, "qty"
     try:
         iid = int(item.get("id") or 0)
     except (TypeError, ValueError):
-        return None
-    try:
-        if iid > 0:
-            cur.execute("SELECT price FROM coop_products WHERE id = %s LIMIT 1", (iid,))
-        elif iid < 0:
-            # Negative ids are seller-marketplace products in the merged catalog.
-            cur.execute("SELECT price FROM coop_seller_products WHERE id = %s LIMIT 1", (-iid,))
-        else:
-            return None
-        row = cur.fetchone()
-        return float(row["price"]) if row else None
-    except Exception:
-        return None
+        return None, "unavailable"
+    if iid > 0:
+        cur.execute("SELECT * FROM coop_products WHERE id = %s LIMIT 1", (iid,))
+    elif iid < 0:
+        # Negative ids are seller-marketplace products in the merged catalog.
+        cur.execute("SELECT * FROM coop_seller_products WHERE id = %s LIMIT 1", (-iid,))
+    else:
+        return None, "unavailable"
+    row = cur.fetchone()
+    if not row or row.get("price") is None or row.get("is_available") is False:
+        return None, "unavailable"
+    if iid < 0 and (row.get("approval_status") or "approved") != "approved":
+        return None, "unavailable"
+    if check_access and iid > 0 and row.get("requires_subscription") and not _has_active_subscription(cur, user_id):
+        return None, "subscription"
+    line = {"id": iid, "name": row.get("name") or "Товар", "qty": qty, "price": float(row["price"])}
+    if item.get("product_type") and item.get("product_type") != "subscription":
+        line["product_type"] = str(item["product_type"])[:40]
+    return line, None
+
+
+_CART_ERRORS = {
+    "qty": "Неверное количество товара в корзине",
+    "login": "Войдите, чтобы оформить подписку",
+    "subscription": "Этот товар доступен только по подписке",
+}
 
 
 @bp.route("/api/orders", methods=["POST"])
@@ -681,31 +797,39 @@ def api_create_order():
         return jsonify({"error": "Пустой заказ"}), 400
 
     def _item_subtotal(it: dict) -> float:
-        try:
-            return float(it.get("price") or 0) * int(it.get("qty") or it.get("quantity") or 1)
-        except Exception:
-            return 0.0
+        return float(it["price"]) * int(it["qty"])
 
     promo_code_input = (d.get("promo_code") or "").strip().upper()
 
     # The order is placed by whoever holds the token; a user_id in the body is
-    # only accepted when it matches. Guests (no token) keep working.
+    # only accepted when it matches. Orders are for approved members (the
+    # token resolves only for them), as in the cart; a guest with an
+    # admin-issued code orders through /api/quick-order/submit.
     order_user_id, auth_err = claimed_user_id(d.get("user_id"))
     if auth_err:
         return auth_err
+    if not order_user_id:
+        return jsonify({"error": "Войдите, чтобы оформить заказ"}), 401
     d["user_id"] = order_user_id
+
+    if len(items_list) > 200:
+        return jsonify({"error": "Слишком много позиций в заказе"}), 400
 
     try:
         with get_db() as cur:
-            # Prices come from the database, never from the cart payload.
+            # Names, prices and quantities come from the database, never from the cart payload.
+            priced = []
             for it in items_list:
                 if not isinstance(it, dict):
                     continue
-                price = _lookup_item_price(cur, it)
-                if price is None:
-                    print(f"[/api/orders] unpriceable item rejected: {it.get('id')} / {it.get('name')}")
+                line, why = _price_cart_item(cur, it, d.get("user_id"))
+                if line is None:
+                    print(f"[/api/orders] cart item rejected ({why}): {str(it.get('id'))[:20]}")
+                    if why in _CART_ERRORS:
+                        return jsonify({"error": _CART_ERRORS[why]}), 400 if why == "qty" else 403
                     return jsonify({"error": "Товар больше недоступен — обновите страницу и соберите корзину заново"}), 409
-                it["price"] = price
+                priced.append(line)
+            items_list = priced
 
             # ── 1. Classify items: regular vs seller groups ─────────
             regular_items: list = []
@@ -717,6 +841,11 @@ def api_create_order():
                     iid = int(it.get("id") or 0)
                 except (TypeError, ValueError):
                     iid = 0
+                # A subscription line carries -subscription_id: it belongs to the
+                # cooperative order, not to the seller with that product id.
+                if it.get("subscription_id"):
+                    regular_items.append(it)
+                    continue
                 if iid < 0:
                     orig_id = -iid
                     sp_row = None
@@ -747,7 +876,7 @@ def api_create_order():
             if has_regular and promo_code_input and d.get("user_id"):
                 try:
                     cur.execute(
-                        "SELECT * FROM coop_promo_codes WHERE code = %s AND is_active = TRUE LIMIT 1",
+                        "SELECT * FROM coop_promo_codes WHERE code = %s AND is_active = TRUE LIMIT 1 FOR UPDATE",  # two orders at once must not both use it
                         (promo_code_input,)
                     )
                     promo = cur.fetchone()
@@ -760,6 +889,10 @@ def api_create_order():
                         max_act = promo.get("max_activations")
                         cur_act = promo.get("current_activations", 0)
                         if max_act is not None and cur_act >= max_act:
+                            valid = False
+                        # The minimum the promo page announces holds here too
+                        min_order = float(promo.get("min_order_amount") or 0)
+                        if min_order > 0 and sum(_item_subtotal(it) for it in regular_items) < min_order:
                             valid = False
                         cur.execute(
                             "SELECT id FROM coop_promo_usages WHERE promo_id = %s AND user_id = %s LIMIT 1",
@@ -1030,25 +1163,30 @@ def api_modify_order(oid):
                 return jsonify({"error": "Нет доступа"}), 403
             if o.get("status") not in ("new", "collecting"):
                 return jsonify({"error": "Заказ нельзя изменить в текущем статусе"}), 400
-            # Recompute the total here — the client sends one, but it is not
-            # what gets stored.
-            new_total = 0.0
+            # Rebuild every line from the catalog — the client sends a total and
+            # prices, but neither is what gets stored. The development fee is
+            # always exactly one line: it can't be dropped or multiplied.
+            if len(new_items) > 200:
+                return jsonify({"error": "Слишком много позиций в заказе"}), 400
+            rebuilt = []
             for it in new_items:
                 if not isinstance(it, dict):
                     return jsonify({"error": "Некорректный состав заказа"}), 400
-                price = _lookup_item_price(cur, it)
-                if price is None:
-                    # The development fee is a synthetic line with no product id.
-                    if str(it.get("name", "")).startswith("На развитие"):
-                        price = float(DEVELOPMENT_FEE)
-                    else:
-                        return jsonify({"error": "Товар больше недоступен"}), 409
-                it["price"] = price
-                try:
-                    qty = int(it.get("qty") or it.get("quantity") or 1)
-                except (TypeError, ValueError):
-                    qty = 1
-                new_total += price * max(qty, 0)
+                if not it.get("id") and not it.get("subscription_id") and str(it.get("name", "")).startswith("На развитие"):
+                    continue
+                line, why = _price_cart_item(cur, it, uid)
+                if line is not None and line["id"] < 0 and not line.get("subscription_id"):
+                    line, why = None, "unavailable"  # seller goods live in seller orders
+                if line is None:
+                    if why in _CART_ERRORS:
+                        return jsonify({"error": _CART_ERRORS[why]}), 400 if why == "qty" else 403
+                    return jsonify({"error": "Товар больше недоступен"}), 409
+                rebuilt.append(line)
+            if not rebuilt:
+                return jsonify({"error": "Пустой заказ"}), 400
+            rebuilt.append({"name": "На развитие, поддержание сайта и продвижение проекта", "qty": 1, "price": DEVELOPMENT_FEE})
+            new_items = rebuilt
+            new_total = sum(float(it["price"]) * int(it["qty"]) for it in new_items)
             discount = float(o.get("discount_amount") or 0)
             new_total = max(0.0, new_total - discount)
             cur.execute(
@@ -1211,6 +1349,39 @@ def api_product_order_counts():
 
 
 # ── Forums ─────────────────────────────────────
+_SYSTEM_FORUMS = {"general", "social", "vip_general", "vip_social"}
+_RESERVED_NAMES = ("админ", "admin", "модератор", "администрац", "кооператив", "поддержк", "refsale", "рефсейл")
+
+
+def _forum_member(cur, uid):
+    if not uid:
+        return None
+    cur.execute("SELECT id, full_name, address, (to_jsonb(u) ->> 'is_vip')::boolean AS is_vip FROM coop_users u WHERE id = %s LIMIT 1", (uid,))
+    return cur.fetchone()
+
+
+def _forum_allowed(forum: dict, member) -> bool:
+    """Who may read and write a forum.
+
+    The general forum is open (guests post there under a marked nickname);
+    the social forum is for members, VIP forums for VIP members, and a local
+    forum — named after the first parts of an address — for the members who
+    live at that address. Before, every forum and its posts were public, and
+    the forum list published every member's street and house.
+    """
+    key = forum.get("address_key") or ""
+    if key == "general":
+        return True
+    if not member:
+        return False
+    if key == "social":
+        return True
+    if key in ("vip_general", "vip_social"):
+        return bool(member.get("is_vip"))
+    own = normalize_address_key(member.get("address") or "")
+    return bool(own) and normalize_address_key(key) == own
+
+
 @bp.route("/api/forums")
 def api_forums():
     try:
@@ -1226,10 +1397,16 @@ def api_forums():
                 cur.execute("SELECT id FROM coop_forums WHERE address_key = %s LIMIT 1", (key,))
                 if not cur.fetchone():
                     cur.execute("INSERT INTO coop_forums (name, address_key, description) VALUES (%s, %s, %s)", (name, key, desc))
-            cur.execute("SELECT * FROM coop_forums ORDER BY id ASC")
-            forums = _rows_to_list(cur.fetchall())
+            member = _forum_member(cur, auth_user_id())
+            cur.execute("SELECT * FROM coop_forums WHERE address_key IN ('general', 'social', 'vip_general', 'vip_social') ORDER BY id ASC")
+            forums = [f for f in _rows_to_list(cur.fetchall()) if _forum_allowed(f, member)]
+            if member and member.get("address"):
+                local = _find_forum_by_normalized_address(cur, member["address"])
+                if local:
+                    forums.append(_row_to_dict(local) if not isinstance(local, dict) else local)
         return jsonify(forums or [])
-    except:
+    except Exception as e:
+        print(f"[/api/forums] {e}")
         return jsonify({"error": "Ошибка получения форумов"}), 500
 
 
@@ -1237,6 +1414,10 @@ def api_forums():
 def api_forum_posts(fid):
     try:
         with get_db() as cur:
+            cur.execute("SELECT * FROM coop_forums WHERE id = %s LIMIT 1", (fid,))
+            forum = cur.fetchone()
+            if not forum or not _forum_allowed(forum, _forum_member(cur, auth_user_id())):
+                return jsonify({"error": "Нет доступа к форуму"}), 403
             cur.execute("SELECT * FROM coop_forum_posts WHERE forum_id = %s ORDER BY created_at DESC LIMIT 100", (fid,))
             posts = _rows_to_list(cur.fetchall())
         return jsonify(posts or [])
@@ -1249,16 +1430,33 @@ def api_create_forum_post():
     if rate_limited():
         return jsonify({"error": "rate limit"}), 429
     d = request.json or {}
-    forum_id = d.get("forum_id")
+    try:
+        forum_id = int(d.get("forum_id") or 0)
+    except (TypeError, ValueError):
+        forum_id = 0
     user_id, auth_err = claimed_user_id(d.get("user_id"))
     if auth_err:
         return auth_err
-    user_name = sanitize_string(d.get("user_name") or "", 200)
     text = sanitize_string(d.get("text") or "", 5000)
     if not forum_id or not text:
         return jsonify({"error": "Заполните текст сообщения"}), 400
     try:
         with get_db() as cur:
+            cur.execute("SELECT * FROM coop_forums WHERE id = %s LIMIT 1", (forum_id,))
+            forum = cur.fetchone()
+            member = _forum_member(cur, user_id)
+            if not forum or not _forum_allowed(forum, member):
+                return jsonify({"error": "Нет доступа к форуму"}), 403
+            if member:
+                # A member posts under their own name, not one typed in the request
+                user_name = sanitize_string(member.get("full_name") or "Участник", 200)
+            else:
+                nick = sanitize_string(d.get("user_name") or "", 40).strip()
+                if len(nick) < 2:
+                    return jsonify({"error": "Укажите имя"}), 400
+                if any(word in nick.lower() for word in _RESERVED_NAMES):
+                    return jsonify({"error": "Это имя занято — выберите другое"}), 400
+                user_name = f"{nick} (гость)"
             cur.execute(
                 "INSERT INTO coop_forum_posts (forum_id, user_id, user_name, text) VALUES (%s, %s, %s, %s) RETURNING *",
                 (forum_id, user_id, user_name, text)
@@ -1271,26 +1469,22 @@ def api_create_forum_post():
 
 @bp.route("/api/forums/find-or-create", methods=["POST"])
 def api_find_or_create_forum():
-    d = request.json or {}
-    address_key = (d.get("address_key") or "").strip()
-    name = (d.get("name") or "").strip()
-    if not address_key:
-        return jsonify({"error": "address_key required"}), 400
+    """The caller's local forum, created on first use. Only for their own
+    address: this used to create a forum for any text anyone sent."""
+    uid = auth_user_id()
+    if not uid:
+        return jsonify({"error": "Требуется вход в аккаунт"}), 401
     try:
         with get_db() as cur:
-            cur.execute("SELECT * FROM coop_forums WHERE address_key = %s LIMIT 1", (address_key,))
-            existing = cur.fetchone()
-            if existing:
-                return jsonify(_row_to_dict(existing))
-            normalized_match = _find_forum_by_normalized_address(cur, address_key)
-            if normalized_match:
-                return jsonify(normalized_match)
-            cur.execute(
-                "INSERT INTO coop_forums (name, address_key, description) VALUES (%s, %s, %s) RETURNING *",
-                (name or address_key, address_key, f"Форум для адреса: {name or address_key}")
-            )
-            result = _row_to_dict(cur.fetchone())
-        return jsonify(result)
+            member = _forum_member(cur, uid)
+            address = (member or {}).get("address") or ""
+            if not address.strip():
+                return jsonify({"error": "Укажите адрес в профиле"}), 400
+            _ensure_local_forum(cur, address)
+            forum = _find_forum_by_normalized_address(cur, address)
+            if not forum:
+                return jsonify({"error": "Форум не найден"}), 404
+        return jsonify(_row_to_dict(forum) if not isinstance(forum, dict) else forum)
     except Exception as e:
         print(f"[app/routes/public.py] {request.method} {request.path}: {e}")
         return jsonify({"error": "Ошибка сервера"}), 500
@@ -1343,31 +1537,10 @@ def api_user_subscriptions(user_id):
 
 @bp.route("/api/subscriptions/purchase", methods=["POST"])
 def api_purchase_subscription():
-    if rate_limited():
-        return jsonify({"error": "rate limit"}), 429
-    d = request.json or {}
-    user_id, auth_err = claimed_user_id(d.get("user_id"))
-    if auth_err:
-        return auth_err
-    subscription_id = d.get("subscription_id")
-    if not user_id or not subscription_id:
-        return jsonify({"error": "user_id and subscription_id required"}), 400
-    try:
-        with get_db() as cur:
-            cur.execute("SELECT * FROM coop_subscriptions WHERE id = %s AND is_active = TRUE", (subscription_id,))
-            sub = cur.fetchone()
-            if not sub:
-                return jsonify({"error": "Подписка не найдена"}), 404
-            duration = sub.get("duration_days", 30)
-            cur.execute(
-                """INSERT INTO coop_user_subscriptions (user_id, subscription_id, expires_at)
-                   VALUES (%s, %s, NOW() + INTERVAL '%s days') RETURNING *""",
-                (user_id, subscription_id, duration)
-            )
-            result = _row_to_dict(cur.fetchone())
-        return jsonify(result)
-    except Exception as e:
-        return jsonify({"error": "Ошибка покупки подписки"}), 500
+    # Used to grant any subscription (VIP included) for free to whoever asked.
+    # A subscription is bought like any other item — through an order — and
+    # becomes active when the admin completes that order.
+    return jsonify({"error": "Подписка оформляется через корзину"}), 410
 
 
 # ── Promo Code Validation ─────────────────────
@@ -1853,18 +2026,21 @@ def api_quick_order_submit():
 
             # Recalculate total server-side from actual DB prices to prevent client-side manipulation
             server_total = 0
+            if len(items_list) > 200:
+                return jsonify({"error": "Слишком много позиций в заказе"}), 400
+            rebuilt = []
             for it in items_list:
                 if not isinstance(it, dict):
                     return jsonify({"error": "Некорректный состав заказа"}), 400
-                price = _lookup_item_price(cur, it)
-                if price is None:
+                # Guests hold no subscriptions; the admin-issued code is the access check
+                line, why = _price_cart_item(cur, it, None, check_access=False)
+                if line is None:
+                    if why == "qty":
+                        return jsonify({"error": _CART_ERRORS["qty"]}), 400
                     return jsonify({"error": "Товар больше недоступен — обновите страницу"}), 409
-                try:
-                    qty = max(int(it.get("qty") or it.get("quantity") or 1), 0)
-                except (TypeError, ValueError):
-                    qty = 1
-                it["price"] = price
-                server_total += price * qty
+                rebuilt.append(line)
+                server_total += line["price"] * line["qty"]
+            items_list = rebuilt
             items_json = json.dumps(items_list, ensure_ascii=False)
             cur.execute(
                 """INSERT INTO coop_quick_orders (quick_code, guest_name, contact_type, contact_value, items, total, status)
@@ -1882,7 +2058,7 @@ def api_quick_order_submit():
                 contact_display = f"Телефон: {contact_value}" if contact_type == "phone" else f"Telegram: @{contact_value}"
                 email_admin_new_order(
                     created["id"], f"[Быстрый заказ] {guest_name}", contact_display,
-                    float(total), items_json
+                    float(server_total), items_json
                 )
             except Exception:
                 pass

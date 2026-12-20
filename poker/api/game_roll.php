@@ -54,6 +54,7 @@ try {
     // the table for three seconds between rolls only made a turn feel slow. The table is still
     // held when the move actually passes — see advance_game().
     $pdo->commit();
+    live_publish($roomId);
     json_response(['ok' => true, 'dice' => $dice, 'held' => $held, 'rolls_used' => $rollsUsed, 'combination' => $combo, 'luck' => $luck]);
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();

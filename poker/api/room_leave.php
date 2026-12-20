@@ -7,6 +7,8 @@ $data = input_json();
 verify_csrf($data['csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null));
 $roomId = (int)($data['room_id'] ?? 0);
 $pdo = db();
+// Ушёл, сдался или закрыл стол — остальным за столом сигнал (лишний не вредит)
+live_publish($roomId);
 
 try {
     $pdo->beginTransaction();

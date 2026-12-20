@@ -24,6 +24,9 @@ from .config import SECRET_KEY
 
 ADMIN_TOKEN_TTL = 3600  # 1 hour
 ADMIN_TOKEN_REFRESH = 1800  # refresh after 30 min
+# The sign-in time travels with every refresh: an admin session ends a day
+# after the RefSale sign-in it came from, however active the tab is.
+ADMIN_SESSION_MAX = 24 * 3600
 USER_TOKEN_TTL = 30 * 24 * 3600  # 30 days
 
 
@@ -59,12 +62,14 @@ def _bearer_token(fallback_header: str) -> str:
 # ADMIN TOKENS
 # ══════════════════════════════════════════════════
 def _create_admin_token(admin_info: dict) -> str:
+    now = int(time.time())
     return _encode({
         "typ": "admin",
         "iss": "refsale_sso",
         "id": admin_info.get("id", 0),
         "u": admin_info.get("username", "admin"),
-        "ts": int(time.time()),
+        "ts": now,
+        "auth": int(admin_info.get("auth") or now),
     })
 
 
@@ -76,6 +81,8 @@ def _verify_admin_token() -> bool:
     if not payload or payload.get("typ") != "admin" or payload.get("iss") != "refsale_sso":
         return False
     if time.time() - payload.get("ts", 0) > ADMIN_TOKEN_TTL:
+        return False
+    if time.time() - payload.get("auth", payload.get("ts", 0)) > ADMIN_SESSION_MAX:
         return False
     g.admin_payload = payload
     return True

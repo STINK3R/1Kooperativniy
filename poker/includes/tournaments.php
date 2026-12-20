@@ -1059,8 +1059,12 @@ function room_tournament_match(PDO $pdo, array $room, bool $lock = false): ?arra
 function tournament_mark_present(PDO $pdo, array $room, int $userId): void
 {
     if (empty($room['tournament_match_id']) || $room['status'] !== 'waiting') return;
-    $pdo->prepare('UPDATE tournament_matches SET p1_ready_at=COALESCE(p1_ready_at,NOW()) WHERE id=? AND room_id=? AND player1_id=?')->execute([(int)$room['tournament_match_id'], (int)$room['id'], $userId]);
-    $pdo->prepare('UPDATE tournament_matches SET p2_ready_at=COALESCE(p2_ready_at,NOW()) WHERE id=? AND room_id=? AND player2_id=?')->execute([(int)$room['tournament_match_id'], (int)$room['id'], $userId]);
+    $a = $pdo->prepare('UPDATE tournament_matches SET p1_ready_at=COALESCE(p1_ready_at,NOW()) WHERE id=? AND room_id=? AND player1_id=?');
+    $a->execute([(int)$room['tournament_match_id'], (int)$room['id'], $userId]);
+    $b = $pdo->prepare('UPDATE tournament_matches SET p2_ready_at=COALESCE(p2_ready_at,NOW()) WHERE id=? AND room_id=? AND player2_id=?');
+    $b->execute([(int)$room['tournament_match_id'], (int)$room['id'], $userId]);
+    // Пришёл к столу впервые — сопернику сразу видно «на месте»
+    if ($a->rowCount() + $b->rowCount() > 0) live_publish((int)$room['id']);
 }
 
 /**

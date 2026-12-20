@@ -20,7 +20,28 @@ RUN printf '%s\n' \
     'session.cookie_httponly = 1' \
     'session.cookie_samesite = Lax' \
     'session.use_strict_mode = 1' \
+    'opcache.enable = 1' \
+    'opcache.memory_consumption = 64' \
+    'opcache.interned_strings_buffer = 8' \
+    'opcache.max_accelerated_files = 4000' \
+    'opcache.validate_timestamps = 1' \
+    'opcache.revalidate_freq = 2' \
+    'realpath_cache_size = 1M' \
+    'realpath_cache_ttl = 300' \
     > /usr/local/etc/php/conf.d/zz-app.ini
+
+# The image's pool allows 5 PHP processes: with a few busy tables every
+# further request queued behind them. ~30-40 MB each, so 24 fit in 1 GB.
+RUN printf '%s\n' \
+    '[www]' \
+    'pm = dynamic' \
+    'pm.max_children = 24' \
+    'pm.start_servers = 4' \
+    'pm.min_spare_servers = 4' \
+    'pm.max_spare_servers = 10' \
+    'pm.max_requests = 1000' \
+    'request_terminate_timeout = 65s' \
+    > /usr/local/etc/php-fpm.d/zz-pool.conf
 
 WORKDIR /var/www/poker
 

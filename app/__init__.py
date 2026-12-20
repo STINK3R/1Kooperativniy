@@ -205,6 +205,8 @@ def create_app():
     app.register_blueprint(poker_admin_bp)
     from .routes.membership import bp as membership_bp
     app.register_blueprint(membership_bp)
+    from .routes.internal import bp as internal_bp
+    app.register_blueprint(internal_bp)
 
     _bootstrap_schema()
     return app

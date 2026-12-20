@@ -237,7 +237,7 @@ export default function ForumsPage() {
                 <p className="text-sm text-muted">Пока нет сообщений. Начните обсуждение!</p>
               </div>
             ) : posts.map(p => {
-              const isMe = user ? p.user_id === user.id : (guestNick && p.user_name === guestNick);
+              const isMe = user ? p.user_id === user.id : (guestNick && !p.user_id && (p.user_name === guestNick || p.user_name === `${guestNick.trim()} (гость)`));
               const initials = (p.user_name || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
               const timeStr = p.created_at ? new Date(p.created_at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
               return (

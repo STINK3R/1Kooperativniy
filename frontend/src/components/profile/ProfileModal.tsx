@@ -43,6 +43,7 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
   const [telegram, setTelegram] = useState(user.telegram_username || '');
   const [newPass, setNewPass] = useState('');
   const [newPass2, setNewPass2] = useState('');
+  const [currentPass, setCurrentPass] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [orders, setOrders] = useState<Order[]>([]);
@@ -85,6 +86,9 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
     }
   };
 
+  // Email and password recover the account: the server asks for the current password to change them
+  const needsCurrentPass = !!newPass || (!!email && email.trim().toLowerCase() !== (user.email || '').trim().toLowerCase());
+
   const handleSave = async () => {
     if (!user) return;
     if (!surname || !fname || !phone || !address) {
@@ -100,6 +104,7 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
     const updates: Record<string, string> = { full_name: fullName, phone, address, telegram_username: telegram };
     if (email) updates.email = email;
     if (newPass) updates.password = newPass;
+    if (needsCurrentPass && currentPass) updates.current_password = currentPass;
 
     const result = await updateUser(user.id, updates);
     setLoading(false);
@@ -234,6 +239,12 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
               <input type="password" value={newPass2} onChange={e => setNewPass2(e.target.value)} className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit]" />
             </div>
           </div>
+          {needsCurrentPass && (
+            <div className="mb-4">
+              <label className="block text-[13px] font-semibold text-text mb-1.5">Текущий пароль</label>
+              <input type="password" autoComplete="current-password" value={currentPass} onChange={e => setCurrentPass(e.target.value)} placeholder="Нужен для смены email или пароля" className="w-full px-3.5 py-2.5 border-[1.5px] border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:border-primary transition-all font-[inherit]" />
+            </div>
+          )}
 
           <button
             onClick={handleSave}
