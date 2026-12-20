@@ -488,7 +488,7 @@ def api_admin_update_vip_order(oid):
     payment_template_id = d.pop("payment_template_id", None)
     try:
         with get_db() as cur:
-            cur.execute("SELECT status FROM coop_vip_orders WHERE id = %s LIMIT 1", (oid,))
+            cur.execute("SELECT status FROM coop_vip_orders WHERE id = %s FOR UPDATE", (oid,))  # two saves at once must not both activate
             old_status = (cur.fetchone() or {}).get("status")
             _VIP_ORDER_COLS = {'status','comment','items','total','full_name','phone','address'}
             row = safe_update(cur, 'coop_vip_orders', _VIP_ORDER_COLS, d, 'id', oid)

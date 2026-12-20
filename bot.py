@@ -271,8 +271,17 @@ def fmt_order_items(raw_items) -> str:
 # ──────────────────────────────────────────────
 def find_user_by_tg(username: str) -> dict | None:
     """Account that named this Telegram username on the site — used only to link."""
-    safe = sanitize(username, 64)
-    rows = db_query("SELECT * FROM coop_users WHERE telegram_username = %s LIMIT 1", (safe,))
+    safe = sanitize(username, 64).lstrip("@")
+    if not safe:
+        return None
+    rows = db_query(
+        "SELECT * FROM coop_users WHERE LOWER(LTRIM(telegram_username, '@')) = LOWER(%s) ORDER BY id LIMIT 2",
+        (safe,),
+    ) or []
+    if len(rows) > 1:
+        # Two accounts named the same username: no guessing whose it is
+        logger.warning("Telegram username @%s is set on several accounts — not linking", safe)
+        return None
     return rows[0] if rows else None
 
 

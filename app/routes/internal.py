@@ -80,7 +80,7 @@ def _send_to_refsale(messages: list[dict]) -> int:
         headers={"Content-Type": "application/json", "X-Link-Timestamp": ts, "X-Link-Signature": sig},
     )
     try:
-        with urllib.request.urlopen(req, timeout=8) as r:
+        with urllib.request.urlopen(req, timeout=4) as r:
             return r.status
     except urllib.error.HTTPError as e:
         print(f"[internal push] RefSale answered {e.code}")

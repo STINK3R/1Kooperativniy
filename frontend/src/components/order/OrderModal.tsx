@@ -70,6 +70,8 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
   const [appliedPromo, setAppliedPromo] = useState<{ code: string; discount_amount: number } | null>(null);
 
   const cartTotal = total();
+  // The promo applies to the cooperative's goods: seller goods (id < 0) become separate seller orders
+  const coopTotal = items.reduce((sum, it) => (it.id < 0 && !it.subscription_id ? sum : sum + (it.price || 0) * it.qty), 0);
 
   const handleSubmit = async () => {
     if (submitting) return;
@@ -115,8 +117,8 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
     const result = await createOrder(order);
     setSubmitting(false);
 
-    if (!result) {
-      setError('Ошибка при оформлении. Попробуйте ещё раз.');
+    if ('error' in result) {
+      setError(result.error);
       return;
     }
 
@@ -278,8 +280,8 @@ function OrderModalContent({ user, setUser, items, total, clearCart, closeOrderM
                       setPromoError(result.error);
                     } else if (result.valid && result.discount_amount && result.code) {
                       const minOrder = result.min_order_amount || 0;
-                      if (minOrder > 0 && cartTotal < minOrder) {
-                        setPromoError(`Минимальная сумма заказа для промокода: ${minOrder} ₽ (текущая: ${cartTotal} ₽)`);
+                      if (minOrder > 0 && coopTotal < minOrder) {
+                        setPromoError(`Минимальная сумма товаров кооператива для промокода: ${minOrder} ₽ (сейчас: ${coopTotal} ₽)`);
                       } else {
                         setAppliedPromo({ code: result.code, discount_amount: result.discount_amount });
                         show(`Промокод применён: скидка ${result.discount_amount} ₽`, 'success');

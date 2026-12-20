@@ -38,7 +38,7 @@ KEY = hmac.new(SECRET.encode(), b"poker-live", hashlib.sha256).digest()
 HTTP_PORT = int(os.environ.get("LIVE_HTTP_PORT", "8090"))
 UDP_PORT = int(os.environ.get("LIVE_UDP_PORT", "8091"))
 MAX_CLIENTS = int(os.environ.get("LIVE_MAX_CLIENTS", "5000"))
-PER_USER = 8          # tabs of one player at once
+PER_USER = 3          # tabs of one player at once (the game closes hidden ones)
 PING_SECONDS = 20     # keeps proxies and mobile networks from closing an idle stream
 QUEUE_SIZE = 8        # a client this far behind just refetches once
 

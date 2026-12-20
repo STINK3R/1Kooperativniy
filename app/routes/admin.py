@@ -543,7 +543,7 @@ def api_update_order(oid):
         with get_db() as cur:
             old_status = None
             if new_status:
-                cur.execute("SELECT status, user_id FROM coop_orders WHERE id = %s LIMIT 1", (oid,))
+                cur.execute("SELECT status, user_id FROM coop_orders WHERE id = %s FOR UPDATE", (oid,))  # two saves at once must not both activate
                 old_row = cur.fetchone()
                 if old_row:
                     old_status = old_row.get("status")

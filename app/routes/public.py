@@ -510,15 +510,21 @@ def api_update_user(user_id):
         return jsonify({"error": "Нечего обновлять"}), 400
     try:
         with get_db() as cur:
-            cur.execute("SELECT email, password, telegram_username FROM coop_users WHERE id = %s LIMIT 1", (user_id,))
+            cur.execute("SELECT email, password, telegram_username, refsale_user_id FROM coop_users WHERE id = %s LIMIT 1", (user_id,))
             current = cur.fetchone() or {}
     except Exception:
         return jsonify({"error": "Ошибка обновления"}), 500
     if "email" in updates and updates["email"] == (current.get("email") or "").strip().lower():
         updates.pop("email")
-    # Email and password recover the account: changing them needs the current
-    # password, so a stolen session can't become a stolen account.
-    if ("password" in updates or "email" in updates) and current.get("password"):
+    # A member signs in through RefSale: the cooperative's own password is a
+    # random one nobody knows, and login and reset here are closed. So the
+    # password is changed in RefSale, and email here is only for order mail.
+    linked = current.get("refsale_user_id") is not None
+    if linked and "password" in updates:
+        return jsonify({"error": "Пароль меняется в профиле RefSale"}), 400
+    # Old accounts without RefSale: email and password recover the account, so
+    # changing them needs the current password.
+    if not linked and ("password" in updates or "email" in updates) and current.get("password"):
         if not verify_password((d.get("current_password") or "").strip(), current["password"]):
             return jsonify({"error": "Введите текущий пароль, чтобы сменить email или пароль", "need_current_password": True}), 403
     if "email" in updates:
@@ -535,6 +541,18 @@ def api_update_user(user_id):
     # to an account without one, so the member re-links from the new account.
     telegram_changed = "telegram_username" in updates and \
         updates["telegram_username"].lstrip("@").lower() != (current.get("telegram_username") or "").lstrip("@").lower()
+    if telegram_changed and updates["telegram_username"].lstrip("@"):
+        # The bot links a chat by this username: one username, one account
+        try:
+            with get_db() as cur:
+                cur.execute(
+                    "SELECT 1 FROM coop_users WHERE LOWER(LTRIM(telegram_username, '@')) = %s AND id <> %s LIMIT 1",
+                    (updates["telegram_username"].lstrip("@").lower(), user_id),
+                )
+                if cur.fetchone():
+                    return jsonify({"error": "Этот Telegram уже указан в другом аккаунте"}), 409
+        except Exception:
+            return jsonify({"error": "Ошибка обновления"}), 500
     if not updates:
         return jsonify({"error": "Нечего обновлять"}), 400
     password_changed = "password" in updates
@@ -713,7 +731,8 @@ def _price_cart_item(cur, item: dict, user_id, check_access: bool = True):
             return None, "unavailable"
         if not user_id:
             return None, "login"
-        cur.execute("SELECT id, name, price FROM coop_subscriptions WHERE id = %s AND is_active = TRUE LIMIT 1", (sub_id,))
+        # VIP plans are sold only through the VIP catalog (vip.py)
+        cur.execute("SELECT id, name, price FROM coop_subscriptions WHERE id = %s AND is_active = TRUE AND COALESCE(is_vip, FALSE) = FALSE LIMIT 1", (sub_id,))
         row = cur.fetchone()
         if not row or row.get("price") is None:
             return None, "unavailable"
@@ -740,6 +759,8 @@ def _price_cart_item(cur, item: dict, user_id, check_access: bool = True):
         return None, "unavailable"
     if iid < 0 and (row.get("approval_status") or "approved") != "approved":
         return None, "unavailable"
+    if iid < 0 and row.get("is_vip"):
+        return None, "unavailable"  # VIP-catalog goods, hidden from the regular catalog
     if check_access and iid > 0 and row.get("requires_subscription") and not _has_active_subscription(cur, user_id):
         return None, "subscription"
     line = {"id": iid, "name": row.get("name") or "Товар", "qty": qty, "price": float(row["price"])}
@@ -873,6 +894,7 @@ def api_create_order():
             # ── 2. Promo code (applies only to the cooperative slice) ─
             discount_amount = 0.0
             promo_id = None
+            promo_error = None
             if has_regular and promo_code_input and d.get("user_id"):
                 try:
                     cur.execute(
@@ -880,31 +902,44 @@ def api_create_order():
                         (promo_code_input,)
                     )
                     promo = cur.fetchone()
-                    if promo:
-                        valid = True
+                    if not promo:
+                        promo_error = "Промокод не найден или неактивен"
+                    elif promo.get("is_vip"):
+                        promo_error = "Этот промокод предназначен только для VIP"
+                    else:
                         if promo.get("expires_at"):
                             cur.execute("SELECT NOW() > %s AS expired", (promo["expires_at"],))
                             if cur.fetchone().get("expired"):
-                                valid = False
+                                promo_error = "Срок действия промокода истёк"
                         max_act = promo.get("max_activations")
                         cur_act = promo.get("current_activations", 0)
-                        if max_act is not None and cur_act >= max_act:
-                            valid = False
-                        # The minimum the promo page announces holds here too
+                        if not promo_error and max_act is not None and cur_act >= max_act:
+                            promo_error = "Промокод исчерпал лимит активаций"
+                        # The minimum the promo page announces holds here too,
+                        # on the cooperative's goods the discount applies to
                         min_order = float(promo.get("min_order_amount") or 0)
-                        if min_order > 0 and sum(_item_subtotal(it) for it in regular_items) < min_order:
-                            valid = False
-                        cur.execute(
-                            "SELECT id FROM coop_promo_usages WHERE promo_id = %s AND user_id = %s LIMIT 1",
-                            (promo["id"], d["user_id"])
-                        )
-                        if cur.fetchone():
-                            valid = False
-                        if valid:
+                        coop_subtotal = sum(_item_subtotal(it) for it in regular_items)
+                        if not promo_error and min_order > 0 and coop_subtotal < min_order:
+                            promo_error = f"Минимальная сумма товаров кооператива для промокода: {min_order:g} ₽ (сейчас: {coop_subtotal:g} ₽)"
+                        if not promo_error:
+                            cur.execute(
+                                "SELECT id FROM coop_promo_usages WHERE promo_id = %s AND user_id = %s LIMIT 1",
+                                (promo["id"], d["user_id"])
+                            )
+                            if cur.fetchone():
+                                promo_error = "Вы уже использовали этот промокод"
+                        if not promo_error:
                             discount_amount = float(promo["discount_amount"])
                             promo_id = promo["id"]
-                except Exception:
-                    pass
+                except Exception as e:
+                    print(f"[/api/orders] promo check failed: {e}")
+                    promo_error = "Не удалось проверить промокод, попробуйте ещё раз"
+            if promo_code_input and not has_regular:
+                promo_error = "Промокод действует только на товары кооператива"
+            # A code the buyer typed and saw applied must not vanish silently:
+            # the order is not placed, the buyer sees why and decides.
+            if promo_error:
+                return jsonify({"error": promo_error, "promo_error": True}), 400
 
             # ── 3. Compute totals from items (ignore frontend total to prevent mismatch) ─
             regular_subtotal = sum(_item_subtotal(it) for it in regular_items)
@@ -1188,6 +1223,15 @@ def api_modify_order(oid):
             new_items = rebuilt
             new_total = sum(float(it["price"]) * int(it["qty"]) for it in new_items)
             discount = float(o.get("discount_amount") or 0)
+            if discount > 0 and o.get("promo_code"):
+                # The promo's minimum holds after a change too, or a big order
+                # with a discount could be cut down to a cheap one.
+                cur.execute("SELECT min_order_amount FROM coop_promo_codes WHERE code = %s LIMIT 1", (o["promo_code"],))
+                prow = cur.fetchone() or {}
+                min_order = float(prow.get("min_order_amount") or 0)
+                goods = new_total - DEVELOPMENT_FEE
+                if min_order > 0 and goods < min_order:
+                    return jsonify({"error": f"Заказ с промокодом должен быть от {min_order:g} ₽ (без взноса на развитие). Сейчас: {goods:g} ₽"}), 400
             new_total = max(0.0, new_total - discount)
             cur.execute(
                 "UPDATE coop_orders SET items = %s, total = %s WHERE id = %s",

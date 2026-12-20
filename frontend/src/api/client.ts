@@ -165,11 +165,13 @@ export async function resetPassword(token: string, new_password: string): Promis
 }
 
 // ==================== ORDERS ====================
-export async function createOrder(order: Partial<Order>): Promise<Order | null> {
+export async function createOrder(order: Partial<Order>): Promise<Order | { error: string }> {
   try {
     return await _post('/api/orders', order);
-  } catch {
-    return null;
+  } catch (e) {
+    // The server says why (promo code, stock, subscription); a network failure gets the general text
+    const message = e instanceof Error && !(e instanceof TypeError) ? e.message : '';
+    return { error: message || 'Ошибка при оформлении. Попробуйте ещё раз.' };
   }
 }
 

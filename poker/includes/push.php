@@ -156,7 +156,7 @@ function push_post(string $url, string $body, string $secret): bool
         'method' => 'POST',
         'header' => "Content-Type: application/json\r\nX-Poker-Timestamp: $ts\r\nX-Poker-Signature: $sig\r\n",
         'content' => $body,
-        'timeout' => 4,
+        'timeout' => 10, // дольше, чем кооператив ждёт RefSale (4 с): иначе пачку отправили бы дважды
         'ignore_errors' => true,
     ]]);
     $response = @file_get_contents($url, false, $ctx);

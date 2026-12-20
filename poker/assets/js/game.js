@@ -1697,7 +1697,7 @@
   function pokeChat() { if (typeof stopChatPolling?.now === 'function') stopChatPolling.now(); else loadChat(); }
   function liveConnect(token) {
     liveToken = token || liveToken;
-    if (!('EventSource' in window) || !liveToken || liveSource || resultShown) return;
+    if (!('EventSource' in window) || !liveToken || liveSource || resultShown || document.hidden) return;
     window.clearTimeout(liveRetryTimer);
     const source = new EventSource(base + '/live?t=' + encodeURIComponent(liveToken));
     liveSource = source;
@@ -1730,6 +1730,14 @@
     liveOk = false;
   }
   window.addEventListener('pagehide', stopLive);
+  // Скрытая вкладка не держит поток: через минуту он закрывается (стол в фоне и так
+  // опрашивается редко), при возвращении на вкладку — открывается снова
+  let liveHideTimer = 0;
+  document.addEventListener('visibilitychange', () => {
+    window.clearTimeout(liveHideTimer);
+    if (document.hidden) liveHideTimer = window.setTimeout(stopLive, 60000);
+    else liveConnect();
+  });
   function statePollDelay() {
     if (!liveOk || !lastState) return FAST_POLL_MS;
     const room = lastState.room || {};
