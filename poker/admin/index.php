@@ -366,7 +366,7 @@ render_legacy_header('Админ-панель');
     <article><span>Паков ждут</span><b><?= $heroStats['packs_waiting'] ?></b></article>
     <article><span>Партий на карты</span><b><?= $heroStats['games'] ?></b></article>
     <article><span>Ставок сейчас</span><b><?= $heroStats['stakes_active'] ?></b></article>
-    <article><span>Сгорело дублей</span><b><?= $heroStats['burned'] ?></b></article>
+    <article><span>Повторов не добавлено</span><b><?= $heroStats['burned'] ?></b></article>
     <article><span>Полных коллекций</span><b><?= $heroStats['collectors'] ?></b></article>
 </div>
 

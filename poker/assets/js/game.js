@@ -1286,7 +1286,7 @@
     const other = (hero.others || [])[0];
     let line = '';
     if (mine.status === 'won') {
-      line = other?.card ? (other.burned ? `Вы выиграли «${other.card.name}», но такая карта у вас уже была — дубль сгорел. Ваша карта осталась с вами.` : `Карта «${other.card.name}» теперь ваша, а ваша карта осталась с вами.`) : 'Ваша карта осталась с вами.';
+      line = other?.card ? (other.burned ? `Вы выиграли «${other.card.name}», но такая карта у вас уже есть, повтор не добавляется. Ваша карта осталась с вами.` : `Карта «${other.card.name}» теперь ваша, а ваша карта осталась с вами.`) : 'Ваша карта осталась с вами.';
     } else if (mine.status === 'lost') {
       line = `Карта «${mine.card.name}» ушла сопернику.`;
     } else if (mine.status === 'returned') {

@@ -19,7 +19,7 @@
       + `<span class="hc-combo">${esc(comboName)}</span></${close}>`;
   };
 
-  const back = rarity => `<span class="hc-back hc-${esc(rarity)}" title="Карта соперника скрыта до конца партии">?</span>`;
+  const back = rarity => `<span class="hc-back hc-${esc(rarity)}" title="Карта соперника скрыта до конца партии"></span>`;
 
   const request = async (url, options = {}) => {
     const response = await fetch(base + url, {
@@ -538,7 +538,6 @@
         }
       },
       fresh: () => { tone(988, 1319, .18, .04, 'sine'); tone(1319, 1760, .2, .03, 'sine', .07); },
-      burn: () => { noise(1, .06, 0, 700, 300, .6); noise(.6, .03, .1, 3000, 1500, .6); },
       thud: () => { tone(140, 45, .45, .2, 'sine', 0, false); noise(.14, .1, 0, 400, 200, .8); [988, 1319].forEach((f, i) => tone(f, f, .14, .028, 'square', .06 + i * .06)); },
       clash: () => { noise(.4, .14, 0, 3200, 800, .7); tone(200, 60, .5, .14, 'sine', 0, false); tone(1200, 500, .3, .04, 'triangle', .02); },
       luck: () => [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, f * 1.01, .4, .045, 'sine', i * .065)),
@@ -597,8 +596,8 @@
   const flipCard = (card, opts = {}) => `<div class="pk-card ${opts.flipped ? 'is-flipped' : ''} ${esc(opts.className || '')}" data-rarity="${esc(card.rarity)}">
       <div class="pk-shadow" aria-hidden="true"></div>
       <div class="pk-tilt"><div class="pk-inner">
-        <div class="pk-face pk-back"><span class="pk-back-glow"></span><span class="pk-mark">R</span><span class="pk-back-rarity">${esc(card.rarity_name || '')}</span></div>
-        <div class="pk-face pk-front">${html(card, {comboName: opts.comboName})}<span class="pk-holo"></span><span class="pk-glare"></span><span class="pk-burn"></span></div>
+        <div class="pk-face pk-back"><span class="pk-back-glow"></span><span class="pk-back-rarity">${esc(card.rarity_name || '')}</span></div>
+        <div class="pk-face pk-front">${html(card, {comboName: opts.comboName})}<span class="pk-holo"></span><span class="pk-glare"></span></div>
       </div></div>
       <em class="pk-stamp" hidden></em></div>`;
   const stamp = (cardEl, text, tone = 'new') => {
@@ -608,9 +607,9 @@
     s.className = `pk-stamp is-${tone}`;
     s.hidden = false;
     fx.anim(s, [
-      {transform: 'translate(-50%,-50%) scale(1.22) rotate(-11deg)', opacity: 0, filter: 'blur(3px)'},
-      {transform: 'translate(-50%,-50%) scale(1) rotate(-8deg)', opacity: 1, filter: 'blur(0)'},
-    ], {duration: 750, easing: EASE_OUT});
+      {transform: 'translate(-50%,-10%) scale(.94)', opacity: 0},
+      {transform: 'translate(-50%,-50%) scale(1)', opacity: 1},
+    ], {duration: 700, easing: EASE_OUT, fill: 'none'});
   };
 
   /** Удар света в момент, когда лицо карты повернулось к игроку. Сила — по редкости. */
@@ -691,19 +690,33 @@
     holo(cardEl);
   };
 
-  /** Дубль сгорает: огненная кромка медленно идёт снизу вверх, угольки, карта гаснет. */
-  const burn = async (cardEl, quick = false) => {
-    cardEl.classList.toggle('is-quick-burn', quick);
-    cardEl.classList.add('is-burning');
-    fx.sound.burn();
-    const r = cardEl.getBoundingClientRect();
-    const steps = quick ? 8 : 14;
-    for (let i = 0; i < steps; i++) fx.wait(i * 110).then(() => {
-      const y = r.bottom - (r.height * i / steps);
-      fx.burst(r.left + fx.rand(.1, .9) * r.width, y, {count: 5, colors: ['#ffb23e', '#ff6a2b', '#ffd66e'], kind: 'glow', angle: -Math.PI / 2, cone: 1.1, speed: [30, 110], gravity: -50, size: [2, 4], life: [.9, 1.6]});
-    });
-    await fx.wait(quick ? 950 : 1650);
-    cardEl.classList.add('is-burned');
+  /**
+   * Дубль: из-под карты веером выходит точно такая же, задерживается, чтобы её заметили,
+   * и складывается обратно — две стали одной. Потом карта приглушается вместе с пометкой.
+   */
+  const merge = async (cardEl, quick = false) => {
+    const face = cardEl.querySelector('.pk-front .hc'), tilt = cardEl.querySelector('.pk-tilt');
+    if (!quick && !fx.reduce() && face && tilt) {
+      const twin = document.createElement('div');
+      twin.className = 'pk-twin';
+      twin.setAttribute('aria-hidden', 'true');
+      twin.appendChild(face.cloneNode(true));
+      cardEl.insertBefore(twin, tilt);
+      fx.sound.flip();
+      const away = 'translate(15%, -1%) rotate(7deg)', aside = 'translate(-9%, 0) rotate(-3.5deg)';
+      const o = {duration: 850, easing: EASE_IN_OUT};
+      fx.anim(tilt, [{transform: 'none'}, {transform: aside}], o);
+      await fx.anim(twin, [{transform: 'none', opacity: 0}, {transform: 'translate(4%, 0) rotate(2deg)', opacity: 1, offset: .25}, {transform: away, opacity: 1}], o).finished;
+      await fx.wait(650);
+      const back = {duration: 800, easing: EASE_IN_OUT};
+      fx.anim(twin, [{transform: away}, {transform: 'none'}], back);
+      await fx.anim(tilt, [{transform: aside}, {transform: 'none'}], back).finished;
+      tilt.getAnimations().forEach(a => a.cancel());
+      twin.remove();
+    }
+    cardEl.classList.add('is-dup');
+    stamp(cardEl, 'Уже есть', 'dup');
+    await fx.wait(quick ? 700 : 1500);
   };
 
   /**
@@ -1049,7 +1062,7 @@
 
   /**
    * Итог партии на карту: карта соперника открывается, затем победа
-   * (карта «ваша», конфетти), дубль сгорает, поражение (своя карта уходит)
+   * (карта «ваша», конфетти), дубль складывается с имеющейся, поражение (своя карта уходит)
    * или ничья (обе возвращаются).
    */
   const result = async ({status, burned, mineEl, otherEl}) => {
@@ -1067,8 +1080,7 @@
     if (status === 'won') {
       mineEl?.classList.add('is-won-card');
       if (otherEl && burned) {
-        stamp(otherEl, 'Дубль', 'dup');
-        await burn(otherEl);
+        await merge(otherEl);
       } else if (otherEl) {
         stamp(otherEl, 'Ваша!', 'win');
         const [x, y] = fx.center(otherEl);
@@ -1134,7 +1146,8 @@
       s.rz = Math.sin(clock * .62) * 1.4 * idle + Math.sin(phase) * shaking * 1.5;
       s.x = Math.sin(phase * .73 + 1) * shaking * .014;
       s.y = Math.sin(clock * 1.25) * .035 * idle + Math.cos(phase * .9) * shaking * .008;
-      box.draw();
+      // Браузер отобрал видеокарту посреди сцены: показываем пак на CSS и гасим его вместе со сценой
+      if (box.lost) { host.classList.remove('has-3d'); host.style.opacity = String(s.alpha); } else box.draw();
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
@@ -1183,7 +1196,7 @@
         const deck = document.createElement('div');
         deck.className = 'pk-deck';
         deck.setAttribute('aria-hidden', 'true');
-        deck.innerHTML = Array.from({length: Math.min(count, 6)}, (_, i) => `<div class="pk-face pk-back" style="--n:${i}"><span class="pk-back-glow"></span><span class="pk-mark">R</span></div>`).join('');
+        deck.innerHTML = Array.from({length: Math.min(count, 6)}, (_, i) => `<div class="pk-face pk-back" style="--n:${i}"></div>`).join('');
         deck.style.setProperty('--tease', color);
         host.insertBefore(deck, box.front);
         const [x, y] = mouth();
@@ -1295,7 +1308,7 @@
     };
     const setCaption = card => {
       if (!card) { caption.classList.remove('is-shown'); return; }
-      const fate = card.is_new ? '<em class="is-new">Новая карта в коллекции</em>' : '<em class="is-dup">Уже есть в коллекции — дубль сгорает</em>';
+      const fate = card.is_new ? '<em class="is-new">Новая карта в коллекции</em>' : '<em class="is-dup">Уже есть в коллекции</em>';
       caption.innerHTML = `<span><i style="background:${RARITY_COLOR[card.rarity] || '#fff'}"></i><b>${esc(card.rarity_name || '')}</b> · ${esc(card.name)}</span>${fate}`;
       caption.classList.add('is-shown');
     };
@@ -1555,7 +1568,7 @@
     const info = spot.querySelector('.pk-info');
     const unopened = () => els.filter(el => !el.classList.contains('is-flipped') && !el.classList.contains('is-spot-src'));
 
-    const fateText = card => card.is_new ? 'Новая карта — уже в вашей коллекции' : 'Такая карта уже есть — дубль сгорит';
+    const fateText = card => card.is_new ? 'Новая карта — уже в вашей коллекции' : 'Такая карта у вас уже есть';
     /** Описание карты: место под него занято заранее, потом оно появляется построчно. Выбор игрока: next | rest. */
     const fillInfo = (card, number) => {
       const left = unopened().length;
@@ -1676,16 +1689,14 @@
         fx.burst(cx, cy, {count: 14, colors: ['#3ce0a0', '#ffffff'], kind: 'glow', speed: [40, 160], gravity: -30, size: [4, 8], life: [1, 1.6]});
         await fx.wait(900);
       } else {
-        stamp(bigEl, 'Дубль', 'dup');
-        await fx.wait(150);
-        await burn(bigEl);
+        await merge(bigEl);
       }
       stopRays?.();
       if (banner) fx.anim(banner, [{opacity: 1}, {opacity: 0}], {duration: 400}).finished.then(() => banner.remove());
       // Обратно в ряд: та же траектория, маленькая карта уже открыта и помечена
       root.classList.remove('is-spotlight', 'is-legend-spot');
       el.querySelector('.pk-stamp').replaceWith(bigEl.querySelector('.pk-stamp').cloneNode(true));
-      if (!card.is_new) el.classList.add('is-burned');
+      if (!card.is_new) el.classList.add('is-dup');
       const back = el.getBoundingClientRect();
       const now = place.getBoundingClientRect();
       await fx.anim(bigEl, [{transform: 'none', opacity: 1}, {transform: `translate(${(back.left + back.width / 2) - (now.left + now.width / 2)}px, ${(back.top + back.height / 2) - (now.top + now.height / 2)}px) scale(${back.width / now.width})`, opacity: 1}], {duration: 900, easing: EASE_IN_OUT, fill: 'forwards'}).finished;
@@ -1705,7 +1716,7 @@
         const card = cards[els.indexOf(el)];
         await fx.wait(250);
         if (card.is_new) { stamp(el, 'Новая', 'new'); fx.sound.fresh(); }
-        else { stamp(el, 'Дубль', 'dup'); await fx.wait(150); await burn(el, true); }
+        else await merge(el, true);
       }));
     };
 
@@ -1758,7 +1769,7 @@
     closeBtn.addEventListener('click', done);
   };
 
-  window.PokerCards = {html, back, pick, request, fx, flipCard, flip, stamp, burn, stake, duel, luck, luckStart, result, celebrate, openPack, holo, walkout};
+  window.PokerCards = {html, back, pick, request, fx, flipCard, flip, stamp, merge, stake, duel, luck, luckStart, result, celebrate, openPack, holo, walkout};
 
   document.addEventListener('DOMContentLoaded', () => {
     // Готовый пак в карточке — тот же объёмный, что и при открытии

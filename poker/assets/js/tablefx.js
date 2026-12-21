@@ -58,12 +58,12 @@ window.TableFx = (() => {
 
   function buildCube(die) {
     const size = die.offsetWidth;
-    // Настоящий 3D-рендер (dice3d.js): кость уже нарисована своим холстом, крутим его
+    // Готовые картинки кости (dice3d.js): катим их. Набор не загрузился — кубик на CSS
     const real = window.Dice3D?.of(die);
-    if (real && window.Dice3D.fit(real)) {
-      real.busy = true;
+    if (real) {
+      window.Dice3D.start(real);
       die.classList.add('is-cubed');
-      return {die, real, cube: real.canvas, shadow: real.ground, size};
+      return {die, real, cube: real.el, shadow: real.ground, size};
     }
     // Фон кости зависит от скина: берём готовый, пока кость не стала прозрачной
     const wasEmpty = die.dataset.value === '0';
@@ -124,6 +124,7 @@ window.TableFx = (() => {
       return Object.assign(c, {
         gx: (cx - x) * .5, orbit: a, spin: rand(4.2, 5.4), rx: show[0], ry: show[1], rz: 0,
         wx: rand(430, 640) * (Math.random() < .5 ? -1 : 1), wy: rand(430, 640) * (Math.random() < .5 ? -1 : 1), wz: rand(-70, 70),
+        axis: k % 2 ? 'y' : 'x', side: clamp(Number(die.dataset.value) || 1, 1, 6), turn: 0, w: rand(470, 620),
         x: 0, y: 0, h: 0, delay: k * .05 + rand(0, .035), hits: 0, rest: false,
       });
     });
@@ -134,7 +135,7 @@ window.TableFx = (() => {
     const paint = it => {
       const s = it.size;
       const lift = `translate3d(${it.x.toFixed(2)}px,${(it.y - it.h * s * .26).toFixed(2)}px,0) scale(${(1 + it.h * .17).toFixed(4)})`;
-      it.cube.style.transform = it.real ? lift : `${lift} perspective(${s * 8}px) translateZ(${-s / 2}px) rotateZ(${it.rz.toFixed(2)}deg) rotateX(${it.rx.toFixed(2)}deg) rotateY(${it.ry.toFixed(2)}deg)`;
+      it.cube.style.transform = it.real ? `${lift} rotate(${it.rz.toFixed(2)}deg)` : `${lift} perspective(${s * 8}px) translateZ(${-s / 2}px) rotateZ(${it.rz.toFixed(2)}deg) rotateX(${it.rx.toFixed(2)}deg) rotateY(${it.ry.toFixed(2)}deg)`;
       it.shadow.style.transform = `translate3d(${(it.x + it.h * s * .1).toFixed(2)}px,${(it.y + it.h * s * .3).toFixed(2)}px,0) scale(${(1 + it.h * .24).toFixed(3)})`;
       it.shadow.style.opacity = ((it.real ? 1 : .95) - Math.min(.5, it.h * .42)).toFixed(3);
       if (it.real) return;
@@ -175,6 +176,12 @@ window.TableFx = (() => {
           it.h = up * (H0 + Math.sin(it.orbit * 1.7) * .12);
           const w = .25 + .75 * up;
           it.rx += it.wx * w * dt; it.ry += it.wy * w * dt; it.rz += it.wz * w * dt;
+          if (it.real) {
+            // Кость уводит от себя верхнюю грань; четверть оборота — следующая сторона
+            it.turn += it.w * w * dt;
+            while (it.turn >= 90) { it.turn -= 90; it.side = window.Dice3D.BEFORE[it.axis][it.side]; }
+            window.Dice3D.pose(it.real, it.axis, it.side, it.turn, clamp(1 - t / .14, 0, 1));
+          }
           moving = true;
         } else {
           if (!it.from) {
@@ -183,11 +190,24 @@ window.TableFx = (() => {
             it.dx = settleDelta(it.rx, show[0], it.wx, T3);
             it.dy = settleDelta(it.ry, show[1], it.wy, T3);
             it.dz = Math.round(it.rz / 360) * 360 - it.rz;
+            if (it.real) {
+              it.roll = it.turn;
+              while (it.roll < it.w * T3 / 2.6) it.roll += 90;
+              it.facing = false;
+            }
           }
           const f = it.from, q = Math.min(local, T3);
           it.rx = hermite(f.rx, it.dx, it.wx, T3, q);
           it.ry = hermite(f.ry, it.dy, it.wy, T3, q);
           it.rz = hermite(f.rz, it.dz, it.wz, T3, q);
+          if (it.real) {
+            // Осталось докатиться left градусов: грань считаем назад от выпавшей
+            const left = Math.max(0, hermite(it.roll, -it.roll, -it.w, T3, q));
+            let side = it.value;
+            for (let n = Math.floor(left / 90); n > 0; n--) side = window.Dice3D.BEFORE[it.axis][side];
+            if (!it.facing) { it.facing = true; window.Dice3D.showFace(it.real, it.value); }
+            window.Dice3D.pose(it.real, it.axis, side, left % 90, clamp((9 - left) / 7, 0, 1));
+          }
           const p = 1 - Math.pow(1 - clamp(q / (T2 * .96), 0, 1), 2.4);
           it.x = f.x * (1 - p); it.y = f.y * (1 - p);
           it.h = Math.max(0, fall(q) + (f.h - H0) * Math.max(0, 1 - q / T1));
@@ -197,8 +217,6 @@ window.TableFx = (() => {
         }
         paint(it);
       });
-      const real = items.filter(it => it.real);
-      if (real.length) window.Dice3D.draw(real.map(it => ({item: it.real, rx: it.rx, ry: it.ry, rz: it.rz})));
       if (landing) landing.t += dt;
       if (moving) raf = requestAnimationFrame(frame);
       else { raf = 0; finishLand(); }
@@ -210,9 +228,8 @@ window.TableFx = (() => {
       items.forEach(it => {
         it.die.classList.remove('is-cubed');
         if (it.real) {
-          it.real.busy = false;
           it.cube.style.transform = it.shadow.style.transform = it.shadow.style.opacity = '';
-          window.Dice3D.refresh([it.real]);
+          window.Dice3D.stop(it.real);
           return;
         }
         const a = fade ? it.wrap.animate([{opacity: 1}, {opacity: 0}], {duration: fade, easing: 'ease-out', fill: 'forwards'}) : null;

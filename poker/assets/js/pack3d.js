@@ -396,7 +396,13 @@ void main() {
       quality(dpr) { dprMax = dpr; },
       destroy() { front.remove(); rear.remove(); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
     };
-    fit();
+    if (fit()) {
+      // Бывает, что WebGL «есть», но ничего не рисует: проверяем середину пака, иначе остаётся пак на CSS
+      draw();
+      const px = new Uint8Array(4);
+      gl.readPixels(front.width >> 1, Math.round((1 - view[1] / view[2]) * front.height / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      if (lost || gl.isContextLost() || px[3] < 200) { api.destroy(); return null; }
+    }
     return api;
   }
 

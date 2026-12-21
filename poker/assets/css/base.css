@@ -102,7 +102,7 @@
 .dice-skin-preview.material-magma i{background:radial-gradient(circle at 30% 20%,#ffb13c 0 4%,transparent 5%),linear-gradient(145deg,#522113,var(--die-face) 52%,#120302)}
 .dice-skin-preview.material-galaxy i{background:radial-gradient(circle at 25% 22%,#fff 0 1px,transparent 2px),radial-gradient(circle at 74% 62%,#92b8ff 0 1px,transparent 2px),radial-gradient(circle at 52% 35%,#f0a4ff 0 1.5px,transparent 2.5px),linear-gradient(145deg,#25154e,var(--die-face) 52%,#050413)}
 .dice-skin-preview i.has-3d{border:0;background:none!important;box-shadow:none!important}.dice-skin-preview i.has-3d:before{display:none}
-.gt-die-3d{position:absolute;left:-45%;top:-45%;width:190%;height:190%;pointer-events:none}
+.gt-die-3d{position:absolute;left:-45%;top:-45%;width:190%;height:190%;pointer-events:none}.gt-die-rest,.gt-die-roll{position:absolute;inset:0;background-repeat:no-repeat}.gt-die-rest{background-size:400% 200%}.gt-die-roll{background-size:1400% 1200%;opacity:0}.dice-skin-preview i:not(.has-3d)>.gt-die-3d{display:none}
 .dice-skin-preview .gt-die-ground{display:none}
 .dice-skin-preview.large{width:126px;height:93px;transform:scale(1.17)}
 

@@ -131,10 +131,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   aspect-ratio: 3 / 4.2;
   border-radius: 9px;
   overflow: hidden; /* блик легендарной не выходит за края рубашки */
-  background:
-    radial-gradient(circle at 50% 50%, transparent 26%, rgba(3,20,15,.6) 100%),
-    repeating-conic-gradient(from -1.6deg at 50% 50%, rgba(240,194,90,.26) 0 2.2deg, transparent 3deg 8.4deg, rgba(240,194,90,.12) 9deg 10.4deg, transparent 11deg 15deg),
-    radial-gradient(circle at 50% 50%, #1c7f5b, #0c4b36 48%, #04211a);
+  background: #0c4b36 url("../img/card-back.webp") center / 100% 100%;
   box-shadow: inset 0 0 0 2px var(--hc-frame, #8c9690), 0 6px 14px rgba(0,0,0,.4);
   color: var(--hc-frame, #8c9690);
   font-size: 10px;
@@ -488,7 +485,6 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 }
 
 /* ═════════════ Анимации карт: пак, ставка, дуэль, удача, итог ═════════════ */
-@property --burn { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
 
 .fx-layer { position: fixed; inset: 0; z-index: 140; pointer-events: none; overflow: hidden; }
 .fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -722,8 +718,8 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 @keyframes pkBeam { 0% { opacity: 0; transform: translateZ(2px) scaleY(.1); } 15% { opacity: .55; } 100% { opacity: 1; transform: translateZ(2px) scaleY(1) scaleX(1.25); } }
 .pk-pack.is-teasing .pk-pack-glow { animation: pkGlowUp var(--tease-ms) cubic-bezier(.5,0,.75,.4) forwards; }
 /* Стоп-кадр: мягкий подсвет вместо вспышки — без мигания */
-.pk-pack, .pk-card, .fx-luck .hc { transition: filter .35s cubic-bezier(0.23, 1, 0.32, 1); }
-.pk-pack.is-hitstop, .pk-card.is-hitstop, .fx-luck .hc.is-hitstop { filter: brightness(1.18) saturate(1.1); }
+.pk-pack, .fx-luck .hc { transition: filter .35s cubic-bezier(0.23, 1, 0.32, 1); }
+.pk-pack.is-hitstop, .fx-luck .hc.is-hitstop { filter: brightness(1.18) saturate(1.1); }
 @keyframes pkGlowUp { to { opacity: 1; scale: 1.4; } }
 
 .pk-row { position: relative; z-index: 2; gap: 14px; }
@@ -739,7 +735,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .cc-reveal > .fx-rays { z-index: 5; }
 .pk-card { --hc-w: 150px; --mx: 50%; --my: 50%; container-type: inline-size; position: relative; width: var(--hc-w); aspect-ratio: 3 / 4.2; cursor: pointer; touch-action: none; outline: none; }
 .pk-card.is-flipped { cursor: default; }
-.pk-card:focus-visible .pk-back { box-shadow: inset 0 0 0 3px #ffe08a, 0 0 0 3px #ffe08a; }
+.pk-card:focus-visible .pk-tilt { outline: 3px solid #ffe08a; outline-offset: 3px; border-radius: 14px; }
 .pk-shadow { position: absolute; left: 10%; right: 10%; bottom: -12px; height: 24px; border-radius: 50%; background: radial-gradient(ellipse, rgba(0,0,0,.75), transparent 70%); filter: blur(4px); opacity: .55; pointer-events: none; }
 .pk-tilt { position: absolute; inset: 0; transform-style: preserve-3d; transition: translate .5s cubic-bezier(0.23, 1, 0.32, 1); will-change: transform; }
 .pk-inner { position: absolute; inset: 0; transform-style: preserve-3d; }
@@ -747,43 +743,27 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 14px; }
 .pk-front { transform: rotateY(180deg); overflow: hidden; }
 .pk-front .hc { --hc-w: 100%; width: 100%; }
-.pk-back {
-  --pk-c: #8c9690;
-  display: grid; place-items: center; align-content: center; gap: 10px;
-  overflow: hidden;
-  background:
-    repeating-linear-gradient(60deg, rgba(255,255,255,.05) 0 1px, transparent 1px 12px),
-    repeating-linear-gradient(-60deg, rgba(255,255,255,.05) 0 1px, transparent 1px 12px),
-    linear-gradient(160deg, #1d3a2e, #0a1511);
-  box-shadow: inset 0 0 0 3px var(--pk-c), inset 0 0 0 7px rgba(0,0,0,.3), inset 0 0 0 8px color-mix(in srgb, var(--pk-c) 35%, transparent), 0 12px 28px rgba(0,0,0,.55);
-  color: var(--pk-c);
-}
-.pk-back::after { content: ""; position: absolute; inset: -40%; background: linear-gradient(115deg, transparent 42%, rgba(255,255,255,.16) 50%, transparent 58%); animation: hcShine 4.2s ease-in-out infinite; }
-.pk-back-glow { position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--pk-c) 45%, transparent), transparent 62%); opacity: .5; }
+/* Рубашка — одна готовая картинка: ничего не пересчитывается и не мигает ни в покое, ни в движении.
+   Цвет редкости — рамка (::before), набор силы — отдельный слой, который плавно проявляется. */
+.pk-back { --pk-c: #8c9690; background: #0c4b36 url("../img/card-back.webp") center / 100% 100%; box-shadow: 0 14px 30px rgba(0,0,0,.5); color: var(--pk-c); }
+.pk-back::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px var(--pk-c); }
+.pk-back .pk-mark { display: none; }
+.pk-back-glow { position: absolute; inset: 0; border-radius: inherit; opacity: 0; box-shadow: inset 0 0 0 3px var(--pk-c), 0 0 26px var(--pk-c), 0 0 64px color-mix(in srgb, var(--pk-c) 55%, transparent); transition: opacity .9s cubic-bezier(.4,0,.2,1); }
+.pk-card.is-charging .pk-back-glow { opacity: 1; }
 .pk-mark {
   position: relative; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%;
   font-size: 28px; font-weight: 900; font-style: normal;
   background: color-mix(in srgb, var(--pk-c, #ffd66e) 18%, transparent); box-shadow: inset 0 0 0 2px var(--pk-c, currentColor);
 }
-.pk-card .pk-back { gap: 6.5cqw; }
 .pk-card .pk-mark { width: 36cqw; height: 36cqw; font-size: 18.5cqw; }
-.pk-back-rarity { position: relative; font-size: 11px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
+.pk-back-rarity { position: absolute; left: 0; right: 0; bottom: 9%; text-align: center; text-shadow: 0 1px 4px #03130e; font-size: 11px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
 .pk-card[data-rarity="rare"] .pk-back { --pk-c: #5aa8ff; }
 .pk-card[data-rarity="epic"] .pk-back { --pk-c: #b68cff; }
 .pk-card[data-rarity="legendary"] .pk-back { --pk-c: #ffd66e; }
-.pk-card[data-rarity="rare"] .pk-back-glow { animation: pkBackGlow 2.2s ease-in-out infinite; }
-.pk-card[data-rarity="epic"] .pk-back-glow { animation: pkBackGlow 1.5s ease-in-out infinite; }
-.pk-card[data-rarity="legendary"] .pk-back-glow { animation: pkBackGlow 1s ease-in-out infinite; }
-.pk-card[data-rarity="epic"]:not(.is-flipped) .pk-tilt { filter: drop-shadow(0 0 14px rgba(182,140,255,.45)); }
-.pk-card[data-rarity="legendary"]:not(.is-flipped) .pk-tilt { filter: drop-shadow(0 0 20px rgba(255,214,110,.6)); }
-@keyframes pkBackGlow { 50% { opacity: 1; scale: 1.15; } }
 .pk-card.is-ready:hover .pk-tilt, .pk-card.is-ready:focus-visible .pk-tilt { translate: 0 -8px; }
-.pk-back-glow { transition: opacity .6s ease, scale .8s cubic-bezier(0.23, 1, 0.32, 1); }
-.pk-card.is-charging .pk-back-glow { opacity: 1; scale: 1.35; animation: none; }
-.pk-card.is-charging .pk-back { box-shadow: inset 0 0 0 3px var(--pk-c), inset 0 0 0 7px rgba(0,0,0,.3), 0 0 30px var(--pk-c), 0 0 70px color-mix(in srgb, var(--pk-c) 50%, transparent); transition: box-shadow .8s ease; }
 
 /* Голограмма и блик на открытой карте */
-.pk-holo, .pk-glare, .pk-burn { position: absolute; inset: 0; border-radius: 14px; pointer-events: none; }
+.pk-holo, .pk-glare { position: absolute; inset: 0; border-radius: 14px; pointer-events: none; }
 .pk-holo {
   opacity: 0;
   background:
@@ -804,33 +784,29 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-card.is-tilting[data-rarity="common"] .pk-holo { opacity: .1; }
 .pk-card.is-tilting { z-index: 2; }
 
-/* Дубль: огненная кромка проходит снизу вверх */
-.pk-burn { opacity: 0; background: linear-gradient(to top, rgba(14,7,3,.45) calc(var(--burn) - 7%), #ff6a2b calc(var(--burn) - 2%), #ffd66e var(--burn), rgba(255,214,110,.3) calc(var(--burn) + 3%), transparent calc(var(--burn) + 8%)); }
-.pk-card.is-burning .pk-burn { opacity: 1; animation: pkBurnUp 1.6s cubic-bezier(.45,0,.55,1) forwards; }
-.pk-card.is-quick-burn.is-burning .pk-burn { animation-duration: .9s; }
-@keyframes pkBurnUp { from { --burn: -8%; } to { --burn: 115%; } }
-.pk-card.is-burned .pk-burn { animation: none; opacity: 1; background: rgba(14,7,3,.45); }
-/* Карта сереет постепенно, в такт огненной кромке, и приходит ровно в то же
-   состояние, что и после сгорания — без второго скачка в конце */
-.pk-card.is-burning .pk-front .hc { filter: grayscale(1) brightness(.6); transition: filter 1.6s cubic-bezier(.45,0,.55,1); }
-.pk-card.is-quick-burn.is-burning .pk-front .hc { transition-duration: .9s; }
-.pk-card.is-burned .pk-front .hc { filter: grayscale(1) brightness(.6); }
-.pk-card.is-burning .pk-holo, .pk-card.is-burned .pk-holo { opacity: 0; transition: opacity .9s ease; }
+/* Дубль: из-под карты выглядывает такая же и складывается обратно — две стали одной.
+   Затем карта плавно приглушается вместе с появлением пометки. */
+.pk-twin { position: absolute; inset: 0; border-radius: 14px; pointer-events: none; opacity: 0; will-change: transform, opacity; }
+.pk-twin .hc { --hc-w: 100%; width: 100%; }
+.pk-card .pk-front .hc { transition: filter 1.4s cubic-bezier(.4,0,.2,1); }
+.pk-card.is-dup .pk-front .hc { filter: grayscale(.6) brightness(.66); }
+.pk-card.is-dup .pk-holo { opacity: 0 !important; transition: opacity 1.4s ease; }
 
+/* Пометки: ровная плашка на нижнем крае карты */
 .pk-stamp {
   position: absolute; left: 50%; top: 50%; z-index: 3;
-  padding: 5px 12px; border-radius: 8px;
-  font-style: normal; font-size: 15px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap;
-  transform: translate(-50%,-50%) rotate(-8deg);
-  pointer-events: none;
+  display: flex; align-items: center; gap: .5em; padding: 6px 13px; border-radius: 999px;
+  font-style: normal; font-size: 15px; font-weight: 800; line-height: 1.15; white-space: nowrap;
+  transform: translate(-50%,-50%); pointer-events: none;
+  color: #e9f3ee; background: #14201b; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.22), 0 8px 20px rgba(0,0,0,.5);
 }
-.pk-stamp.is-new { color: #052417; background: #3ce0a0; box-shadow: 0 0 0 2px rgba(255,255,255,.5), 0 0 24px rgba(60,224,160,.7); }
-.pk-stamp.is-dup { color: #ffd7c2; background: rgba(60,20,10,.85); box-shadow: inset 0 0 0 2px #ff8a5c; }
-.pk-stamp.is-win { color: #2a1a00; background: linear-gradient(135deg, #fff4c9, #ffd66e); box-shadow: 0 0 0 2px rgba(255,255,255,.5), 0 0 28px rgba(255,214,110,.8); }
-.pk-stamp.is-lost { color: #ffd4d4; background: rgba(70,10,14,.85); box-shadow: inset 0 0 0 2px #ff6b6b; }
-.pk-stamp.is-back { color: #e9f3ee; background: rgba(20,40,32,.85); box-shadow: inset 0 0 0 2px rgba(255,255,255,.4); }
+.pk-stamp[hidden] { display: none; }
+.pk-stamp.is-new { color: #052417; background: #3ce0a0; box-shadow: 0 8px 22px rgba(20,120,82,.55); }
+.pk-stamp.is-win { color: #2a1a00; background: linear-gradient(180deg, #ffeeb8, #ffd66e); box-shadow: 0 8px 22px rgba(160,110,20,.55); }
+.pk-stamp.is-lost { color: #ffd4d4; background: #35100f; box-shadow: inset 0 0 0 1.5px rgba(255,107,107,.65), 0 8px 20px rgba(0,0,0,.5); }
+.pk-stamp.is-dup::before { content: ""; width: .62em; height: .34em; margin-top: -.18em; border: solid #8fd9b8; border-width: 0 0 .16em .16em; transform: rotate(-45deg); }
 .pk-card .pk-back-rarity { font-size: 7.3cqw; }
-.pk-card .pk-stamp { font-size: 10cqw; padding: 3.3cqw 8cqw; border-radius: 5cqw; }
+.pk-card .pk-stamp { font-size: clamp(12px, 8.4cqw, 19px); padding: .5em 1em; }
 
 /* Объёмный пак (pack3d.js): холсты вместо CSS-пака, между ними — колода */
 .pk-gl { position: absolute; pointer-events: none; max-width: none; will-change: transform, opacity; }
@@ -849,46 +825,17 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 }
 @keyframes pkDeckLit { from { opacity: 1; } to { opacity: 0; } }
 .motion-calm .pk-deck::after { display: none; }
-.pk-deck .pk-back { box-shadow: inset 0 0 0 3px var(--pk-c), inset 0 0 0 4px rgba(3,24,18,.6); }
-.pk-deck .pk-back { gap: 6.5cqw; translate: calc(var(--n) * -.35px) calc(var(--n) * -1.1px); }
-.pk-deck .pk-back:not(:last-child)::after { animation: none; }
-.pk-deck .pk-mark { width: 36cqw; height: 36cqw; font-size: 22cqw; }
+.pk-deck .pk-back { box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.pk-deck .pk-back { translate: calc(var(--n) * -.35px) calc(var(--n) * -1.1px); }
 .pk-hint { font-size: 15px; }
 
-/* Рубашка — в стиле пака: солнце ар-деко, двойная золотая рамка, медаль */
-.pk-back {
-  --pk-edge: color-mix(in srgb, var(--pk-c) 70%, #d9a441);
-  background:
-    radial-gradient(circle at 50% 46%, rgba(4,33,26,.0) 24%, rgba(3,20,15,.55) 100%),
-    repeating-conic-gradient(from -1.6deg at 50% 46%, rgba(240,194,90,.26) 0 2.2deg, transparent 3deg 8.4deg, rgba(240,194,90,.12) 9deg 10.4deg, transparent 11deg 15deg),
-    radial-gradient(circle at 50% 46%, #1c7f5b, #0c4b36 48%, #04211a);
-  box-shadow: inset 0 0 0 3px var(--pk-c), 0 14px 30px rgba(0,0,0,.55);
-}
-.pk-back::before {
-  content: ""; position: absolute; inset: 9px; border-radius: 8px; pointer-events: none;
-  box-shadow: inset 0 0 0 1.5px var(--pk-edge), inset 0 0 0 4px rgba(3,24,18,.55), inset 0 0 0 5px color-mix(in srgb, var(--pk-edge) 45%, transparent);
-}
-.pk-back .pk-mark {
-  font-family: "Club Display", Georgia, serif; color: transparent; padding-bottom: .06em;
-  background:
-    linear-gradient(180deg, #fff0bd, #f0c25a 40%, #b97a20 62%, #f6d27a) text,
-    radial-gradient(circle at 40% 30%, #135f48, #03231b 72%) padding-box,
-    conic-gradient(from 210deg, #fff4c9, #b9842d 20%, #ffe08a 40%, #8a5a12 60%, #ffe9b0 80%, #fff4c9) border-box;
-  -webkit-text-fill-color: transparent;
-  border: 5px solid transparent;
-  box-shadow: 0 6px 16px rgba(0,0,0,.5);
-}
-@supports not (background-clip: text) { .pk-back .pk-mark { color: #f0c25a; -webkit-text-fill-color: #f0c25a; background: #04261d; border-color: #d9a441; } }
-
 /* В паке редкость до переворота не видна: цвет проступает, когда карта набирает силу */
-.pk-stage .pk-card:not(.is-flipped):not(.is-charging) .pk-back { --pk-c: #d9a441; }
-.pk-stage .pk-card:not(.is-flipped):not(.is-charging) .pk-back-glow { animation: none; opacity: .25; }
-.pk-stage .pk-card:not(.is-flipped):not(.is-charging) .pk-tilt { filter: none; }
+.pk-stage .pk-card:not(.is-flipped):not(.is-charging) .pk-back::before { box-shadow: none; }
 .pk-stage .pk-card .pk-back-rarity { display: none; }
-.pk-stage .pk-deck .pk-back { --pk-c: #d9a441; }
+.pk-deck .pk-back::before { box-shadow: none; }
 
 /* Пометка — на нижнем крае карты: героя не закрывает */
-.pk-stage .pk-stamp { top: 100%; }
+.pk-stage .pk-stamp { top: 103%; }
 
 /* ── Крупный план карты из пака ── */
 .pk-spot-dim {
@@ -933,8 +880,8 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-info-fate::before { content: ""; width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .pk-info-fate.is-new { color: #7ff0c3; }
 .pk-info-fate.is-new::before { background: #3ce0a0; box-shadow: 0 0 12px #3ce0a0; }
-.pk-info-fate.is-dup { color: #ffb08a; }
-.pk-info-fate.is-dup::before { background: #ff8a5c; box-shadow: 0 0 12px #ff8a5c; }
+.pk-info-fate.is-dup { color: #b9c8c0; }
+.pk-info-fate.is-dup::before { background: #8fa39a; box-shadow: none; }
 .pk-info-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
 .pk-info-actions .cl-btn { min-height: 48px; padding-inline: 22px; font-size: 15px; }
 .pk-info-actions .cl-btn:disabled { opacity: .55; }
@@ -953,7 +900,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-caption i { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 10px currentColor; }
 .pk-caption em { font-style: normal; font-size: 13px; color: rgba(244,239,226,.62); }
 .pk-caption em.is-new { color: #7ff0c3; }
-.pk-caption em.is-dup { color: #ffb08a; }
+.pk-caption em.is-dup { color: #b9c8c0; }
 .pk-skip {
   position: absolute; left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom));
   margin: 0; text-align: center; font-size: 12px; letter-spacing: .04em; color: rgba(244,239,226,.42);
@@ -987,8 +934,8 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .fx-duel-side .hc { --hc-w: clamp(118px, 22vw, 170px); box-shadow: 0 0 40px var(--hc-glow), 0 18px 40px rgba(0,0,0,.55); }
 .fx-duel-side figcaption { font-size: 13px; font-weight: 800; color: rgba(244,239,226,.8); max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-duel-back.hc-back { --hc-w: clamp(118px, 22vw, 170px); border-radius: 14px; gap: 10px; align-content: center; box-shadow: inset 0 0 0 3px var(--hc-frame, #8c9690), 0 0 40px color-mix(in srgb, var(--hc-frame, #8c9690) 45%, transparent), 0 18px 40px rgba(0,0,0,.55); }
-.fx-duel-back .pk-mark { background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 2px currentColor; }
-.fx-duel-back small { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.fx-duel-back .pk-mark { display: none; }
+.fx-duel-back small { position: absolute; left: 0; right: 0; bottom: 9%; text-align: center; text-shadow: 0 1px 4px #03130e; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 .fx-vs {
   position: relative; z-index: 2;
   padding: 0 .16em 0 .06em; line-height: 1.15; overflow: visible;
@@ -1086,7 +1033,6 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .motion-calm .pk-back-glow,
 .motion-calm .pk-card.is-flipped:not(.is-tilting) .pk-holo,
 .motion-calm .fx-banner span { animation: none !important; }
-.motion-calm .pk-card.is-burning .pk-burn { animation-duration: .01s; }
 .motion-calm .fx-stake-text,
 .motion-calm .fx-duel-text,
 .motion-calm .pk-hint,

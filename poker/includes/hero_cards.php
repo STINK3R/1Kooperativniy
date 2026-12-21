@@ -819,7 +819,7 @@ function hero_cards_settle_room(PDO $pdo, int $roomId): void
             create_notification($pdo, $winnerId, 'hero_card_won', 'Карта ваша: ' . $name, 'Вы выиграли карту соперника, она уже в коллекции.', '/collection.php', 'hero_won:' . (int)$stake['id']);
         } else {
             hero_log($pdo, $winnerId, $cardId, 'won_duplicate', $roomId, null, $ownerId);
-            create_notification($pdo, $winnerId, 'hero_card_won', 'Дубль сгорел: ' . $name, 'Такая карта у вас уже была, поэтому выигранная сгорела.', '/collection.php', 'hero_won:' . (int)$stake['id']);
+            create_notification($pdo, $winnerId, 'hero_card_won', 'Карта уже есть: ' . $name, 'Вы выиграли карту, которая у вас уже была. Повтор в коллекцию не добавляется.', '/collection.php', 'hero_won:' . (int)$stake['id']);
         }
         create_notification($pdo, $ownerId, 'hero_card_lost', 'Карта проиграна: ' . $name, 'Карта ушла сопернику. Её можно вернуть из пака или в следующей игре на карту.', '/collection.php', 'hero_lost:' . (int)$stake['id']);
         $settle->execute(['lost', $winnerId, $burned ? 1 : 0, (int)$stake['id']]);
@@ -1096,9 +1096,9 @@ function hero_admin_stats(PDO $pdo): array
 function hero_log_action_name(string $action): string
 {
     return [
-        'pack' => 'Из пака', 'pack_duplicate' => 'Дубль из пака (сгорел)', 'stake' => 'Поставил на стол',
+        'pack' => 'Из пака', 'pack_duplicate' => 'Повтор из пака (не добавлен)', 'stake' => 'Поставил на стол',
         'unstake' => 'Снял со стола', 'returned' => 'Вернулась после отмены', 'won' => 'Выиграл у соперника',
-        'won_duplicate' => 'Выиграл дубль (сгорел)', 'lost' => 'Проиграл',
+        'won_duplicate' => 'Выиграл повтор (не добавлен)', 'lost' => 'Проиграл',
         'admin_give' => 'Выдал админ', 'admin_take' => 'Забрал админ',
     ][$action] ?? $action;
 }
