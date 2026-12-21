@@ -233,7 +233,7 @@ def _unauthorized():
     if getattr(g, "_refsale_down", False):
         return jsonify({"error": "Сайт RefSale не ответил. Попробуйте ещё раз через минуту."}), 503
     if getattr(g, "_member_blocked", False):
-        return jsonify({"error": "Аккаунт в кооперативе заблокирован. Напишите администратору."}), 403
+        return jsonify({"error": "Аккаунт заблокирован. Напишите администратору."}), 403
     return jsonify({"error": "Требуется вход в аккаунт"}), 401
 
 

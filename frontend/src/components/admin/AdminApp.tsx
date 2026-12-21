@@ -44,7 +44,8 @@ export default function AdminApp() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('overview');
+  // RefSale's admin links straight to the game's section: /kokonkoop/admin?tab=poker
+  const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).get('tab') === 'poker' ? 'poker' : 'overview'));
   const [data, setData] = useState<Row>({});
   const [tickets, setTickets] = useState<Row[]>([]);
   const [orderChats, setOrderChats] = useState<Row[]>([]);

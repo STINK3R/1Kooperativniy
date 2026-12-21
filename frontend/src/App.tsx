@@ -6,7 +6,6 @@ import Footer from './components/layout/Footer';
 import Hero from './components/sections/Hero';
 import Products from './components/sections/Products';
 import Reviews from './components/sections/Reviews';
-import DiceGameBanner from './components/sections/DiceGameBanner';
 import LoadingOverlay from './components/ui/LoadingOverlay';
 import Notification from './components/ui/Notification';
 import CartFAB from './components/cart/CartFAB';
@@ -85,7 +84,6 @@ function App() {
         <Route path="/" element={
           <main className="w-full pt-[68px] max-sm:pt-14">
             <Hero />
-            <DiceGameBanner />
             <Products />
             <Reviews />
           </main>

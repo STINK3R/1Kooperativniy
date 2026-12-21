@@ -61,7 +61,7 @@ def _clean(m: dict) -> dict | None:
         return None
     # Only a path on our own site: a tapped notification never leaves refsale.ru
     if not url.startswith("/") or url.startswith("//") or "\\" in url:
-        url = "/kokonkoop/poker/"
+        url = "/poker/"
     try:
         ttl = max(60, min(86400, int(m.get("ttl") or 3600)))
     except (TypeError, ValueError):

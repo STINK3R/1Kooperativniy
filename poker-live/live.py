@@ -3,7 +3,7 @@ poker-live: instant table updates for the dice game (Server-Sent Events).
 
 A browser at a table keeps one connection here:
 
-    GET /live?t=<pass>        (nginx: /kokonkoop/poker/live)
+    GET /live?t=<pass>        (nginx: /poker/live)
 
 When something changes at a table (a roll, a score, a bot move, a player
 joining, a chat message), the PHP game sends one small UDP datagram

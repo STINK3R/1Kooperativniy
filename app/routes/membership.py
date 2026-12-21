@@ -6,8 +6,9 @@
                         phone, Telegram, a referral code and the accepted
                         charter — the admin approves it, as before;
 - POST /api/poker/token a token of ours for the dice game: the game checks our
-                        signature and keys players by the member id. Only
-                        for approved members, like the cooperative itself.
+                        signature and keys players by the member id. Any
+                        RefSale account may play: the game is a section of
+                        RefSale, not of the cooperative. Blocked ones may not.
 - GET  /api/poker/bonuses the member's tournament prizes with their deadlines:
                         things to claim and prize card packs to open. RefSale
                         shows them on its «Бонусы» page.
@@ -131,17 +132,8 @@ def api_poker_token():
         return err
     with get_db() as cur:
         user = _member(cur, uid)
-    # The game is for members: the same approval as the cooperative. An
-    # applicant gets a clear answer (not a sign-in loop) and the way to apply.
     if not user or user.get("is_blocked"):
         return jsonify({"error": "Аккаунт не найден или заблокирован"}), 403
-    if not user.get("is_approved"):
-        waiting = bool((user.get("address") or "").strip())
-        return jsonify({
-            "error": ("Ваша заявка в кооператив на рассмотрении — игра откроется после одобрения."
-                      if waiting else "Игра доступна участникам кооператива. Подайте заявку — после одобрения откроются и кооператив, и игра."),
-            "need_approval": True, "applied": waiting,
-        }), 403
     name = user.get("full_name") or ""
     return jsonify({"token": create_poker_token(uid, name), "name": name})
 

@@ -838,7 +838,7 @@ def api_unblock_user(uid):
 def api_pending_count():
     try:
         with get_db() as cur:
-            cur.execute("SELECT COUNT(*) AS cnt FROM coop_users WHERE is_approved = FALSE AND (is_blocked IS NULL OR is_blocked = FALSE)")
+            cur.execute("SELECT COUNT(*) AS cnt FROM coop_users WHERE is_approved = FALSE AND (is_blocked IS NULL OR is_blocked = FALSE) AND COALESCE(address, '') <> ''")
             row = cur.fetchone()
         return jsonify({"count": row["cnt"] if row else 0})
     except:

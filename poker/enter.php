@@ -2,15 +2,12 @@
 declare(strict_types=1);
 
 /**
- * The way into the game from anywhere (a link in RefSale's catalog, a
- * bookmark, an expired session): signs an approved member in with their
- * RefSale account without a click; anyone else is told to apply first.
+ * Вход в игру откуда угодно (меню RefSale, закладка, истёкшая сессия): аккаунт
+ * RefSale входит сам, без нажатий. Игра — раздел RefSale (refsale.ru/poker).
  *
- * The page reads RefSale's token from the browser (refsale.ru and the game
- * share one origin), asks the cooperative for a game token
- * (/kokonkoop/api/poker/token) and posts it to sso.php — the same path the
- * cooperative's «Покер на костях» banner takes. No RefSale account in this
- * browser: RefSale's sign-in opens and brings the player back here.
+ * Страница берёт токен RefSale из браузера (сайт и игра на одном адресе),
+ * получает по нему пропуск в игру (sso.token_url) и отправляет его в sso.php.
+ * Аккаунта в браузере нет — откроется вход RefSale и вернёт игрока сюда.
  */
 require_once __DIR__ . '/includes/bootstrap.php';
 
@@ -19,13 +16,10 @@ if (current_user()) {
 }
 
 $base = rtrim((string)(app_config()['app']['base_url'] ?? '/poker'), '/');
-// The cooperative lives one level up from the game: /kokonkoop/poker → /kokonkoop
-$coop = preg_replace('~/poker$~', '', $base) ?? '';
-$tokenUrl = $coop . '/api/poker/token';
+$tokenUrl = (string)(app_config()['sso']['token_url'] ?? '/kokonkoop/api/poker/token');
 $ssoUrl = $base . '/sso.php';
 $back = $base . '/';
 $login = '/?auth=login&next=' . rawurlencode($back);
-$coopHome = ($coop !== '' ? $coop : '') . '/';
 
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
@@ -55,7 +49,7 @@ a.alt{background:transparent;color:#f7f4ea;border:1px solid #ffffff2a}
 </form>
 <script>
 (function () {
-  var tokenUrl = <?= json_encode($tokenUrl) ?>, login = <?= json_encode($login) ?>, coop = <?= json_encode($coopHome) ?>;
+  var tokenUrl = <?= json_encode($tokenUrl) ?>, login = <?= json_encode($login) ?>;
   function show(title, text, links) {
     document.getElementById('spin').style.display = 'none';
     document.getElementById('title').textContent = title;
@@ -101,12 +95,7 @@ a.alt{background:transparent;color:#f7f4ea;border:1px solid #ffffff2a}
         toLogin();
         return;
       }
-      if (res.d.need_approval) {
-        show(res.d.applied ? 'Заявка на рассмотрении' : 'Игра — для участников кооператива', res.d.error,
-          res.d.applied ? [['На сайт кооператива', coop], ['На RefSale', '/']] : [['Подать заявку', coop + '?join=1'], ['На RefSale', '/']]);
-        return;
-      }
-      show('Не получилось войти в игру', res.d.error || 'Попробуйте ещё раз чуть позже.', [['Попробовать снова', location.href], ['На сайт кооператива', coop]]);
+      show('Не получилось войти в игру', res.d.error || 'Попробуйте ещё раз чуть позже.', [['Попробовать снова', location.href], ['На RefSale', '/']]);
     })
     .catch(function () { show('Нет связи с сайтом', 'Проверьте интернет и попробуйте ещё раз.', [['Попробовать снова', location.href]]); });
 })();

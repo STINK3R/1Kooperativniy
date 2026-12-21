@@ -31,7 +31,7 @@ function sso_fail(string $message, int $code = 403): never
 min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center}
 a{color:#6BA5D7}</style></head>
 <body><div><h1 style="font-size:20px">{$safe}</h1>
-<p><a href="{$back}">Вернуться на сайт кооператива</a></p></div></body></html>
+<p><a href="{$back}">На RefSale</a></p></div></body></html>
 HTML;
     exit;
 }
@@ -156,7 +156,7 @@ function sso_ensure_link_column(PDO $pdo): void
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
-    sso_fail('Откройте игру кнопкой на сайте кооператива.', 405);
+    sso_fail('Откройте игру из меню RefSale.', 405);
 }
 
 $config = app_config();
@@ -164,12 +164,12 @@ $secret = (string)($config['sso']['secret'] ?? '');
 $token = (string)($_POST['token'] ?? '');
 
 if (!sso_same_origin()) {
-    sso_fail('Откройте игру кнопкой на сайте кооператива.', 403);
+    sso_fail('Откройте игру из меню RefSale.', 403);
 }
 
 $pass = sso_payload_from_token($token, $secret);
 if ($pass === null) {
-    sso_fail('Сессия истекла. Войдите на сайте кооператива и откройте игру снова.', 401);
+    sso_fail('Сессия истекла. Откройте игру из меню RefSale ещё раз.', 401);
 }
 $coopUserId = (int)$pass['uid'];
 
@@ -179,7 +179,7 @@ $displayName = trim((string)preg_replace('/[\p{Cc}\p{Cf}]+/u', '', (string)($pas
 
 $pdo = db();
 if (!sso_consume_jti($pdo, (string)$pass['jti'])) {
-    sso_fail('Эта ссылка входа уже использована. Откройте игру снова с сайта кооператива.', 401);
+    sso_fail('Эта ссылка входа уже использована. Откройте игру из меню RefSale ещё раз.', 401);
 }
 sso_ensure_link_column($pdo);
 

@@ -133,8 +133,8 @@ services:
       POKER_DB_USER: ${POKER_DB_USER:-poker}
       POKER_DB_PASSWORD: ${POKER_DB_PASSWORD:-poker}
       POKER_APP_KEY: ${POKER_APP_KEY:-local-dev-poker-key}
-      POKER_BASE_URL: /kokonkoop/poker
-      POKER_LOGIN_URL: /kokonkoop/
+      POKER_BASE_URL: /poker
+      POKER_LOGIN_URL: /
       # Shared with the backend so the game can verify member tokens.
       SERVER_SECRET: ${SERVER_SECRET:-local-coop-dev-secret-not-refsale-do-not-use-in-production}
       SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost}

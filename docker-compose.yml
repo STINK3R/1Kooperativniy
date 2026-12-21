@@ -155,9 +155,9 @@ services:
       POKER_DB_USER: ${POKER_DB_USER:-poker}
       POKER_DB_PASSWORD: '${POKER_DB_PASSWORD:?set POKER_DB_PASSWORD in .env}'
       POKER_APP_KEY: '${POKER_APP_KEY:?set POKER_APP_KEY in .env}'
-      # The game lives at refsale.ru/kokonkoop/poker (kokonkoop.ru redirects there)
-      POKER_BASE_URL: ${POKER_BASE_URL:-/kokonkoop/poker}
-      POKER_LOGIN_URL: ${POKER_LOGIN_URL:-/kokonkoop/}
+      # The game lives at refsale.ru/poker, a section of RefSale
+      POKER_BASE_URL: ${POKER_BASE_URL:-/poker}
+      POKER_LOGIN_URL: ${POKER_LOGIN_URL:-/}
       # Shared with the backend so the game can verify member tokens.
       SERVER_SECRET: '${SERVER_SECRET:?set SERVER_SECRET in .env, see .env.example}'
       SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost}
@@ -191,7 +191,7 @@ services:
       - game
 
   # Instant table updates (Server-Sent Events) for players at a table; the
-  # game signals it over UDP when a table changes. nginx: /kokonkoop/poker/live
+  # game signals it over UDP when a table changes. nginx: /poker/live
   poker-live:
     build:
       context: .
