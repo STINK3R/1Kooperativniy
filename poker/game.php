@@ -114,7 +114,7 @@ $isCreator = (int)$room['creator_id'] === (int)$user['id'];
                         </button>
                     <?php endfor; ?>
                 </div>
-                <p class="gt-hint" id="diceHint" hidden>Нажмите на кость, чтобы оставить её при следующем броске</p>
+                <p class="gt-hint" id="diceHint" hidden>Нажмите на кость, чтобы оставить её</p>
                 </div>
 
                 <div class="gt-categories" id="comboList">

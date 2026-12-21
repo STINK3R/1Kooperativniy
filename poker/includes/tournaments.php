@@ -594,6 +594,18 @@ function tournament_live_pool(PDO $pdo, array $t): int
     return (int)$t['prize_coins'] + (int)floor($fees * (100 - (int)$t['rake_percent']) / 100);
 }
 
+/**
+ * Фонд для показа игроку. Быстрый турнир стартует только полным, поэтому, пока
+ * он набирается, показываем фонд полного стола, а не «0». На выплаты не влияет.
+ */
+function tournament_shown_pool(PDO $pdo, array $t): int
+{
+    if ($t['format'] === 'sitgo' && $t['status'] === 'registration') {
+        return (int)$t['prize_coins'] + (int)floor((int)$t['entry_fee'] * (int)$t['max_players'] * (100 - (int)$t['rake_percent']) / 100);
+    }
+    return tournament_live_pool($pdo, $t);
+}
+
 /* ───────────── Журнал и деньги ───────────── */
 
 function tournament_log(PDO $pdo, int $tournamentId, string $event, array $o = []): void
@@ -1608,8 +1620,9 @@ function tournament_public_state(PDO $pdo, array $t, int $userId): array
     if (in_array($es, ['registered', 'checked_in'], true) && ($sitgo ? $status === 'registration' : in_array($status, ['registration', 'checkin'], true))) $actions[] = 'unregister';
     if ($es === 'registered' && $status === 'checkin' && !$sitgo) $actions[] = 'checkin';
 
-    $scheme = tournament_scheme($t, max($taken, (int)($t['players_count'] ?? 0), 2));
-    $pool = tournament_live_pool($pdo, $t);
+    $filling = $sitgo && $status === 'registration';
+    $scheme = tournament_scheme($t, $filling ? (int)$t['max_players'] : max($taken, (int)($t['players_count'] ?? 0), 2));
+    $pool = tournament_shown_pool($pdo, $t);
     $prizeTable = in_array($status, ['running', 'finished'], true) ? (json_decode((string)$t['prize_table'], true) ?: []) : tournament_prize_table($pool, $scheme);
     $prizes = [];
     foreach ($prizeTable as $place => $amount) $prizes[] = ['place' => tournament_place_label((int)$place), 'amount' => (int)$amount, 'pct' => $scheme[(string)$place] ?? null];
@@ -1793,7 +1806,7 @@ function tournament_card(PDO $pdo, array $t, array $user): array
         $champion = (string)$c->fetchColumn();
     }
     return [
-        't' => $t, 'entry' => $entry, 'taken' => $taken, 'pool' => tournament_live_pool($pdo, $t), 'button' => $button,
+        't' => $t, 'entry' => $entry, 'taken' => $taken, 'pool' => tournament_shown_pool($pdo, $t), 'button' => $button,
         'special' => tournament_special_public($t), 'needs_region' => tournament_has_item_prize($t),
         'can_leave' => $canLeave, 'when' => $when, 'champion' => $champion,
         'starts_ts' => strtotime((string)$t['starts_at']), 'countdown' => in_array($status, ['announced', 'registration', 'checkin'], true) && !($sitgo && $status === 'registration'),

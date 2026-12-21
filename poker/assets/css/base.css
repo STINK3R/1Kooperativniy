@@ -1,3 +1,7 @@
+/* Шрифт заголовков один на всех телефонах и компьютерах (Playfair Display, OFL) */
+@font-face { font-family: "Club Display"; src: url("../fonts/playfair-display-cyrillic-wght-normal.woff2") format("woff2"); font-weight: 400 900; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Club Display"; src: url("../fonts/playfair-display-latin-wght-normal.woff2") format("woff2"); font-weight: 400 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+
 /*
  * Общие для всех страниц игры части: эффекты ников, меню игрока (клик по нику),
  * превью скинов костей, всплывающие уведомления и баннер модерации чата.
@@ -48,7 +52,7 @@
 @keyframes nicknameHolo{0%{background-position:0 0;filter:hue-rotate(0deg) drop-shadow(1px 0 0 rgba(255,64,181,.32)) drop-shadow(-1px 0 0 rgba(55,238,255,.32))}100%{background-position:-300% 0;filter:hue-rotate(22deg) drop-shadow(1px 0 0 rgba(255,64,181,.32)) drop-shadow(-1px 0 0 rgba(55,238,255,.32))}}
 @keyframes nicknameCyber{0%,100%{background-position:0 0;transform:translateX(0)}42%{transform:translateX(0)}44%{transform:translateX(1px)}46%{transform:translateX(-1px)}48%{transform:translateX(0)}100%{background-position:-300% 0}}
 @keyframes nicknameElectric{0%,100%{background-position:0 0;filter:brightness(1) drop-shadow(0 0 7px var(--nick-b))}45%{filter:brightness(1.1) drop-shadow(0 0 9px var(--nick-b))}48%{filter:brightness(1.8) drop-shadow(0 0 15px #fff)}52%{filter:brightness(.9) drop-shadow(0 0 5px var(--nick-b))}100%{background-position:-300% 0}}
-.profile-colored-name .nickname-fx{font-family:Georgia,"Times New Roman",serif;font-size:inherit}
+.profile-colored-name .nickname-fx{font-family:"Club Display",Georgia,"Times New Roman",serif;font-size:inherit}
 .podium-card h2 .nickname-fx{font-size:21px}
 .rating-player .nickname-fx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nickname-fx.nickname-fx-neon{color:var(--nick-a);text-shadow:0 0 3px #fff,0 0 8px var(--nick-a),0 0 19px var(--nick-a),0 0 38px var(--nick-c)}
@@ -64,7 +68,7 @@
 .player-action-identity>div{min-width:0}
 .player-action-identity small,.player-action-identity b{display:block}
 .player-action-identity small{font-size:7px;letter-spacing:.15em;text-transform:uppercase;color:#7f8b9b}
-.player-action-identity b{margin-top:4px;overflow:hidden;text-overflow:ellipsis;font:700 17px Georgia,serif;color:#f5ead1}
+.player-action-identity b{margin-top:4px;overflow:hidden;text-overflow:ellipsis;font:700 17px "Club Display",Georgia,serif;color:#f5ead1}
 .player-menu-close{margin-left:auto;width:31px;height:31px;border:1px solid rgba(255,255,255,.07);border-radius:10px;background:rgba(255,255,255,.035);color:#8f99a7;font-size:18px;cursor:pointer}
 .player-menu-close:hover{color:#fff;border-color:rgba(255,255,255,.16)}
 .player-action-list{display:grid;gap:4px;padding-top:8px}
@@ -165,7 +169,7 @@
 .tn-ready-vs > div small { color: rgba(244, 239, 226, .55); font-size: 12.5px; }
 .tn-ready-ava { width: 58px; height: 58px; display: grid; place-items: center; border-radius: 50%; font-weight: 800; font-size: 22px; background: #1a2523; border: 2px solid rgba(255, 255, 255, .14); }
 .tn-ready-ava.is-me { border-color: #e6be68; color: #e6be68; }
-.tn-ready-vs > i { font: 800 20px/1 Georgia, serif; font-style: italic; color: #e6be68; }
+.tn-ready-vs > i { font: 800 20px/1 "Club Display", Georgia, serif; font-style: italic; color: #e6be68; }
 .tn-ready-timer { font: 800 46px/1 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .tn-ready-timer.is-low { color: #ff9d9d; }
 .tn-ready-hint { color: rgba(244, 239, 226, .6); font-size: 13.5px; }

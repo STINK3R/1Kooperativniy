@@ -116,7 +116,8 @@
     if (!modal) return;
     modal.hidden = false;
     document.body.classList.add('cl-lock');
-    window.setTimeout(() => modal.querySelector('input[name="name"]')?.focus(), 40);
+    // На телефоне фокус в поле сразу открыл бы клавиатуру поверх формы.
+    if (matchMedia('(pointer: fine)').matches) window.setTimeout(() => modal.querySelector('input[name="name"]')?.focus(), 40);
   }
 
   function closeCreateModal() {

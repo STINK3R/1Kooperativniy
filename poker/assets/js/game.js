@@ -735,7 +735,7 @@
     const label = $('#scoreButtonLabel'), detail = $('#scoreButtonDetail');
     if (!label || !detail) return;
     if (!myTurn || !playing) { label.textContent = 'Записать'; detail.textContent = playing ? 'ход соперника' : '—'; return; }
-    if (rollsUsed < 1) { label.textContent = 'Записать'; detail.textContent = 'сначала бросьте'; return; }
+    if (rollsUsed < 1) { label.textContent = 'Записать'; detail.textContent = compactQuery.matches ? 'нет броска' : 'сначала бросьте'; return; }
     if (rules && !selected) { label.textContent = 'Записать'; detail.textContent = 'выберите строку'; return; }
     if (!rules) { label.textContent = 'Записать'; detail.textContent = 'результат броска'; return; }
     if (crossing) { label.textContent = 'Вычеркнуть'; detail.textContent = `${selected.name} · 0`; return; }

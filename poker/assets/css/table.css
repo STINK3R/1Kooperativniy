@@ -27,7 +27,7 @@
   --gt-red: #ff7a7a;
   --gt-radius: 16px;
   --gt-font: Inter, Manrope, "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-  --gt-serif: Georgia, "Times New Roman", serif;
+  --gt-serif: "Club Display", Georgia, "Times New Roman", serif;
   --die: min(96px, 15.5vw, 11dvh);
 
   margin: 0;
@@ -484,6 +484,8 @@ body.is-offline .gt-turn-sub { color: #ffb4b4; }
 .gt-seat-ghost { position: fixed; z-index: 24; border-radius: 999px; box-shadow: 0 0 0 2px var(--gt-gold), 0 0 24px rgba(230, 190, 104, .4); transform-origin: 0 50%; pointer-events: none; }
 .gt-seat-score { display: inline-block; }
 
+/* Место под подсказку занято всегда: когда она пропадает, кости не прыгают */
+#diceHint[hidden] { display: block !important; visibility: hidden; }
 .gt-hint { margin: -4px 0 0; font-size: 12.5px; color: var(--gt-muted); text-align: center; }
 
 /* Скины костей из магазина */
@@ -1050,7 +1052,7 @@ body.is-offline .gt-turn-sub { color: #ffb4b4; }
   .gt-turn strong { font-size: 17px; }
   .gt-stage { grid-column: 1; grid-row: 2; margin: 0; }
   .gt-categories { grid-column: 2; grid-row: 1 / span 2; }
-  .gt-hint { display: none !important; }
+  .gt-hint, #diceHint[hidden] { display: none !important; }
   .gt-category-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .gt-cat { height: 48px; padding: 6px 9px; border-radius: 11px; gap: 0; }
   .gt-cat-name { font-size: 11.5px; }
@@ -1132,3 +1134,29 @@ body.page-table [hidden] { display: none !important; }
   .gt-bar.is-tournament .gt-tn-badge { padding: 0; background: none; }
   .gt-bar.is-tournament .gt-bar-tn > span:not(.gt-tn-title):not([hidden]) { display: inline-flex !important; }
 }
+
+/* ───────────── Телефон: второй проход ───────────── */
+.gt-bar-leave, .gt-icon-btn { flex: none; position: relative; }
+@media (max-width: 1023px) {
+  /* Поле нажатия больше самой кнопки */
+  .gt-bar-leave::before { content: ""; position: absolute; inset: -6px; }
+  .gt-icon-btn::before { content: ""; position: absolute; inset: -6px -2px; }
+  .gt-tabs button { min-height: 40px; }
+}
+/* Невысокие экраны: окно ожидания помещается целиком, без прокрутки */
+@media (max-height: 640px) {
+  .gt-waiting { padding: 10px; }
+  .gt-waiting-card { padding: 16px 16px 10px; }
+  .gt-waiting-icon { display: none; }
+  .gt-waiting-card > b { margin-top: 0; font-size: 20px; }
+  .gt-waiting-card > p { margin: 6px 0 14px; font-size: 13.5px; }
+  .gt-waiting-actions { gap: 8px; }
+  .gt-waiting-actions .gt-btn { min-height: 48px; }
+}
+@media (max-width: 640px) {
+  /* Затемнение ожидания начинается плавно, без резкой полосы под местами */
+  .gt-waiting { -webkit-mask-image: linear-gradient(transparent, #000 26px); mask-image: linear-gradient(transparent, #000 26px); }
+}
+
+/* Пока показана плашка комбинации, подсказка под костями уступает ей место */
+.gt-stage:has(.gt-combo-pop) .gt-hint { opacity: 0; }

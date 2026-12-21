@@ -54,8 +54,8 @@ $tournamentStatus = $tournamentAlerts['live'] > 0 ? 'live' : ($tournamentAlerts[
                 <h2>Открытые столы</h2>
                 <div class="cl-tabs is-compact" role="group" aria-label="Длина партии">
                     <button class="is-active" type="button" data-room-filter="all">Все</button>
-                    <button type="button" data-room-filter="6">6 раундов</button>
-                    <button type="button" data-room-filter="12">12 раундов</button>
+                    <button type="button" data-room-filter="6" aria-label="6 раундов">6 <span class="cl-long">раундов</span><span class="cl-short">р.</span></button>
+                    <button type="button" data-room-filter="12" aria-label="12 раундов">12 <span class="cl-long">раундов</span><span class="cl-short">р.</span></button>
                     <button type="button" data-room-filter="cards">На карту</button>
                 </div>
             </div>

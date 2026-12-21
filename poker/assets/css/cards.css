@@ -413,10 +413,8 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 @media (max-width: 760px) {
   .cc-hero { gap: 14px; padding: 16px !important; }
   .cc-stats > span:nth-child(3) { display: none; }
-  .cc-pack { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; justify-items: start; gap: 12px; padding: 10px 12px; }
-  .cc-pack .cl-btn { grid-column: auto; width: auto; }
-  .cc-pack.has-until { grid-template-columns: auto minmax(0, 1fr); }
-  .cc-pack.has-until .cl-btn { grid-column: 1 / -1; width: 100%; }
+  .cc-pack { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: 12px 14px; padding: 14px; line-height: 1.35; }
+  .cc-pack .cl-btn { grid-column: 1 / -1; width: 100%; }
   .cc-pack-box { width: 40px; height: 52px; font-size: 20px; border-radius: 8px; }
   .cc-faction { padding: 14px 0 14px 14px; }
   .cc-faction-head { margin-bottom: 10px; padding-right: 14px; }

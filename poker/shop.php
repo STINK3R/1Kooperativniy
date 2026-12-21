@@ -138,7 +138,7 @@ $tabs = [
     <div class="cl-grid">
         <?php foreach($diceSkins as $skinRow): $skin=catalog_dice_skin($skinRow);$equipped=(int)$skinRow['id']===(int)($user['active_dice_skin_id']??0);$owned=(int)$skinRow['owned']===1||(int)$skinRow['price_dice']===0; ?>
         <article class="cl-product rarity-<?= e((string)$skinRow['rarity']) ?> <?= $equipped?'is-equipped':'' ?>">
-            <div class="cl-product-stage"><?php if($equipped): ?><span class="cl-tag is-gold">Установлен</span><?php elseif($owned): ?><span class="cl-tag is-green">Есть</span><?php endif; ?><?= dice_skin_preview_html($skin,'large') ?></div>
+            <div class="cl-product-stage"><?php if($equipped): ?><span class="cl-tag is-gold">Установлен</span><?php endif; ?><?= dice_skin_preview_html($skin,'large') ?></div>
             <div class="cl-product-body"><span class="cl-rarity"><?= e(rarity_label((string)$skinRow['rarity'])) ?></span><h3><?= e((string)$skinRow['name']) ?></h3><p><?= e((string)$skinRow['description']) ?></p></div>
             <div class="cl-product-foot">
                 <?= $owned ? '<span class="cl-muted" style="font-size:13.5px">В коллекции</span>' : $price((int)$skinRow['price_dice']) ?>
@@ -158,7 +158,7 @@ $tabs = [
     <div class="cl-grid">
         <?php foreach($nicknameStyles as $styleRow): $style=catalog_nickname_style($styleRow);$equipped=(int)$styleRow['id']===(int)($user['nickname_style_id']??0);$owned=(int)$styleRow['owned']===1||(int)$styleRow['price_dice']===0; ?>
         <article class="cl-product rarity-<?= e((string)$styleRow['rarity']) ?> <?= $equipped?'is-equipped':'' ?>">
-            <div class="cl-product-stage"><?php if($equipped): ?><span class="cl-tag is-gold">Активен</span><?php elseif($owned): ?><span class="cl-tag is-green">Есть</span><?php endif; ?><span class="cl-product-nick <?= e(nickname_style_class($style)) ?>" style="<?= e(nickname_style_vars($style)) ?>"><?= e((string)$user['username']) ?></span></div>
+            <div class="cl-product-stage"><?php if($equipped): ?><span class="cl-tag is-gold">Активен</span><?php endif; ?><span class="cl-product-nick <?= e(nickname_style_class($style)) ?>" style="<?= e(nickname_style_vars($style)) ?>"><?= e((string)$user['username']) ?></span></div>
             <div class="cl-product-body"><span class="cl-rarity"><?= e(rarity_label((string)$styleRow['rarity'])) ?></span><h3><?= e((string)$styleRow['name']) ?></h3><p><?= e((string)$styleRow['description']) ?></p></div>
             <div class="cl-product-foot">
                 <?= $owned ? '<span class="cl-muted" style="font-size:13.5px">В коллекции</span>' : $price((int)$styleRow['price_dice']) ?>
