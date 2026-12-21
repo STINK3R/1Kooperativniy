@@ -23,7 +23,7 @@ const ENTRY_LABEL: Record<string, string> = {
 };
 const LOG_LABEL: Record<string, string> = {
   register: 'Запись', unregister: 'Отмена записи', checkin: 'Отметка', refund: 'Возврат', start: 'Старт', match_ready: 'Стол готов',
-  match_finished: 'Матч сыгран', prize: 'Приз', finish: 'Турнир завершён', cancel: 'Отмена турнира', judge: 'Судья: тех. поражение',
+  match_finished: 'Матч сыгран', prize: 'Приз', no_prize: 'Без приза: не сделал ни одного хода', finish: 'Турнир завершён', cancel: 'Отмена турнира', judge: 'Судья: тех. поражение',
   replay: 'Переигровка', disqualify: 'Дисквалификация', admin_kick: 'Снят админом', admin_create: 'Создан', admin_edit: 'Изменён',
   admin_publish: 'Опубликован', admin_start: 'Досрочный старт', stuck: 'Матч завис', no_show: 'Неявка', forfeit: 'Сдача',
   prize_delivery: 'Доставка приза',
@@ -426,6 +426,8 @@ function TournamentSettings({ settings, serverTime, busy, run }: { settings: Row
         <span />
         {field('tournament_bonus_1', 'Рейтинг за 1 место', '')}{field('tournament_bonus_2', 'Рейтинг за 2 место', '')}
         {field('tournament_bonus_3', 'Рейтинг за 3–4 место', '')}{field('tournament_bonus_5', 'Рейтинг за 5–8 место', '')}
+        {field('sitgo_prize_daily_limit', 'Быстрых турниров с призами клуба в день', 'На одного игрока. Защита от сбора призов вторыми аккаунтами')}
+        {field('sitgo_rated_daily_limit', 'Быстрых турниров с рейтингом за место в день', 'Дальше места рейтинг не дают. 0 — никогда')}
       </div>
       <button disabled={busy} className={btnMain}><Check size={15} /> Сохранить</button>
     </form>

@@ -832,26 +832,6 @@ def _filter_seller_fields(d):
     return safe
 
 
-# ── Public: list all approved+available seller products ──
-@bp.route("/api/seller/catalog")
-def api_seller_catalog():
-    """Public catalog of all seller products (approved + available)."""
-    try:
-        with get_db() as cur:
-            _ensure_seller_schema(cur)
-            cur.execute("""
-                SELECT p.*, u.full_name AS seller_name
-                FROM coop_seller_products p
-                LEFT JOIN coop_users u ON u.id = p.seller_id
-                WHERE p.is_available = TRUE AND (p.approval_status = 'approved' OR p.approval_status IS NULL)
-                ORDER BY p.created_at DESC
-            """)
-            prods = _rows_to_list(cur.fetchall())
-        return jsonify(prods or [])
-    except:
-        return jsonify([])
-
-
 # ── Seller: categories (reuse admin categories) ──
 @bp.route("/api/seller/categories")
 def api_seller_categories():
@@ -917,6 +897,31 @@ def require_seller():
     return uid, None
 
 
+_MODERATED_FIELDS = ('name', 'price', 'description', 'image_url', 'gallery_urls', 'category_id', 'subcategory_id', 'is_adult', 'is_vip')
+
+
+def _needs_moderation(before, changes):
+    """Did the seller change anything a buyer judges the product by?"""
+    for key in _MODERATED_FIELDS:
+        if key not in changes:
+            continue
+        old, new = before.get(key), changes[key]
+        if key == 'price':
+            if abs(float(old or 0) - float(new or 0)) > 0.005:
+                return True
+        elif key == 'gallery_urls':
+            def urls(v):
+                try:
+                    return list(json.loads(v) if isinstance(v, str) else v or [])
+                except (TypeError, ValueError):
+                    return []
+            if urls(old) != urls(new):
+                return True
+        elif (old or '') != (new or ''):
+            return True
+    return False
+
+
 @bp.route("/api/seller/products", methods=["POST"])
 def api_seller_create_product():
     user_id, err = require_seller()
@@ -928,6 +933,9 @@ def api_seller_create_product():
         return jsonify({"error": "Название обязательно"}), 400
     safe = _filter_seller_fields(d)
     safe['name'] = name
+    # Every new product goes to the admin first, whatever the request says
+    safe['approval_status'] = 'pending'
+    safe.pop('moderation_note', None)
     try:
         with get_db() as cur:
             _ensure_seller_schema(cur)
@@ -967,6 +975,14 @@ def api_seller_update_product(pid):
             _ensure_seller_schema(cur)
             if 'is_vip' in safe and safe['is_vip'] and not _is_vip_seller(cur, user_id):
                 safe['is_vip'] = False
+            # A product the admin approved must stay the product he saw: a changed
+            # name, price, text or photo is checked again. Stock and on/off are not.
+            cur.execute("SELECT * FROM coop_seller_products WHERE id = %s AND seller_id = %s", (pid, user_id))
+            before = _row_to_dict(cur.fetchone())
+            if not before:
+                return jsonify({"error": "Товар не найден"}), 404
+            if _needs_moderation(before, safe):
+                safe['approval_status'] = 'pending'
             updates = ', '.join([f"{k} = %s" for k in safe.keys()])
             params = list(safe.values()) + [pid, user_id]
             cur.execute(

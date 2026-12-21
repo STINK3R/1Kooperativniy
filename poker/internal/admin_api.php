@@ -60,6 +60,25 @@ try {
             $pokerId = (int)$stmt->fetchColumn();
             internal_reply(200, $pokerId > 0 ? tournament_user_bonuses($pdo, $pokerId) + ['player' => true] : ['items' => [], 'packs' => [], 'player' => false, 'server_time' => date(DATE_ATOM)]);
         }
+        // Доступ участника решает кооператив: блокировка там сразу закрывает и игру.
+        // Снимаем только свою блокировку — бан, выданный в самой игре, остаётся.
+        case 'member_access': {
+            $coopId = (int)($in['coop_user_id'] ?? 0);
+            if ($coopId <= 0) throw new RuntimeException('Участник не указан.');
+            $marker = 'Доступ закрыт в кооперативе';
+            if (!empty($in['blocked'])) {
+                $stmt = $pdo->prepare('UPDATE users SET is_banned=1,ban_reason=?,banned_at=NOW() WHERE coop_user_id=? AND is_banned=0');
+                $stmt->execute([$marker, $coopId]);
+            } else {
+                $stmt = $pdo->prepare("UPDATE users SET is_banned=0,ban_reason='',banned_at=NULL WHERE coop_user_id=? AND is_banned=1 AND ban_reason=?");
+                $stmt->execute([$coopId, $marker]);
+            }
+            if ($stmt->rowCount() > 0) {
+                error_log('[poker internal] member ' . $coopId . (!empty($in['blocked']) ? ' blocked by ' : ' unblocked by ') . $admin);
+                if (!empty($in['blocked'])) { try { banned_players_sweep($pdo); } catch (Throwable $e) { error_log('ban sweep: ' . $e->getMessage()); } }
+            }
+            internal_reply(200, ['ok' => true, 'changed' => $stmt->rowCount() > 0]);
+        }
         case 'save':
         case 'action':
             $pdo->beginTransaction();

@@ -714,6 +714,16 @@ function tournament_register(PDO $pdo, int $tournamentId, int $userId, bool $reg
         if ($busy) throw new RuntimeException('Вы уже играете в турнире «' . $busy['title'] . '».');
     }
 
+    // Призы быстрых турниров платит клуб: без предела их выбирают несколькими своими аккаунтами
+    if ($sitgo && ((int)$t['prize_coins'] > 0 || (int)$t['reward_dice'] > 0 || tournament_special_prizes($t))) {
+        $limit = setting_int('sitgo_prize_daily_limit', 5, 1, 100);
+        $today = $pdo->prepare("SELECT COUNT(*) FROM tournament_entries e JOIN tournaments x ON x.id=e.tournament_id
+            WHERE e.user_id=? AND x.format='sitgo' AND e.joined_at>=CURRENT_DATE() AND e.status IN ('registered','checked_in','playing','eliminated','champion','disqualified')
+              AND x.status<>'cancelled' AND (x.prize_coins>0 OR x.reward_dice>0 OR COALESCE(x.special_prizes,'') NOT IN ('','[]'))");
+        $today->execute([$userId]);
+        if ((int)$today->fetchColumn() >= $limit) throw new RuntimeException('Сегодня вы уже сыграли ' . $limit . ' быстрых турниров с призами клуба. Новые откроются завтра.');
+    }
+
     $fee = max(0, (int)$t['entry_fee']);
     if ((int)$u['coins'] < $fee) throw new RuntimeException('Недостаточно монет для взноса.');
     if ($fee > 0) $pdo->prepare('UPDATE users SET coins=coins-? WHERE id=?')->execute([$fee, $userId]);
@@ -759,6 +769,8 @@ function tournament_checkin(PDO $pdo, int $tournamentId, int $userId): string
     if ($t['status'] !== 'checkin') throw new RuntimeException('Отметка сейчас закрыта.');
     $entry = tournament_entry($pdo, $tournamentId, $userId, true);
     if (!$entry || $entry['status'] !== 'registered') throw new RuntimeException($entry && $entry['status'] === 'checked_in' ? 'Вы уже отметились.' : 'Вы не записаны на этот турнир.');
+    // Строка игрока — общий замок со столами: отметиться и сесть за стол одновременно нельзя
+    $pdo->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$userId]);
     if (user_room($userId)) throw new RuntimeException('Сначала завершите партию за обычным столом — потом отметьтесь.');
     $busy = tournament_user_lock($pdo, $userId);
     if ($busy) throw new RuntimeException('Вы уже играете в турнире «' . $busy['title'] . '».');
@@ -954,25 +966,53 @@ function tournament_finish_match(PDO $pdo, array $t, array $m, ?int $winnerId, ?
     tournament_complete($pdo, $t, $winnerId);
 }
 
+/**
+ * Сделал ли игрок в этом турнире хоть один ход сам. Место «за проход» без игры
+ * призов не даёт: иначе вторые аккаунты записывают ради доли фонда и паков.
+ */
+function tournament_played(PDO $pdo, int $tournamentId, int $userId): bool
+{
+    $stmt = $pdo->prepare(
+        'SELECT 1 FROM game_round_scores s JOIN game_rooms gr ON gr.id=s.room_id JOIN tournament_matches m ON m.id=gr.tournament_match_id
+         WHERE m.tournament_id=? AND s.user_id=? AND s.auto_scored=0 LIMIT 1'
+    );
+    $stmt->execute([$tournamentId, $userId]);
+    return (bool)$stmt->fetchColumn();
+}
+
+/** Рейтинг за место в быстрых турнирах — только за первые несколько в сутки: их можно собирать своими аккаунтами. */
+function tournament_bonus_allowed(PDO $pdo, array $t, int $userId): bool
+{
+    if ($t['format'] !== 'sitgo') return true;
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM tournament_entries e JOIN tournaments t ON t.id=e.tournament_id WHERE e.user_id=? AND e.rating_bonus>0 AND t.format='sitgo' AND e.joined_at>=CURRENT_DATE() AND t.id<>?");
+    $stmt->execute([$userId, (int)$t['id']]);
+    return (int)$stmt->fetchColumn() < setting_int('sitgo_rated_daily_limit', 3, 0, 100);
+}
+
 function tournament_eliminate(PDO $pdo, array $t, int $userId, int $place, int $round): void
 {
     $entry = tournament_entry($pdo, (int)$t['id'], $userId, true);
     if (!$entry || !in_array((string)$entry['status'], ['playing', 'disqualified'], true)) return;
     $disq = $entry['status'] === 'disqualified';
+    $played = !$disq && tournament_played($pdo, (int)$t['id'], $userId);
     $table = json_decode((string)($t['prize_table'] ?? ''), true) ?: [];
-    $prize = $disq ? 0 : (int)($table[(string)$place] ?? 0);
+    $prize = !$played ? 0 : (int)($table[(string)$place] ?? 0);
     $pdo->prepare('UPDATE tournament_entries SET status=?,place=?,eliminated_round=?,prize_coins=? WHERE id=? AND place IS NULL')
         ->execute([$disq ? 'disqualified' : 'eliminated', $place, $round, $prize, (int)$entry['id']]);
     if ($prize > 0) {
         $pdo->prepare('UPDATE users SET coins=coins+? WHERE id=?')->execute([$prize, $userId]);
         tournament_log($pdo, (int)$t['id'], 'prize', ['user_id' => $userId, 'amount' => $prize, 'details' => tournament_place_label($place)]);
     }
-    $bonus = $disq ? 0 : tournament_rating_bonus($place);
+    $bonus = $played && tournament_bonus_allowed($pdo, $t, $userId) ? tournament_rating_bonus($place) : 0;
     if ($bonus > 0) {
         change_user_rating($pdo, $userId, $bonus);
         $pdo->prepare('UPDATE tournament_entries SET rating_bonus=? WHERE id=?')->execute([$bonus, (int)$entry['id']]);
     }
-    if (!$disq) {
+    if (!$disq && !$played) {
+        // Доля остаётся в фонде и уходит чемпиону (tournament_complete платит весь остаток)
+        tournament_log($pdo, (int)$t['id'], 'no_prize', ['user_id' => $userId, 'details' => tournament_place_label($place) . ' без единого хода']);
+        tournament_notify($pdo, $userId, 'tournament_result', 'Вы выбыли', tournament_place_label($place) . ' в «' . $t['title'] . '». Вы не сделали ни одного хода, поэтому приз за место не начислен.', $t, 'out');
+    } elseif (!$disq) {
         $special = tournament_award_special($pdo, $t, $userId, $place);
         $gifts = array_merge($prize > 0 ? [number_format($prize, 0, ',', ' ') . ' монет'] : [], $special);
         $msg = tournament_place_label($place) . ' в «' . $t['title'] . '»' . ($gifts ? ' · приз: ' . implode(', ', $gifts) : '') . '.';
@@ -993,7 +1033,7 @@ function tournament_complete(PDO $pdo, array $t, ?int $championId): void
         $pdo->prepare("UPDATE tournament_entries SET status='champion',place=1,prize_coins=?,prize_dice=? WHERE id=?")->execute([$prize, $dice, (int)$entry['id']]);
         $pdo->prepare('UPDATE users SET coins=coins+?,dice_currency=dice_currency+? WHERE id=?')->execute([$prize, $dice, $championId]);
         tournament_log($pdo, $id, 'prize', ['user_id' => $championId, 'amount' => $prize, 'details' => '1 место' . ($dice > 0 ? ' + ' . $dice . ' костей' : '')]);
-        $bonus = tournament_rating_bonus(1);
+        $bonus = tournament_played($pdo, $id, $championId) && tournament_bonus_allowed($pdo, $t, $championId) ? tournament_rating_bonus(1) : 0;
         if ($bonus > 0) {
             change_user_rating($pdo, $championId, $bonus);
             $pdo->prepare('UPDATE tournament_entries SET rating_bonus=? WHERE id=?')->execute([$bonus, (int)$entry['id']]);

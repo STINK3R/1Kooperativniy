@@ -50,6 +50,15 @@ def _bootstrap_schema():
                     f"DO $$ BEGIN {sql}; EXCEPTION WHEN duplicate_column THEN NULL; END $$;"
                 )
             cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_refsale ON coop_users(refsale_user_id) WHERE refsale_user_id IS NOT NULL")
+            # Referral rewards belong to one member. Old codes carry the member's
+            # number in the name, so the owner is read back from it once.
+            cur.execute("""DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'coop_promo_codes' AND column_name = 'owner_user_id') THEN
+                    ALTER TABLE coop_promo_codes ADD COLUMN owner_user_id INTEGER DEFAULT NULL;
+                    UPDATE coop_promo_codes p SET owner_user_id = u.id FROM coop_users u
+                    WHERE p.max_activations = 1 AND (p.code = 'REF' || u.id || '_REWARD' OR (p.code = 'WELCOME' || u.id AND u.referred_by IS NOT NULL));
+                END IF;
+            EXCEPTION WHEN undefined_table OR undefined_column THEN NULL; END $$;""")
             # "Latest message of a thread" lookups (unread badges, admin queues)
             cur.execute("CREATE INDEX IF NOT EXISTS idx_order_messages_order_id ON coop_order_messages(order_id, id DESC)")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_support_messages_ticket_id ON coop_support_messages(ticket_id, id DESC)")

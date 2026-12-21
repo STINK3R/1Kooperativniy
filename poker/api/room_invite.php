@@ -84,6 +84,11 @@ try {
     if (!$friend || (int)$friend['is_banned']===1) throw new RuntimeException('Игрок недоступен.');
     if ((int)$friend['coins'] < (int)$room['entry_fee']) throw new RuntimeException('У друга недостаточно монет для ставки.');
 
+    // Каждое приглашение — уведомление и пуш на телефон: не чаще раза в минуту одному другу
+    $recent = $pdo->prepare("SELECT 1 FROM room_invitations WHERE inviter_id=? AND invitee_id=? AND created_at>NOW()-INTERVAL 60 SECOND LIMIT 1");
+    $recent->execute([$uid,$friendId]);
+    if ($recent->fetchColumn()) throw new RuntimeException('Приглашение уже отправлено. Повторить можно через минуту.');
+
     try { $token = bin2hex(random_bytes(32)); } catch (Throwable $ignored) { $token = hash('sha256',uniqid((string)$friendId,true)); }
     $expireMinutes = setting_int('room_invite_expire_minutes',30,5,180);
     $expiresAt = date('Y-m-d H:i:s',time()+$expireMinutes*60);

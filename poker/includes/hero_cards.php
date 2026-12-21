@@ -748,13 +748,29 @@ function hero_stake_release(PDO $pdo, int $roomId, ?int $userId = null): void
 }
 
 /**
+ * Перегон карт: стол бросили в первых раундах, и сегодня эта пара уже передала
+ * карту таким же ранним выходом. Сами партии одних и тех же игроков не ограничены.
+ */
+function hero_stake_funnel(PDO $pdo, array $room, array $playerIds): bool
+{
+    if ((string)$room['finish_reason'] !== 'abandonment' || (int)$room['current_round'] >= 3 || count($playerIds) !== 2) return false;
+    $stmt = $pdo->prepare(
+        "SELECT 1 FROM hero_card_stakes s JOIN game_rooms gr ON gr.id=s.room_id
+         WHERE s.status='lost' AND s.room_id<>? AND s.settled_at>=CURRENT_DATE() AND gr.finish_reason='abandonment' AND gr.current_round<3
+           AND ((s.user_id=? AND s.transferred_to=?) OR (s.user_id=? AND s.transferred_to=?)) LIMIT 1"
+    );
+    $stmt->execute([(int)$room['id'], $playerIds[0], $playerIds[1], $playerIds[1], $playerIds[0]]);
+    return (bool)$stmt->fetchColumn();
+}
+
+/**
  * Итог по картам после партии. Идемпотентно: трогает только активные ставки.
  *  — один победитель: карты проигравших уходят ему (дубль сгорает), его карта остаётся;
  *  — ничья или отмена: все карты возвращаются.
  */
 function hero_cards_settle_room(PDO $pdo, int $roomId): void
 {
-    $stmt = $pdo->prepare('SELECT id,status,winner_id FROM game_rooms WHERE id=?');
+    $stmt = $pdo->prepare('SELECT id,status,winner_id,current_round,finish_reason FROM game_rooms WHERE id=?');
     $stmt->execute([$roomId]);
     $room = $stmt->fetch();
     if ($room && in_array((string)$room['status'], ['waiting', 'playing'], true)) return;
@@ -769,6 +785,8 @@ function hero_cards_settle_room(PDO $pdo, int $roomId): void
     if ($winnerId > 0 && !in_array($winnerId, $ids, true)) $ids[] = $winnerId;
     sort($ids);
     foreach ($ids as $id) $pdo->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$id]);
+
+    if ($winnerId > 0 && hero_stake_funnel($pdo, $room, $ids)) $winnerId = 0;
 
     $cards = hero_cards_all($pdo);
     $unlock = $pdo->prepare('UPDATE user_hero_cards SET staked_room_id=NULL WHERE user_id=? AND card_id=?');

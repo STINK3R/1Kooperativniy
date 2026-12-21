@@ -36,6 +36,7 @@ def _member(cur, uid):
     user = _row_to_dict(cur.fetchone())
     if user:
         user.pop("password", None)
+        user.pop("admin_note", None)  # written about the member, not for them
     return user
 
 

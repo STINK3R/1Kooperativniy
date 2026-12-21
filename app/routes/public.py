@@ -14,7 +14,7 @@ import string
 from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
-from ..utils import rate_limited, rate_limited_auth, rate_limited_email, check_brute_force, record_login_fail, record_login_success, hash_password, verify_password, sanitize_string, validate_upload, _find_forum_by_normalized_address, _ensure_local_forum, normalize_address_key, sanitize_image_urls
+from ..utils import rate_limited, rate_limited_auth, rate_limited_email, check_brute_force, record_login_fail, record_login_success, hash_password, verify_password, sanitize_string, validate_upload, upload_quota_left, _find_forum_by_normalized_address, _ensure_local_forum, normalize_address_key, sanitize_image_urls
 from ..auth import create_user_token, require_auth, require_self, claimed_user_id, invalidate_user_tokens, auth_user_id
 from ..email_service import email_welcome, email_order_confirmation, email_admin_new_order, email_forgot_password, email_verification_code, email_seller_new_order
 from ..config import DEVELOPMENT_FEE, UPLOAD_DIR
@@ -54,13 +54,19 @@ def api_public_upload():
     is_valid, err_msg = validate_upload(f)
     if not is_valid:
         return jsonify({"error": err_msg}), 400
+    f.seek(0, 2)
+    size = f.tell()
+    f.seek(0)
+    if size > upload_quota_left(UPLOAD_DIR, uid):
+        return jsonify({"error": "На сегодня лимит загрузок исчерпан. Попробуйте завтра."}), 429
     ext = f.filename.rsplit(".", 1)[-1].lower() if "." in f.filename else "bin"
     prefix = sanitize_string(request.form.get("prefix", "file"), 50)
     prefix = prefix.replace('/', '_').replace('\\', '_').replace('..', '_')
     # Force user prefix so uploaded files are traceable
     prefix = f"u{uid}_{prefix}"
     old_url = request.form.get("old_url", "")
-    filename = f"{prefix}_{int(time.time() * 1000)}.{ext}"
+    # Random, not a timestamp: a photo from a private chat must not be guessable
+    filename = f"{prefix}_{secrets.token_urlsafe(16)}.{ext}"
     filepath = os.path.join(UPLOAD_DIR, filename)
     f.save(filepath)
     public_url = f"/uploads/{filename}"
@@ -75,6 +81,12 @@ def api_public_upload():
                 except Exception:
                     pass
     return jsonify({"url": public_url})
+
+
+def _hide_private(user):
+    """What a member's own profile never shows: the hash and the admin's note."""
+    user.pop("password", None)
+    user.pop("admin_note", None)
 
 
 # ── Who sees prices ────────────────────────────
@@ -257,6 +269,9 @@ def api_data():
             try:
                 cur.execute("SELECT * FROM coop_suppliers ORDER BY name ASC")
                 supps = _rows_to_list(cur.fetchall())
+                for s in supps:  # contacts are for the admin panel only
+                    s.pop("contact_phone", None)
+                    s.pop("contact_telegram", None)
             except Exception as e:
                 print(f"[/api/data] suppliers failed: {e}")
 
@@ -294,7 +309,7 @@ def api_data():
             "products": [],
             "suppliers": [],
             "music": [],
-            "error": str(e),
+            "error": "Не удалось загрузить каталог",
         }), 200
 
 
@@ -400,7 +415,7 @@ def api_register():
                 (full_name, phone_for_db, address, hash_password(password), telegram_username, email, True, referred_by)
             )
             user = _row_to_dict(cur.fetchone())
-            user.pop("password", None)
+            _hide_private(user)
             _ensure_local_forum(cur, address)
             # Note: referrer promo is awarded when they accumulate N referred users who purchased.
             # See _check_referral_milestone() called from order completion.
@@ -455,7 +470,7 @@ def api_login():
                 return jsonify({"error": "Ваш аккаунт заблокирован. Обратитесь к администратору."}), 403
             if user.get("is_approved") is False:
                 return jsonify({"error": "Ваша заявка ещё не одобрена администратором. Ожидайте уведомления на email."}), 403
-            user.pop("password", None)
+            _hide_private(user)
             record_login_success()
             return jsonify({"user": user, "token": create_user_token(user["id"])})
     except Exception as e:
@@ -476,7 +491,7 @@ def api_get_user(user_id):
         if not user:
             return jsonify({"error": "Пользователь не найден"}), 404
         user = _row_to_dict(user)
-        user.pop("password", None)
+        _hide_private(user)
         return jsonify({"user": user})
     except:
         return jsonify({"error": "Ошибка получения статистики"}), 500
@@ -562,7 +577,7 @@ def api_update_user(user_id):
             row = safe_update(cur, 'coop_users', allowed, updates, 'id', user_id)
             user = _row_to_dict(row)
             if user:
-                user.pop("password", None)
+                _hide_private(user)
             # If address changed, ensure local forum exists for the new address
             if "address" in updates and updates["address"]:
                 _ensure_local_forum(cur, updates["address"])
@@ -572,7 +587,7 @@ def api_update_user(user_id):
                 # Kills every token issued before now — including any an
                 # attacker may be holding, which is the point of the change.
                 cur.execute(
-                    "UPDATE coop_users SET password_changed_at = NOW() WHERE id = %s",
+                    "UPDATE coop_users SET password_changed_at = date_trunc('second', NOW()) WHERE id = %s",
                     (user_id,)
                 )
         if password_changed:
@@ -661,7 +676,7 @@ def api_reset_password():
             if not reset:
                 return jsonify({"error": "Ссылка устарела или уже использована. Запросите новую."}), 400
             cur.execute(
-                "UPDATE coop_users SET password = %s, password_changed_at = NOW() WHERE id = %s",
+                "UPDATE coop_users SET password = %s, password_changed_at = date_trunc('second', NOW()) WHERE id = %s",
                 (hash_password(new_password), reset['user_id'])
             )
             cur.execute("UPDATE coop_password_reset_tokens SET used = TRUE WHERE id = %s", (reset['id'],))
@@ -904,6 +919,8 @@ def api_create_order():
                     promo = cur.fetchone()
                     if not promo:
                         promo_error = "Промокод не найден или неактивен"
+                    elif promo.get("owner_user_id") and int(promo["owner_user_id"]) != int(d["user_id"]):
+                        promo_error = "Это личный промокод другого участника"
                     elif promo.get("is_vip"):
                         promo_error = "Этот промокод предназначен только для VIP"
                     else:
@@ -1302,16 +1319,9 @@ def api_turnover():
         return jsonify({"error": "Ошибка получения оборота"}), 500
 
 
-# Keys that must never leave the server through the public settings endpoint.
-# Secret-looking configuration is filtered out by name; the pattern list also
-# protects future secret keys from the public settings endpoint.
-_SECRET_SETTING_KEYS = {"telegram_admin_chat_ids"}
-_SECRET_SETTING_PATTERNS = ("password", "secret", "token", "api_key", "apikey")
-
-
-def _is_secret_setting(key: str) -> bool:
-    k = (key or "").lower()
-    return k in _SECRET_SETTING_KEYS or any(p in k for p in _SECRET_SETTING_PATTERNS)
+# Only what the site itself shows. Everything else in the table (keys, chat ids,
+# whatever is added later) stays on the server without anyone having to remember it.
+_PUBLIC_SETTING = re.compile(r"^(hero_video_url|quick_orders_enabled|commission_[a-z_]+|referral_[a-z_]+)$")
 
 
 @bp.route("/api/settings")
@@ -1320,7 +1330,7 @@ def api_settings():
         with get_db() as cur:
             cur.execute("SELECT key, value FROM coop_settings")
             rows = cur.fetchall()
-        settings = {r["key"]: r["value"] for r in (rows or []) if not _is_secret_setting(r["key"])}
+        settings = {r["key"]: r["value"] for r in (rows or []) if _PUBLIC_SETTING.match(r["key"])}
         return jsonify(settings)
     except Exception as e:
         print(f"⚠️ Settings fetch error: {e}")
@@ -1608,6 +1618,9 @@ def api_validate_promo():
             promo = cur.fetchone()
             if not promo:
                 return jsonify({"error": "Промокод не найден или неактивен"}), 404
+            # A referral reward belongs to one member; its code is easy to guess
+            if promo.get("owner_user_id") and promo["owner_user_id"] != user_id:
+                return jsonify({"error": "Это личный промокод другого участника"}), 400
             # Block VIP promo codes from being used on regular orders
             if promo.get("is_vip"):
                 return jsonify({"error": "Этот промокод предназначен только для VIP"}), 400
@@ -1779,16 +1792,10 @@ def _create_referred_user_bonus(cur, new_user_id, referrer_id):
         if cur.fetchone():
             return  # Already exists
         cur.execute(
-            """INSERT INTO coop_promo_codes (code, discount_amount, max_activations, is_active, is_vip)
-               VALUES (%s, %s, 1, TRUE, FALSE) RETURNING id""",
-            (promo_code, bonus_amount)
+            """INSERT INTO coop_promo_codes (code, discount_amount, max_activations, is_active, is_vip, owner_user_id)
+               VALUES (%s, %s, 1, TRUE, FALSE, %s) RETURNING id""",
+            (promo_code, bonus_amount, new_user_id)
         )
-        promo_row = cur.fetchone()
-        if promo_row:
-            # Auto-log so only this user can use it
-            # (validation also checks user_id in promo_usages, but we don't insert usage yet — 
-            #  user needs to actually USE it at checkout)
-            pass
         print(f"🎁 Created welcome bonus {promo_code} ({bonus_amount}₽) for user {new_user_id}")
     except Exception as e:
         print(f"⚠️ Failed to create referred user bonus: {e}")
@@ -1837,9 +1844,9 @@ def _check_referral_milestone(cur, user_id):
         if cur.fetchone():
             return
         cur.execute(
-            """INSERT INTO coop_promo_codes (code, discount_amount, max_activations, is_active)
-               VALUES (%s, %s, 1, TRUE) RETURNING id""",
-            (promo_code, reward_amount)
+            """INSERT INTO coop_promo_codes (code, discount_amount, max_activations, is_active, owner_user_id)
+               VALUES (%s, %s, 1, TRUE, %s) RETURNING id""",
+            (promo_code, reward_amount, referrer_id)
         )
         promo_row = cur.fetchone()
         promo_id = promo_row["id"] if promo_row else None
@@ -2086,17 +2093,21 @@ def api_quick_order_submit():
                 server_total += line["price"] * line["qty"]
             items_list = rebuilt
             items_json = json.dumps(items_list, ensure_ascii=False)
+            # Take the use first, in one statement: two guests with a one-time
+            # code must not both get an order
+            cur.execute(
+                """UPDATE coop_quick_order_codes SET current_uses = COALESCE(current_uses, 0) + 1
+                   WHERE id = %s AND is_active = TRUE AND (max_uses IS NULL OR COALESCE(current_uses, 0) < max_uses)""",
+                (qcode["id"],)
+            )
+            if cur.rowcount != 1:
+                return jsonify({"error": "Код исчерпал лимит использований"}), 410
             cur.execute(
                 """INSERT INTO coop_quick_orders (quick_code, guest_name, contact_type, contact_value, items, total, status)
                    VALUES (%s, %s, %s, %s, %s, %s, 'new') RETURNING *""",
                 (code, guest_name, contact_type, contact_value, items_json, server_total)
             )
             created = _row_to_dict(cur.fetchone())
-            # Increment usage counter
-            cur.execute(
-                "UPDATE coop_quick_order_codes SET current_uses = current_uses + 1 WHERE id = %s",
-                (qcode["id"],)
-            )
             # Notify admin via email
             try:
                 contact_display = f"Телефон: {contact_value}" if contact_type == "phone" else f"Telegram: @{contact_value}"

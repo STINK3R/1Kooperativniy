@@ -2,6 +2,7 @@
 Shared utilities: rate limiting, password hashing, address normalization, security.
 """
 
+import os
 import re as _re
 import time
 import hashlib
@@ -31,26 +32,30 @@ def _get_client_ip() -> str:
     return request.headers.get('X-Real-IP') or request.remote_addr or "unknown"
 
 
-def rate_limited(limit: int = RATE_LIMIT) -> bool:
-    """General rate limiter. Returns True if rate exceeded."""
-    ip = _get_client_ip()
+def rate_limited(limit: int = RATE_LIMIT, bucket: str = "general") -> bool:
+    """General rate limiter. Returns True if rate exceeded.
+
+    Each limit counts in its own bucket: with a shared one, five ordinary
+    page requests were enough to lock someone out of logging in.
+    """
+    key = f"{bucket}:{_get_client_ip()}"
     now = time.time()
-    window = [t for t in _rate_store[ip] if now - t < 60]
-    _rate_store[ip] = window
+    window = [t for t in _rate_store[key] if now - t < 60]
+    _rate_store[key] = window
     if len(window) >= limit:
         return True
-    _rate_store[ip].append(now)
+    _rate_store[key].append(now)
     return False
 
 
 def rate_limited_auth() -> bool:
     """Stricter rate limiter for auth endpoints (login/register)."""
-    return rate_limited(RATE_LIMIT_AUTH)
+    return rate_limited(RATE_LIMIT_AUTH, "auth")
 
 
 def rate_limited_email() -> bool:
     """Rate limiter for email sending endpoints."""
-    return rate_limited(RATE_LIMIT_EMAIL)
+    return rate_limited(RATE_LIMIT_EMAIL, "email")
 
 
 def check_brute_force() -> bool:
@@ -229,7 +234,9 @@ ALLOWED_IMAGE_EXTENSIONS = {'jpg', 'jpeg', 'png', 'gif', 'webp'}
 ALLOWED_AUDIO_EXTENSIONS = {'mp3', 'wav', 'ogg', 'flac'}
 ALLOWED_VIDEO_EXTENSIONS = {'mp4', 'webm', 'mov'}
 ALLOWED_UPLOAD_EXTENSIONS = ALLOWED_IMAGE_EXTENSIONS | ALLOWED_AUDIO_EXTENSIONS | ALLOWED_VIDEO_EXTENSIONS
-MAX_UPLOAD_SIZE = 50 * 1024 * 1024  # 50 MB
+MAX_UPLOAD_SIZE = 50 * 1024 * 1024  # 50 MB: video and audio
+MAX_IMAGE_SIZE = 15 * 1024 * 1024  # a phone photo is 3-8 MB
+DAILY_UPLOAD_BYTES = 300 * 1024 * 1024  # per member, over 24 hours
 
 # Magic bytes per extension — the header must match the *claimed* type, not just
 # any known type, otherwise a .png carrying a different payload slips through.
@@ -243,6 +250,7 @@ _MAGIC_BY_EXT = {
     'flac': (b'fLaC',),
     'ogg': (b'OggS',),
     'wav': (b'RIFF',),            # RIFF....WAVE
+    'webm': (b'\x1aE\xdf\xa3',),
 }
 
 
@@ -264,8 +272,9 @@ def validate_upload(file, allowed_extensions: set = None) -> tuple[bool, str]:
     file.seek(0, 2)
     size = file.tell()
     file.seek(0)
-    if size > MAX_UPLOAD_SIZE:
-        return False, f"Файл слишком большой ({size // 1024 // 1024} МБ, макс. {MAX_UPLOAD_SIZE // 1024 // 1024} МБ)"
+    limit = MAX_IMAGE_SIZE if ext in ALLOWED_IMAGE_EXTENSIONS else MAX_UPLOAD_SIZE
+    if size > limit:
+        return False, f"Файл слишком большой ({size // 1024 // 1024} МБ, макс. {limit // 1024 // 1024} МБ)"
     if size == 0:
         return False, "Файл пустой"
 
@@ -276,12 +285,32 @@ def validate_upload(file, allowed_extensions: set = None) -> tuple[bool, str]:
     expected = _MAGIC_BY_EXT.get(ext)
     if expected and not any(header.startswith(m) for m in expected):
         return False, "Содержимое файла не соответствует расширению"
+    # Containers without a fixed first byte: the mark sits after the box size
+    if ext in ('mp4', 'mov') and header[4:8] not in (b'ftyp', b'moov', b'mdat', b'wide', b'free', b'skip'):
+        return False, "Содержимое файла не соответствует расширению"
+    if ext == 'webp' and header[8:12] != b'WEBP' or ext == 'wav' and header[8:12] != b'WAVE':
+        return False, "Содержимое файла не соответствует расширению"
 
     # Sanitize filename — remove path separators and special chars
     safe_name = _re_sql.sub(r'[^a-zA-Z0-9._-]', '_', file.filename)
     file.filename = safe_name
 
     return True, ""
+
+
+def upload_quota_left(upload_dir: str, uid: int) -> int:
+    """Bytes this member may still upload today: their files carry a u<id>_ prefix."""
+    since, used, mark = time.time() - 86400, 0, f"u{uid}_"
+    try:
+        with os.scandir(upload_dir) as entries:
+            for e in entries:
+                if e.name.startswith(mark):
+                    st = e.stat()
+                    if st.st_mtime > since:
+                        used += st.st_size
+    except OSError:
+        pass
+    return DAILY_UPLOAD_BYTES - used
 
 
 def _ensure_local_forum(cur, address: str):

@@ -236,5 +236,6 @@ $equippedStyleId = (int)($user['nickname_style_id'] ?? 0);
         </section>
     </div>
 </div>
+<script src="<?= e(app_url('/assets/js/dice3d.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <script src="<?= e(app_url('/assets/js/profile.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <?php render_footer(); ?>

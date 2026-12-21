@@ -2,6 +2,7 @@
 Email sending and HTML templates.
 """
 
+import html as _html_mod
 import os
 import json
 import socket
@@ -19,6 +20,12 @@ def _ipv4_getaddrinfo(*args, **kwargs):
     res = _orig_getaddrinfo(*args, **kwargs)
     return [r for r in res if r[0] == socket.AF_INET]
 socket.getaddrinfo = _ipv4_getaddrinfo
+
+def _e(value) -> str:
+    """Text for a letter. Some names are stored already escaped and some are
+    not, so undo first: the result is safe and never escaped twice."""
+    return _html_mod.escape(_html_mod.unescape(str(value or "")))
+
 
 def _send_email_sync(to: str, subject: str, html_body: str):
     if not SMTP_ENABLED or not to:
@@ -85,7 +92,7 @@ def email_welcome(name: str, email: str):
           &#128075;
         </td></tr>
       </table>
-      <h2 style="margin:0;color:#3B82A0;font-size:22px;font-weight:700">Добро пожаловать, {name}!</h2>
+      <h2 style="margin:0;color:#3B82A0;font-size:22px;font-weight:700">Добро пожаловать, {_e(name)}!</h2>
     </div>
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Вы успешно зарегистрировались в закрытом потребительском кооперативе <b style="color:#6BA5D7">Кооператив Кокон</b>.</p>
     <div style="background:#FFF8E1;border:1px solid #FFE082;border-radius:12px;padding:16px 20px;margin:20px 0">
@@ -100,8 +107,8 @@ def email_order_confirmation(name: str, email: str, order_id: int, total: float,
     try:
         items = json.loads(items_str) if isinstance(items_str, str) else items_str
         rows = "".join(
-            f"<tr><td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;font-size:14px;color:#333'>{it.get('name','')}</td>"
-            f"<td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;text-align:center;font-size:14px;color:#666'>{it.get('qty',1)}</td>"
+            f"<tr><td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;font-size:14px;color:#333'>{_e(it.get('name'))}</td>"
+            f"<td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;text-align:center;font-size:14px;color:#666'>{_e(it.get('qty', 1))}</td>"
             f"<td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;text-align:right;font-size:14px;font-weight:600;color:#333'>{int(float(it.get('price',0)) * it.get('qty',1)):,} ₽</td></tr>"
             for it in items
         )
@@ -115,7 +122,7 @@ def email_order_confirmation(name: str, email: str, order_id: int, total: float,
         </td></tr>
       </table>
       <h2 style="margin:0;color:#3B82A0;font-size:22px;font-weight:700">Заказ #{order_id} принят!</h2>
-      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {name}!</p>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {_e(name)}!</p>
     </div>
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 20px">Ваш заказ успешно оформлен и будет обработан в ближайшее время.</p>
     <div style="background:#fafafa;border-radius:12px;overflow:hidden;border:1px solid #eee">
@@ -160,7 +167,7 @@ def email_order_status_change(name: str, email: str, order_id: int, total: float
         </td></tr>
       </table>
       <h2 style="margin:0;color:{color};font-size:22px;font-weight:700">Заказ #{order_id} — {label}</h2>
-      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {name}!</p>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {_e(name)}!</p>
     </div>
     <div style="background:{bg_color};border:1px solid {color}40;border-radius:12px;padding:16px 20px;margin:20px 0">
       <p style="margin:0;font-size:14px;color:{color};font-weight:600">Статус: {label}</p>
@@ -209,7 +216,7 @@ def email_order_new_message(name: str, email: str, order_id: int):
         </td></tr>
       </table>
       <h2 style="margin:0;color:#3B82A0;font-size:22px;font-weight:700">Новое сообщение по заказу #{order_id}</h2>
-      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {name}!</p>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {_e(name)}!</p>
     </div>
     <div style="background:#EEF4FB;border:1px solid #B3D4F0;border-radius:12px;padding:16px 20px;margin:20px 0">
       <p style="margin:0;font-size:13px;color:#444;line-height:1.5">Администрация ответила вам в чате по заказу. Откройте заказ на сайте, чтобы прочитать и ответить.</p>
@@ -229,7 +236,7 @@ def email_forgot_password(name: str, email: str, reset_url: str):
         </td></tr>
       </table>
       <h2 style="margin:0;color:#3B82A0;font-size:22px;font-weight:700">Восстановление пароля</h2>
-      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {name}!</p>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {_e(name)}!</p>
     </div>
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Был запрошен сброс пароля для вашего аккаунта. Нажмите кнопку ниже, чтобы задать новый пароль:</p>
     <div style="text-align:center;margin:24px 0">
@@ -250,8 +257,8 @@ def email_admin_new_order(order_id: int, full_name: str, phone: str, total: floa
     try:
         items = json.loads(items_str) if isinstance(items_str, str) else items_str
         rows = "".join(
-            f"<tr><td style='padding:8px 12px;border-bottom:1px solid #f0f0f0;font-size:13px;color:#333'>{it.get('name','')}</td>"
-            f"<td style='padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:center;font-size:13px;color:#666'>{it.get('qty',1)}</td>"
+            f"<tr><td style='padding:8px 12px;border-bottom:1px solid #f0f0f0;font-size:13px;color:#333'>{_e(it.get('name'))}</td>"
+            f"<td style='padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:center;font-size:13px;color:#666'>{_e(it.get('qty', 1))}</td>"
             f"<td style='padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:right;font-size:13px;font-weight:600;color:#333'>{int(float(it.get('price',0)) * it.get('qty',1)):,} ₽</td></tr>"
             for it in items
         )
@@ -269,8 +276,8 @@ def email_admin_new_order(order_id: int, full_name: str, phone: str, total: floa
     </div>
     <div style="background:#f8f9fa;border-radius:12px;padding:16px 20px;margin:0 0 16px">
       <table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;color:#444">
-        <tr><td style="padding:4px 0;font-weight:600;width:100px">Клиент:</td><td>{full_name}</td></tr>
-        <tr><td style="padding:4px 0;font-weight:600">Телефон:</td><td>{phone}</td></tr>
+        <tr><td style="padding:4px 0;font-weight:600;width:100px">Клиент:</td><td>{_e(full_name)}</td></tr>
+        <tr><td style="padding:4px 0;font-weight:600">Телефон:</td><td>{_e(phone)}</td></tr>
       </table>
     </div>
     <div style="background:#fafafa;border-radius:12px;overflow:hidden;border:1px solid #eee">
@@ -300,15 +307,15 @@ def email_seller_new_order(seller_name: str, seller_email: str, order_id: int,
     try:
         items = json.loads(items_str) if isinstance(items_str, str) else items_str
         rows = "".join(
-            f"<tr><td style='padding:8px 12px;border-bottom:1px solid #f0f0f0;font-size:13px;color:#333'>{it.get('name','')}</td>"
-            f"<td style='padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:center;font-size:13px;color:#666'>{it.get('qty',1)}</td>"
+            f"<tr><td style='padding:8px 12px;border-bottom:1px solid #f0f0f0;font-size:13px;color:#333'>{_e(it.get('name'))}</td>"
+            f"<td style='padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:center;font-size:13px;color:#666'>{_e(it.get('qty', 1))}</td>"
             f"<td style='padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:right;font-size:13px;font-weight:600;color:#333'>{int(float(it.get('price',0)) * it.get('qty',1)):,} ₽</td></tr>"
             for it in items
         )
     except Exception:
         rows = ""
     website_url = SITE_DOMAIN
-    greeting = f"Здравствуйте, {seller_name}!" if seller_name else "Здравствуйте!"
+    greeting = f"Здравствуйте, {_e(seller_name)}!" if seller_name else "Здравствуйте!"
     content = f"""
     <div style="text-align:center;margin-bottom:24px">
       <table width="64" height="64" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 12px auto">
@@ -322,8 +329,8 @@ def email_seller_new_order(seller_name: str, seller_email: str, order_id: int,
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">У вас новый заказ в маркетплейсе. Ниже — контакты покупателя и ваши позиции из этого заказа.</p>
     <div style="background:#f8f9fa;border-radius:12px;padding:16px 20px;margin:0 0 16px">
       <table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;color:#444">
-        <tr><td style="padding:4px 0;font-weight:600;width:100px">Покупатель:</td><td>{customer_name}</td></tr>
-        <tr><td style="padding:4px 0;font-weight:600">Телефон:</td><td>{customer_phone}</td></tr>
+        <tr><td style="padding:4px 0;font-weight:600;width:100px">Покупатель:</td><td>{_e(customer_name)}</td></tr>
+        <tr><td style="padding:4px 0;font-weight:600">Телефон:</td><td>{_e(customer_phone)}</td></tr>
       </table>
     </div>
     <div style="background:#fafafa;border-radius:12px;overflow:hidden;border:1px solid #eee">
@@ -372,8 +379,8 @@ def email_vip_order_confirmation(name: str, email: str, order_id: int, total: fl
     try:
         items = json.loads(items_str) if isinstance(items_str, str) else items_str
         rows = "".join(
-            f"<tr><td style='padding:10px 12px;border-bottom:1px solid #f0ead8;font-size:14px;color:#333'>{it.get('name','')}</td>"
-            f"<td style='padding:10px 12px;border-bottom:1px solid #f0ead8;text-align:center;font-size:14px;color:#666'>{it.get('qty',1)}</td>"
+            f"<tr><td style='padding:10px 12px;border-bottom:1px solid #f0ead8;font-size:14px;color:#333'>{_e(it.get('name'))}</td>"
+            f"<td style='padding:10px 12px;border-bottom:1px solid #f0ead8;text-align:center;font-size:14px;color:#666'>{_e(it.get('qty', 1))}</td>"
             f"<td style='padding:10px 12px;border-bottom:1px solid #f0ead8;text-align:right;font-size:14px;font-weight:600;color:#333'>{int(float(it.get('price',0)) * it.get('qty',1)):,} ₽</td></tr>"
             for it in items
         )
@@ -387,7 +394,7 @@ def email_vip_order_confirmation(name: str, email: str, order_id: int, total: fl
         </td></tr>
       </table>
       <h2 style="margin:0;color:#B8860B;font-size:22px;font-weight:700">VIP Заказ #{order_id} принят!</h2>
-      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {name}!</p>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {_e(name)}!</p>
     </div>
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 20px">Ваш VIP заказ успешно оформлен и будет обработан в приоритетном порядке.</p>
     <div style="background:#fefcf5;border-radius:12px;overflow:hidden;border:1px solid #e8e0c8">
@@ -415,8 +422,8 @@ def email_admin_new_vip_order(order_id: int, full_name: str, phone: str, total: 
     try:
         items = json.loads(items_str) if isinstance(items_str, str) else items_str
         rows = "".join(
-            f"<tr><td style='padding:8px 12px;border-bottom:1px solid #f0ead8;font-size:13px;color:#333'>{it.get('name','')}</td>"
-            f"<td style='padding:8px 12px;border-bottom:1px solid #f0ead8;text-align:center;font-size:13px;color:#666'>{it.get('qty',1)}</td>"
+            f"<tr><td style='padding:8px 12px;border-bottom:1px solid #f0ead8;font-size:13px;color:#333'>{_e(it.get('name'))}</td>"
+            f"<td style='padding:8px 12px;border-bottom:1px solid #f0ead8;text-align:center;font-size:13px;color:#666'>{_e(it.get('qty', 1))}</td>"
             f"<td style='padding:8px 12px;border-bottom:1px solid #f0ead8;text-align:right;font-size:13px;font-weight:600;color:#333'>{int(float(it.get('price',0)) * it.get('qty',1)):,} ₽</td></tr>"
             for it in items
         )
@@ -435,8 +442,8 @@ def email_admin_new_vip_order(order_id: int, full_name: str, phone: str, total: 
     </div>
     <div style="background:#fefcf5;border-radius:12px;padding:16px 20px;margin:0 0 16px">
       <table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;color:#444">
-        <tr><td style="padding:4px 0;font-weight:600;width:100px">Клиент:</td><td>{full_name}</td></tr>
-        <tr><td style="padding:4px 0;font-weight:600">Телефон:</td><td>{phone}</td></tr>
+        <tr><td style="padding:4px 0;font-weight:600;width:100px">Клиент:</td><td>{_e(full_name)}</td></tr>
+        <tr><td style="padding:4px 0;font-weight:600">Телефон:</td><td>{_e(phone)}</td></tr>
       </table>
     </div>
     <div style="background:#fefcf5;border-radius:12px;overflow:hidden;border:1px solid #e8e0c8">
@@ -481,7 +488,7 @@ def email_vip_order_status_change(name: str, email: str, order_id: int, total: f
         </td></tr>
       </table>
       <h2 style="margin:0;color:{color};font-size:22px;font-weight:700">VIP Заказ #{order_id} — {label}</h2>
-      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {name}!</p>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {_e(name)}!</p>
     </div>
     <div style="background:{bg_color};border:1px solid {color}40;border-radius:12px;padding:16px 20px;margin:20px 0">
       <p style="margin:0;font-size:14px;color:{color};font-weight:600">&#128081; VIP Статус: {label}</p>
@@ -530,7 +537,7 @@ def email_user_approved(full_name: str, email: str):
         </td></tr>
       </table>
       <h2 style="margin:0;color:#3B82A0;font-size:22px;font-weight:700">Добро пожаловать в кооператив!</h2>
-      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {full_name}!</p>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {_e(full_name)}!</p>
     </div>
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Ваша заявка на вступление в кооператив <b style="color:#6BA5D7">Кооператив Кокон</b> одобрена.</p>
     <div style="background:#E8F0FA;border:1px solid #B3D4F0;border-radius:12px;padding:16px 20px;margin:20px 0">
@@ -579,7 +586,7 @@ def email_referral_promo_earned(full_name: str, email: str, promo_code: str, dis
         </td></tr>
       </table>
       <h2 style="margin:0;color:#6BA5D7;font-size:22px;font-weight:700">Вы получили промокод!</h2>
-      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {full_name}!</p>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {_e(full_name)}!</p>
     </div>
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Ваши приглашённые друзья сделали покупки, и вы заработали промокод на скидку!</p>
     <div style="text-align:center;margin:24px 0">
@@ -602,7 +609,7 @@ def email_user_blocked(full_name: str, email: str):
         </td></tr>
       </table>
       <h2 style="margin:0;color:#C62828;font-size:22px;font-weight:700">Аккаунт заблокирован</h2>
-      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {full_name}.</p>
+      <p style="margin:6px 0 0;color:#888;font-size:14px">Здравствуйте, {_e(full_name)}.</p>
     </div>
     <p style="color:#444;font-size:15px;line-height:1.6;margin:0 0 16px">Ваш аккаунт в кооперативе <b style="color:#6BA5D7">Кооператив Кокон</b> был заблокирован администратором.</p>
     <div style="background:#FFEBEE;border:1px solid #EF9A9A;border-radius:12px;padding:16px 20px;margin:20px 0">

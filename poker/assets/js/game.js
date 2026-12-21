@@ -52,8 +52,9 @@
   let chatRequest = null;
   let turnVisualStartedAt = Date.now();
   let toastTimer = 0;
-  let lastBotRollSignature = '';
-  let botRollAnimationTimer = 0;
+  const tableFx = window.TableFx || null;
+  let lastRemoteRoll = null;   // null — стол ещё не рисовали: на старте чужой бросок не «переигрываем»
+  let remoteRoll = null;
   let seenScoreKeys = new Set();
   let celebrationQueue = [];
   let celebrationVisible = false;
@@ -253,7 +254,7 @@
         if (card) card.classList.remove('is-tier-high', 'is-tier-medium', 'is-tier-simple', 'is-outcome-negative');
       }
       if (!celebrationVisible && celebrationQueue.length) showNextCelebration();
-    }, 220);
+    }, 320);
   }
 
   // The reaction covers only the table, never the whole screen, and any tap on it
@@ -303,7 +304,9 @@
     // Two seconds longer than upstream, by request: this is now the only reaction in a turn,
     // so it has to stay readable while the move passes to the opponent. The server holds the
     // table for the same stretch — see turn_handover_delay_seconds() in includes/game_logic.php.
-    const duration = tier === 'high' ? 6300 : tier === 'medium' ? 5600 : 5000;
+    // Полёт очков идёт в счёт той же паузы, чтобы не задерживать следующий ход.
+    const duration = (tier === 'high' ? 6300 : tier === 'medium' ? 5600 : 5000) - (score.flight ? score.flight + 80 : 0);
+    tableFx?.celebrate(card, {points: scored, tier, positive: outcome === 'positive'});
     celebrationTimer = window.setTimeout(() => hideCelebration(), duration);
   }
 
@@ -327,9 +330,20 @@
     // While the tab is in the background nothing is worth queueing: on return the player would
     // have to sit through a chain of stale, unskippable celebrations before they could play.
     if (document.hidden) return;
-    celebrationQueue.push(...fresh);
+    // Очки летят от костей к счёту игрока, следом открывается карточка комбинации
+    let flight = 0;
+    scoreFlights = fresh.length;
+    if (tableFx) fresh.forEach(score => {
+      const player = playerMap.get(Number(score.user_id));
+      if (!player) return;
+      const to = Number(player.total_score || 0), points = Number(score.points || 0);
+      flight = Math.max(flight, tableFx.flyScore({userId: Number(score.user_id), points, from: to - points, to}));
+    });
+    // Партия закончилась: дальше сразу итог, карточка только мелькнула бы под ним
+    if (lastState && lastState.room?.status !== 'playing') return;
+    celebrationQueue.push(...fresh.map(score => ({...score, flight})));
     if (celebrationQueue.length > 2) celebrationQueue = celebrationQueue.slice(-2);
-    showNextCelebration();
+    window.setTimeout(showNextCelebration, flight ? flight + 80 : 0);
   }
 
   let rollInFlight = false;
@@ -354,6 +368,8 @@
         data.combo_gif_items = gifCatalog.combo_gif_items;
         data.gif_selections = gifCatalog.gif_selections;
       }
+      // Ответ пришёл посреди своего броска: стол дорисует doRoll, когда кости упадут
+      if (rollInFlight) return;
       lastState = data;
       if (data.live && !['finished', 'cancelled'].includes(data.room?.status)) liveConnect(data.live);
       if (data.server_time) serverClockOffsetMs = Date.parse(data.server_time) - Date.now();
@@ -418,19 +434,15 @@
     const activePlayers = players.filter(player => !player.left);
     const myTurn = room.status === 'playing' && Number(room.current_player_id) === userId;
     const currentPlayer = players.find(player => Number(player.user_id) === Number(room.current_player_id));
-    const isBotTurn = room.status === 'playing' && Boolean(currentPlayer?.is_bot) && Boolean(turn);
-    const botRollSignature = isBotTurn && Number(turn?.rolls_used || 0) > 0
-      ? `${turn.user_id}-${room.current_round}-${turn.rolls_used}-${(turn.dice || []).join('')}`
-      : '';
-    const botRolled = Boolean(botRollSignature && botRollSignature !== lastBotRollSignature);
+    // Чужой бросок (человек или бот) виден таким же, как свой
+    const remoteRolls = room.status === 'playing' && turn && Number(turn.user_id) !== userId ? Number(turn.rolls_used || 0) : 0;
+    const remoteKey = remoteRolls > 0 ? `${turn.user_id}-${room.current_round}-${remoteRolls}` : '';
+    const remoteRolled = Boolean(remoteKey && lastRemoteRoll !== null && remoteKey !== lastRemoteRoll);
+    lastRemoteRoll = remoteKey;
     const turnKey = turn ? `${turn.user_id}-${room.current_round}` : `${room.status}-${room.current_round}-${room.current_player_id || 0}`;
 
-    if (botRolled) {
-      try { beginDiceRollAnimation(); playDiceSound(); } catch (_) {}
-    }
-    lastBotRollSignature = botRollSignature;
-
     if (turnKey !== currentTurnKey) {
+      if (remoteRoll) { remoteRoll.cancel(); remoteRoll = null; }
       currentTurnKey = turnKey;
       turnVisualStartedAt = Date.now();
       timeoutRefreshPending = false;
@@ -481,15 +493,33 @@
     renderTurnStatus(activePlayers, room, myTurn, turn);
     captureNewCelebrations(activePlayers, scores);
 
-    if (botRolled) {
-      window.clearTimeout(botRollAnimationTimer);
-      botRollAnimationTimer = window.setTimeout(() => finishDiceRollAnimation(), 720);
-    }
+    if (remoteRolled) showRemoteRoll(turn, remoteRolls, rules);
+    tableFx?.paintSeats();
+    if (room.status === 'playing') tableFx?.handover(Number(room.current_player_id || 0), myTurn);
+    if (myTurn && !wasMyTurn && turnSeen) playTurnSound();
+    wasMyTurn = myTurn; turnSeen = true;
 
     if ((room.status === 'finished' || room.status === 'cancelled') && !resultShown) {
       resultShown = true;
-      showResult(data);
+      // Последние очки должны успеть долететь до счёта, и только потом — итог
+      if (scoreFlights) window.setTimeout(() => showResult(data), 1700);
+      else showResult(data);
     }
+  }
+  let wasMyTurn = false, turnSeen = false, scoreFlights = 0;
+
+  async function showRemoteRoll(turn, rollsUsed, rules) {
+    const dice = (turn.dice || []).map(Number);
+    const heldNow = turn.held || [];
+    const indices = [0, 1, 2, 3, 4].filter(index => rollsUsed === 1 || !heldNow[index]);
+    const roll = startDiceRoll(indices);
+    if (!roll) return;
+    remoteRoll = roll;
+    await roll.land(dice);
+    if (remoteRoll !== roll) return;
+    remoteRoll = null;
+    roll.done();
+    tableFx.combo(dice, {school: rules?.stage === 'school'});
   }
 
   function setText(selector, value) {
@@ -972,19 +1002,12 @@
 
   $('#autoSelectButton')?.addEventListener('click', autoSelectDice);
 
-  function beginDiceRollAnimation() {
-    const tray=$('#diceArea');tray?.classList.add('is-rolling');
-    $$('.gt-die:not(.held)').forEach((die,index)=>{
-      die.style.setProperty('--roll-delay',`${index*34}ms`);
-      die.style.setProperty('--roll-x',`${(Math.random()*34-17).toFixed(1)}px`);
-      die.style.setProperty('--roll-r',`${Math.round(300+Math.random()*520)}deg`);
-      die.classList.remove('is-settling');die.classList.add('rolling');
-    });
-  }
-  function finishDiceRollAnimation(){
-    const tray=$('#diceArea');tray?.classList.remove('is-rolling');tray?.classList.add('has-landed');
-    $$('.gt-die').forEach(die=>{die.classList.remove('rolling');die.classList.add('is-settling');});
-    window.setTimeout(()=>{$$('.gt-die').forEach(die=>die.classList.remove('is-settling'));tray?.classList.remove('has-landed');},420);
+  /** Бросок на экране: вернёт управление полётом или null, если модуля анимаций нет. */
+  function startDiceRoll(indices) {
+    if (!tableFx) return null;
+    playShakeSound();
+    let knocks = 0;
+    return tableFx.roll({indices, onImpact: force => { if (knocks++ < 9) playKnockSound(force); }});
   }
 
   $('#rollButton')?.addEventListener('click', () => doRoll(false));
@@ -999,8 +1022,9 @@
     // Пока кости крутятся, опрос сервера не перерисовывает стол: иначе итог
     // броска (и удачи) появляется раньше, чем закончилась анимация.
     rollInFlight = true;
-    try { beginDiceRollAnimation(); } catch (_) {}
-    try { playDiceSound(); } catch (_) {}
+    if (remoteRoll) { remoteRoll.cancel(); remoteRoll = null; }
+    const firstRoll = Number(lastState?.turn?.rolls_used || 0) < 1;
+    const roll = startDiceRoll([0, 1, 2, 3, 4].filter(index => firstRoll || !held[index]));
     const animationStarted=performance.now();
     // Удача: карта героя набирает силу сразу, кости крутятся, пока она не закончит
     const tray = $('#diceArea');
@@ -1010,18 +1034,22 @@
     try {
       const data = await api('/api/game_roll.php', {method: 'POST', body: JSON.stringify({room_id: roomId, held, use_luck: useLuck})});
       held=data.held.slice(0,5);heldDirty=false;
-      const wait=Math.max(0,(luckFx ? 3400 : 720)-(performance.now()-animationStarted));
-      await new Promise(resolve=>window.setTimeout(resolve,wait));
+      const wait=luckFx ? Math.max(0,3000-(performance.now()-animationStarted)) : 0;
+      if (wait) await new Promise(resolve=>window.setTimeout(resolve,wait));
+      const landed = (data.dice || []).map(Number);
+      await roll?.land(landed);
       tray?.classList.remove('is-luck-rolling');
       rollInFlight = false;
-      await loadState();finishDiceRollAnimation();
+      await loadState();roll?.done();
+      // Под панелью удачи подпись комбинации лишняя
+      if (!data.luck) tableFx?.combo(landed, {school: lastState?.rules?.stage === 'school'});
       if (data.luck) { if (luckFx) luckFx.finish(data.luck); else showLuckResult(data.luck); }
       else luckFx?.cancel();
     } catch (error) {
       rollInFlight = false;
       tray?.classList.remove('is-luck-rolling');
       luckFx?.cancel();
-      finishDiceRollAnimation();
+      roll?.cancel();
       showToast(error.message, 'error');
       await loadState();
       // loadState() skips render() when the polled state is unchanged (a rejected roll changes
@@ -1189,14 +1217,19 @@
     standings.innerHTML = '';
     [...data.players].sort((a, b) => Number(b.total_score) - Number(a.total_score)).forEach((player, index) => {
       const item = document.createElement('div');
-      item.innerHTML = `<span>${index + 1}</span><b></b><strong>${formatNumber(player.total_score)}</strong>`;
+      item.innerHTML = `<span>${index + 1}</span><b></b><strong data-value="${Number(player.total_score || 0)}">${num(player.total_score)}</strong>`;
       const name = item.querySelector('b');
       name.textContent = player.username + (Number(player.user_id) === userId ? ' (вы)' : '');
       applyNicknameStyle(name, player.nickname_style || {primary: player.nickname_color});
       standings.appendChild(item);
     });
+    celebrationQueue = [];
+    if (celebrationVisible) hideCelebration();
     renderHeroResult(data);
     overlay.hidden = false;
+    const wonMatch = data.room.status !== 'cancelled' && data.winner_ids.includes(userId);
+    tableFx?.result(overlay, {won: wonMatch});
+    if (wonMatch && !data.tournament) tableFx?.cheer(false);
     // The match is over: stop polling the table and the turn ring instead of hammering the
     // server (and the phone battery) forever on a finished room.
     if (typeof stopStatePolling === 'function') { stopStatePolling(); stopStatePolling = null; }
@@ -1211,15 +1244,7 @@
     const icon = $('#resultOverlay .gt-result-icon');
     const reasonNote = {surrender: 'Соперник сдался.', afk: 'Три пропуска хода подряд — техническое поражение.', no_show: 'Соперник не пришёл.', judge: 'Решение судьи.'};
     if (primary) { primary.href = t.url; primary.textContent = 'К сетке'; }
-    const fx = window.PokerCards?.fx;
-    const cheer = big => {
-      if (!fx || fx.reduce?.()) return;
-      const r = icon?.getBoundingClientRect();
-      const x = r ? r.left + r.width / 2 : window.innerWidth / 2, y = r ? r.top + r.height / 2 : window.innerHeight / 3;
-      fx.burst?.(x, y, {count: big ? 80 : 46, speed: [200, 640]});
-      fx.ring?.(x, y, '#ffd66e', big ? 320 : 220);
-      fx.confetti?.(big ? 140 : 70);
-    };
+    const cheer = big => tableFx?.cheer(big);
     if (data.room.status === 'cancelled') {
       title.textContent = t.reason === 'cancelled' ? 'Турнир отменён' : 'Матч переигрывается';
       text.textContent = t.reason === 'cancelled' ? 'Взнос возвращён. Подробности — на странице турнира.' : 'Стол закрыт без результата, для матча открыт новый стол.';
@@ -1462,7 +1487,36 @@
   }
 
   function playChatSound() { playTone(720, 980, 0.18, 0.10); }
-  function playDiceSound() { playTone(180, 95, 0.14, 0.06);window.setTimeout(() => playTone(240, 130, 0.11, 0.045), 80); }
+  // Стук костей — короткий отфильтрованный шум, а не «пик»: звучит как кость о стол
+  let noiseBuffer = null;
+  function playNoise({duration = .05, volume = .1, frequency = 1800, q = 1.2, delay = 0}) {
+    if (!soundEnabled || document.hidden) return;
+    const context = ensureAudioContext();
+    if (!context) return;
+    try {
+      if (!noiseBuffer) {
+        noiseBuffer = context.createBuffer(1, Math.round(context.sampleRate * .4), context.sampleRate);
+        const channel = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < channel.length; i += 1) channel[i] = Math.random() * 2 - 1;
+      }
+      const source = context.createBufferSource(), filter = context.createBiquadFilter(), gain = context.createGain();
+      const start = context.currentTime + delay;
+      source.buffer = noiseBuffer;
+      filter.type = 'bandpass'; filter.frequency.value = frequency; filter.Q.value = q;
+      gain.gain.setValueAtTime(volume, start);
+      gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
+      source.connect(filter); filter.connect(gain); gain.connect(context.destination);
+      source.start(start, Math.random() * .2, duration + .02);
+    } catch (_) { /* звук необязателен */ }
+  }
+  function playShakeSound() {
+    for (let i = 0; i < 6; i += 1) playNoise({duration: .035, volume: .05, frequency: 2200 + Math.random() * 1400, q: 2, delay: i * .065 + Math.random() * .02});
+  }
+  function playKnockSound(force = 1) {
+    playNoise({duration: .06, volume: .22 * force, frequency: 900 + Math.random() * 500, q: 1.4});
+    playNoise({duration: .03, volume: .12 * force, frequency: 3000 + Math.random() * 800, q: 2});
+  }
+  function playTurnSound() { playTone(520, 560, .16, .045); window.setTimeout(() => playTone(780, 800, .22, .04), 130); }
   function playCelebrationSound(score) {
     if (!soundEnabled) return;
     const key = String(score?.category_key || '');

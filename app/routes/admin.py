@@ -5,9 +5,13 @@ Login endpoint is public; everything else requires token auth.
 
 import os
 import json
+import re
+import threading
 import time
 
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, g, request, jsonify
+
+from .. import poker_bridge
 
 from ..db import get_db, _row_to_dict, _rows_to_list
 from ..utils import rate_limited, rate_limited_auth, hash_password, safe_update, safe_insert, sanitize_string, validate_upload
@@ -178,6 +182,8 @@ def api_admin_data():
 @bp.route("/api/admin/settings", methods=["PATCH"])
 def api_admin_save_settings():
     d = request.json or {}
+    if not isinstance(d, dict) or len(d) > 50 or not all(isinstance(k, str) and re.fullmatch(r"[a-z0-9_]{1,64}", k) for k in d):
+        return jsonify({"error": "Некорректные настройки"}), 400
     results = {}
     try:
         with get_db() as cur:
@@ -754,11 +760,26 @@ def api_update_admin_note(uid):
         return jsonify({"error": "Ошибка сервера"}), 500
 
 
+def _sync_game_access(uid, blocked):
+    """Close or open the game for this member. The game keeps its own session, so
+    without this a blocked member went on playing. A game that is down must not
+    break the admin's action: it is only logged."""
+    def run(admin):
+        try:
+            poker_bridge.call('member_access', {'coop_user_id': uid, 'blocked': blocked}, admin)
+        except Exception as e:
+            print(f"[admin] game access for member {uid} not updated: {e}")
+    admin = str((getattr(g, 'admin_payload', None) or {}).get('u') or 'Администратор')
+    threading.Thread(target=run, args=(admin,), daemon=True).start()
+
+
 @bp.route("/api/admin/users/<int:uid>", methods=["DELETE"])
 def api_delete_user(uid):
     try:
         with get_db() as cur:
             cur.execute("DELETE FROM coop_users WHERE id = %s", (uid,))
+        invalidate_user_tokens(uid)
+        _sync_game_access(uid, blocked=True)
         return jsonify({"ok": True})
     except Exception as e:
         print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
@@ -772,6 +793,8 @@ def api_approve_user(uid):
             cur.execute("UPDATE coop_users SET is_approved = TRUE, is_blocked = FALSE WHERE id = %s", (uid,))
             cur.execute("SELECT full_name, email FROM coop_users WHERE id = %s LIMIT 1", (uid,))
             u = cur.fetchone()
+        invalidate_user_tokens(uid)
+        _sync_game_access(uid, blocked=False)
         if u and u.get("email"):
             email_user_approved(u["full_name"], u["email"])
         return jsonify({"ok": True})
@@ -789,6 +812,7 @@ def api_block_user(uid):
             u = cur.fetchone()
         # Cut the block through to any live session in this worker at once.
         invalidate_user_tokens(uid)
+        _sync_game_access(uid, blocked=True)
         if u and u.get("email"):
             email_user_blocked(u["full_name"], u["email"])
         return jsonify({"ok": True})
@@ -803,6 +827,7 @@ def api_unblock_user(uid):
         with get_db() as cur:
             cur.execute("UPDATE coop_users SET is_blocked = FALSE WHERE id = %s", (uid,))
         invalidate_user_tokens(uid)
+        _sync_game_access(uid, blocked=False)
         return jsonify({"ok": True})
     except Exception as e:
         print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")

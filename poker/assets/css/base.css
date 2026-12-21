@@ -97,6 +97,9 @@
 .dice-skin-preview.material-frost i{background:linear-gradient(145deg,rgba(245,253,255,.96),color-mix(in srgb,var(--die-face) 75%,#8bd9ed));box-shadow:inset -6px -7px 11px rgba(42,108,124,.18),inset 4px 4px 8px rgba(255,255,255,.42),0 0 17px color-mix(in srgb,var(--die-glow) 42%,transparent)}
 .dice-skin-preview.material-magma i{background:radial-gradient(circle at 30% 20%,#ffb13c 0 4%,transparent 5%),linear-gradient(145deg,#522113,var(--die-face) 52%,#120302)}
 .dice-skin-preview.material-galaxy i{background:radial-gradient(circle at 25% 22%,#fff 0 1px,transparent 2px),radial-gradient(circle at 74% 62%,#92b8ff 0 1px,transparent 2px),radial-gradient(circle at 52% 35%,#f0a4ff 0 1.5px,transparent 2.5px),linear-gradient(145deg,#25154e,var(--die-face) 52%,#050413)}
+.dice-skin-preview i.has-3d{border:0;background:none!important;box-shadow:none!important}.dice-skin-preview i.has-3d:before{display:none}
+.gt-die-3d{position:absolute;left:-45%;top:-45%;width:190%;height:190%;pointer-events:none}
+.dice-skin-preview .gt-die-ground{display:none}
 .dice-skin-preview.large{width:126px;height:93px;transform:scale(1.17)}
 
 /* Всплывающее уведомление (app.js → showToast) */

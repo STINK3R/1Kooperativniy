@@ -356,8 +356,10 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .gt-btn-luck .gt-btn-copy b { font-size: 15px; }
 .gt-luck-icon { font-size: 20px; line-height: 1; }
 @keyframes luckGlow { 50% { box-shadow: 0 0 0 3px rgba(60,224,160,.12), 0 0 18px rgba(60,224,160,.22); } }
-.gt-dice.is-luck-rolling .gt-die:not(.held) { animation: gtLuckSpin .8s linear infinite !important; filter: blur(.6px); }
-@keyframes gtLuckSpin { 0% { transform: rotate(0deg) translateY(0); } 50% { transform: rotate(180deg) translateY(-6px); } 100% { transform: rotate(360deg) translateY(0); } }
+/* Кости крутит tablefx.js; удача добавляет под ними дышащее зелёное свечение */
+.gt-dice.is-luck-rolling { position: relative; }
+.gt-dice.is-luck-rolling::before { content: ""; position: absolute; inset: -34% -6%; border-radius: 50%; background: radial-gradient(closest-side, rgba(60,224,160,.34), transparent); animation: gtLuckAura 1.5s ease-in-out infinite alternate; pointer-events: none; }
+@keyframes gtLuckAura { from { opacity: .35; transform: scale(.9); } to { opacity: 1; transform: scale(1.06); } }
 .gt-dice.is-lucky .gt-die { box-shadow: 0 0 0 2px #3ce0a0, 0 0 22px rgba(60,224,160,.55) !important; transition: box-shadow .3s; }
 
 .gt-category-grid li.is-hero .gt-cat-name::after {
@@ -991,6 +993,6 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   .pk-card.is-burning .pk-burn { animation-duration: .01s; }
   .fx-stake-text, .fx-duel-text, .pk-hint, .pk-caption, .pk-slot { transition: none; }
   .pk-skip { display: none; }
-  .gt-dice.is-luck-rolling .gt-die { animation: none !important; filter: none; }
+  .gt-dice.is-luck-rolling::before { animation: none; }
   .pk-spot-dim { transition: none; }
 }

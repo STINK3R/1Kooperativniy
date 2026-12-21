@@ -156,6 +156,11 @@ def db_execute(sql: str, params=None) -> list[dict]:
 # ──────────────────────────────────────────────
 # Security helpers
 # ──────────────────────────────────────────────
+def esc(value) -> str:
+    """Text for an HTML message. Some names are stored escaped already, so undo first."""
+    return html.escape(html.unescape(str(value or "")), quote=False)
+
+
 def sanitize(text: str, max_len: int = 200) -> str:
     return html.escape(text.strip())[:max_len]
 
@@ -664,7 +669,7 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
             lines = ["📦 <b>Последние 10 заказов:</b>\n"]
             for o in recent:
                 status = STATUS_MAP.get(o.get("status",""), o.get("status",""))
-                lines.append(f"#{o['id']} — {o.get('full_name','—')} — {status} — <b>{fmt_price(o.get('total',0))}</b>")
+                lines.append(f"#{o['id']} — {esc(o.get('full_name') or '—')} — {status} — <b>{fmt_price(o.get('total',0))}</b>")
             await msg.edit_text(
                 "\n".join(lines),
                 parse_mode=ParseMode.HTML,
@@ -681,8 +686,8 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
                 return
             lines = [f"👥 <b>Заявки на вступление ({len(pending)}):</b>\n"]
             for u in pending:
-                tg = f" @{u['telegram_username']}" if u.get('telegram_username') else ""
-                lines.append(f"• {u.get('full_name','—')} — {u.get('phone','—')}{tg}")
+                tg = f" @{esc(u['telegram_username'])}" if u.get('telegram_username') else ""
+                lines.append(f"• {esc(u.get('full_name') or '—')} — {esc(u.get('phone') or '—')}{tg}")
             lines.append("\n<i>Одобрите заявки через админ-панель на сайте.</i>")
             await msg.edit_text(
                 "\n".join(lines),
@@ -729,10 +734,10 @@ async def poll_new_orders(app) -> None:
                     continue
                 _last_notified_order_id = oid
 
-                full_name = order.get("full_name", "—")
-                phone = order.get("phone", "—")
-                address = order.get("address", "—")
-                comment = order.get("comment", "")
+                full_name = esc(order.get("full_name") or "—")
+                phone = esc(order.get("phone") or "—")
+                address = esc(order.get("address") or "—")
+                comment = esc(order.get("comment") or "")
                 total = order.get("total", 0)
                 user_id = order.get("user_id")
 
@@ -743,7 +748,7 @@ async def poll_new_orders(app) -> None:
                     items = []
 
                 items_list = "\n".join(
-                    f"  • {i.get('name','?')} × {i.get('qty',1)} = {fmt_price(float(i.get('price',0)) * i.get('qty',1))}"
+                    f"  • {esc(i.get('name') or '?')} × {i.get('qty',1)} = {fmt_price(float(i.get('price',0)) * i.get('qty',1))}"
                     for i in items
                 )
 
@@ -761,7 +766,7 @@ async def poll_new_orders(app) -> None:
                     if not supplier:
                         continue
                     slist = "\n".join(
-                        f"  • {i.get('name','?')} × {i.get('qty',1)} = {fmt_price(float(i.get('price',0)) * i.get('qty',1))}"
+                        f"  • {esc(i.get('name') or '?')} × {i.get('qty',1)} = {fmt_price(float(i.get('price',0)) * i.get('qty',1))}"
                         for i in sitems
                     )
                     stotal = sum(float(i.get("price", 0)) * i.get("qty", 1) for i in sitems)
@@ -785,7 +790,7 @@ async def poll_new_orders(app) -> None:
                         u = udata[0]
                         tg_un = u.get("telegram_username")
                         if tg_un:
-                            tg_info = f"\n💬 Telegram: @{tg_un.replace('@','')}"
+                            tg_info = f"\n💬 Telegram: @{esc(tg_un.replace('@',''))}"
                         user_chat_id = u.get("telegram_chat_id")
 
                 if ADMIN_CHAT_IDS:
@@ -882,10 +887,10 @@ async def poll_new_vip_orders(app) -> None:
                     continue
                 _last_notified_vip_order_id = oid
 
-                full_name = order.get("full_name", "—")
-                phone = order.get("phone", "—")
-                address = order.get("address", "—")
-                comment = order.get("comment", "")
+                full_name = esc(order.get("full_name") or "—")
+                phone = esc(order.get("phone") or "—")
+                address = esc(order.get("address") or "—")
+                comment = esc(order.get("comment") or "")
                 total = order.get("total", 0)
                 user_id = order.get("user_id")
 
@@ -896,7 +901,7 @@ async def poll_new_vip_orders(app) -> None:
                     items = []
 
                 items_list = "\n".join(
-                    f"  • {i.get('name','?')} × {i.get('qty',1)} = {fmt_price(float(i.get('price',0)) * i.get('qty',1))}"
+                    f"  • {esc(i.get('name') or '?')} × {i.get('qty',1)} = {fmt_price(float(i.get('price',0)) * i.get('qty',1))}"
                     for i in items
                 )
 
@@ -908,7 +913,7 @@ async def poll_new_vip_orders(app) -> None:
                         u = udata[0]
                         tg_un = u.get("telegram_username")
                         if tg_un:
-                            tg_info = f"\n💬 Telegram: @{tg_un.replace('@','')}"
+                            tg_info = f"\n💬 Telegram: @{esc(tg_un.replace('@',''))}"
                         user_chat_id = u.get("telegram_chat_id")
 
                 # Notify admins — VIP styled message

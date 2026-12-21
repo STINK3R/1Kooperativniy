@@ -153,6 +153,8 @@ function tadmin_settings(): array
         'tournament_bonus_2' => setting_int('tournament_bonus_2', 25, 0, 1000),
         'tournament_bonus_3' => setting_int('tournament_bonus_3', 15, 0, 1000),
         'tournament_bonus_5' => setting_int('tournament_bonus_5', 5, 0, 1000),
+        'sitgo_prize_daily_limit' => setting_int('sitgo_prize_daily_limit', 5, 1, 100),
+        'sitgo_rated_daily_limit' => setting_int('sitgo_rated_daily_limit', 3, 0, 100),
         'last_tick' => (int)setting('tournament_tick_at', '0') ?: null,
         'last_cron' => tadmin_last_cron(),
     ];
@@ -755,6 +757,8 @@ function tadmin_action(PDO $pdo, string $action, array $in, string $admin): arra
             $save = $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)');
             $save->execute(['tournament_ready_seconds', (string)tadmin_int($in['tournament_ready_seconds'] ?? 180, 60, 600, 'Время на сбор')]);
             foreach (['1', '2', '3', '5'] as $p) $save->execute(['tournament_bonus_' . $p, (string)tadmin_int($in['tournament_bonus_' . $p] ?? 0, 0, 1000, 'Бонус рейтинга')]);
+            if (isset($in['sitgo_prize_daily_limit'])) $save->execute(['sitgo_prize_daily_limit', (string)tadmin_int($in['sitgo_prize_daily_limit'], 1, 100, 'Лимит быстрых турниров с призами')]);
+            if (isset($in['sitgo_rated_daily_limit'])) $save->execute(['sitgo_rated_daily_limit', (string)tadmin_int($in['sitgo_rated_daily_limit'], 0, 100, 'Лимит быстрых турниров с рейтингом')]);
             return ['message' => 'Настройки сохранены.'];
         }
     }

@@ -341,13 +341,14 @@ function join_waiting_room(PDO $pdo, array $room, int $userId): int
 {
     if (($room['status'] ?? '') !== 'waiting') throw new RuntimeException('Стол уже недоступен.');
     if (!empty($room['tournament_match_id'])) throw new RuntimeException('Это турнирный стол: за него садятся только участники матча.');
-    tournament_assert_free_for_tables($pdo, $userId);
 
     // Lock the player first, so two parallel joins can't both pass the "already seated" check.
     $wallet = $pdo->prepare('SELECT coins FROM users WHERE id=? AND is_banned=0 FOR UPDATE');
     $wallet->execute([$userId]);
     $coins = $wallet->fetchColumn();
     if ($coins === false) throw new RuntimeException('Игрок недоступен.');
+    // После замка: отметка на турнире держит ту же строку игрока
+    tournament_assert_free_for_tables($pdo, $userId);
 
     $active = $pdo->prepare(
         "SELECT gr.id FROM game_rooms gr JOIN game_players gp ON gp.room_id=gr.id
@@ -1135,6 +1136,14 @@ function room_left_too_early(array $room): bool
     return (int)($room['current_round'] ?? 1) < 3;
 }
 
+/** Формат турнира, к которому относится стол: cup или sitgo. */
+function tournament_match_format(PDO $pdo, array $room): string
+{
+    $stmt = $pdo->prepare('SELECT t.format FROM tournament_matches m JOIN tournaments t ON t.id=m.tournament_id WHERE m.id=?');
+    $stmt->execute([(int)$room['tournament_match_id']]);
+    return (string)$stmt->fetchColumn();
+}
+
 /**
  * Даёт ли партия рейтинг и опыт. Одна и та же пара живых игроков получает их
  * не больше чем за rated_pair_daily_limit партий в сутки, иначе рейтинг
@@ -1148,11 +1157,17 @@ function room_results_rated(PDO $pdo, array $room): bool
     $stmt->execute([$roomId]);
     $humans = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
     if (count($humans) < 2) return true;
+    // Кубки по расписанию считаются всегда; быстрый турнир двое своих собирают за минуту
+    if (!empty($room['tournament_match_id'])) {
+        if (tournament_match_format($pdo, $room) !== 'sitgo') return true;
+    }
     $pair = $pdo->prepare(
         "SELECT COUNT(*) FROM game_rooms gr
          JOIN game_players a ON a.room_id = gr.id AND a.user_id = ?
          JOIN game_players b ON b.room_id = gr.id AND b.user_id = ?
-         WHERE gr.status = 'finished' AND gr.tournament_match_id IS NULL
+         LEFT JOIN tournament_matches tm ON tm.id = gr.tournament_match_id
+         LEFT JOIN tournaments t ON t.id = tm.tournament_id
+         WHERE gr.status = 'finished' AND (gr.tournament_match_id IS NULL OR t.format = 'sitgo')
            AND gr.finished_at >= CURRENT_DATE() AND gr.id <> ?"
     );
     for ($i = 0; $i < count($humans); $i++) {
@@ -1280,8 +1295,8 @@ function finish_room_by_forfeit(PDO $pdo, int $roomId, string $reason = 'abandon
         // Партия, брошенная в первых раундах, и пары, которые слишком часто играют
         // друг с другом, не дают ни победы, ни рейтинга, ни опыта: иначе их накручивают
         // вторым аккаунтом, который садится за стол и сразу выходит.
-        $rated = !empty($room['tournament_match_id'])
-            || (!room_left_too_early($room) && room_results_rated($pdo, $room));
+        $early = room_left_too_early($room) && !(!empty($room['tournament_match_id']) && tournament_match_format($pdo, $room) === 'cup');
+        $rated = !$early && room_results_rated($pdo, $room);
         $pdo->prepare('UPDATE users SET coins = coins + ?, wins = wins + ? WHERE id = ?')
             ->execute([(int)$room['entry_fee'], $rated ? 1 : 0, $winnerId]);
         if ($rated) {
@@ -1430,7 +1445,7 @@ function finish_room(PDO $pdo, int $roomId): void
     $pot = (int)$room['entry_fee'] * count($players);
     $prize = count($winners) > 0 ? intdiv($pot, count($winners)) : 0;
     $winnerIds = array_map(static fn(array $p): int => (int)$p['user_id'], $winners);
-    $rated = !empty($room['tournament_match_id']) || room_results_rated($pdo, $room);
+    $rated = room_results_rated($pdo, $room);
 
     foreach ($players as $player) {
         $playerId = (int)$player['user_id'];
