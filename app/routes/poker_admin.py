@@ -220,7 +220,8 @@ def api_poker_tournament_claims():
 # Balance, card catalogue, art and per-player tools. The game validates
 # everything; art arrives here as a data URL and is stored by the game.
 
-HERO_ACTIONS = {'settings_save', 'card_save', 'art_upload', 'art_delete', 'give_pack', 'give_card', 'take_card'}
+HERO_ACTIONS = {'settings_save', 'card_save', 'art_upload', 'art_delete', 'perk_save', 'perk_remove', 'perk_image',
+                'give_pack', 'give_card', 'take_card'}
 
 
 @bp.route("/api/admin/poker/hero")

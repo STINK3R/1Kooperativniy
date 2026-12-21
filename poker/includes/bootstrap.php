@@ -30,6 +30,7 @@ require_once __DIR__ . '/push.php';
 require_once __DIR__ . '/live.php';
 require_once __DIR__ . '/game_logic.php';
 require_once __DIR__ . '/hero_cards.php';
+require_once __DIR__ . '/hero_perks.php';
 require_once __DIR__ . '/tournaments.php';
 require_once __DIR__ . '/migrations.php';
 run_migrations();

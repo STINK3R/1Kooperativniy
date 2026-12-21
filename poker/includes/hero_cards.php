@@ -336,6 +336,7 @@ function hero_card_html(array $card, array $options = []): string
     }
     $badge = !empty($options['locked']) ? '<span class="hc-flag">На столе</span>' : (!empty($options['flag']) ? '<span class="hc-flag">' . e((string)$options['flag']) . '</span>' : '');
     $name = !empty($options['missing']) ? 'Не найдена' : $pub['name'];
+    if (!empty($options['perk'])) $art .= '<span class="hc-gift" aria-label="На обороте бонус">' . game_icon('gift') . '</span>';
     $tag = !empty($options['button']) ? 'button type="button"' : 'div';
     $close = !empty($options['button']) ? 'button' : 'div';
     $data = ' data-card-id="' . (int)$pub['id'] . '"';
@@ -641,6 +642,10 @@ function hero_pack_open(PDO $pdo, int $userId): array
         }
         $pdo->prepare('UPDATE hero_packs SET opened_at=NOW(),has_rare=?,cards_json=? WHERE id=?')
             ->execute([$hasRare, json_encode(array_values($picked)), (int)$pack['id']]);
+        foreach (hero_perks_for_user($pdo, $userId, $picked) as $cardId => $perk) {
+            foreach ($result as &$pub) if ($pub['id'] === $cardId) $pub['perk'] = $perk;
+            unset($pub);
+        }
         $collector = hero_collector_check($pdo, $userId);
         $pdo->commit();
         return ['cards' => $result, 'collector' => $collector];
@@ -816,7 +821,8 @@ function hero_cards_settle_room(PDO $pdo, int $roomId): void
         if (!$burned) {
             $pdo->prepare("INSERT INTO user_hero_cards (user_id,card_id,source) VALUES (?,?,'won')")->execute([$winnerId, $cardId]);
             hero_log($pdo, $winnerId, $cardId, 'won', $roomId, null, $ownerId);
-            create_notification($pdo, $winnerId, 'hero_card_won', 'Карта ваша: ' . $name, 'Вы выиграли карту соперника, она уже в коллекции.', '/collection.php', 'hero_won:' . (int)$stake['id']);
+            $perk = hero_perks_for_user($pdo, $winnerId, [$cardId])[$cardId] ?? null;
+            create_notification($pdo, $winnerId, 'hero_card_won', 'Карта ваша: ' . $name, 'Вы выиграли карту соперника, она уже в коллекции.' . ($perk ? ' На обороте бонус: ' . $perk['title'] . '.' : ''), '/collection.php', 'hero_won:' . (int)$stake['id']);
         } else {
             hero_log($pdo, $winnerId, $cardId, 'won_duplicate', $roomId, null, $ownerId);
             create_notification($pdo, $winnerId, 'hero_card_won', 'Карта уже есть: ' . $name, 'Вы выиграли карту, которая у вас уже была. Повтор в коллекцию не добавляется.', '/collection.php', 'hero_won:' . (int)$stake['id']);
@@ -996,6 +1002,13 @@ function hero_room_state(PDO $pdo, array $room, int $viewerId): ?array
                 && ($stage === 'school' ? (int)$stake['luck_school_used'] === 0 : (int)$stake['luck_main_used'] === 0);
             $out['mine'] = $entry;
         } else {
+            // Выигранная карта: сразу показать, что на обороте есть бонус
+            if ($entry['status'] === 'lost' && !$entry['burned'] && (int)($stake['transferred_to'] ?? 0) === $viewerId) {
+                $owned = $pdo->prepare('SELECT 1 FROM user_hero_cards WHERE user_id=? AND card_id=?');
+                $owned->execute([$viewerId, (int)$stake['card_id']]);
+                $perk = $owned->fetchColumn() ? (hero_perks_for_user($pdo, $viewerId, [(int)$stake['card_id']])[(int)$stake['card_id']] ?? null) : null;
+                if ($perk && isset($entry['card'])) $entry['card']['perk'] = $perk;
+            }
             $out['others'][] = $entry;
         }
     }

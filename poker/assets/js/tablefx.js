@@ -446,11 +446,53 @@ window.TableFx = (() => {
     }
   }
 
+  /**
+   * Выход гифки в карточке комбинации. Удача: рамка раскрывается из центра и дышит,
+   * по краю бежит свет. Неудача: гифка падает, как табличка на гвозде, и докачивается.
+   * Одно движение от начала до конца: ничего не перезапускается и не мигает.
+   */
+  function gifScene(stage, {tier, positive}) {
+    const image = stage.querySelector('img');
+    [stage, image].forEach(el => el?.getAnimations().forEach(a => a.cancel()));
+    const token = stage.gifToken = {};
+    if (!positive) {
+      stage.style.transformOrigin = '50% -30px';
+      // Затухающее качание: каждый взмах слабее прежнего
+      const swing = [-7, 5.2, -3.8, 2.7, -1.8, 1.1, -.5, 0];
+      play(stage, [
+        {transform: 'translateY(-34px) rotate(4deg)', opacity: 0, offset: 0, easing: 'cubic-bezier(.5,0,.8,.6)'},
+        {transform: 'translateY(0) rotate(0deg)', opacity: 1, offset: .11, easing: 'cubic-bezier(.3,.7,.6,1)'},
+        ...swing.map((deg, i) => ({transform: `translateY(0) rotate(${deg}deg)`, opacity: 1, offset: .11 + (i + 1) * .89 / swing.length, easing: 'ease-in-out'})),
+      ], {duration: 4200, delay: 260, fill: 'backwards'});
+      play(image, [{filter: 'grayscale(0)'}, {filter: 'grayscale(.45)'}], {duration: 1600, delay: 1100, easing: 'ease-in-out', fill: 'forwards'});
+      return;
+    }
+    const SOFT = 'cubic-bezier(.3,.6,.2,1)';
+    stage.style.transformOrigin = '50% 50%';
+    const high = tier === 'high', from = tier === 'simple' ? .86 : .62;
+    play(stage, [
+      {transform: `scale(${from}) rotate(${high ? -7 : -3}deg)`, opacity: 0, clipPath: 'circle(8% at 50% 50%)'},
+      {opacity: 1, offset: .25},
+      {transform: 'scale(1) rotate(0deg)', opacity: 1, clipPath: 'circle(76% at 50% 50%)'},
+    ], {duration: high ? 1700 : 1350, delay: 260, easing: SOFT, fill: 'backwards'});
+    play(image, [{transform: `scale(${high ? 1.5 : 1.28})`}, {transform: 'scale(1)'}], {duration: high ? 2600 : 2100, delay: 260, easing: SOFT, fill: 'backwards'});
+    // Дыхание рамки — отдельным свойством, поверх появления
+    if (tier !== 'simple') play(stage, [{translate: '0 0'}, {translate: '0 -4px'}, {translate: '0 0'}], {duration: 2600, delay: 2000, iterations: 1, easing: 'ease-in-out'});
+    if (high) [900, 2300, 3700].forEach(delay => setTimeout(() => {
+      if (stage.gifToken !== token || !stage.closest('.is-visible')) return;
+      const r = stage.getBoundingClientRect();
+      // Искры вдоль нижнего края рамки, вверх по бокам
+      [[r.left, -1.9], [r.right, -1.24]].forEach(([x, angle]) => cardFx()?.burst?.(x, r.bottom - 8, {count: 12, colors: ['#ffd66e', '#fff4c9', '#3ce0a0'], angle, cone: .5, speed: [120, 330], gravity: 260, size: [1.4, 2.8], life: [.9, 1.5]}));
+    }, delay));
+  }
+
   /* ── Карточка записанной комбинации ── */
   function celebrate(card, {points, tier, positive}) {
     const total = card?.querySelector('#celebrateComboTotal');
     if (still() || !card) return;
-    [...card.children].filter(el => !el.matches('.gt-celebrate-close')).forEach((el, i) => {
+    const stage = card.querySelector('.gt-celebrate-stage');
+    if (stage && !stage.querySelector('img')?.hidden) gifScene(stage, {tier, positive});
+    [...card.children].filter(el => !el.matches('.gt-celebrate-close, .gt-celebrate-stage')).forEach((el, i) => {
       play(el, [{opacity: 0, transform: 'translateY(12px)'}, {opacity: 1, transform: 'none'}], {duration: 480, delay: 90 + i * 65, easing: EASE_OUT, fill: 'backwards'});
     });
     countUp(total, points, {duration: 760, delay: 240, format: v => `${Math.round(v) > 0 ? '+' : ''}${group(v)}`});

@@ -170,7 +170,7 @@ $isCreator = (int)$room['creator_id'] === (int)$user['id'];
                     <small id="celebrateOwner">Комбинация записана</small>
                     <div class="gt-celebrate-line"><b id="celebrateComboName">Покер</b><strong id="celebrateComboTotal">50</strong></div>
                     <p id="celebrateComboFormula">50 = 50</p>
-                    <div class="gt-celebrate-stage"><img id="celebrateComboGif" src="" alt="" decoding="async"></div>
+                    <div class="gt-celebrate-stage"><i class="gt-gif-light" aria-hidden="true"></i><img id="celebrateComboGif" src="" alt="" decoding="async"></div>
                 </div>
             </div>
         </section>

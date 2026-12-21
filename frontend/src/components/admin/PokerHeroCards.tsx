@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  Check, CircleAlert, ImageOff, ImagePlus, Loader2, Minus, Package, Plus, RefreshCw, Save, Search, Sparkles, X,
+  Check, CircleAlert, Gift, ImageOff, ImagePlus, Loader2, Minus, Package, Plus, RefreshCw, Save, Search, Sparkles, X,
 } from 'lucide-react';
 import type { AdminApi, Row } from './types';
 
@@ -94,7 +94,7 @@ export default function PokerHeroCards({ api }: { api: AdminApi }) {
           <div className="text-[10px] leading-tight text-slate-500 sm:text-[11px]">{label}</div>
         </div>)}
       </div>
-      {view === 'cards' && <Catalog data={data} busy={busy} run={run} onError={setError} />}
+      {view === 'cards' && <Catalog api={api} data={data} busy={busy} run={run} onError={setError} />}
       {view === 'balance' && <Balance key={JSON.stringify(data.settings)} data={data} busy={busy} run={run} />}
       {view === 'player' && <Player api={api} data={data} busy={busy} run={run} />}
     </>}
@@ -103,7 +103,7 @@ export default function PokerHeroCards({ api }: { api: AdminApi }) {
 
 type RunFn = (payload: Row, confirmText?: string) => Promise<Row | null>;
 
-function Catalog({ data, busy, run, onError }: { data: Row; busy: boolean; run: RunFn; onError: (text: string) => void }) {
+function Catalog({ api, data, busy, run, onError }: { api: AdminApi; data: Row; busy: boolean; run: RunFn; onError: (text: string) => void }) {
   const factions: Row[] = useMemo(() => data.factions || [], [data.factions]);
   const cards: Row[] = useMemo(() => data.cards || [], [data.cards]);
   const [faction, setFaction] = useState<string>(factions[0]?.key || '');
@@ -135,20 +135,22 @@ function Catalog({ data, busy, run, onError }: { data: Row; busy: boolean; run: 
           className={`flex w-full items-center gap-3 p-3 text-left hover:bg-[#F7FAFD] ${editId === c.id ? 'bg-[#F2F7FC]' : ''}`}>
           <CardFace card={c} faction={current} size="sm" />
           <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-center gap-2 font-bold text-slate-800">{c.name}<Rarity rarity={c.rarity} name={data.rarities?.find((r: Row) => r.key === c.rarity)?.name || c.rarity} /></span>
+            <span className="flex flex-wrap items-center gap-2 font-bold text-slate-800">{c.name}<Rarity rarity={c.rarity} name={data.rarities?.find((r: Row) => r.key === c.rarity)?.name || c.rarity} />
+              {c.perk && <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${c.perk.expired ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}`}><Gift size={11} />{c.perk.expired ? 'Бонус истёк' : 'Бонус'}</span>}</span>
             <span className="block truncate text-xs text-slate-500">{c.description || 'Без описания'}</span>
           </span>
           <span className="shrink-0 text-right text-xs leading-tight text-slate-500"><b className="text-sm text-slate-700">{c.owners}</b><span className="block">у игроков</span></span>
         </button>)}
       </div>
-      {editId !== null && <div className="order-first min-w-0 lg:order-none"><CardEditor key={String(editId)} card={editing || null} faction={current} data={data} busy={busy} run={run}
+      {editId !== null && <div className="order-first min-w-0 lg:order-none"><CardEditor key={String(editId)} api={api} card={editing || null} faction={current} data={data} busy={busy} run={run}
         onError={onError} onClose={() => setEditId(null)} onCreated={() => setEditId(null)} /></div>}
       {editId === null && <div className={`${box} hidden place-items-center p-6 text-center text-sm text-slate-400 lg:grid`}>Выберите карту, чтобы изменить её или загрузить арт</div>}
     </div>
   </div>;
 }
 
-function CardEditor({ card, faction, data, busy, run, onError, onClose, onCreated }: {
+function CardEditor({ api, card, faction, data, busy, run, onError, onClose, onCreated }: {
+  api: AdminApi;
   card: Row | null; faction?: Row; data: Row; busy: boolean; run: RunFn;
   onError: (text: string) => void; onClose: () => void; onCreated: () => void;
 }) {
@@ -205,6 +207,84 @@ function CardEditor({ card, faction, data, busy, run, onError, onClose, onCreate
     <label className="flex items-start gap-2 text-sm text-slate-700"><input type="checkbox" checked={Boolean(form.is_active)} onChange={(e) => set('is_active', e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#6BA5D7]" />
       <span>Карта в игре<span className="block text-xs text-slate-400">Выключенная не выпадает в паках и не ставится на стол</span></span></label>
     <div className="flex justify-end"><button disabled={busy} onClick={() => void save()} className={btnMain}><Save size={15} /> {card ? 'Сохранить' : 'Добавить карту'}</button></div>
+    {card && <PerkEditor key={card.perk?.id || 'none'} api={api} card={card} busy={busy} run={run} onError={onError} />}
+  </div>;
+}
+
+const EMPTY_PERK = { title: '', shop: '', description: '', code: '', valid_until: '' };
+
+/** Бонус на обороте карты. «Сохранить правки» — тот же бонус, «Заменить новым» — прежний пропадёт у всех, кто его получил. */
+function PerkEditor({ api, card, busy, run, onError }: { api: AdminApi; card: Row; busy: boolean; run: RunFn; onError: (text: string) => void }) {
+  const perk: Row | null = card.perk || null;
+  const [mode, setMode] = useState<'closed' | 'edit' | 'new'>(perk ? 'edit' : 'closed');
+  const [form, setForm] = useState<Row>(() => perk
+    ? { title: perk.title, shop: perk.shop, description: perk.description, code: perk.code, valid_until: perk.valid_until } : { ...EMPTY_PERK });
+  const [image, setImage] = useState('');
+  const [saved, setSaved] = useState('');
+  const [removeImage, setRemoveImage] = useState(false);
+  const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
+
+  // Картинка с кодом закрыта для всех, кроме владельцев карты, поэтому приходит отдельным запросом
+  useEffect(() => {
+    if (!perk?.has_image) return;
+    let alive = true;
+    api('/api/admin/poker/hero/action', { method: 'POST', body: JSON.stringify({ action: 'perk_image', card_id: card.id }) })
+      .then((r: Row) => { if (alive) setSaved(r.image || ''); }).catch(() => { /* видно по подписи «Картинка загружена» */ });
+    return () => { alive = false; };
+  }, [api, card.id, perk?.has_image]);
+
+  const pick = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > MAX_ART) { onError('Картинка больше 3 МБ. Сожмите её или сохраните в WebP.'); return; }
+    const reader = new FileReader();
+    reader.onload = () => { setImage(String(reader.result || '')); setRemoveImage(false); };
+    reader.onerror = () => onError('Не удалось прочитать файл.');
+    reader.readAsDataURL(file);
+  };
+  const save = async () => {
+    const result = await run({ action: 'perk_save', card_id: card.id, perk_id: perk?.id || 0, mode: mode === 'edit' ? 'edit' : 'new', ...form, image, remove_image: removeImage ? 1 : 0 },
+      mode === 'new' && perk ? `Заменить бонус на карте «${card.name}»? У всех, кто получал прежний, карта останется без бонуса.` : undefined);
+    if (result) { setImage(''); setRemoveImage(false); }
+  };
+
+  const shown = image || (mode === 'edit' && !removeImage ? saved : '');
+  const hasImage = Boolean(image) || (mode === 'edit' && Boolean(perk?.has_image) && !removeImage);
+  if (mode === 'closed') return <div className="border-t border-slate-100 pt-3">
+    <button onClick={() => setMode('new')} className={`${btnLine} w-full`}><Gift size={15} /> Положить бонус на оборот</button>
+  </div>;
+  return <div className="space-y-3 border-t border-slate-100 pt-3">
+    <div className="flex flex-wrap items-center gap-2">
+      <h4 className="flex-1 text-sm font-extrabold text-slate-800">{mode === 'new' && perk ? 'Новый бонус вместо прежнего' : 'Бонус на обороте'}</h4>
+      {perk && mode === 'edit' && <button onClick={() => { setMode('new'); setForm({ ...EMPTY_PERK }); setImage(''); }} className={btnLine}><RefreshCw size={14} /> Заменить новым</button>}
+      {perk && mode === 'new' && <button onClick={() => { setMode('edit'); setImage(''); setForm({ title: perk.title, shop: perk.shop, description: perk.description, code: perk.code, valid_until: perk.valid_until }); }} className={btnLine}>Отмена</button>}
+    </div>
+    {perk && mode === 'edit' && <div className={`rounded-xl p-2.5 text-xs ${perk.expired ? 'bg-red-50 text-red-700' : 'bg-[#F7FAFD] text-slate-500'}`}>
+      {perk.expired ? 'Срок вышел: игроки бонус не видят. Продлите дату или замените новым.' : <>Получили: <b className="text-slate-700">{perk.got}</b> · код открывали: <b className="text-slate-700">{perk.opened}</b> · карта ещё у них: <b className="text-slate-700">{perk.holding}</b></>}</div>}
+    {perk && mode === 'new' && <div className="rounded-xl bg-amber-50 p-2.5 text-xs text-amber-900">У тех, кто получал прежний бонус, карта останется пустой. Новый достанется тем, у кого бонуса с этой карты ещё не было.</div>}
+    <Field label="Что даёт"><input className={input} value={form.title} maxLength={60} onChange={(e) => set('title', e.target.value)} placeholder="Скидка 15%" /></Field>
+    <Field label="Где действует"><input className={input} value={form.shop} maxLength={60} onChange={(e) => set('shop', e.target.value)} placeholder="Магазин или мероприятие" /></Field>
+    <Field label="Как использовать" hint="Видно под картой, когда она перевёрнута"><textarea className={`${input} h-20 py-2`} value={form.description} maxLength={300} onChange={(e) => set('description', e.target.value)} placeholder="Покажите код на кассе до оплаты" /></Field>
+    <div className="flex items-center gap-3 rounded-xl bg-[#F7FAFD] p-3">
+      <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#C5D4EB] bg-white text-slate-300">{shown ? <img src={shown} alt="Код" className="h-full w-full object-contain" /> : <ImagePlus size={22} />}</span>
+      <div className="min-w-0 flex-1 space-y-2">
+        <div className="flex flex-wrap gap-2">
+          <label className={`${btnLine} cursor-pointer bg-white ${busy ? 'pointer-events-none opacity-50' : ''}`}><ImagePlus size={15} /> {hasImage ? 'Другая картинка' : 'Картинка с кодом'}
+            <input type="file" accept="image/webp,image/png,image/jpeg" className="sr-only" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} /></label>
+          {hasImage && <button onClick={() => { setImage(''); setRemoveImage(true); }} className={btnDanger} aria-label="Убрать картинку"><ImageOff size={15} /></button>}
+        </div>
+        <div className="text-[11px] text-slate-400">QR или штрихкод. WebP, PNG или JPEG, до 3 МБ.</div>
+      </div>
+    </div>
+    <div className="grid grid-cols-2 gap-2">
+      <Field label="Код текстом" hint="Если картинки нет"><input className={input} value={form.code} maxLength={64} onChange={(e) => set('code', e.target.value)} /></Field>
+      <Field label="Действует до" hint="Пусто — без срока"><input type="date" className={input} value={form.valid_until} onChange={(e) => set('valid_until', e.target.value)} /></Field>
+    </div>
+    <p className="text-[11px] leading-snug text-slate-400">Размещайте свои скидки и коды, которые магазин разрешил раздавать. Игрок может сфотографировать код, поэтому ограничивайте число применений на стороне магазина.</p>
+    <div className="flex flex-wrap justify-end gap-2">
+      {perk && mode === 'edit' && <button disabled={busy} onClick={() => void run({ action: 'perk_remove', card_id: card.id }, `Снять бонус с карты «${card.name}»? Он пропадёт у всех.`)} className={btnDanger}>Снять бонус</button>}
+      {!perk && <button onClick={() => setMode('closed')} className={btnLine}>Отмена</button>}
+      <button disabled={busy || form.title.trim().length < 2 || (!hasImage && !form.code.trim())} onClick={() => void save()} className={btnMain}><Save size={15} /> {mode === 'edit' ? 'Сохранить правки' : perk ? 'Заменить' : 'Положить бонус'}</button>
+    </div>
   </div>;
 }
 

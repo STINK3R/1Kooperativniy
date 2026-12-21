@@ -1002,7 +1002,7 @@ function notification_icon(string $type): string
         'league_reward'=>'league','daily_task'=>'missions','tournament_soon'=>'trophy','tournament_live'=>'trophy','season'=>'rating',
         'tournament_checkin'=>'trophy','tournament_match'=>'table','tournament_result'=>'trophy','tournament_cancel'=>'trophy',
         'friend_request'=>'friends','friend_accept'=>'friends','room_invite'=>'table','room_invite_accepted'=>'table',
-        'hero_pack'=>'cards','hero_card_won'=>'cards','hero_card_lost'=>'cards','hero_collector'=>'crown',
+        'hero_pack'=>'cards','hero_card_won'=>'cards','hero_card_lost'=>'cards','hero_perk'=>'gift','hero_collector'=>'crown',
     ];
     return $map[$type] ?? 'bell';
 }

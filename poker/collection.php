@@ -24,7 +24,7 @@ if ($isOwn) {
     try { $pack = hero_pack_ensure($pdo, $ownerId); } catch (Throwable $ignored) {}
     $packCount = $pack ? hero_unopened_packs($pdo, $ownerId) : 0;
     if (!$pack) $nextPackAt = hero_next_pack_at($pdo, $ownerId);
-    mark_notifications_read($ownerId, ['hero_pack', 'hero_card_won', 'hero_card_lost', 'hero_collector']);
+    mark_notifications_read($ownerId, ['hero_pack', 'hero_card_won', 'hero_card_lost', 'hero_collector', 'hero_perk']);
 }
 
 $cards = hero_cards_all($pdo);
@@ -34,6 +34,8 @@ $ownedCount = count(array_intersect_key($owned, $cards));
 $percent = $total > 0 ? (int)floor($ownedCount * 100 / $total) : 0;
 $factions = hero_factions();
 $combos = classic_category_catalog();
+// Бонусы на обороте видит только сам игрок
+$perks = $isOwn ? hero_perks_for_user($pdo, $ownerId, array_keys(array_intersect_key($owned, $cards))) : [];
 
 // Сила фракции: лучшая удача, которую даст ставка карты из неё прямо сейчас.
 $factionLuck = [];
@@ -120,8 +122,12 @@ render_header($title, 'collection');
     <span style="--c:#8c9690">Обычная</span><span style="--c:#5aa8ff">Редкая</span><span style="--c:#b68cff">Эпическая</span><span style="--c:#ffd66e">Легендарная</span>
 </div>
 
+<?php if ($perks): $perkCount = count($perks); ?>
+<p class="cc-perk-note"><?= game_icon('gift') ?><span><b>Бонусы на обороте: <?= $perkCount ?></b>Нажмите на карту с таким значком, потом ещё раз — на обороте будет код.</span></p>
+<?php endif; ?>
+
 <div class="cc-sections">
-<?php foreach ($factions as $key => $faction): if (empty($byFaction[$key])) continue;
+<?php $details = []; foreach ($factions as $key => $faction): if (empty($byFaction[$key])) continue;
     $have = count(array_intersect_key($owned, $byFaction[$key]));
     $comboName = $faction['combo'] !== null ? (string)$combos[$faction['combo']]['name'] : 'Любая комбинация на выбор';
 ?>
@@ -138,7 +144,12 @@ render_header($title, 'collection');
             <?php foreach ($byFaction[$key] as $id => $card):
                 $has = isset($owned[$id]);
                 $opts = ['missing' => !$has];
-                if ($has && $isOwn && $owned[$id]['staked_room_id'] !== null) $opts['locked'] = true;
+                if ($has && $isOwn) {
+                    $opts['button'] = true;
+                    $opts['perk'] = isset($perks[$id]);
+                    if ($owned[$id]['staked_room_id'] !== null) $opts['locked'] = true;
+                    $details[$id] = ['name' => (string)$card['name'], 'description' => (string)$card['description'], 'perk' => $perks[$id] ?? null];
+                }
                 echo hero_card_html($card, $opts);
             endforeach; ?>
         </div>
@@ -147,6 +158,7 @@ render_header($title, 'collection');
 </div>
 </div>
 <?php if ($isOwn): ?>
+<script type="application/json" id="heroCardDetails"><?= json_encode((object)$details, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php if ($isOwn && $pack): ?><script src="<?= e(app_url('/assets/js/pack3d.js')) ?>?v=<?= e(asset_version()) ?>"></script><?php endif; ?>
 <script src="<?= e(app_url('/assets/js/cards.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <?php endif; ?>

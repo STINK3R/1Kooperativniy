@@ -124,7 +124,8 @@ button, a, [role="button"] {
 @supports (-webkit-touch-callout: none) {
   body { -webkit-text-size-adjust: 100%; }
 }
-input, textarea, select {
+/* Галочки и переключатели остаются системными: без appearance их не видно */
+input:not([type="checkbox"]):not([type="radio"]), textarea, select {
   -webkit-appearance: none;
   -moz-appearance: none;
   appearance: none;

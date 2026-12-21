@@ -39,6 +39,7 @@ function hadmin_overview(PDO $pdo): array
             'combo' => $f['combo'] !== null ? ($catalog[$f['combo']]['name'] ?? $f['combo']) : 'любая на выбор',
         ];
     }
+    $perks = hero_perks_admin($pdo);
     $cards = [];
     foreach ($pdo->query('SELECT * FROM hero_cards ORDER BY sort_order, id')->fetchAll() as $c) {
         $cards[] = [
@@ -46,6 +47,7 @@ function hadmin_overview(PDO $pdo): array
             'name' => (string)$c['name'], 'description' => (string)$c['description'], 'icon' => (string)$c['icon'],
             'rarity' => (string)$c['rarity'], 'sort_order' => (int)$c['sort_order'], 'is_active' => (int)$c['is_active'] === 1,
             'owners' => $owners[(int)$c['id']] ?? 0, 'art' => hero_card_art_url((string)$c['code']),
+            'perk' => $perks[(int)$c['id']] ?? null,
         ];
     }
     $settings = [];
@@ -208,6 +210,18 @@ function hadmin_action(PDO $pdo, string $action, array $in): array
             return ['message' => $gone
                 ? 'Арт «' . $card['name'] . '» удалён, на карте снова значок.'
                 : 'Загруженный арт удалён. Остался арт, который пришёл вместе с игрой: его можно только заменить.'];
+        }
+        case 'perk_save':
+            return ['message' => hero_perk_save($pdo, $in)];
+        case 'perk_remove':
+            return ['message' => hero_perk_remove($pdo, (int)($in['card_id'] ?? 0))];
+        case 'perk_image': {
+            // Картинка с кодом закрыта для всех, кроме владельцев карты: админу она отдаётся здесь
+            $stmt = $pdo->prepare('SELECT image FROM hero_perks WHERE card_id=? AND is_active=1 ORDER BY id DESC LIMIT 1');
+            $stmt->execute([(int)($in['card_id'] ?? 0)]);
+            $file = hero_perk_image((string)$stmt->fetchColumn());
+            if (!$file) throw new RuntimeException('Картинки нет.');
+            return ['message' => '', 'image' => 'data:' . $file[0] . ';base64,' . base64_encode($file[1])];
         }
         case 'give_pack':
         case 'give_card':

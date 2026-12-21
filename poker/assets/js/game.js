@@ -294,20 +294,39 @@
     formula.textContent = buildCelebrationBreakdown(score).replace(/-/g, '\u2212');
     total.textContent = `${Number(score.points || 0) > 0 ? '+' : ''}${formatNumber(score.points || 0).replace('-', '\u2212')}`;
     if (gif) { if (gifPath) { gif.src = base + gifPath; gif.hidden = false; } else gif.hidden = true; }
+    const stage = gif?.parentElement;
     card.classList.remove('is-tier-high', 'is-tier-medium', 'is-tier-simple');
     card.classList.toggle('is-outcome-negative', outcome === 'negative');
     card.classList.add(`is-tier-${tier}`);
-    overlay.hidden = false;
     celebrationVisible = true;
-    requestAnimationFrame(() => overlay.classList.add('is-visible'));
-    try { playCelebrationSound(score); } catch (_) {}
     // Two seconds longer than upstream, by request: this is now the only reaction in a turn,
     // so it has to stay readable while the move passes to the opponent. The server holds the
     // table for the same stretch — see turn_handover_delay_seconds() in includes/game_logic.php.
     // Полёт очков идёт в счёт той же паузы, чтобы не задерживать следующий ход.
     const duration = (tier === 'high' ? 6300 : tier === 'medium' ? 5600 : 5000) - (score.flight ? score.flight + 80 : 0);
-    tableFx?.celebrate(card, {points: scored, tier, positive: outcome === 'positive'});
-    celebrationTimer = window.setTimeout(() => hideCelebration(), duration);
+    const asked = performance.now();
+    const open = () => {
+      if (!celebrationVisible) return;
+      overlay.hidden = false;
+      requestAnimationFrame(() => overlay.classList.add('is-visible'));
+      try { playCelebrationSound(score); } catch (_) {}
+      if (stage && gifPath) {
+        // Рамка — по размеру гифки, без чёрных полей. Не успела загрузиться — проявится в рамке сама
+        const loaded = gif.complete && gif.naturalWidth > 0;
+        stage.style.setProperty('--gif-ratio', loaded ? String(gif.naturalWidth / gif.naturalHeight) : '1.4');
+        stage.classList.toggle('is-loading', !loaded);
+        if (!loaded) gif.addEventListener('load', () => stage.classList.remove('is-loading'), {once: true});
+      }
+      tableFx?.celebrate(card, {points: scored, tier, positive: outcome === 'positive'});
+      celebrationTimer = window.setTimeout(() => hideCelebration(), duration - (performance.now() - asked));
+    };
+    // Гифки загружены заранее; если нет — ждём недолго, чтобы карточка не открылась пустой
+    if (gif && gifPath && !(gif.complete && gif.naturalWidth > 0)) {
+      Promise.race([
+        new Promise(resolve => ['load', 'error'].forEach(type => gif.addEventListener(type, resolve, {once: true}))),
+        new Promise(resolve => window.setTimeout(resolve, 500)),
+      ]).then(open);
+    } else open();
   }
 
   function captureNewCelebrations(players, scores) {
@@ -1297,11 +1316,14 @@
     const P = window.PokerCards;
     const comboOf = entry => entry.combo_name || entry.card.combo_name;
     const cardBlock = (entry, label, flipped) => entry?.card ? `<figure>${P.flipCard ? P.flipCard(entry.card, {flipped, comboName: comboOf(entry)}) : P.html(entry.card, {comboName: comboOf(entry)})}<figcaption>${label}</figcaption></figure>` : '';
+    const perk = mine.status === 'won' && !other?.burned ? other?.card?.perk : null;
+    const safe = value => String(value || '').replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
+    const perkLine = perk ? `<p class="gt-result-perk">${P.icon('gift')}<span><b>На обороте бонус: ${safe(perk.title)}</b>${P.perkWhere(perk) ? `<small>${P.perkWhere(perk)}</small>` : ''}</span></p>` : '';
     const key = `${data.room.id}-${mine.status}-${other?.status || ''}-${other?.card?.code || ''}`;
     const animate = Boolean(P.fx) && key !== heroResultKey && ['won', 'lost', 'returned'].includes(mine.status);
     if (key === heroResultKey) return;
     heroResultKey = key;
-    box.innerHTML = `<p>${line.replace(/[&<>]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]))}</p><div class="gt-result-cards-row">${cardBlock(mine, 'Ваша карта', true)}${cardBlock(other, 'Карта соперника', !animate)}</div><a class="gt-btn gt-btn-ghost gt-btn-wide" href="${base}/collection.php">Коллекция</a>`;
+    box.innerHTML = `<p>${line.replace(/[&<>]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]))}</p>${perkLine}<div class="gt-result-cards-row">${cardBlock(mine, 'Ваша карта', true)}${cardBlock(other, 'Карта соперника', !animate)}</div><a class="gt-btn gt-btn-ghost gt-btn-wide" href="${base}/collection.php">Коллекция</a>`;
     box.hidden = false;
     const [mineEl, otherEl] = box.querySelectorAll('.pk-card');
     if (!animate) {

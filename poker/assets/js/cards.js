@@ -5,10 +5,15 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch]));
 
   /** Та же разметка, что hero_card_html() в PHP. */
+  const icon = name => `<svg class="game-icon" aria-hidden="true"><use href="${esc(base)}/assets/icons.svg#icon-${name}"></use></svg>`;
+  /** «Магазин · до 31 декабря» */
+  const perkWhere = perk => [perk.shop, perk.until ? `до ${perk.until}` : ''].filter(Boolean).map(esc).join(' · ');
+
   const html = (card, opts = {}) => {
     const tag = opts.button ? 'button type="button"' : 'div';
     const close = opts.button ? 'button' : 'div';
-    const art = card.art ? `<img src="${esc(card.art)}" alt="" loading="lazy">` : `<span class="hc-emoji" aria-hidden="true">${esc(card.icon)}</span>`;
+    const art = (card.art ? `<img src="${esc(card.art)}" alt="" loading="lazy">` : `<span class="hc-emoji" aria-hidden="true">${esc(card.icon)}</span>`)
+      + (card.perk ? `<span class="hc-gift" aria-label="На обороте бонус">${icon('gift')}</span>` : '');
     const flag = opts.flag ? `<span class="hc-flag">${esc(opts.flag)}</span>` : '';
     const colors = card.colors || ['#3a4a44', '#0d1412'];
     const comboName = opts.comboName || card.combo_name;
@@ -1581,6 +1586,7 @@
         <dl class="pk-info-facts"><div><dt>Фракция</dt><dd>${esc(card.faction_name || '—')}</dd></div><div><dt>Усиливает</dt><dd>${esc(card.combo_name || '—')}</dd></div></dl>
         ${card.description ? `<p class="pk-info-desc">${esc(card.description)}</p>` : ''}
         <p class="pk-info-fate ${card.is_new ? 'is-new' : 'is-dup'}">${fateText(card)}</p>
+        ${card.perk && card.is_new ? `<p class="pk-info-perk">${icon('gift')}<span><b>Бонус на обороте: ${esc(card.perk.title)}</b>${perkWhere(card.perk) ? `<small>${perkWhere(card.perk)}</small>` : ''}<small>Код — в коллекции: нажмите на карту два раза.</small></span></p>` : ''}
         <div class="pk-info-actions">${left
           ? `<button class="cl-btn is-primary" type="button" data-next>Следующая карта</button>${left > 1 ? `<button class="cl-btn" type="button" data-rest>Остальные сразу (${left})</button>` : ''}`
           : `<button class="cl-btn is-primary" type="button" data-next>${legend || card.is_new ? 'Отлично!' : 'Готово'}</button>`}</div>`;
@@ -1727,6 +1733,14 @@
       await fx.wait(400);
       setTitle(fresh ? `Новых карт: ${fresh} из ${cards.length}` : 'Все карты уже были в коллекции');
       setCaption(null);
+      const gifts = cards.filter(card => card.is_new && card.perk).length;
+      if (gifts) {
+        const note = document.createElement('p');
+        note.className = 'pk-info-perk pk-gifts';
+        note.innerHTML = `${icon('gift')}<span><b>${gifts === 1 ? 'На одной карте есть бонус' : `Карт с бонусом: ${gifts}`}</b><small>Откройте карту в коллекции и переверните её.</small></span>`;
+        closeBtn.parentElement.before(note);
+        fx.anim(note, [{opacity: 0, transform: 'translateY(12px)'}, {opacity: 1, transform: 'none'}], {duration: 700, easing: EASE_OUT, fill: 'backwards'});
+      }
       closeBtn.hidden = false;
       fx.springTo(closeBtn, [{transform: 'translateY(14px)', opacity: 0}, {transform: 'none', opacity: 1}], {duration: .7, bounce: .1, delay: 300, fill: 'both'});
       closeBtn.focus({preventScroll: true});
@@ -1769,12 +1783,161 @@
     closeBtn.addEventListener('click', done);
   };
 
-  window.PokerCards = {html, back, pick, request, fx, flipCard, flip, stamp, merge, stake, duel, luck, luckStart, result, celebrate, openPack, holo, walkout};
+  /**
+   * Карта из коллекции крупно. Первое нажатие (по миниатюре) открывает её на весь
+   * экран, второе переворачивает — на обороте бонус с кодом, третье закрывает.
+   * У карты без бонуса второе нажатие сразу закрывает.
+   */
+  const view = (thumb, details = {}) => {
+    if (!thumb || document.querySelector('.cv')) return;
+    const id = Number(thumb.dataset.cardId);
+    const perk = details.perk || null;
+    const root = document.createElement('div');
+    root.className = 'cv';
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', `Карта «${details.name || ''}»`);
+    const rarity = [...thumb.classList].find(c => /^hc-(common|rare|epic|legendary)$/.test(c)) || '';
+    root.innerHTML = `<div class="cv-backdrop"></div>
+      <div class="cv-body">
+        <button class="cv-card" type="button"><span class="cv-inner">
+          <span class="cv-face cv-front"></span>
+          ${perk ? `<span class="cv-face cv-back ${rarity}"><span class="cv-perk">
+            <b>${esc(perk.title)}</b>${perk.shop ? `<span class="cv-shop">${esc(perk.shop)}</span>` : ''}
+            <span class="cv-code" data-cv-code><span class="cv-load"></span></span>
+            <span class="cv-until${perk.urgent ? ' is-urgent' : ''}">${perk.until ? `Действует до ${esc(perk.until)}` : 'Без срока'}</span>
+          </span></span>` : ''}
+        </span></button>
+        <div class="cv-under" aria-live="polite"></div>
+      </div>
+      <button class="cv-close" type="button" aria-label="Закрыть">×</button>`;
+    const card = root.querySelector('.cv-card'), inner = root.querySelector('.cv-inner'), under = root.querySelector('.cv-under');
+    // Лицо — точная копия миниатюры
+    const face = document.createElement('span');
+    face.className = thumb.className;
+    face.setAttribute('style', thumb.getAttribute('style') || '');
+    face.innerHTML = thumb.innerHTML;
+    root.querySelector('.cv-front').appendChild(face);
+
+    let state = 'opening', full = null;
+    const calm = fx.reduce();
+    const swapUnder = (markup, delay = 0) => {
+      under.innerHTML = markup;
+      if (!calm) under.animate([{opacity: 0, transform: 'translateY(10px)'}, {opacity: 1, transform: 'none'}], {duration: 420, delay, easing: EASE_OUT, fill: 'backwards'});
+    };
+    const frontText = () => perk
+      ? `<p class="cv-hint is-perk">${icon('gift')}<span><b>На обороте бонус: ${esc(perk.title)}</b>Нажмите на карту, чтобы перевернуть</span></p>`
+      : `${details.description ? `<p class="cv-desc">${esc(details.description)}</p>` : ''}<p class="cv-hint">Нажмите на карту, чтобы закрыть</p>`;
+    const backText = () => `${full?.description ? `<p class="cv-desc">${esc(full.description)}</p>` : ''}
+      <div class="cv-actions">${full?.code ? '<button class="cl-btn" type="button" data-cv-copy>Скопировать код</button>' : ''}
+      <a class="cl-btn" href="/?ask=${encodeURIComponent(`Бонус с карты «${details.name || ''}»`)}">${icon('chat')}Чат RefSale</a></div>`;
+
+    // Код запрашивается заранее, пока игрок смотрит на лицо карты
+    const paintCode = error => {
+      const slot = root.querySelector('[data-cv-code]');
+      if (!slot) return;
+      if (error) { slot.innerHTML = `<span class="cv-error">${esc(error)}</span>`; return; }
+      slot.innerHTML = (full.image ? `<img src="${esc(full.image)}" alt="Код бонуса" draggable="false">` : '')
+        + (full.code ? `<span class="cv-text${full.image ? '' : ' is-big'}">${esc(full.code)}</span>` : '');
+      slot.querySelector('img')?.addEventListener('error', () => { slot.innerHTML = '<span class="cv-error">Картинка не загрузилась. Закройте карту и откройте ещё раз.</span>'; });
+      if (state === 'back') swapUnder(backText());
+    };
+    if (perk) request(`/api/hero_perk.php?card=${id}`).then(data => { full = data.perk; paintCode(); }, error => paintCode(error.message));
+
+    const fromThumb = () => {
+      const a = thumb.getBoundingClientRect(), b = card.getBoundingClientRect();
+      if (!a.width || a.bottom < 0 || a.top > window.innerHeight) return 'translateY(24px) scale(.94)';
+      return `translate(${(a.left + a.width / 2) - (b.left + b.width / 2)}px, ${(a.top + a.height / 2) - (b.top + b.height / 2)}px) scale(${a.width / b.width})`;
+    };
+    const run = (el, frames, options) => { const a = el.animate(frames, options); return a.finished.catch(() => {}); };
+    const close = async () => {
+      if (state === 'closing') return;
+      const wasBack = state === 'back';
+      state = 'closing';
+      document.removeEventListener('keydown', onKey, true);
+      under.style.visibility = 'hidden';
+      if (calm) await run(root, [{opacity: 1}, {opacity: 0}], {duration: 140, fill: 'forwards'});
+      else {
+        run(root.querySelector('.cv-backdrop'), [{opacity: 1}, {opacity: 0}], {duration: 520, easing: 'ease-out', fill: 'forwards'});
+        // С оборота карта возвращается к лицу по дороге на своё место
+        if (wasBack) run(inner, [{transform: 'rotateY(180deg)'}, {transform: 'rotateY(360deg)'}], {duration: 560, easing: EASE_IN_OUT, fill: 'forwards'});
+        await run(card, [{transform: 'none'}, {transform: fromThumb()}], {duration: 560, easing: EASE_IN_OUT, fill: 'forwards'});
+      }
+      thumb.style.visibility = '';
+      root.remove();
+      document.documentElement.classList.remove('cv-open');
+      thumb.focus({preventScroll: true});
+    };
+    const turn = async () => {
+      state = 'turning';
+      fx.sound.flip();
+      under.innerHTML = '';
+      if (calm) inner.style.transform = 'rotateY(180deg)';
+      else {
+        run(card, [{scale: '1'}, {scale: '1.05', offset: .45}, {scale: '1'}], {duration: 900, easing: EASE_IN_OUT});
+        await run(inner, [{transform: 'rotateY(0deg)'}, {transform: 'rotateY(180deg)'}], {duration: 900, easing: EASE_IN_OUT, fill: 'forwards'});
+      }
+      if (state !== 'turning') return;
+      state = 'back';
+      swapUnder(backText());
+    };
+    const onKey = event => {
+      if (event.key === 'Escape') { event.preventDefault(); void close(); return; }
+      if (event.key !== 'Tab') return;
+      const stops = [...root.querySelectorAll('button, a')];
+      const at = stops.indexOf(document.activeElement);
+      event.preventDefault();
+      stops[(at + (event.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
+    };
+    card.addEventListener('click', () => {
+      if (state === 'front') void (perk ? turn() : close());
+      else if (state === 'back') void close();
+    });
+    root.querySelector('.cv-backdrop').addEventListener('click', () => void close());
+    root.querySelector('.cv-close').addEventListener('click', () => void close());
+    root.querySelector('.cv-body').addEventListener('click', event => {
+      if (event.target === event.currentTarget) { void close(); return; }
+      const copy = event.target.closest('[data-cv-copy]');
+      if (!copy || !full?.code) return;
+      const done = () => { copy.textContent = 'Скопировано'; setTimeout(() => { copy.textContent = 'Скопировать код'; }, 1800); };
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(full.code).then(done, () => window.PokerUI?.toast(full.code, 'info'));
+      else window.PokerUI?.toast(full.code, 'info');
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.documentElement.classList.add('cv-open');
+    document.body.appendChild(root);
+    card.focus({preventScroll: true});
+    void (async () => {
+      if (calm) await run(root, [{opacity: 0}, {opacity: 1}], {duration: 140});
+      else {
+        thumb.style.visibility = 'hidden';
+        run(root.querySelector('.cv-backdrop'), [{opacity: 0}, {opacity: 1}], {duration: 420, easing: 'ease-out'});
+        await run(card, [{transform: fromThumb()}, {transform: 'none'}], {duration: 620, easing: EASE_OUT});
+      }
+      if (state !== 'opening') return;
+      state = 'front';
+      swapUnder(frontText());
+    })();
+  };
+
+  window.PokerCards = {view, perkWhere, icon, html, back, pick, request, fx, flipCard, flip, stamp, merge, stake, duel, luck, luckStart, result, celebrate, openPack, holo, walkout};
 
   document.addEventListener('DOMContentLoaded', () => {
     // Готовый пак в карточке — тот же объёмный, что и при открытии
     const still = document.querySelector('[data-pack-still]');
     if (still) window.Pack3D?.still(still).catch(() => {});
+    const store = document.getElementById('heroCardDetails');
+    if (store) {
+      let details = {};
+      try { details = JSON.parse(store.textContent || '{}'); } catch (_) { /* карта откроется без описания */ }
+      document.querySelector('.cc-sections')?.addEventListener('click', event => {
+        const thumb = event.target.closest('button.hc[data-card-id]');
+        if (thumb) view(thumb, details[thumb.dataset.cardId] || {});
+      });
+      // Из уведомления о бонусе — сразу к этой карте
+      const wanted = document.querySelector(`.cc-sections button.hc[data-card-id="${Number(new URLSearchParams(location.search).get('card')) || 0}"]`);
+      if (wanted) { wanted.scrollIntoView({block: 'center', inline: 'center'}); setTimeout(() => view(wanted, details[wanted.dataset.cardId] || {}), 250); }
+    }
     document.querySelector('[data-pack-open]')?.addEventListener('click', event => openPack(event.currentTarget));
   });
 })();
