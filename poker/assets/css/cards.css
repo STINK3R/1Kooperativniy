@@ -10,16 +10,19 @@
   flex-direction: column;
   width: var(--hc-w);
   aspect-ratio: 3 / 4.2;
-  padding: 7px;
-  border: 0;
+  padding: 5px;
+  border: 2.5px solid transparent;
   border-radius: 14px;
   color: #fff;
   font: inherit;
   text-align: center;
+  /* Рамка — металл цвета редкости: свет и тень идут по ней, как по фаске */
+  --hc-hi: color-mix(in srgb, var(--hc-frame) 45%, #fff);
+  --hc-lo: color-mix(in srgb, var(--hc-frame) 48%, #06100c);
   background:
-    linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,0) 38%),
-    linear-gradient(170deg, var(--hc-a, #3a4a44), var(--hc-b, #0d1412));
-  box-shadow: inset 0 0 0 2px var(--hc-frame), 0 0 0 1px rgba(0,0,0,.5), 0 10px 26px rgba(0,0,0,.45), 0 0 22px var(--hc-glow);
+    linear-gradient(170deg, color-mix(in srgb, var(--hc-b, #0d1412) 72%, var(--hc-a, #3a4a44)), color-mix(in srgb, var(--hc-b, #0d1412) 88%, #000)) padding-box,
+    conic-gradient(from 215deg, var(--hc-frame), var(--hc-hi) 12%, var(--hc-frame) 24%, var(--hc-lo) 42%, var(--hc-frame) 56%, var(--hc-hi) 66%, var(--hc-lo) 84%, var(--hc-frame)) border-box;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.5), 0 10px 26px rgba(0,0,0,.45), 0 0 22px var(--hc-glow);
   overflow: hidden;
   isolation: isolate;
   user-select: none;
@@ -31,6 +34,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .hc-rare { --hc-frame: #5aa8ff; --hc-glow: rgba(90,168,255,.18); }
 .hc-epic { --hc-frame: #b68cff; --hc-glow: rgba(182,140,255,.26); }
 .hc-legendary { --hc-frame: #ffd66e; --hc-glow: rgba(255,214,110,.38); }
+.hc-legendary .hc-art { --hc-a: #c8882a; --hc-b: #3a2204; }
 .hc-legendary::after {
   content: "";
   position: absolute;
@@ -53,7 +57,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   letter-spacing: .04em;
   text-transform: uppercase;
 }
-.hc-rarity { padding: 2px 6px; border-radius: 999px; background: rgba(0,0,0,.38); color: var(--hc-frame); white-space: nowrap; }
+.hc-rarity { padding: 2px 6px; border-radius: 999px; background: rgba(0,0,0,.42); color: color-mix(in srgb, var(--hc-frame) 72%, #fff); white-space: nowrap; }
 .hc-flag { padding: 2px 6px; border-radius: 999px; background: #ffe08a; color: #2a1d02; white-space: nowrap; }
 .hc-art {
   position: relative;
@@ -61,17 +65,22 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   display: grid;
   place-items: center;
   margin: 5px 0;
-  border-radius: 10px;
+  border-radius: 9px;
+  /* Сцена героя: свечение за спиной, лучи цвета фракции, пол с тенью */
   background:
-    radial-gradient(circle at 50% 38%, rgba(255,255,255,.28), rgba(255,255,255,0) 58%),
-    radial-gradient(circle at 50% 110%, rgba(0,0,0,.45), transparent 60%);
+    radial-gradient(ellipse 46% 9% at 50% 82%, rgba(0,0,0,.5), transparent 75%),
+    linear-gradient(0deg, rgba(0,0,0,.42), transparent 34%),
+    radial-gradient(circle at 50% 46%, rgba(255,255,255,.4), rgba(255,255,255,.08) 34%, transparent 56%),
+    repeating-conic-gradient(from -7.5deg at 50% 46%, rgba(255,255,255,.12) 0 7deg, transparent 8.5deg 21.5deg, rgba(255,255,255,.12) 23deg 30deg),
+    radial-gradient(circle at 50% 46%, var(--hc-a, #3a4a44) 20%, color-mix(in srgb, var(--hc-a, #3a4a44) 45%, var(--hc-b, #0d1412)) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), inset 0 0 18px rgba(0,0,0,.35);
   overflow: hidden;
 }
 .hc-art img { width: 100%; height: 100%; object-fit: cover; }
 .hc-emoji {
-  font-size: 40cqw;
+  font-size: 46cqw;
   line-height: 1;
-  filter: drop-shadow(0 6px 10px rgba(0,0,0,.45));
+  filter: drop-shadow(0 .04em .02em rgba(0,0,0,.25)) drop-shadow(0 .1em .12em rgba(0,0,0,.45));
 }
 .hc-name {
   font-size: 9.2cqw;
@@ -102,8 +111,10 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .hc.is-missing {
   background: repeating-linear-gradient(135deg, rgba(255,255,255,.035) 0 8px, transparent 8px 16px), #0e1412;
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.1);
+  border-color: transparent;
   color: rgba(255,255,255,.4);
 }
+.hc.is-missing .hc-art { background: rgba(255,255,255,.025); box-shadow: none; }
 .hc.is-missing .hc-rarity { color: rgba(255,255,255,.45); }
 .hc.is-missing .hc-combo::before { color: rgba(255,255,255,.3); }
 .hc.is-missing::after { display: none; }
@@ -121,8 +132,9 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   border-radius: 9px;
   overflow: hidden; /* блик легендарной не выходит за края рубашки */
   background:
-    repeating-linear-gradient(45deg, rgba(255,255,255,.06) 0 5px, transparent 5px 10px),
-    linear-gradient(160deg, #1d3a2e, #0a1511);
+    radial-gradient(circle at 50% 50%, transparent 26%, rgba(3,20,15,.6) 100%),
+    repeating-conic-gradient(from -1.6deg at 50% 50%, rgba(240,194,90,.26) 0 2.2deg, transparent 3deg 8.4deg, rgba(240,194,90,.12) 9deg 10.4deg, transparent 11deg 15deg),
+    radial-gradient(circle at 50% 50%, #1c7f5b, #0c4b36 48%, #04211a);
   box-shadow: inset 0 0 0 2px var(--hc-frame, #8c9690), 0 6px 14px rgba(0,0,0,.4);
   color: var(--hc-frame, #8c9690);
   font-size: 10px;
@@ -169,6 +181,9 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   font-size: 34px;
 }
 .cc-pack.is-ready .cc-pack-box { animation: ccPackPulse 1.8s ease-in-out infinite; }
+.cc-pack-box.has-3d { width: 84px; height: 122px; font-size: 0; background: none; box-shadow: none; }
+.cc-pack.is-ready .cc-pack-box.has-3d { animation-name: ccPackFloat; animation-duration: 4.2s; }
+@keyframes ccPackFloat { 50% { transform: translateY(-5px) rotate(-1.5deg); } }
 .cc-pack.is-waiting .cc-pack-box { filter: grayscale(.85) brightness(.6); box-shadow: none; }
 @keyframes ccPackPulse { 50% { transform: translateY(-4px) rotate(-2deg); box-shadow: 0 16px 34px rgba(255,214,110,.42), inset 0 0 0 2px rgba(255,255,255,.5); } }
 .cc-pack small { color: var(--cl-muted, rgba(255,255,255,.6)); font-size: 12px; }
@@ -302,10 +317,11 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .card-table-tag.hc-epic { --tag: #b68cff; }
 .card-table-tag.hc-legendary { --tag: #ffd66e; }
 
-@media (prefers-reduced-motion: reduce) {
-  .hc-legendary::after, .cc-pack.is-ready .cc-pack-box, .collector-frame::before { animation: none; }
-  .cc-reveal-slot .hc { opacity: 1; transform: none; }
-}
+/* «Спокойные анимации» в меню стола и в коллекции (cards.js) */
+.motion-calm .hc-legendary::after,
+.motion-calm .cc-pack.is-ready .cc-pack-box,
+.motion-calm .collector-frame::before { animation: none; }
+.motion-calm .cc-reveal-slot .hc { opacity: 1; transform: none; }
 
 /* ───── Переключатель «играть на карту» в окне создания стола ───── */
 .cl-card-toggle { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: radial-gradient(circle at 0 0, rgba(255,224,138,.12), transparent 60%), rgba(255,255,255,.03); box-shadow: inset 0 0 0 1px rgba(255,224,138,.22); cursor: pointer; }
@@ -384,7 +400,8 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   .gt-seat-card { width: 20px; height: 27px; margin-left: -14px; font-size: 11px; }
   .gt-result-cards .hc { --hc-w: 104px; }
 }
-@media (prefers-reduced-motion: reduce) { .gt-btn-luck:not(:disabled) { animation: none; } }
+/* «Спокойные анимации» в меню стола и в коллекции (cards.js) */
+.motion-calm .gt-btn-luck:not(:disabled) { animation: none; }
 
 .cl-hero-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
 .cl-hero-shelf .hc { --hc-w: 100%; width: 100%; }
@@ -416,6 +433,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   .cc-pack { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: 12px 14px; padding: 14px; line-height: 1.35; }
   .cc-pack .cl-btn { grid-column: 1 / -1; width: 100%; }
   .cc-pack-box { width: 40px; height: 52px; font-size: 20px; border-radius: 8px; }
+  .cc-pack-box.has-3d { width: 52px; height: 76px; }
   .cc-faction { padding: 14px 0 14px 14px; }
   .cc-faction-head { margin-bottom: 10px; padding-right: 14px; }
   .cc-faction-icon { width: 34px !important; height: 34px !important; font-size: 18px !important; }
@@ -427,7 +445,13 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
     scrollbar-width: none;
   }
   .cc-grid::-webkit-scrollbar { display: none; }
-  .cc-grid .hc { --hc-w: 116px; width: 116px; flex: none; scroll-snap-align: start; }
+  .cc-grid .hc { --hc-w: 142px; width: 142px; flex: none; scroll-snap-align: start; }
+  /* Свои карты — первыми в ряду */
+  .cc-grid .hc:not(.is-missing) { order: -1; }
+  /* Подписи читаются без увеличения */
+  .cc-grid .hc-rarity, .cc-grid .hc-flag { font-size: 9.5px; }
+  .cc-grid .hc-name { font-size: 13px; }
+  .cc-grid .hc-combo { font-size: 11.5px; }
   .cc-sections { gap: 10px; }
   .cc-rules-box > summary { font-size: 13px; }
 }
@@ -475,15 +499,23 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   box-shadow: 0 0 26px var(--fx-c), inset 0 0 26px color-mix(in srgb, var(--fx-c) 60%, transparent);
 }
 .fx-flash { inset: 0; opacity: 0; mix-blend-mode: screen; }
+/* Мягкий объёмный свет: лучи разной ширины и силы, размытые, два слоя навстречу друг другу */
 .fx-rays {
   border-radius: 50%;
-  background:
-    radial-gradient(circle, color-mix(in srgb, var(--fx-ray) 55%, transparent), transparent 40%),
-    repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--fx-ray) 50%, transparent) 0 5deg, transparent 5deg 15deg, color-mix(in srgb, var(--fx-ray) 22%, transparent) 15deg 18deg, transparent 18deg 30deg);
-  -webkit-mask: radial-gradient(circle, #000 6%, transparent 68%);
-          mask: radial-gradient(circle, #000 6%, transparent 68%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--fx-ray) 62%, transparent), color-mix(in srgb, var(--fx-ray) 20%, transparent) 26%, transparent 52%);
   mix-blend-mode: screen;
 }
+.fx-rays::before, .fx-rays::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  --r1: color-mix(in srgb, var(--fx-ray) 58%, transparent); --r2: color-mix(in srgb, var(--fx-ray) 30%, transparent); --r3: color-mix(in srgb, var(--fx-ray) 14%, transparent);
+  -webkit-mask: radial-gradient(circle, transparent 5%, #000 18%, rgba(0,0,0,.45) 38%, transparent 68%);
+          mask: radial-gradient(circle, transparent 5%, #000 18%, rgba(0,0,0,.45) 38%, transparent 68%);
+  filter: blur(5px);
+}
+.fx-rays::before { background: conic-gradient(from 8deg, transparent 0, var(--r1) 9deg, transparent 19deg, var(--r3) 31deg, transparent 40deg, var(--r2) 58deg, transparent 66deg 78deg, var(--r1) 91deg, transparent 104deg, var(--r3) 122deg, transparent 131deg, var(--r2) 149deg, transparent 162deg 171deg, var(--r1) 186deg, transparent 197deg, var(--r2) 214deg, transparent 223deg 236deg, var(--r1) 247deg, transparent 261deg, var(--r3) 278deg, transparent 288deg, var(--r2) 304deg, transparent 316deg, var(--r1) 335deg, transparent 348deg 360deg); }
+.fx-rays::after { background: conic-gradient(from 190deg, transparent 0 14deg, var(--r2) 26deg, transparent 37deg 60deg, var(--r3) 75deg, transparent 92deg, var(--r2) 111deg, transparent 121deg 150deg, var(--r2) 166deg, transparent 179deg, var(--r3) 205deg, transparent 220deg 233deg, var(--r2) 251deg, transparent 262deg 290deg, var(--r2) 309deg, transparent 325deg 360deg); animation: fxRaysBack 70s linear infinite reverse; }
+@keyframes fxRaysBack { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .fx-rays::after { animation: none; } }
 .fx-pillar {
   top: 0; bottom: 0;
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fx-c) 45%, transparent) 30%, rgba(255,255,255,.85) 50%, color-mix(in srgb, var(--fx-c) 45%, transparent) 70%, transparent);
@@ -501,6 +533,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   color: #fff4c9;
   text-shadow: 0 0 18px rgba(255,214,110,.9), 0 0 50px rgba(255,170,60,.6), 0 3px 0 #8a5a12;
 }
+.fx-banner.is-on-card { position: absolute; z-index: 2; top: auto; bottom: calc(100% + 14px); font-size: clamp(22px, 2.9vw, 36px); pointer-events: none; }
 .fx-banner span { display: inline-block; animation: fxLetter .55s cubic-bezier(.3,1.7,.5,1) both; animation-delay: calc(var(--i) * 45ms); }
 @keyframes fxLetter { from { opacity: 0; transform: translateY(34px) scale(.3) rotate(-14deg); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
 
@@ -509,15 +542,16 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   position: fixed; inset: 0; z-index: 130;
   display: grid; place-items: center; align-content: center; gap: 18px;
   padding: 20px;
-  background: radial-gradient(circle at 50% 45%, rgba(255,214,110,.14), rgba(3,6,5,.92) 62%);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: radial-gradient(circle at 50% 45%, rgba(38,34,16,.965), rgba(3,6,5,.985) 62%);
   color: #f4efe2;
   text-align: center;
 }
 
 /* ── Пак ── */
-.pk-stage { background: radial-gradient(ellipse at 50% 42%, rgba(40,70,55,.55), rgba(3,6,5,.95) 65%); overflow: hidden; }
+.pk-stage {
+  background: radial-gradient(ellipse 70% 55% at 50% 46%, rgba(24,66,50,.97), rgba(6,20,15,.985) 55%, rgba(2,5,4,.995) 100%);
+  overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
 .pk-vignette { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(0,0,0,.65) 100%); }
 .pk-stage .cc-reveal-inner { min-height: min(580px, 92dvh); align-content: center; gap: 14px; }
 .pk-title { min-height: 1.3em; font-size: clamp(18px, 3.4vw, 22px); text-shadow: 0 2px 18px rgba(0,0,0,.6); }
@@ -530,7 +564,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-hint.is-shown { opacity: 1; transform: none; }
 
 /* Пак: фольгированный пакет с толщиной. Стоит по центру сцены, не в потоке — ряд карт не прыгает. */
-.pk-stage { --pw: 200px; --ph: 286px; }
+.pk-stage { --pw: clamp(170px, min(64vw, 37dvh), 300px); --ph: calc(var(--pw) * 1.45); }
 .pk-pack-wrap {
   position: absolute; z-index: 1; left: calc(50% - var(--pw) / 2); top: calc(50% - var(--ph) / 2 - 18px);
   width: var(--pw); height: var(--ph); perspective: 1100px;
@@ -757,13 +791,13 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
     repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 2px, transparent 2px 6px);
   background-size: 400% 400%, 100% 100%;
   background-position: 50% 50%, 0 0;
-  mix-blend-mode: color-dodge;
+  mix-blend-mode: soft-light;
   transition: opacity .6s ease;
 }
 .pk-glare { --gx: 50%; --gy: 50%; opacity: 0; background: radial-gradient(circle at var(--gx) var(--gy), rgba(255,255,255,.6), rgba(255,255,255,.1) 30%, transparent 55%); mix-blend-mode: overlay; transition: opacity .5s ease; }
-.pk-card.is-flipped[data-rarity="rare"] .pk-holo { opacity: .22; }
-.pk-card.is-flipped[data-rarity="epic"] .pk-holo { opacity: .32; }
-.pk-card.is-flipped[data-rarity="legendary"] .pk-holo { opacity: .42; }
+.pk-card.is-flipped[data-rarity="rare"] .pk-holo { opacity: .4; }
+.pk-card.is-flipped[data-rarity="epic"] .pk-holo { opacity: .55; }
+.pk-card.is-flipped[data-rarity="legendary"] .pk-holo { opacity: .5; }
 .pk-card.is-flipped:not(.is-tilting) .pk-holo { animation: pkHoloIdle 7s ease-in-out infinite; }
 @keyframes pkHoloIdle { 0%,100% { background-position: 10% 20%, 0 0; } 50% { background-position: 90% 80%, 0 0; } }
 .pk-card.is-tilting .pk-glare { opacity: 1; }
@@ -798,6 +832,64 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-card .pk-back-rarity { font-size: 7.3cqw; }
 .pk-card .pk-stamp { font-size: 10cqw; padding: 3.3cqw 8cqw; border-radius: 5cqw; }
 
+/* Объёмный пак (pack3d.js): холсты вместо CSS-пака, между ними — колода */
+.pk-gl { position: absolute; pointer-events: none; max-width: none; will-change: transform, opacity; }
+.pk-gl-rear { z-index: 1; }
+.pk-gl-front { z-index: 3; }
+.pk-pack.has-3d { display: block; transform-style: flat; will-change: auto; }
+.pk-pack.has-3d > :not(.pk-gl, .pk-deck) { display: none; }
+.pk-pack.has-3d:focus-visible { outline: none; }
+.pk-deck { position: absolute; z-index: 2; left: 9.5%; width: 81%; top: 50%; aspect-ratio: 3 / 4.2; margin-top: -56.7%; container-type: inline-size; will-change: transform; }
+.pk-deck.is-out { z-index: 4; }
+/* Пока колода в паке, её заливает свет изнутри; снаружи он гаснет */
+.pk-deck::after {
+  content: ""; position: absolute; inset: 0; z-index: 9; border-radius: 14px; pointer-events: none;
+  background: linear-gradient(0deg, #fff 0, color-mix(in srgb, var(--tease) 80%, #fff) 35%, color-mix(in srgb, var(--tease) 65%, transparent) 100%);
+  animation: pkDeckLit 1.9s .25s cubic-bezier(.4,0,.3,1) both;
+}
+@keyframes pkDeckLit { from { opacity: 1; } to { opacity: 0; } }
+.motion-calm .pk-deck::after { display: none; }
+.pk-deck .pk-back { box-shadow: inset 0 0 0 3px var(--pk-c), inset 0 0 0 4px rgba(3,24,18,.6); }
+.pk-deck .pk-back { gap: 6.5cqw; translate: calc(var(--n) * -.35px) calc(var(--n) * -1.1px); }
+.pk-deck .pk-back:not(:last-child)::after { animation: none; }
+.pk-deck .pk-mark { width: 36cqw; height: 36cqw; font-size: 22cqw; }
+.pk-hint { font-size: 15px; }
+
+/* Рубашка — в стиле пака: солнце ар-деко, двойная золотая рамка, медаль */
+.pk-back {
+  --pk-edge: color-mix(in srgb, var(--pk-c) 70%, #d9a441);
+  background:
+    radial-gradient(circle at 50% 46%, rgba(4,33,26,.0) 24%, rgba(3,20,15,.55) 100%),
+    repeating-conic-gradient(from -1.6deg at 50% 46%, rgba(240,194,90,.26) 0 2.2deg, transparent 3deg 8.4deg, rgba(240,194,90,.12) 9deg 10.4deg, transparent 11deg 15deg),
+    radial-gradient(circle at 50% 46%, #1c7f5b, #0c4b36 48%, #04211a);
+  box-shadow: inset 0 0 0 3px var(--pk-c), 0 14px 30px rgba(0,0,0,.55);
+}
+.pk-back::before {
+  content: ""; position: absolute; inset: 9px; border-radius: 8px; pointer-events: none;
+  box-shadow: inset 0 0 0 1.5px var(--pk-edge), inset 0 0 0 4px rgba(3,24,18,.55), inset 0 0 0 5px color-mix(in srgb, var(--pk-edge) 45%, transparent);
+}
+.pk-back .pk-mark {
+  font-family: "Club Display", Georgia, serif; color: transparent; padding-bottom: .06em;
+  background:
+    linear-gradient(180deg, #fff0bd, #f0c25a 40%, #b97a20 62%, #f6d27a) text,
+    radial-gradient(circle at 40% 30%, #135f48, #03231b 72%) padding-box,
+    conic-gradient(from 210deg, #fff4c9, #b9842d 20%, #ffe08a 40%, #8a5a12 60%, #ffe9b0 80%, #fff4c9) border-box;
+  -webkit-text-fill-color: transparent;
+  border: 5px solid transparent;
+  box-shadow: 0 6px 16px rgba(0,0,0,.5);
+}
+@supports not (background-clip: text) { .pk-back .pk-mark { color: #f0c25a; -webkit-text-fill-color: #f0c25a; background: #04261d; border-color: #d9a441; } }
+
+/* В паке редкость до переворота не видна: цвет проступает, когда карта набирает силу */
+.pk-stage .pk-card:not(.is-flipped):not(.is-charging) .pk-back { --pk-c: #d9a441; }
+.pk-stage .pk-card:not(.is-flipped):not(.is-charging) .pk-back-glow { animation: none; opacity: .25; }
+.pk-stage .pk-card:not(.is-flipped):not(.is-charging) .pk-tilt { filter: none; }
+.pk-stage .pk-card .pk-back-rarity { display: none; }
+.pk-stage .pk-deck .pk-back { --pk-c: #d9a441; }
+
+/* Пометка — на нижнем крае карты: героя не закрывает */
+.pk-stage .pk-stamp { top: 100%; }
+
 /* ── Крупный план карты из пака ── */
 .pk-spot-dim {
   position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
@@ -817,7 +909,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-spot .pk-big { --hc-w: 100%; width: 100%; position: absolute; inset: 0; cursor: default; pointer-events: auto; }
 .pk-big .pk-shadow { bottom: -26px; height: 44px; filter: blur(10px); }
 .pk-big .pk-front .hc, .pk-big .pk-back { border-radius: 20px; }
-.pk-big .pk-front .hc { padding: 10px; }
+.pk-big .pk-front .hc { padding: 9px; border-width: 4px; }
 .pk-info {
   display: grid; gap: 12px; justify-items: start; text-align: left;
   pointer-events: auto; visibility: hidden;
@@ -873,7 +965,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .fx-stake { grid-template-rows: auto auto; gap: 30px; }
 .fx-stake-card { position: relative; z-index: 1; }
 .fx-stake-card .pk-card { --hc-w: clamp(150px, 26vw, 200px); }
-.fx-stake-card .hc { box-shadow: inset 0 0 0 2px var(--hc-frame), 0 24px 60px rgba(0,0,0,.6), 0 0 50px var(--hc-glow); }
+.fx-stake-card .hc { box-shadow: 0 24px 60px rgba(0,0,0,.6), 0 0 50px var(--hc-glow); }
 .fx-stake-plate {
   position: absolute; left: 50%; top: 50%; width: min(340px, 80vw); aspect-ratio: 3 / 1; margin-top: 70px;
   border-radius: 50%;
@@ -892,7 +984,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .fx-duel { cursor: pointer; }
 .fx-duel-row { display: flex; align-items: center; justify-content: center; gap: clamp(10px, 4vw, 40px); }
 .fx-duel-side { display: grid; justify-items: center; gap: 8px; margin: 0; }
-.fx-duel-side .hc { --hc-w: clamp(118px, 22vw, 170px); box-shadow: inset 0 0 0 2px var(--hc-frame), 0 0 40px var(--hc-glow), 0 18px 40px rgba(0,0,0,.55); }
+.fx-duel-side .hc { --hc-w: clamp(118px, 22vw, 170px); box-shadow: 0 0 40px var(--hc-glow), 0 18px 40px rgba(0,0,0,.55); }
 .fx-duel-side figcaption { font-size: 13px; font-weight: 800; color: rgba(244,239,226,.8); max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-duel-back.hc-back { --hc-w: clamp(118px, 22vw, 170px); border-radius: 14px; gap: 10px; align-content: center; box-shadow: inset 0 0 0 3px var(--hc-frame, #8c9690), 0 0 40px color-mix(in srgb, var(--hc-frame, #8c9690) 45%, transparent), 0 18px 40px rgba(0,0,0,.55); }
 .fx-duel-back .pk-mark { background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 2px currentColor; }
@@ -916,7 +1008,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .fx-luck-line { grid-area: 1 / 1; }
 .fx-luck-line.is-result { opacity: 0; }
 .fx-luck.is-rolling { box-shadow: 0 16px 40px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,214,110,.35), 0 0 34px rgba(255,214,110,.18); }
-.fx-luck.is-rolling .hc { box-shadow: inset 0 0 0 2px var(--hc-frame), 0 0 26px var(--hc-frame), 0 0 60px color-mix(in srgb, var(--hc-frame) 50%, transparent); }
+.fx-luck.is-rolling .hc { box-shadow: 0 0 26px var(--hc-frame), 0 0 60px color-mix(in srgb, var(--hc-frame) 50%, transparent); }
 .fx-luck.is-rolling .fx-luck-line.is-wait b { color: #ffe08a; }
 .fx-dots i { font-style: normal; animation: fxDot 1.2s ease-in-out infinite; }
 .fx-dots i:nth-child(2) { animation-delay: .2s; }
@@ -944,7 +1036,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 /* ── Итог партии на карту ── */
 .gt-result-cards .pk-card { --hc-w: 120px; cursor: default; }
 .gt-result-cards .pk-card.is-lost-card .pk-front { filter: grayscale(.9) brightness(.6); transition: filter 1.4s cubic-bezier(.45,0,.55,1); }
-.gt-result-cards .pk-card.is-won-card .pk-front .hc { box-shadow: inset 0 0 0 2px var(--hc-frame), 0 0 34px rgba(255,214,110,.6); }
+.gt-result-cards .pk-card.is-won-card .pk-front .hc { box-shadow: 0 0 34px rgba(255,214,110,.6); }
 .gt-result-cards .pk-stamp { font-size: 12px; padding: 4px 9px; top: 78%; }
 
 /* ── Праздник коллекционера ── */
@@ -957,7 +1049,6 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 @media (max-width: 760px) {
   .pk-card { --hc-w: 104px; }
   .pk-row { gap: 8px; }
-  .pk-stage { --pw: 172px; --ph: 246px; }
   .pk-pack-emblem { width: 72px; height: 72px; }
   .pk-pack-body .pk-mark { width: 60px; height: 60px; font-size: 32px; }
   .pk-pack-body b { font-size: 14px; }
@@ -979,18 +1070,33 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   .pk-info-actions { flex-wrap: nowrap; justify-content: center; width: 100%; margin-top: 4px; }
   .pk-info-actions .cl-btn { flex: 1 1 auto; min-height: 46px; padding-inline: 12px; font-size: 14px; white-space: nowrap; }
   .pk-info-count { display: none; }
+  .fx-banner.is-on-card { bottom: calc(100% + 9px); font-size: 23px; }
 }
 @media (max-width: 380px) {
   .pk-card { --hc-w: 92px; }
   .gt-result-cards .pk-card { --hc-w: 84px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .pk-pack-wrap.is-floating .pk-pack, .pk-pack-wrap.is-floating .pk-pack-floor, .pk-pack-glow, .pk-tear-dot, .pk-back::after, .pk-back-glow,
-  .pk-card.is-flipped:not(.is-tilting) .pk-holo, .fx-banner span { animation: none !important; }
-  .pk-card.is-burning .pk-burn { animation-duration: .01s; }
-  .fx-stake-text, .fx-duel-text, .pk-hint, .pk-caption, .pk-slot { transition: none; }
-  .pk-skip { display: none; }
-  .gt-dice.is-luck-rolling::before { animation: none; }
-  .pk-spot-dim { transition: none; }
-}
+/* «Спокойные анимации» в меню стола и в коллекции (cards.js) */
+.motion-calm .pk-pack-wrap.is-floating .pk-pack,
+.motion-calm .pk-pack-wrap.is-floating .pk-pack-floor,
+.motion-calm .pk-pack-glow,
+.motion-calm .pk-tear-dot,
+.motion-calm .pk-back::after,
+.motion-calm .pk-back-glow,
+.motion-calm .pk-card.is-flipped:not(.is-tilting) .pk-holo,
+.motion-calm .fx-banner span { animation: none !important; }
+.motion-calm .pk-card.is-burning .pk-burn { animation-duration: .01s; }
+.motion-calm .fx-stake-text,
+.motion-calm .fx-duel-text,
+.motion-calm .pk-hint,
+.motion-calm .pk-caption,
+.motion-calm .pk-slot { transition: none; }
+.motion-calm .pk-skip { display: none; }
+.motion-calm .gt-dice.is-luck-rolling::before { animation: none; }
+.motion-calm .pk-spot-dim { transition: none; }
+
+/* Переключатель «Анимации: полные / спокойные» */
+.cc-motion { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 4px; border: 0; background: none; color: var(--cl-muted, rgba(255,255,255,.6)); font: inherit; font-size: 12.5px; cursor: pointer; }
+.cc-motion .game-icon { width: 15px; height: 15px; }
+.cc-motion:hover span { text-decoration: underline; }

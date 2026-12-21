@@ -1073,11 +1073,14 @@ body.is-offline .gt-turn-sub { color: #ffb4b4; }
   .gt-btn { min-height: 54px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .gt-result-icon.is-won::before { animation: none; }
-  .gt-die, .gt-die-lock { transition: none; }
-  .gt-side, .gt-celebrate, .gt-celebrate-card, .gt-toast { transition: none; }
-}
+/* «Спокойные анимации» в меню стола и в коллекции (cards.js) */
+.motion-calm .gt-result-icon.is-won::before { animation: none; }
+.motion-calm .gt-die,
+.motion-calm .gt-die-lock { transition: none; }
+.motion-calm .gt-side,
+.motion-calm .gt-celebrate,
+.motion-calm .gt-celebrate-card,
+.motion-calm .gt-toast { transition: none; }
 
 @media (max-width: 640px) {
   .gt-only-wide { display: none; }

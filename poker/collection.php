@@ -78,11 +78,12 @@ render_header($title, 'collection');
             <span>Проиграно: <b><?= $stakeStats['lost'] ?></b></span>
             <?php if (empty($owner['hero_collector_at'])): ?><span>За полную коллекцию — титул, золотая рамка и эффект ника</span><?php endif; ?>
         </div>
+        <?php if ($isOwn): ?><button class="cc-motion" type="button" data-motion-toggle aria-pressed="true"><?= game_icon('sparkles') ?><span>Анимации: полные</span></button><?php endif; ?>
     </div>
     <?php if ($isOwn): ?>
         <?php if ($pack): ?>
             <div class="cc-pack is-ready<?= !empty($pack['expires_at']) ? ' has-until' : '' ?>">
-                <span class="cc-pack-box" aria-hidden="true">🎁</span>
+                <span class="cc-pack-box" aria-hidden="true" data-pack-still>🎁</span>
                 <?php $packTitle = ['prize' => 'Призовой пак', 'admin' => 'Пак в подарок'][(string)($pack['source'] ?? '')] ?? 'Пак недели готов'; ?>
                 <div><b><?= e($packTitle) ?><?= $packCount > 1 ? ' · ещё ' . ($packCount - 1) . ' ' . e(hero_packs_word($packCount - 1)) . ' ждут' : '' ?></b><br><small><?= hero_pack_size() ?> карт · минимум одна новая</small>
                     <?php if (!empty($pack['expires_at'])): $packUntil = strtotime((string)$pack['expires_at']); ?>
@@ -146,6 +147,7 @@ render_header($title, 'collection');
 </div>
 </div>
 <?php if ($isOwn): ?>
+<?php if ($isOwn && $pack): ?><script src="<?= e(app_url('/assets/js/pack3d.js')) ?>?v=<?= e(asset_version()) ?>"></script><?php endif; ?>
 <script src="<?= e(app_url('/assets/js/cards.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <?php endif; ?>
 <?php render_footer(); ?>

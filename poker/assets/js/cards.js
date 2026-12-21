@@ -122,8 +122,35 @@
     epic: ['#b68cff', '#e3d2ff', '#ff8ad8', '#ffffff'],
     legendary: ['#ffd66e', '#fff4c9', '#ffb23e', '#ffffff'],
   };
+  /**
+   * Режим анимаций — выбор игрока, а не системы. На многих компьютерах и телефонах
+   * «показ анимации» выключен ради скорости или батареи, и игра молча оставалась без них.
+   * Системная настройка по-прежнему убирает тряску, вспышки и вращение (soft),
+   * а «спокойные» (calm) игрок включает сам: в меню стола или в коллекции.
+   */
+  const Motion = (() => {
+    const KEY = 'pokerwars_motion';
+    const system = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let calm = false;
+    try { calm = localStorage.getItem(KEY) === 'calm'; } catch (_) { /* хранилище закрыто */ }
+    const paint = () => {
+      document.documentElement.classList.toggle('motion-calm', calm);
+      document.querySelectorAll('[data-motion-toggle]').forEach(b => {
+        b.setAttribute('aria-pressed', String(!calm));
+        const label = b.querySelector('span');
+        if (label) label.textContent = calm ? 'Анимации: спокойные' : 'Анимации: полные';
+      });
+    };
+    const set = value => { calm = value; try { localStorage.setItem(KEY, calm ? 'calm' : 'full'); } catch (_) { /* до перезагрузки */ } paint(); };
+    document.documentElement.classList.toggle('motion-calm', calm);
+    document.addEventListener('click', e => { if (e.target.closest?.('[data-motion-toggle]')) set(!calm); });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint); else paint();
+    return {calm: () => calm, soft: () => calm || system.matches, set};
+  })();
+  window.PokerMotion = Motion;
+
   const fx = (() => {
-    const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = () => Motion.calm();
     // Темп сцены: нажатие по сцене ускоряет текущую последовательность (идущие анимации тоже)
     let speed = 1;
     const running = new Set();
@@ -327,12 +354,13 @@
     const burst = (x, y, o = {}) => {
       if (reduce()) return;
       const {count = 24, colors = ['#fff'], speed = [180, 520], life = [.55, 1.1], size = [2, 4], gravity = 380, kind = 'spark',
-        angle = null, cone = Math.PI * 2, drag = .955, delay = 0, alpha = 1} = o;
+        angle = null, cone = Math.PI * 2, drag = .955, delay = 0, alpha = 1, spread = 16} = o;
       ensureCanvas();
       for (let i = 0; i < count; i++) {
         const a = angle === null ? rand(0, Math.PI * 2) : angle + rand(-cone / 2, cone / 2);
         const sp = rand(speed[0], speed[1]);
-        add({x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: gravity, drag, life: rand(life[0], life[1]), age: -delay - rand(0, .05),
+        const off = rand(0, spread);
+        add({x: x + Math.cos(a) * off, y: y + Math.sin(a) * off, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: gravity, drag, life: rand(life[0], life[1]), age: -delay - rand(0, .05),
           size: rand(size[0], size[1]), color: pickOne(colors), kind, alpha, vr: rand(-8, 8), flip: rand(6, 14)});
       }
     };
@@ -358,10 +386,10 @@
       return () => clearInterval(id);
     };
     /** Фонтан: несколько залпов вверх подряд. */
-    const fountain = (x, y, colors, duration = 1400) => {
+    const fountain = (x, y, colors, duration = 1400, width = 0) => {
       if (reduce()) return;
       const steps = Math.round(duration / 90);
-      for (let i = 0; i < steps; i++) setTimeout(() => burst(x, y, {count: 7, colors, angle: -Math.PI / 2, cone: .9, speed: [380, 720], gravity: 620, life: [.8, 1.3], size: [2, 3.5]}), i * 90);
+      for (let i = 0; i < steps; i++) setTimeout(() => burst(x + rand(-.5, .5) * width, y, {count: 7, colors, angle: -Math.PI / 2, cone: .9, speed: [380, 720], gravity: 620, life: [.8, 1.3], size: [2, 3.5]}), i * 90);
     };
     const confetti = (count = 110, colors = ['#ffd66e', '#3ce0a0', '#ff5d8f', '#5aa8ff', '#fff4c9', '#b68cff']) => {
       if (reduce()) return;
@@ -390,7 +418,7 @@
         {duration: reduce() ? 1 : (o.duration || 700), delay: reduce() ? 0 : (o.delay || 0), easing: 'cubic-bezier(.15,.75,.3,1)'}).finished.then(() => r.remove());
     };
     const flash = (color = '#fff', strength = .55, duration = 460) => {
-      if (reduce()) return;
+      if (Motion.soft()) return;
       const f = document.createElement('i');
       f.className = 'fx-flash';
       f.style.background = `radial-gradient(circle at 50% 45%, ${color}, transparent 75%)`;
@@ -406,9 +434,9 @@
       // Ставим по углу, а не сдвигом: иначе вращение крутит лучи вокруг смещённой точки
       el.style.cssText += `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;--fx-ray:${color}`;
       host.appendChild(el);
-      springTo(el, [{opacity: 0, transform: 'scale(.3)'}, {opacity: 1, transform: 'scale(1)'}], {stiffness: 120, damping: 14});
-      const spin = reduce() ? null : el.animate([{rotate: '0deg'}, {rotate: '360deg'}], {duration: 16000, iterations: Infinity});
-      return () => anim(el, [{opacity: 1}, {opacity: 0}], {duration: 380}).finished.then(() => { spin?.cancel(); el.remove(); });
+      springTo(el, [{opacity: 0, transform: 'scale(.45)'}, {opacity: 1, transform: 'scale(1)'}], {duration: 1.2, bounce: 0});
+      const spin = Motion.soft() ? null : el.animate([{rotate: '0deg'}, {rotate: '360deg'}], {duration: 46000, iterations: Infinity});
+      return () => anim(el, [{opacity: 1}, {opacity: 0}], {duration: 700, easing: 'ease-out'}).finished.then(() => { spin?.cancel(); el.remove(); });
     };
     /** Столб света сверху вниз через точку. */
     const pillar = (x, y, color = '#ffd66e', width = 180) => {
@@ -421,7 +449,7 @@
         {duration: 1300, easing: 'cubic-bezier(.2,.7,.3,1)'}).finished.then(() => el.remove());
     };
     const shake = (el, strength = 6, duration = 420) => {
-      if (reduce() || !el) return;
+      if (Motion.soft() || !el) return;
       const n = 9;
       const frames = Array.from({length: n + 1}, (_, i) => {
         const k = 1 - i / n, m = i === n ? 0 : k;
@@ -1076,12 +1104,142 @@
   };
 
   /**
+   * Сценарий объёмного пака (картинку рисует pack3d.js). Все движения — одна поза,
+   * которую каждый кадр догоняют плавные кривые: ничего не стартует заново и не дёргается.
+   */
+  const packScene = box => {
+    const s = box.state, H = window.Pack3D.H, TEAR = window.Pack3D.TEAR;
+    const host = box.front.parentElement;
+    const calm = fx.reduce(), soft = Motion.soft();
+    const WARM = box.linear('#ffc658');
+    const smooth = k => k * k * (3 - 2 * k), out = k => 1 - Math.pow(1 - k, 4), inOut = k => (k < .5 ? 8 * k * k * k * k : 1 - Math.pow(-2 * k + 2, 4) / 2);
+    const mix = (a, b, k) => a + (b - a) * k;
+    let raf = 0, prev = performance.now(), clock = 0, slow = 0, frames = 0;
+    let gx = 0, gy = 0, lookAt = -1e9, idle = 1, entering = 0, shaking = 0, phase = 0, leanX = 0, rx = 0, ry = 0;
+    const tweens = new Set();
+    /** Плавное изменение: fn(0…1) по своей кривой, в темпе сцены. */
+    const tween = (ms, fn, ease = smooth, delay = 0) => calm ? (fn(1), Promise.resolve()) : new Promise(done => tweens.add({t: -delay, ms, fn, ease, done}));
+    const step = now => {
+      const real = now - prev, dt = Math.min(90, real); prev = now; clock += dt / 1000;
+      // Не успеваем рисовать — уменьшаем чёткость, а не плавность
+      if (frames < 40 && real < 400) { frames += 1; slow += real; if (frames === 40 && slow / 40 > 26) box.quality(1.2); }
+      tweens.forEach(w => { w.t += dt * fx.getSpeed(); if (w.t < 0) return; const k = Math.min(1, w.t / w.ms); w.fn(w.ease(k)); if (k >= 1) { tweens.delete(w); w.done(); } });
+      const away = now - lookAt > 1500;
+      const wantY = (away ? Math.sin(clock * .8) * 15 : gx * 22) * idle, wantX = (away ? Math.sin(clock * .53 + 1) * 5 + 2 : gy * 16) * idle;
+      const f = 1 - Math.exp(-dt * (away ? .0024 : .008));
+      ry += (wantY - ry) * f; rx += (wantX - rx) * f;
+      phase += dt / 1000 * (22 + shaking * 16);
+      s.ry = ry + entering;
+      s.rx = rx + leanX;
+      s.rz = Math.sin(clock * .62) * 1.4 * idle + Math.sin(phase) * shaking * 1.5;
+      s.x = Math.sin(phase * .73 + 1) * shaking * .014;
+      s.y = Math.sin(clock * 1.25) * .035 * idle + Math.cos(phase * .9) * shaking * .008;
+      box.draw();
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    const mouth = () => box.toClient(0, TEAR - .04);
+    const move = (el, frames_, o) => fx.anim(el, frames_, o).finished;
+    const layers = [box.rear, box.front];
+
+    return {
+      enter() { entering = -150; return tween(1500, k => { entering = mix(-150, 0, k); }, out); },
+      look(x, y) { gx = Math.max(-1, Math.min(1, x)); gy = Math.max(-1, Math.min(1, y)); lookAt = performance.now(); },
+      line() { const [l, t] = box.toClient(-1, TEAR), [r, b] = box.toClient(1, TEAR); return {left: l, width: r - l, top: (t + b) / 2}; },
+      tear(p) { s.lit *= .8; s.tear = Math.max(s.tear, p); s.glow = Math.max(s.glow, p * .22); },
+      /** Полоска отрывается до конца, закручивается и улетает. */
+      rip() {
+        const from = s.tear, curl = s.curl;
+        s.lit = 0;
+        const [x, y] = mouth(), w = host.offsetWidth;
+        fx.burst(x, y, {count: 26, colors: ['#ffe9b0', '#ffd66e', '#ffffff', '#3b9a72'], kind: 'confetti', angle: -Math.PI / 2, cone: 2.2, speed: [60, 240], gravity: 420, drag: .97, size: [3, 5], life: [1, 1.8]});
+        tween(420, k => { s.tear = mix(from, 1.06, k); }, out);
+        tween(1500, k => { s.curl = mix(curl, 2.3, k); s.fly = [k * .75, k * 1.15 - k * k * .25, k * .7, -k * 60, k * 35, -k * 38]; s.stripAlpha = 1 - smooth(Math.max(0, (k - .45) / .55)); }, out);
+        for (let i = 0; i < 6; i++) fx.wait(i * 60).then(() => fx.burst(x + fx.rand(-.4, .4) * w, y, {count: 3, colors: ['#fff4c9', '#ffd66e'], kind: 'glow', angle: -Math.PI / 2, cone: 1, speed: [30, 110], gravity: -40, size: [3, 6], life: [.9, 1.5]}));
+      },
+      /** Раскрытие: свет цвета лучшей карты нарастает, затем из пака выезжает колода. */
+      async open(best, count) {
+        const rank = RARITY_RANK[best] || 0, sparks = RARITY_SPARK[best] || RARITY_SPARK.common;
+        const color = best === 'common' ? '#ffe2a8' : RARITY_COLOR[best], target = box.linear(color);
+        // Пак поворачивается к игроку, наклоняется и приоткрывается
+        const glow0 = s.glow;
+        await tween(1150, k => { idle = 1 - k; leanX = 19 * k; s.open = .5 * k; s.glow = mix(glow0, .4, k); });
+        await fx.wait(180);
+        // Набор силы
+        const ms = 1700 + rank * 520;
+        fx.sound.riser(ms / 1000 + .2);
+        const leak = calm ? 0 : setInterval(() => { const [x, y] = mouth(); fx.burst(x + fx.rand(-.36, .36) * host.offsetWidth, y, {count: 1 + rank, colors: sparks, kind: 'glow', angle: -Math.PI / 2, cone: .5, speed: [60, 190], gravity: -60, drag: .98, size: [2.5, 6], life: [1.1, 1.9]}); }, 110);
+        await tween(ms, k => {
+          const c = smooth(Math.min(1, k * 1.6));
+          s.tease = WARM.map((v, i) => mix(v, target[i], c));
+          s.glow = mix(.4, 1.05 + rank * .16, k); s.open = mix(.5, .78, k); s.wide = mix(.35, .6, k);
+          shaking = soft ? 0 : k * k * (.35 + rank * .22);
+        }, k => k * k * (2 - k));
+        clearInterval(leak);
+        // Вдох перед раскрытием
+        const g = s.glow, sh = shaking;
+        await tween(300, k => { s.open = mix(.78, .55, k); s.glow = mix(g, g * .72, k); shaking = sh * (1 - k); });
+
+        const deck = document.createElement('div');
+        deck.className = 'pk-deck';
+        deck.setAttribute('aria-hidden', 'true');
+        deck.innerHTML = Array.from({length: Math.min(count, 6)}, (_, i) => `<div class="pk-face pk-back" style="--n:${i}"><span class="pk-back-glow"></span><span class="pk-mark">R</span></div>`).join('');
+        deck.style.setProperty('--tease', color);
+        host.insertBefore(deck, box.front);
+        const [x, y] = mouth();
+        fx.sound.boom();
+        fx.buzz([30, 20, 50]);
+        fx.flash(color, .5 + rank * .08, 1300);
+        // Искры — вдоль всей горловины, волной, а не из одной точки
+        for (let i = 0; i < 9; i++) {
+          const at = x + ((i + .5) / 9 - .5) * host.offsetWidth * .84, late = Math.abs(i - 4) * .05;
+          fx.burst(at, y, {count: 6 + rank * 3, colors: [...sparks, '#ffe9b0'], angle: -Math.PI / 2 + (i - 4) * .13, cone: .7, speed: [140, 620], drag: .945, gravity: 200, size: [1.3, 2.6], life: [1.2, 2.3], delay: late});
+          fx.burst(at, y, {count: 2 + Math.ceil(rank / 2), colors: sparks, kind: 'glow', angle: -Math.PI / 2, cone: 1.1, speed: [40, 170], gravity: -36, size: [7, 15], life: [1.6, 2.8], delay: late});
+        }
+        tween(620, k => { s.open = mix(.55, 1.08, k); }, out);
+        tween(700, k => { s.glow = mix(g * .72, 2 + rank * .25, k); s.wide = mix(.6, 1, k); }, out).then(() => tween(1500, k => { s.glow = mix(2 + rank * .25, .9, k); }));
+
+        // Колода выезжает вверх, пак уходит вниз: карты действительно выходят из него
+        const w = host.offsetWidth, rise = 1700;
+        fx.sound.whoosh();
+        layers.forEach(l => move(l, [{transform: 'none'}, {transform: `translateY(${w * .6}px)`}], {duration: calm ? 1 : rise, delay: calm ? 0 : 160, easing: EASE_IN_OUT, fill: 'both'}));
+        await move(deck, [{transform: `translateY(${w * .06}px)`}, {transform: `translateY(${-w * .62}px)`}], {duration: calm ? 1 : rise, delay: calm ? 0 : 160, easing: EASE_IN_OUT, fill: 'both'});
+        deck.classList.add('is-out');
+        // Пустой пак падает и гаснет, колода возвращается в центр
+        layers.forEach(l => move(l, [{transform: `translateY(${w * .6}px)`, opacity: 1}, {transform: `translateY(${w * 1.7}px) rotate(7deg)`, opacity: 0}], {duration: calm ? 1 : 1000, easing: 'cubic-bezier(.5,0,.85,.5)'}));
+        const floor = host.parentElement.querySelector('.pk-pack-floor');
+        fx.anim(floor, [{opacity: 1}, {opacity: 0}], {duration: 500});
+        await fx.springTo(deck, [{transform: `translateY(${-w * .62}px)`}, {transform: 'translateY(0) scale(1.06)'}], {duration: 1.15, bounce: .1}).finished;
+        await fx.wait(240);
+        return deck;
+      },
+      /** Колода раскладывается: каждая карта едет со своего места в стопке. */
+      async deal(deck, els) {
+        const from = deck.getBoundingClientRect(), fx0 = from.left + from.width / 2, fy0 = from.top + from.height / 2;
+        const mid = (els.length - 1) / 2;
+        const runs = els.map((el, i) => {
+          const r = el.parentElement.getBoundingClientRect(), dx = fx0 - (r.left + r.width / 2), dy = fy0 - (r.top + r.height / 2), k = from.width / el.offsetWidth;
+          const tilt = -(parseFloat(el.parentElement.style.getPropertyValue('--fr')) || 0);
+          const a = -tilt * Math.PI / 180, lx = dx * Math.cos(-a) - dy * Math.sin(-a), ly = dx * Math.sin(-a) + dy * Math.cos(-a);
+          el.style.zIndex = String(els.length - i);
+          const delay = calm ? 0 : Math.abs(i - mid) * 70 + i * 55;
+          if (!calm) fx.wait(delay + 60).then(() => fx.sound.deal(0));
+          return fx.springTo(el, [{transform: `translate(${lx}px, ${ly}px) rotate(${tilt}deg) scale(${k})`}, {transform: 'none'}], {duration: 1.05, bounce: .12, delay, fill: 'backwards'}).finished.then(() => { el.style.zIndex = ''; });
+        });
+        deck.remove();
+        await Promise.all(runs);
+      },
+      stop() { cancelAnimationFrame(raf); tweens.clear(); box.destroy(); },
+    };
+  };
+
+  /**
    * Открытие пака — редкое событие, поэтому без спешки: каждый шаг успевает прочитаться.
    * 1) Пак мягко поднимается, парит и наклоняется за курсором/пальцем; фольга переливается.
-   * 2) Игрок проводит по линии отрыва (или нажимает) — линия загорается.
-   * 3) Пак приоткрывается, из шва льётся свет цвета лучшей карты (намёк на редкость),
-   *    пак раскачивается всё сильнее, звук нарастает. Стоп-кадр — взрыв, верх улетает.
-   * 4) Карты по одной выходят веером, рубашкой вверх, от слабой к сильной.
+   * 2) Игрок проводит по линии отрыва (или нажимает) — полоска рвётся за пальцем.
+   * 3) Пак раскрывается, изнутри нарастает свет цвета лучшей карты (намёк на редкость).
+   * 4) Колода выезжает из пака и раскладывается рубашкой вверх. Рубашки одинаковые:
+   *    редкость каждой карты видна, только когда она набирает силу перед переворотом.
    * 5) Открытая карта выходит вперёд, остальные приглушаются; подпись объясняет,
    *    что за карта и что с ней стало. Легендарная — отдельная сцена.
    * Нажатие по сцене во время автоматической части ускоряет её в 3 раза.
@@ -1151,11 +1309,16 @@
     const onEarlyTap = () => { earlyTap = true; };
     pack.addEventListener('pointerdown', onEarlyTap);
     fx.anim(root, [{opacity: 0}, {opacity: 1}], {duration: 600, easing: EASE_OUT});
+    // Объёмный пак; без WebGL остаётся пак на CSS
+    const box = window.Pack3D ? await window.Pack3D.create(pack).catch(() => null) : null;
+    if (box) { pack.classList.add('has-3d'); pack.append(box.rear, box.front); }
+    const scene = box ? packScene(box) : null;
     const stopDust = fx.ambient();
     fx.sound.enter();
-    await fx.springTo(wrap, [{transform: 'translateY(46vh) rotate(-10deg) scale(.82)', opacity: 0}, {transform: 'none', opacity: 1}], {duration: 1.1, bounce: .16}).finished;
-    wrap.classList.add('is-floating');
-    await fx.wait(250);
+    if (scene) scene.enter();
+    await fx.springTo(wrap, [{transform: `translateY(${box ? 60 : 46}vh) rotate(-10deg) scale(.82)`, opacity: 0}, {transform: 'none', opacity: 1}], {duration: box ? 1.3 : 1.1, bounce: .16}).finished;
+    if (!box) wrap.classList.add('is-floating');
+    await fx.wait(box ? 100 : 250);
     hint.classList.add('is-shown');
 
     // Наклон пака: за курсором/пальцем, а без них — медленное покачивание, чтобы был виден объём.
@@ -1187,11 +1350,12 @@
     const onTilt = e => {
       if (reduced) return;
       const r = pack.getBoundingClientRect();
+      if (scene) { scene.look((e.clientX - (r.left + r.width / 2)) / (r.width * 1.5), (e.clientY - (r.top + r.height / 2)) / (r.height * 1.5)); return; }
       pointerAt = performance.now();
       tx = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width * 1.5))) * 16;
       ty = Math.max(-1, Math.min(1, ((r.top + r.height / 2) - e.clientY) / (r.height * 1.5))) * 16;
     };
-    if (!reduced) tiltRaf = requestAnimationFrame(tiltStep);
+    if (!reduced && !scene) tiltRaf = requestAnimationFrame(tiltStep);
     root.addEventListener('pointermove', onTilt);
 
     // Отрыв: провести по линии слева направо (или просто нажать)
@@ -1200,30 +1364,31 @@
       const setProgress = p => {
         pack.classList.add('is-tearing');
         progress = Math.max(progress, Math.min(1, p));
-        fill.style.transform = `scaleX(${progress})`;
-        dot.style.left = `${progress * 100}%`;
+        if (scene) scene.tear(progress);
+        else { fill.style.transform = `scaleX(${progress})`; dot.style.left = `${progress * 100}%`; }
         if (progress - lastTick > .08) { lastTick = progress; fx.sound.tick(progress); }
       };
+      const line = () => scene ? scene.line() : top.getBoundingClientRect();
       const sparkAt = () => {
-        const r = top.getBoundingClientRect();
-        fx.burst(r.left + r.width * progress, r.top + r.height * .8, {count: 3, colors: ['#fff4c9', '#ffd66e'], speed: [60, 200], gravity: 420, size: [1.3, 2.2], life: [.4, .8]});
+        const r = line();
+        fx.burst(r.left + r.width * progress, scene ? r.top : r.top + r.height * .8, {count: 3, colors: ['#fff4c9', '#ffd66e'], speed: [60, 200], gravity: 420, size: [1.3, 2.2], life: [.4, .8]});
       };
       const finish = () => { if (done) return; done = true; cleanup(); resolve(); };
       const autoTear = () => {
         if (done) return;
         const t0 = performance.now(), from = progress;
         const run = now => {
-          const k = Math.min(1, (now - t0) / (reduced ? 1 : 900));
+          const k = Math.min(1, (now - t0) / (reduced ? 1 : scene ? 1100 : 900));
           setProgress(from + (1 - from) * (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2));
           sparkAt();
           if (k < 1) requestAnimationFrame(run); else finish();
         };
         requestAnimationFrame(run);
       };
-      const down = e => { dragging = true; startX = e.clientX; pack.setPointerCapture?.(e.pointerId); };
+      const down = e => { e.preventDefault(); dragging = true; startX = e.clientX; pack.setPointerCapture?.(e.pointerId); };
       const move = e => {
         if (!dragging) return;
-        const r = top.getBoundingClientRect();
+        const r = line();
         if (Math.abs(e.clientX - startX) > 6) {
           setProgress((e.clientX - r.left) / r.width);
           sparkAt();
@@ -1253,10 +1418,13 @@
     fx.sound.tear();
     fx.buzz(15);
     hint.classList.remove('is-shown');
+    // Полоска улетает сразу, не дожидаясь ответа сервера
+    if (scene) scene.rip();
 
     const {d: data, e: error} = await dataPromise;
     if (error) {
       stopDust();
+      scene?.stop();
       root.remove();
       button.disabled = false;
       window.PokerUI?.toast(error.message, 'error');
@@ -1269,9 +1437,29 @@
     const bestRank = RARITY_RANK[best] || 0;
     const tease = RARITY_COLOR[best];
 
-    // Пак выравнивается и замирает
+    let stopRays = () => {};
+    const layRow = () => {
+      row.innerHTML = cards.map((card, i) => `<div class="pk-slot" style="--i:${i}">${flipCard(card)}</div>`).join('');
+      els = [...row.querySelectorAll('.pk-card')];
+      const slots = [...row.querySelectorAll('.pk-slot')];
+      els.forEach((el, i) => { el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `Открыть карту ${i + 1} из ${cards.length}`); });
+      const fan = window.innerWidth > 720 && cards.length <= 6;
+      row.classList.toggle('is-fan', fan);
+      if (fan) slots.forEach((slot, i) => {
+        const d = i - (cards.length - 1) / 2;
+        slot.style.setProperty('--fr', `${d * 3.5}deg`);
+        slot.style.setProperty('--fy', `${d * d * 5}px`);
+      });
+    };
+    let els = [];
     autoPhase(true);
     root.removeEventListener('pointermove', onTilt);
+    if (scene) {
+      const deck = await scene.open(best, cards.length);
+      layRow();
+      await scene.deal(deck, els);
+    } else {
+    // Пак выравнивается и замирает
     sway = false;
     cancelAnimationFrame(tiltRaf);
     const tiltNow = pack.style.transform;
@@ -1312,7 +1500,7 @@
     fx.flash(tease, .6 + bestRank * .07, 1100);
     fx.ring(px, mouthY, tease, 360 + bestRank * 60, {duration: 1300});
     fx.ring(px, mouthY, '#ffffff', 240, {delay: 160, duration: 1200});
-    const stopRays = fx.rays(px, mouthY, tease, Math.min(820, window.innerWidth * 1.4), root, 0);
+    stopRays = fx.rays(px, mouthY, tease, Math.min(820, window.innerWidth * 1.4), root, 0);
     fx.burst(px, mouthY, {count: 70 + bestRank * 25, colors: [...RARITY_SPARK[best], '#ffd66e'], angle: -Math.PI / 2, cone: 2.2, speed: [200, 680], drag: .94, gravity: 260, size: [1.5, 3], life: [1, 1.9]});
     fx.burst(px, mouthY, {count: 18, colors: RARITY_SPARK[best], kind: 'glow', angle: -Math.PI / 2, cone: 1.6, speed: [40, 180], gravity: -40, size: [9, 20], life: [1.6, 2.6]});
     fx.shake(pack, 7, 500);
@@ -1321,17 +1509,7 @@
     await fx.wait(380);
 
     // Карты по одной выходят из пака и раскладываются веером, рубашкой вверх
-    row.innerHTML = cards.map((card, i) => `<div class="pk-slot" style="--i:${i}">${flipCard(card)}</div>`).join('');
-    const els = [...row.querySelectorAll('.pk-card')];
-    const slots = [...row.querySelectorAll('.pk-slot')];
-    els.forEach((el, i) => { el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `Открыть карту ${i + 1}: ${cards[i].rarity_name || ''}`); });
-    const fan = window.innerWidth > 720 && cards.length <= 6;
-    row.classList.toggle('is-fan', fan);
-    if (fan) slots.forEach((slot, i) => {
-      const d = i - (cards.length - 1) / 2;
-      slot.style.setProperty('--fr', `${d * 3.5}deg`);
-      slot.style.setProperty('--fy', `${d * d * 5}px`);
-    });
+    layRow();
     // Карты по очереди вылетают из щели вверх и по дуге ложатся веером; пустая обёртка падает
     await Promise.all(els.map((el, i) => {
       const r = el.getBoundingClientRect();
@@ -1352,11 +1530,13 @@
         {transform: 'none', opacity: 1},
       ], {duration: 1500, delay, easing: 'cubic-bezier(.33,.1,.25,1)', fill: 'backwards'}).finished;
     }).concat(fx.wait(120 + els.length * 420 + 300).then(() => fx.anim(wrap, [{transform: 'none', opacity: 1}, {transform: 'translateY(160px) rotate(9deg) scale(.9)', opacity: 0}], {duration: 1100, easing: EASE_IN_OUT}).finished)));
+    }
     wrap.hidden = true;
+    scene?.stop();
     stopRays();
     autoPhase(false);
     await fx.wait(400);
-    setTitle('Нажмите на карту, чтобы открыть');
+    setTitle('Нажмите на карту');
     allBtn.textContent = 'Открыть все сразу';
     allBtn.hidden = false;
     fx.anim(allBtn, [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 600, delay: 200, easing: EASE_OUT, fill: 'backwards'});
@@ -1376,8 +1556,8 @@
     const unopened = () => els.filter(el => !el.classList.contains('is-flipped') && !el.classList.contains('is-spot-src'));
 
     const fateText = card => card.is_new ? 'Новая карта — уже в вашей коллекции' : 'Такая карта уже есть — дубль сгорит';
-    /** Описание карты появляется построчно; возвращает выбор игрока: next | rest. */
-    const showInfo = (card, number) => new Promise(resolveInfo => {
+    /** Описание карты: место под него занято заранее, потом оно появляется построчно. Выбор игрока: next | rest. */
+    const fillInfo = (card, number) => {
       const left = unopened().length;
       const color = RARITY_COLOR[card.rarity] || '#fff';
       const legend = card.rarity === 'legendary';
@@ -1391,6 +1571,8 @@
         <div class="pk-info-actions">${left
           ? `<button class="cl-btn is-primary" type="button" data-next>Следующая карта</button>${left > 1 ? `<button class="cl-btn" type="button" data-rest>Остальные сразу (${left})</button>` : ''}`
           : `<button class="cl-btn is-primary" type="button" data-next>${legend || card.is_new ? 'Отлично!' : 'Готово'}</button>`}</div>`;
+    };
+    const showInfo = () => new Promise(resolveInfo => {
       info.classList.add('is-shown');
       const parts = [...info.children];
       parts.forEach((part, i) => fx.anim(part, [{opacity: 0, transform: 'translateY(16px)'}, {opacity: 1, transform: 'none'}], {duration: 700, delay: 140 * i, easing: EASE_OUT, fill: 'backwards'}));
@@ -1409,7 +1591,6 @@
       await out.finished;
       info.classList.remove('is-shown');
       out.raw?.cancel();
-      info.innerHTML = '';
     };
 
     const spotlight = async (el, number) => {
@@ -1424,6 +1605,14 @@
       const bigEl = big.firstElementChild;
       bigEl.classList.add('pk-big');
       place.appendChild(bigEl);
+      fillInfo(card, number);
+      // На телефоне описание под картой: пока карта набирает силу, она в центре экрана,
+      // а к описанию плавно поднимается — вместе с лучами и надписью
+      const column = window.innerWidth <= 760;
+      place.style.translate = '';
+      const home = place.getBoundingClientRect();
+      const lift = column ? window.innerHeight / 2 - (home.top + home.height / 2) : 0;
+      place.style.translate = `0 ${lift}px`;
       const from = el.getBoundingClientRect();
       const to = place.getBoundingClientRect();
       const fromT = `translate(${(from.left + from.width / 2) - (to.left + to.width / 2)}px, ${(from.top + from.height / 2) - (to.top + to.height / 2)}px) scale(${from.width / to.width})`;
@@ -1432,7 +1621,7 @@
       root.classList.toggle('is-legend-spot', legend);
       fx.sound.whoosh();
       await fx.anim(bigEl, [{transform: fromT}, {transform: 'translateY(-10px) rotate(-1.5deg)', offset: .7}, {transform: 'none'}], {duration: legend ? 1500 : 1100, easing: EASE_IN_OUT}).finished;
-      const [cx, cy] = fx.center(bigEl);
+      let [cx, cy] = fx.center(bigEl);
       // Набор силы: по редкости — от лёгкого «дыхания» до долгой дрожи со стягиванием искр
       let stopRays = null;
       if (!reduced) {
@@ -1450,39 +1639,36 @@
       }
       if (legend) {
         fx.sound.boom();
-        stopRays = fx.rays(cx, cy, '#ffd66e', Math.min(1000, window.innerWidth * 1.6), root);
+        stopRays = fx.rays(to.width / 2, to.height / 2, '#ffd66e', Math.min(1100, window.innerWidth * 1.9), place, -1);
       } else if (rank >= 1) {
-        stopRays = fx.rays(cx, cy, RARITY_COLOR[card.rarity], Math.min(720, window.innerWidth * 1.2), root);
+        stopRays = fx.rays(to.width / 2, to.height / 2, RARITY_COLOR[card.rarity], Math.min(820, window.innerWidth * 1.5), place, -1);
       }
       await flip(bigEl, true, {spins: legend ? 1 : 0, duration: legend ? 1300 : 1000 + rank * 180});
       el.classList.add('is-flipped');
       let banner = null;
       if (legend) {
-        // На телефоне описание под картой: искры поднимаются вверх и не сыплются на текст
-        const column = window.innerWidth <= 760;
+        // Искры поднимаются от верхней кромки (телефон) или бьют вдоль нижней: лицо карты остаётся чистым
         if (column) {
-          fx.burst(cx, to.top + 12, {count: 70, colors: RARITY_SPARK.legendary, kind: 'glow', angle: -Math.PI / 2, cone: 1.9, speed: [90, 320], gravity: -30, drag: .97, size: [3, 7], life: [1.4, 2.4]});
-          fx.burst(cx, to.top + 12, {count: 50, colors: RARITY_SPARK.legendary, angle: -Math.PI / 2, cone: 2.2, speed: [200, 520], gravity: 60, drag: .95, size: [1.4, 2.6], life: [1, 1.6]});
+          for (let i = 0; i < 7; i++) fx.burst(cx + (i - 3) / 6 * to.width * .8, to.top - 52, {count: 14, colors: RARITY_SPARK.legendary, kind: i % 2 ? 'glow' : 'spark', angle: -Math.PI / 2, cone: 1.3, speed: [80, 420], gravity: 20, drag: .955, size: [1.6, 4], life: [1.2, 2.3]});
         } else {
-          fx.fountain(cx, cy + to.height * .56, RARITY_SPARK.legendary, 2600);
+          fx.fountain(cx, cy + to.height * .53, RARITY_SPARK.legendary, 2200, to.width);
         }
         banner = document.createElement('div');
-        banner.className = 'fx-banner';
+        banner.className = 'fx-banner is-on-card';
         banner.innerHTML = [...'Легендарная!'].map((ch, i) => `<span style="--i:${i}">${ch}</span>`).join('');
-        // Надпись над картой, а если места нет — поперёк карты, ненадолго
-        const room = to.top >= 46;
-        banner.style.left = `${cx}px`;
-        banner.style.top = room ? `${Math.max(6, to.top - (column ? 42 : 70))}px` : `${cy - 24}px`;
-        fx.getLayer().appendChild(banner);
-        if (!room) {
-          const b = banner;
-          banner = null;
-          fx.hold(2600).then(() => fx.anim(b, [{opacity: 1}, {opacity: 0}], {duration: 500}).finished).then(() => b.remove());
-        }
+        place.appendChild(banner);
+        // Совсем низкий экран: над картой места нет — надпись уходит вместе с появлением описания
+        if (home.top < 46) { const b = banner; banner = null; fx.hold(1500).then(() => fx.anim(b, [{opacity: 1}, {opacity: 0}], {duration: 500}).finished).then(() => b.remove()); }
       }
       await fx.wait(legend ? 900 : 450);
-      const choice = await showInfo(card, number);
+      if (lift) {
+        place.style.translate = '';
+        fx.anim(place, [{translate: `0 ${lift}px`}, {translate: '0 0'}], {duration: 900, easing: EASE_IN_OUT, fill: 'none'});
+        await fx.wait(520);
+      }
+      const choice = await showInfo();
       await hideInfo();
+      [cx, cy] = fx.center(bigEl);
       if (card.is_new) {
         stamp(bigEl, 'Новая', 'new');
         fx.sound.fresh();
@@ -1575,6 +1761,9 @@
   window.PokerCards = {html, back, pick, request, fx, flipCard, flip, stamp, burn, stake, duel, luck, luckStart, result, celebrate, openPack, holo, walkout};
 
   document.addEventListener('DOMContentLoaded', () => {
+    // Готовый пак в карточке — тот же объёмный, что и при открытии
+    const still = document.querySelector('[data-pack-still]');
+    if (still) window.Pack3D?.still(still).catch(() => {});
     document.querySelector('[data-pack-open]')?.addEventListener('click', event => openPack(event.currentTarget));
   });
 })();

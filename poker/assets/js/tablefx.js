@@ -5,7 +5,8 @@
  */
 window.TableFx = (() => {
   'use strict';
-  const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Полные или спокойные анимации выбирает игрок (cards.js, меню стола)
+  const reduce = () => Boolean(window.PokerMotion?.calm());
   const still = () => reduce() || document.hidden;
   const $ = s => document.querySelector(s);
   const rand = (a, b) => a + Math.random() * (b - a);

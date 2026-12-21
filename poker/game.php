@@ -80,6 +80,7 @@ $isCreator = (int)$room['creator_id'] === (int)$user['id'];
                 <div class="gt-menu-pop" id="tableMenu" hidden>
                     <button id="chatSoundToggle" type="button" aria-pressed="true"><?= game_icon('sound') ?><span>Эффекты</span></button>
                     <button id="tableMusicToggle" type="button" aria-pressed="false"><?= game_icon('music') ?><span>Музыка</span></button>
+                    <button type="button" data-motion-toggle aria-pressed="true"><?= game_icon('sparkles') ?><span>Анимации: полные</span></button>
                     <button type="button" data-open-rules><?= game_icon('missions') ?><span>Правила игры</span></button>
                     <button id="fullscreenButton" type="button"><?= game_icon('fullscreen') ?><span>На весь экран</span></button>
                     <a href="<?= e(app_url('/lobby.php')) ?>"><?= game_icon('lobby') ?><span>В лобби (стол останется)</span></a>
