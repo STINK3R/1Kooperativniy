@@ -35,16 +35,11 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .hc-epic { --hc-frame: #b68cff; --hc-glow: rgba(182,140,255,.26); }
 .hc-legendary { --hc-frame: #ffd66e; --hc-glow: rgba(255,214,110,.38); }
 .hc-legendary .hc-art { --hc-a: #c8882a; --hc-b: #3a2204; }
+/* Легендарная: неподвижный золотой отсвет — рисунок не мигает */
 .hc-legendary::after {
-  content: "";
-  position: absolute;
-  inset: -40%;
-  z-index: 2;
-  background: linear-gradient(115deg, transparent 42%, rgba(255,245,200,.42) 50%, transparent 58%);
-  animation: hcShine 3.6s ease-in-out infinite;
-  pointer-events: none;
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: linear-gradient(118deg, rgba(255,245,200,.2), transparent 26%, transparent 48%, rgba(255,245,200,.12) 58%, transparent 68%);
 }
-@keyframes hcShine { 0% { transform: translateX(-60%); } 55%, 100% { transform: translateX(60%); } }
 
 .hc-top {
   display: flex;
@@ -497,7 +492,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 
 .fx-layer { position: fixed; inset: 0; z-index: 140; pointer-events: none; overflow: hidden; }
 .fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.fx-ring, .fx-flash, .fx-rays, .fx-pillar { position: absolute; pointer-events: none; will-change: transform, opacity; }
+.fx-ring, .fx-flash, .fx-rays { position: absolute; pointer-events: none; will-change: transform, opacity; }
 .fx-ring {
   border-radius: 50%;
   border: 3px solid var(--fx-c);
@@ -521,14 +516,6 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .fx-rays::after { background: conic-gradient(from 190deg, transparent 0 14deg, var(--r2) 26deg, transparent 37deg 60deg, var(--r3) 75deg, transparent 92deg, var(--r2) 111deg, transparent 121deg 150deg, var(--r2) 166deg, transparent 179deg, var(--r3) 205deg, transparent 220deg 233deg, var(--r2) 251deg, transparent 262deg 290deg, var(--r2) 309deg, transparent 325deg 360deg); animation: fxRaysBack 70s linear infinite reverse; }
 @keyframes fxRaysBack { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .fx-rays::after { animation: none; } }
-.fx-pillar {
-  top: 0; bottom: 0;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fx-c) 45%, transparent) 30%, rgba(255,255,255,.85) 50%, color-mix(in srgb, var(--fx-c) 45%, transparent) 70%, transparent);
-  -webkit-mask: linear-gradient(transparent, #000 25%, #000 75%, transparent);
-          mask: linear-gradient(transparent, #000 25%, #000 75%, transparent);
-  filter: blur(6px);
-  mix-blend-mode: screen;
-}
 .fx-dim { position: absolute; inset: 0; z-index: 5; background: radial-gradient(circle at 50% 50%, rgba(10,8,2,.6), rgba(2,3,2,.94) 70%); pointer-events: none; }
 .fx-banner {
   position: fixed; left: 50%; top: max(24px, 7vh); z-index: 141;
@@ -728,7 +715,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-pack.is-teasing .pk-pack-glow { animation: pkGlowUp var(--tease-ms) cubic-bezier(.5,0,.75,.4) forwards; }
 /* Стоп-кадр: мягкий подсвет вместо вспышки — без мигания */
 .pk-pack, .fx-luck .hc { transition: filter .35s cubic-bezier(0.23, 1, 0.32, 1); }
-.pk-pack.is-hitstop, .fx-luck .hc.is-hitstop { filter: brightness(1.18) saturate(1.1); }
+.pk-pack.is-hitstop { filter: brightness(1.18) saturate(1.1); }
 @keyframes pkGlowUp { to { opacity: 1; scale: 1.4; } }
 
 .pk-row { position: relative; z-index: 2; gap: 14px; }
@@ -771,26 +758,15 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-card[data-rarity="legendary"] .pk-back { --pk-c: #ffd66e; }
 .pk-card.is-ready:hover .pk-tilt, .pk-card.is-ready:focus-visible .pk-tilt { translate: 0 -8px; }
 
-/* Голограмма и блик на открытой карте */
-.pk-holo, .pk-glare { position: absolute; inset: 0; border-radius: 14px; pointer-events: none; }
-.pk-holo {
-  opacity: 0;
-  background:
-    repeating-linear-gradient(110deg, #ff6b9e 0%, #ffd66e 7%, #7dffcb 14%, #6bb7ff 21%, #c08bff 28%, #ff6b9e 35%),
-    repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 2px, transparent 2px 6px);
-  background-size: 400% 400%, 100% 100%;
-  background-position: 50% 50%, 0 0;
-  mix-blend-mode: soft-light;
-  transition: opacity .6s ease;
-}
-.pk-glare { --gx: 50%; --gy: 50%; opacity: 0; background: radial-gradient(circle at var(--gx) var(--gy), rgba(255,255,255,.6), rgba(255,255,255,.1) 30%, transparent 55%); mix-blend-mode: overlay; transition: opacity .5s ease; }
-.pk-card.is-flipped[data-rarity="rare"] .pk-holo { opacity: .4; }
-.pk-card.is-flipped[data-rarity="epic"] .pk-holo { opacity: .55; }
-.pk-card.is-flipped[data-rarity="legendary"] .pk-holo { opacity: .5; }
-.pk-card.is-flipped:not(.is-tilting) .pk-holo { animation: pkHoloIdle 7s ease-in-out infinite; }
-@keyframes pkHoloIdle { 0%,100% { background-position: 10% 20%, 0 0; } 50% { background-position: 90% 80%, 0 0; } }
-.pk-card.is-tilting .pk-glare { opacity: 1; }
-.pk-card.is-tilting[data-rarity="common"] .pk-holo { opacity: .1; }
+/* Радужный отлив на открытой карте: часть рисунка, стоит на месте и не меняет яркость */
+.pk-holo { position: absolute; inset: 0; border-radius: 14px; pointer-events: none; opacity: 0;
+  background: linear-gradient(118deg, rgba(255,107,158,.3), rgba(255,214,110,.22) 22%, rgba(125,255,203,.2) 42%, rgba(107,183,255,.26) 62%, rgba(192,139,255,.3) 82%, rgba(255,107,158,.24)); }
+.pk-card[data-rarity="rare"] .pk-holo { opacity: .28; }
+.pk-card[data-rarity="epic"] .pk-holo { opacity: .4; }
+.pk-card[data-rarity="legendary"] .pk-holo { opacity: .34; }
+/* Ореол позади карты */
+.pk-aura { position: absolute; inset: 0; border-radius: 14px; pointer-events: none; opacity: 0; will-change: opacity;
+  box-shadow: 0 0 26px 5px color-mix(in srgb, var(--fx-c) 75%, transparent), 0 0 80px 18px color-mix(in srgb, var(--fx-c) 42%, transparent); }
 .pk-card.is-tilting { z-index: 2; }
 
 /* Дубль: из-под карты выглядывает такая же и складывается обратно — две стали одной.
@@ -799,7 +775,8 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .pk-twin .hc { --hc-w: 100%; width: 100%; }
 .pk-card .pk-front .hc { transition: filter 1.4s cubic-bezier(.4,0,.2,1); }
 .pk-card.is-dup .pk-front .hc { filter: grayscale(.6) brightness(.66); }
-.pk-card.is-dup .pk-holo { opacity: 0 !important; transition: opacity 1.4s ease; }
+.pk-holo { transition: opacity 1.4s ease; }
+.pk-card.is-dup .pk-holo { opacity: 0; }
 
 /* Пометки: ровная плашка на нижнем крае карты */
 .pk-stamp {
@@ -1054,7 +1031,6 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .motion-calm .pk-tear-dot,
 .motion-calm .pk-back::after,
 .motion-calm .pk-back-glow,
-.motion-calm .pk-card.is-flipped:not(.is-tilting) .pk-holo,
 .motion-calm .fx-banner span { animation: none !important; }
 .motion-calm .fx-stake-text,
 .motion-calm .fx-duel-text,

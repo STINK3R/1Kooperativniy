@@ -359,12 +359,13 @@
     const burst = (x, y, o = {}) => {
       if (reduce()) return;
       const {count = 24, colors = ['#fff'], speed = [180, 520], life = [.55, 1.1], size = [2, 4], gravity = 380, kind = 'spark',
-        angle = null, cone = Math.PI * 2, drag = .955, delay = 0, alpha = 1, spread = 16} = o;
+        angle = null, cone = Math.PI * 2, drag = .955, delay = 0, alpha = 1, spread = 16, box = null} = o;
       ensureCanvas();
       for (let i = 0; i < count; i++) {
         const a = angle === null ? rand(0, Math.PI * 2) : angle + rand(-cone / 2, cone / 2);
         const sp = rand(speed[0], speed[1]);
-        const off = rand(0, spread);
+        // box — размер карты: частицы рождаются на её краю и летят наружу, лицо остаётся чистым
+        const off = rand(0, spread) + (box ? Math.min(box.width / 2 / Math.max(Math.abs(Math.cos(a)), .001), box.height / 2 / Math.max(Math.abs(Math.sin(a)), .001)) : 0);
         add({x: x + Math.cos(a) * off, y: y + Math.sin(a) * off, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: gravity, drag, life: rand(life[0], life[1]), age: -delay - rand(0, .05),
           size: rand(size[0], size[1]), color: pickOne(colors), kind, alpha, vr: rand(-8, 8), flip: rand(6, 14)});
       }
@@ -417,19 +418,35 @@
     const ring = (x, y, color = '#ffd66e', size = 220, o = {}) => {
       const r = document.createElement('i');
       r.className = 'fx-ring';
-      r.style.cssText = `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;--fx-c:${color}`;
-      getLayer().appendChild(r);
+      r.style.cssText = `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;--fx-c:${color}${o.host ? ';z-index:' + (o.z || 0) : ''}`;
+      (o.host || getLayer()).appendChild(r);
       anim(r, [{transform: 'scale(.12)', opacity: 1}, {transform: 'scale(1.3)', opacity: 0}],
         {duration: reduce() ? 1 : (o.duration || 700), delay: reduce() ? 0 : (o.delay || 0), easing: 'cubic-bezier(.15,.75,.3,1)'}).finished.then(() => r.remove());
     };
-    const flash = (color = '#fff', strength = .55, duration = 460) => {
+    const flash = (color = '#fff', strength = .55, duration = 460, host = null, z = 0) => {
       if (Motion.soft()) return;
       const f = document.createElement('i');
       f.className = 'fx-flash';
       f.style.background = `radial-gradient(circle at 50% 45%, ${color}, transparent 75%)`;
-      getLayer().appendChild(f);
+      if (host) f.style.zIndex = String(z);
+      (host || getLayer()).appendChild(f);
       // Мягкий подсвет: слабее и с плавным нарастанием — без ощущения мигания
       anim(f, [{opacity: 0}, {opacity: strength * .55, offset: .3}, {opacity: 0}], {duration: Math.max(duration, 1000), easing: 'cubic-bezier(.4,0,.2,1)'}).finished.then(() => f.remove());
+    };
+    /** Ореол позади карты: плавно разгорается и гаснет. Поверх карты света нет — она не «моргает». */
+    const aura = (el, color = '#ffd66e', o = {}) => {
+      if (!el || Motion.soft()) return;
+      const a = document.createElement('i');
+      a.className = 'pk-aura';
+      a.style.setProperty('--fx-c', color);
+      if (el.classList.contains('pk-card')) el.prepend(a);
+      else {
+        a.style.cssText += `;inset:auto;left:${el.offsetLeft}px;top:${el.offsetTop}px;width:${el.offsetWidth}px;height:${el.offsetHeight}px`;
+        el.before(a);
+      }
+      const peak = o.strength || .8;
+      anim(a, [{opacity: 0}, {opacity: peak, offset: .3}, {opacity: peak * .85, offset: .5}, {opacity: 0}],
+        {duration: o.duration || 2600, easing: 'cubic-bezier(.4,0,.3,1)'}).finished.then(() => a.remove());
     };
     /** Лучи за предметом: крутятся, пока их не убрать. */
     const rays = (x, y, color = '#ffd66e', size = 560, host = getLayer(), z = null) => {
@@ -442,16 +459,6 @@
       springTo(el, [{opacity: 0, transform: 'scale(.45)'}, {opacity: 1, transform: 'scale(1)'}], {duration: 1.2, bounce: 0});
       const spin = Motion.soft() ? null : el.animate([{rotate: '0deg'}, {rotate: '360deg'}], {duration: 46000, iterations: Infinity});
       return () => anim(el, [{opacity: 1}, {opacity: 0}], {duration: 700, easing: 'ease-out'}).finished.then(() => { spin?.cancel(); el.remove(); });
-    };
-    /** Столб света сверху вниз через точку. */
-    const pillar = (x, y, color = '#ffd66e', width = 180) => {
-      if (reduce()) return;
-      const el = document.createElement('i');
-      el.className = 'fx-pillar';
-      el.style.cssText = `left:${x - width / 2}px;width:${width}px;--fx-c:${color}`;
-      getLayer().appendChild(el);
-      anim(el, [{opacity: 0, transform: 'scaleX(.1)'}, {opacity: 1, transform: 'scaleX(1)', offset: .2}, {opacity: 0, transform: 'scaleX(.6)'}],
-        {duration: 1300, easing: 'cubic-bezier(.2,.7,.3,1)'}).finished.then(() => el.remove());
     };
     const shake = (el, strength = 6, duration = 420) => {
       if (Motion.soft() || !el) return;
@@ -552,7 +559,7 @@
       pop: () => { noise(.12, .08, 0, 2500, 800, .8); tone(900, 1400, .2, .02, 'sine'); },
       fanfare: () => [[523, 0], [659, .12], [784, .24], [1047, .38], [784, .58], [1047, .7], [1319, .84]].forEach(([f, d]) => { tone(f, f, .42, .06, 'triangle', d); tone(f / 2, f / 2, .42, .03, 'sine', d); }),
     };
-    return {reduce, wait, hold, setSpeed, getSpeed, center, anim, spring, springTo, wobble, burst, implode, ambient, fountain, ring, flash, rays, pillar, confetti, fireworks, shake, buzz, sound, getLayer, rand};
+    return {reduce, wait, hold, setSpeed, getSpeed, center, anim, spring, springTo, wobble, burst, implode, ambient, fountain, ring, flash, aura, rays, confetti, fireworks, shake, buzz, sound, getLayer, rand};
   })();
 
   const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
@@ -560,23 +567,17 @@
   const EASE_TURN = 'cubic-bezier(0.65, 0, 0.35, 1)';
 
   /**
-   * Голограмма: наклон и блик за пальцем/курсором (как у коллекционных карт).
-   * Значения пишутся прямо в элементы, которые двигаются, — без пересчёта стилей у соседей.
+   * Объём: карта мягко наклоняется за пальцем/курсором. Блики по ней не бегают — рисунок стоит ровно.
    */
   const holo = cardEl => {
     if (!cardEl || cardEl.dataset.holo) return;
     cardEl.dataset.holo = '1';
     const tilt = cardEl.querySelector('.pk-tilt');
-    const shine = cardEl.querySelector('.pk-holo');
-    const glare = cardEl.querySelector('.pk-glare');
-    let tx = 0, ty = 0, cx = 0, cy = 0, tmx = 50, tmy = 50, mx = 50, my = 50, raf = 0, active = false;
+    let tx = 0, ty = 0, cx = 0, cy = 0, raf = 0, active = false;
     const step = () => {
       cx += (tx - cx) * .1; cy += (ty - cy) * .1;
-      mx += (tmx - mx) * .14; my += (tmy - my) * .14;
       tilt.style.transform = `rotateX(${cy.toFixed(2)}deg) rotateY(${cx.toFixed(2)}deg)`;
-      if (shine) shine.style.backgroundPosition = `${mx.toFixed(1)}% ${my.toFixed(1)}%, 0 0`;
-      if (glare) { glare.style.setProperty('--gx', `${mx.toFixed(1)}%`); glare.style.setProperty('--gy', `${my.toFixed(1)}%`); }
-      const moving = Math.abs(tx - cx) > .03 || Math.abs(ty - cy) > .03 || Math.abs(tmx - mx) > .1 || Math.abs(tmy - my) > .1;
+      const moving = Math.abs(tx - cx) > .03 || Math.abs(ty - cy) > .03;
       raf = (active || moving) ? requestAnimationFrame(step) : 0;
       if (!raf && !active) tilt.style.transform = '';
     };
@@ -584,13 +585,12 @@
       if (!cardEl.classList.contains('is-flipped') || cardEl.classList.contains('is-flipping') || fx.reduce()) return;
       const r = cardEl.getBoundingClientRect();
       const px = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), py = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
-      tmx = px * 100; tmy = py * 100;
       tx = (px - .5) * 20; ty = (.5 - py) * 20;
       active = true;
       cardEl.classList.add('is-tilting');
       if (!raf) raf = requestAnimationFrame(step);
     };
-    const leave = () => { tx = 0; ty = 0; tmx = 50; tmy = 50; active = false; cardEl.classList.remove('is-tilting'); if (!raf) raf = requestAnimationFrame(step); };
+    const leave = () => { tx = 0; ty = 0; active = false; cardEl.classList.remove('is-tilting'); if (!raf) raf = requestAnimationFrame(step); };
     cardEl.addEventListener('pointermove', move);
     cardEl.addEventListener('pointerleave', leave);
     cardEl.addEventListener('pointercancel', leave);
@@ -602,7 +602,7 @@
       <div class="pk-shadow" aria-hidden="true"></div>
       <div class="pk-tilt"><div class="pk-inner">
         <div class="pk-face pk-back"><span class="pk-back-glow"></span><span class="pk-back-rarity">${esc(card.rarity_name || '')}</span></div>
-        <div class="pk-face pk-front">${html(card, {comboName: opts.comboName})}<span class="pk-holo"></span><span class="pk-glare"></span></div>
+        <div class="pk-face pk-front">${html(card, {comboName: opts.comboName})}<span class="pk-holo"></span></div>
       </div></div>
       <em class="pk-stamp" hidden></em></div>`;
   const stamp = (cardEl, text, tone = 'new') => {
@@ -617,39 +617,19 @@
     ], {duration: 700, easing: EASE_OUT, fill: 'none'});
   };
 
-  /** Удар света в момент, когда лицо карты повернулось к игроку. Сила — по редкости. */
+  /** Карта показала лицо: ореол разгорается позади, искры летят от краёв наружу. Сила — по редкости. */
   const impact = (cardEl, rarity) => {
     const [x, y] = fx.center(cardEl);
+    const box = cardEl.getBoundingClientRect();
     const color = RARITY_COLOR[rarity] || '#fff';
     const sparks = RARITY_SPARK[rarity] || RARITY_SPARK.common;
+    const rank = RARITY_RANK[rarity] || 0;
     fx.sound.reveal(rarity);
-    if (rarity === 'common') {
-      fx.ring(x, y, '#ffffff', 190, {duration: 900});
-      fx.burst(x, y, {count: 16, colors: sparks, kind: 'glow', speed: [40, 150], gravity: -30, drag: .95, size: [3, 6], life: [.9, 1.5]});
-    }
-    if (rarity === 'rare') {
-      fx.ring(x, y, color, 260, {duration: 1000});
-      fx.burst(x, y, {count: 34, colors: sparks, speed: [160, 420], drag: .94, gravity: 180, size: [1.5, 2.8], life: [.8, 1.4]});
-      fx.burst(x, y, {count: 14, colors: sparks, kind: 'glow', speed: [30, 110], gravity: -30, size: [5, 10], life: [1.2, 2]});
-    }
-    if (rarity === 'epic') {
-      fx.pillar(x, y, color, 220);
-      fx.ring(x, y, color, 320, {duration: 1100});
-      fx.ring(x, y, '#ff8ad8', 240, {delay: 160, duration: 1100});
-      fx.burst(x, y, {count: 56, colors: sparks, speed: [180, 560], drag: .94, gravity: 200, size: [1.5, 3], life: [.9, 1.6]});
-      fx.burst(x, y, {count: 20, colors: sparks, kind: 'glow', speed: [30, 140], gravity: -40, size: [7, 14], life: [1.4, 2.4]});
-      fx.shake(cardEl.closest('.pk-spot, .cc-reveal-inner') || cardEl, 5, 420);
-      fx.buzz(30);
-    }
-    if (rarity === 'legendary') {
-      fx.flash('#fff4c9', .7, 1100);
-      fx.pillar(x, y, color, 280);
-      fx.ring(x, y, color, 420, {duration: 1300});
-      fx.ring(x, y, '#ffffff', 280, {delay: 180, duration: 1200});
-      fx.burst(x, y, {count: 90, colors: sparks, speed: [200, 720], drag: .94, gravity: 220, size: [1.6, 3.4], life: [1, 1.8]});
-      fx.burst(x, y, {count: 26, colors: sparks, kind: 'glow', speed: [40, 180], gravity: -50, size: [9, 20], life: [1.6, 2.8]});
-      fx.buzz([40, 40, 80]);
-    }
+    fx.aura(cardEl, color, {strength: .45 + rank * .16, duration: 2200 + rank * 400});
+    fx.burst(x, y, {box, count: 12 + rank * 24, colors: sparks, speed: [90 + rank * 30, 240 + rank * 130], drag: .945, gravity: 90, size: [1.4, 2.6 + rank * .2], life: [.9, 1.5 + rank * .15]});
+    fx.burst(x, y, {box, count: 8 + rank * 6, colors: sparks, kind: 'glow', speed: [30, 90 + rank * 20], gravity: -24, size: [4 + rank, 8 + rank * 3], life: [1.3, 2 + rank * .25]});
+    if (rarity === 'epic') fx.buzz(30);
+    if (rarity === 'legendary') fx.buzz([40, 40, 80]);
   };
 
   /**
@@ -825,8 +805,7 @@
       const x = r.left + r.width / 2, y = r.bottom - 6;
       fx.sound.thud();
       fx.buzz(35);
-      fx.ring(x, y, color, 360, {duration: 1100});
-      fx.ring(x, y, '#ffd66e', 240, {delay: 140, duration: 1000});
+      fx.aura(cardEl, color, {strength: .9});
       fx.burst(x, y, {count: 20, kind: 'coin', speed: [220, 480], angle: -Math.PI / 2, cone: 2.3, gravity: 820, drag: .985, size: [6, 9], life: [1.3, 1.9]});
       fx.burst(x, y, {count: 26, colors: ['#ffd66e', '#fff4c9'], angle: -Math.PI / 2, cone: 2.6, speed: [150, 420], drag: .94, gravity: 200, life: [.9, 1.5]});
       fx.shake(root, 7, 460);
@@ -898,9 +877,7 @@
       // Столкновение
       fx.sound.clash();
       fx.buzz(40);
-      fx.flash('#ffd9a0', .5, 900);
-      fx.ring(x, y, '#ff9a3d', 300, {duration: 1100});
-      fx.ring(x, y, '#ffffff', 200, {delay: 150, duration: 1000});
+      fx.ring(x, y, '#ff9a3d', 420, {duration: 1300, host: root, z: -1});
       const stopRays = fx.rays(x, y, '#ffb35c', Math.min(700, window.innerWidth * 1.2), root, -1);
       fx.burst(x, y, {count: 70, colors: ['#fff4c9', '#ffd66e', '#ff8a3d', '#ffffff'], speed: [220, 680], drag: .94, gravity: 200, size: [1.6, 3.2], life: [1, 1.7]});
       fx.shake(root.querySelector('.fx-duel-row'), 12, 480);
@@ -1018,13 +995,14 @@
       if (improved) {
         fx.sound.luck();
         stopRays = fx.rays(x, y, '#ffd66e', 340);
-        fx.ring(x, y, '#3ce0a0', 280, {duration: 1300});
-        fx.burst(x, y, {count: 46, colors: ['#3ce0a0', '#ffd66e', '#ffffff'], speed: [160, 520], drag: .95, gravity: 140, size: [1.6, 3], life: [1.2, 2]});
-        fx.burst(x, y, {count: 14, colors: ['#3ce0a0', '#ffd66e'], kind: 'glow', speed: [30, 110], gravity: -20, size: [6, 12], life: [1.6, 2.4]});
+        fx.aura(cardEl, '#3ce0a0');
+        const box = cardEl.getBoundingClientRect();
+        fx.burst(x, y, {box, count: 46, colors: ['#3ce0a0', '#ffd66e', '#ffffff'], speed: [160, 520], drag: .95, gravity: 140, size: [1.6, 3], life: [1.2, 2]});
+        fx.burst(x, y, {box, count: 14, colors: ['#3ce0a0', '#ffd66e'], kind: 'glow', speed: [30, 110], gravity: -20, size: [6, 12], life: [1.6, 2.4]});
         fx.anim(cardEl, [{scale: '1'}, {scale: '1.08', offset: .4}, {scale: '1'}], {duration: 1400, easing: EASE_IN_OUT, fill: 'none'});
       } else if (fired) {
         fx.sound.flip();
-        fx.ring(x, y, '#d7ded9', 220, {duration: 1200});
+        fx.aura(cardEl, '#d7ded9', {strength: .4});
       } else {
         fx.sound.fizzle();
         fx.anim(cardEl, [{filter: 'grayscale(0) brightness(1)'}, {filter: 'grayscale(.85) brightness(.75)'}], {duration: 1200, easing: EASE_OUT});
@@ -1089,8 +1067,8 @@
       } else if (otherEl) {
         stamp(otherEl, 'Ваша!', 'win');
         const [x, y] = fx.center(otherEl);
-        fx.ring(x, y, '#ffd66e', 280);
-        fx.burst(x, y, {count: 50, colors: ['#ffd66e', '#fff4c9', '#3ce0a0', '#ffffff'], speed: [220, 640]});
+        fx.aura(otherEl, '#ffd66e', {strength: .9, duration: 3000});
+        fx.burst(x, y, {box: otherEl.getBoundingClientRect(), count: 50, colors: ['#ffd66e', '#fff4c9', '#3ce0a0', '#ffffff'], speed: [220, 640]});
         fx.anim(otherEl, [{scale: '1'}, {scale: '1.1', offset: .4}, {scale: '1'}], {duration: 1400, easing: EASE_IN_OUT, fill: 'none'});
       }
       fx.sound.win();
@@ -1113,8 +1091,7 @@
     } else if (mineEl) {
       stamp(mineEl, 'Вернулась', 'back');
       if (otherEl) stamp(otherEl, 'Вернулась', 'back');
-      const [x, y] = fx.center(mineEl);
-      fx.ring(x, y, '#d7ded9', 200);
+      fx.aura(mineEl, '#d7ded9', {strength: .4});
       fx.sound.reveal('common');
     }
     await fx.wait(900);
@@ -1207,7 +1184,7 @@
         const [x, y] = mouth();
         fx.sound.boom();
         fx.buzz([30, 20, 50]);
-        fx.flash(color, .5 + rank * .08, 1300);
+        fx.flash(color, .5 + rank * .08, 1600, host.closest('.cc-reveal'));
         // Искры — вдоль всей горловины, волной, а не из одной точки
         for (let i = 0; i < 9; i++) {
           const at = x + ((i + .5) / 9 - .5) * host.offsetWidth * .84, late = Math.abs(i - 4) * .05;
@@ -1515,9 +1492,8 @@
     pack.classList.remove('is-hitstop');
     fx.sound.boom();
     fx.buzz([30, 20, 50]);
-    fx.flash(tease, .6 + bestRank * .07, 1100);
-    fx.ring(px, mouthY, tease, 360 + bestRank * 60, {duration: 1300});
-    fx.ring(px, mouthY, '#ffffff', 240, {delay: 160, duration: 1200});
+    fx.flash(tease, .6 + bestRank * .07, 1600, root);
+    fx.ring(px, mouthY, tease, 360 + bestRank * 60, {duration: 1300, host: root, z: 0});
     stopRays = fx.rays(px, mouthY, tease, Math.min(820, window.innerWidth * 1.4), root, 0);
     fx.burst(px, mouthY, {count: 70 + bestRank * 25, colors: [...RARITY_SPARK[best], '#ffd66e'], angle: -Math.PI / 2, cone: 2.2, speed: [200, 680], drag: .94, gravity: 260, size: [1.5, 3], life: [1, 1.9]});
     fx.burst(px, mouthY, {count: 18, colors: RARITY_SPARK[best], kind: 'glow', angle: -Math.PI / 2, cone: 1.6, speed: [40, 180], gravity: -40, size: [9, 20], life: [1.6, 2.6]});
@@ -1691,8 +1667,8 @@
       if (card.is_new) {
         stamp(bigEl, 'Новая', 'new');
         fx.sound.fresh();
-        fx.ring(cx, cy, '#3ce0a0', 260, {duration: 1000});
-        fx.burst(cx, cy, {count: 14, colors: ['#3ce0a0', '#ffffff'], kind: 'glow', speed: [40, 160], gravity: -30, size: [4, 8], life: [1, 1.6]});
+        fx.aura(bigEl, '#3ce0a0', {strength: .7, duration: 2200});
+        fx.burst(cx, cy, {box: bigEl.getBoundingClientRect(), count: 14, colors: ['#3ce0a0', '#ffffff'], kind: 'glow', speed: [40, 160], gravity: -30, size: [4, 8], life: [1, 1.6]});
         await fx.wait(900);
       } else {
         await merge(bigEl);
