@@ -16,14 +16,14 @@ $stmt = db()->query(
      LIMIT 100"
 );
 $rooms = $stmt->fetchAll();
-// На столах «на карту» видна только редкость карты создателя — сама карта скрыта до конца партии.
-$stakeRarity = [];
+// Бой на карты: видно только, сколько карт взял создатель. Сами карты скрыты до конца партии.
+$deckSize = [];
 $cardRoomIds = array_values(array_map(static fn($r) => (int)$r['id'], array_filter($rooms, static fn($r) => (int)($r['card_stakes'] ?? 0) === 1)));
 if ($cardRoomIds) {
     $slots = implode(',', array_fill(0, count($cardRoomIds), '?'));
-    $rs = db()->prepare("SELECT s.room_id, hc.rarity FROM hero_card_stakes s JOIN game_rooms gr ON gr.id=s.room_id AND gr.creator_id=s.user_id JOIN hero_cards hc ON hc.id=s.card_id WHERE s.status='active' AND s.room_id IN ($slots)");
+    $rs = db()->prepare("SELECT s.room_id, COUNT(*) n FROM hero_card_stakes s JOIN game_rooms gr ON gr.id=s.room_id AND gr.creator_id=s.user_id WHERE s.status='active' AND s.room_id IN ($slots) GROUP BY s.room_id");
     $rs->execute($cardRoomIds);
-    foreach ($rs->fetchAll() as $row) $stakeRarity[(int)$row['room_id']] = (string)$row['rarity'];
+    foreach ($rs->fetchAll() as $row) $deckSize[(int)$row['room_id']] = (int)$row['n'];
 }
 $online = (int)db()->query("SELECT COUNT(*) FROM users WHERE last_seen >= DATE_SUB(NOW(), INTERVAL 5 MINUTE) AND is_banned = 0")->fetchColumn();
 $active = user_room((int)$user['id']);
@@ -50,8 +50,7 @@ json_response([
         ]),
         'player_count' => (int)$r['player_count'],
         'card_stakes' => (int)($r['card_stakes'] ?? 0) === 1,
-        'card_rarity' => $stakeRarity[(int)$r['id']] ?? null,
-        'card_rarity_name' => isset($stakeRarity[(int)$r['id']]) ? hero_rarity_name($stakeRarity[(int)$r['id']]) : null,
+        'card_count' => $deckSize[(int)$r['id']] ?? 0,
     ], $rooms),
     'online' => $online,
     'active_room_id' => $active ? (int)$active['id'] : null,

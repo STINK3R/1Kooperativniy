@@ -426,25 +426,27 @@
   let heroState = null;
   let tournament = null;
   let tnTimer = 0;
-  let heroComboKey = '';
+  let heroCombos = new Set();
+  let battleKey = '';
   let collectorAtStart = null;
   let heroResultKey = '';
+  let heroResultPlayed = false;
 
-  /** Дуэль карт: один раз на стол, когда оба поставили карты и партия идёт. */
+  /** Дуэль колод: один раз на стол, когда оба поставили карты и партия идёт. */
   function maybeShowDuel(room, players) {
     const fxApi = window.PokerCards;
     const mine = heroState?.mine;
     const other = (heroState?.others || [])[0];
-    if (!fxApi?.duel || room.status !== 'playing' || !mine?.card || !other) return;
+    if (!fxApi?.duel || room.status !== 'playing' || !mine?.cards?.length || !other) return;
     const key = 'pw_duel_' + roomId;
     try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (_) { return; }
     const rival = players.find(player => Number(player.user_id) === Number(other.user_id));
     fxApi.duel({
-      mine: mine.card,
-      mineLabel: 'Ваша карта',
-      otherRarity: other.rarity,
-      otherRarityName: other.rarity_name || '',
+      mine: mine.cards,
+      mineLabel: 'Ваша колода',
+      otherCount: Number(other.count),
       otherLabel: rival?.username || 'Соперник',
+      loss: Number(heroState.loss || 2),
     });
   }
 
@@ -494,12 +496,12 @@
     setText('#activePlayersCount', data.active_count);
 
     heroState = data.hero_cards || null;
-    heroComboKey = heroState?.mine?.combo || '';
+    heroCombos = new Set((heroState?.mine?.status === 'active' && heroState.mine.cards || []).map(card => card.combo));
     const meNow = players.find(player => Number(player.user_id) === userId);
     if (collectorAtStart === null && meNow) collectorAtStart = Boolean(meNow.collector);
     maybeShowDuel(room, players);
     renderSeats(players, room);
-    renderHeroSeatCards(players);
+    renderBattle(players, room, myTurn);
     renderDiceSkin(players, room);
     renderRoundHud(turn);
     renderDice(turn, myTurn);
@@ -668,7 +670,7 @@
         played ? 'is-played' : '',
         crossed ? 'is-crossed' : '',
         !played && !school && category.valid && rollsUsed > 0 ? 'is-valid' : '',
-        category.key === heroComboKey ? 'is-hero' : '',
+        heroCombos.has(category.key) ? 'is-hero' : '',
         shown.tone
       ].filter(Boolean).join(' ');
       const status = played ? (crossed ? 'вычеркнута' : 'записана') : 'свободна';
@@ -687,35 +689,51 @@
     list.appendChild(fragment);
   }
 
-  // Карта героя у места игрока: своя — лицом, чужая — рубашкой с редкостью до конца партии.
-  function renderHeroSeatCards(players) {
-    if (!heroState) return;
-    const entries = [heroState.mine, ...(heroState.others || [])].filter(Boolean);
-    entries.forEach(entry => {
-      const seat = document.querySelector(`.gt-seat[data-user-id="${Number(entry.user_id)}"]`);
-      if (!seat) return;
-      const holder = document.createElement('span');
-      holder.className = `gt-seat-card hc-${entry.rarity}`;
-      if (entry.card) {
-        holder.classList.add('is-face');
-        holder.style.setProperty('--hc-a', entry.card.colors?.[0] || '#3a4a44');
-        holder.style.setProperty('--hc-b', entry.card.colors?.[1] || '#0d1412');
-        holder.textContent = entry.card.icon || '★';
-        holder.title = `${Number(entry.user_id) === userId ? 'Ваша карта' : 'Карта соперника'}: ${entry.card.name} · ${entry.card.rarity_name} · усиливает «${entry.combo_name || entry.card.combo_name}»${entry.luck !== undefined ? ` · удача ${entry.luck}%` : ''}`;
-      } else {
-        holder.textContent = '?';
-        holder.title = `Соперник поставил: ${String(entry.rarity_name).toLowerCase()} карта. Какая — станет видно после партии.`;
-      }
-      seat.querySelector('.gt-avatar')?.after(holder);
-    });
+  /**
+   * Колоды по сторонам от хода: слева своя (лицом), справа соперника (рубашками).
+   * Веер перерисовывается только когда изменился состав или цель удачи.
+   */
+  function renderBattle(players, room, myTurn) {
+    const strip = $('#battleStrip'), mineBox = $('#battleMine'), foeBox = $('#battleFoe');
+    const P = window.PokerCards;
+    if (!strip || !mineBox || !foeBox) return;
+    const mine = heroState?.mine;
+    const other = (heroState?.others || [])[0];
+    const show = Boolean(P?.fan && mine?.cards?.length && room.status !== 'waiting');
+    strip.classList.toggle('has-cards', show);
+    mineBox.hidden = !show;
+    foeBox.hidden = !show;
+    $('#battleVs').hidden = !show;
+    if (!show) { battleKey = ''; return; }
+    const targets = new Set((mine.targets || []).map(target => target.combo));
+    // Наверху веера — карта, которая может сработать сейчас
+    const best = (mine.targets || [])[0]?.combo;
+    const cards = [...mine.cards].sort((a, b) => Number(a.combo === best) - Number(b.combo === best) || Number(targets.has(a.combo)) - Number(targets.has(b.combo)) || Number(a.luck) - Number(b.luck));
+    const top = cards[cards.length - 1];
+    const caption = mine.luck_available ? `${(mine.targets || [])[0]?.name || top.combo_name} <b>${Number(mine.luck)}%</b>` : 'Удача использована';
+    const key = JSON.stringify([cards.map(card => [card.id, card.combo, card.luck]), caption, other?.count || 0]);
+    if (key !== battleKey) {
+      battleKey = key;
+      mineBox.innerHTML = `${P.fan(cards)}<small>${caption}</small>`;
+      foeBox.innerHTML = `${P.fan([], {back: true, count: Number(other?.count || 0)})}<small>${Number(other?.count || 0)} ${P.cardsWord(Number(other?.count || 0))} · ?</small>`;
+    }
+    mineBox.classList.toggle('is-turn', room.status === 'playing' && myTurn);
+    foeBox.classList.toggle('is-turn', room.status === 'playing' && !myTurn);
   }
+  $('#battleMine')?.addEventListener('click', () => window.PokerCards?.deckInfo?.(heroState));
+  $('#battleFoe')?.addEventListener('click', () => {
+    const other = (heroState?.others || [])[0];
+    const rival = lastState?.players?.find(player => Number(player.user_id) === Number(other?.user_id));
+    if (other) window.PokerCards?.foeInfo?.(Number(other.count), rival?.username || 'Соперник', Number(heroState.loss || 2));
+  });
 
   function renderLuckButton(turn, myTurn, roomStatus) {
     const button = $('#luckButton');
     const actions = button?.closest('.gt-actions');
     const mine = heroState?.mine;
     // Потраченная удача кнопку не занимает: место в ряду нужнее «Бросить» и «Записать».
-    const show = Boolean(mine && mine.card && roomStatus === 'playing' && mine.luck_available);
+    const targets = mine?.targets || [];
+    const show = Boolean(mine && roomStatus === 'playing' && mine.luck_available && targets.length);
     if (!button) return;
     button.hidden = !show;
     actions?.classList.toggle('has-luck', show);
@@ -723,13 +741,9 @@
     const rollsUsed = Number(turn?.rolls_used || 0);
     const expired = Boolean(turn && Number(turn.remaining_seconds) <= 0);
     const someFree = rollsUsed === 0 || held.some(value => !value);
-    const available = Boolean(mine.luck_available);
-    button.disabled = !myTurn || !available || rollsUsed >= 3 || expired || !someFree;
-    button.classList.toggle('is-spent', !available);
-    setText('#luckButtonDetail', available ? `${mine.luck}%` : 'использована');
-    button.title = available
-      ? `Удача героя «${mine.card.name}»: с шансом ${mine.luck}% бросок делается дважды и остаётся лучший для «${mine.combo_name}». Один раз в школе и один раз в покерной части.`
-      : 'Удача героя на этом этапе уже использована. Следующая — в покерной части.';
+    button.disabled = !myTurn || rollsUsed >= 3 || expired || !someFree;
+    setText('#luckButtonDetail', `${targets.length > 1 ? 'до ' : ''}${targets[0].luck}%`);
+    button.title = `Удача героя: кости бросаются дважды, остаётся лучший бросок для «${targets[0].name}»${targets.length > 1 ? ' или другой комбинации на выбор' : ''}. Один раз в школе и один раз во второй части.`;
   }
 
   // One button records the result. The old Plus / Minus switch asked the player to
@@ -909,9 +923,9 @@
       ? (Number(data.room.creator_id) === userId ? 'Можно начинать. Пока есть места, можно позвать ещё друзей.' : 'Ждём, когда создатель стола начнёт партию.')
       : 'Нужен ещё хотя бы один игрок. Позовите друга или дождитесь игрока из лобби.');
     const mine = data.hero_cards?.mine;
-    if (data.room.card_stakes && mine?.card) {
+    if (data.room.card_stakes && mine?.count) {
       const text = $('#waitingText');
-      if (text) text.textContent += ` Стол на карту: вы поставили «${mine.card.name}» (удача ${mine.luck}%). Проигравший отдаёт карту победителю.`;
+      if (text) text.textContent += ` Бой на карты: в вашей колоде ${mine.count} ${window.PokerCards?.cardsWord?.(mine.count) || 'карт'}, проигравший отдаёт ${Number(data.hero_cards.loss || 2)}.`;
     }
     const start = $('#startGame');
     if (start) {
@@ -1030,9 +1044,16 @@
   }
 
   $('#rollButton')?.addEventListener('click', () => doRoll(false));
-  $('#luckButton')?.addEventListener('click', () => doRoll(true));
+  $('#luckButton')?.addEventListener('click', async () => {
+    const button = $('#luckButton');
+    const combo = window.PokerCards?.chooseLuck ? await window.PokerCards.chooseLuck(button, heroState?.mine?.targets || []) : '';
+    if (combo !== null) doRoll(true, combo);
+  });
 
-  async function doRoll(useLuck) {
+  /** Карта колоды, которая отвечает за комбинацию (для сцены удачи). */
+  const luckCard = combo => (heroState?.mine?.cards || []).filter(card => !combo || card.combo === combo).sort((a, b) => ['common', 'rare', 'epic', 'legendary'].indexOf(b.rarity) - ['common', 'rare', 'epic', 'legendary'].indexOf(a.rarity))[0] || heroState?.mine?.cards?.[0];
+
+  async function doRoll(useLuck, luckCombo = '') {
     const button = $('#rollButton');
     const luckButton = $('#luckButton');
     if (!button || button.disabled || (useLuck && (!luckButton || luckButton.disabled))) return;
@@ -1047,11 +1068,11 @@
     const animationStarted=performance.now();
     // Удача: карта героя набирает силу сразу, кости крутятся, пока она не закончит
     const tray = $('#diceArea');
-    const luckFx = useLuck && window.PokerCards?.luckStart && heroState?.mine?.card
-      ? window.PokerCards.luckStart({card: heroState.mine.card, anchor: tray}) : null;
+    const luckFx = useLuck && window.PokerCards?.luckStart && luckCard(luckCombo)
+      ? window.PokerCards.luckStart({card: luckCard(luckCombo), anchor: tray}) : null;
     if (luckFx) tray?.classList.add('is-luck-rolling');
     try {
-      const data = await api('/api/game_roll.php', {method: 'POST', body: JSON.stringify({room_id: roomId, held, use_luck: useLuck})});
+      const data = await api('/api/game_roll.php', {method: 'POST', body: JSON.stringify({room_id: roomId, held, use_luck: useLuck, luck_combo: luckCombo})});
       held=data.held.slice(0,5);heldDirty=false;
       const wait=luckFx ? Math.max(0,3000-(performance.now()-animationStarted)) : 0;
       if (wait) await new Promise(resolve=>window.setTimeout(resolve,wait));
@@ -1082,14 +1103,15 @@
   }
 
   function showLuckResult(luck) {
-    const name = heroState?.mine?.card?.name || 'Герой';
+    const card = luckCard(luck.combo);
+    const name = card?.name || 'Герой';
     const tray = $('#diceArea');
     if (luck.fired && luck.improved) {
       tray?.classList.add('is-lucky');
       window.setTimeout(() => tray?.classList.remove('is-lucky'), 1400);
     }
-    if (window.PokerCards?.luck && heroState?.mine?.card) {
-      window.PokerCards.luck({card: heroState.mine.card, fired: Boolean(luck.fired), improved: Boolean(luck.improved), anchor: tray});
+    if (window.PokerCards?.luck && card) {
+      window.PokerCards.luck({card, fired: Boolean(luck.fired), improved: Boolean(luck.improved), anchor: tray});
       return;
     }
     if (luck.fired && luck.improved) {
@@ -1301,43 +1323,46 @@
     const hero = data.hero_cards;
     if (!box) return;
     if (!hero || !hero.mine || !window.PokerCards) { box.hidden = true; return; }
+    const P = window.PokerCards;
     const mine = hero.mine;
     const other = (hero.others || [])[0];
-    let line = '';
-    if (mine.status === 'won') {
-      line = other?.card ? (other.burned ? `Вы выиграли «${other.card.name}», но такая карта у вас уже есть, повтор не добавляется. Ваша карта осталась с вами.` : `Карта «${other.card.name}» теперь ваша, а ваша карта осталась с вами.`) : 'Ваша карта осталась с вами.';
-    } else if (mine.status === 'lost') {
-      line = `Карта «${mine.card.name}» ушла сопернику.`;
-    } else if (mine.status === 'returned') {
-      line = 'Ничья или отмена — карты вернулись владельцам.';
-    } else {
-      line = 'Подсчитываем итог по картам…';
-    }
-    const P = window.PokerCards;
-    const comboOf = entry => entry.combo_name || entry.card.combo_name;
-    const cardBlock = (entry, label, flipped) => entry?.card ? `<figure>${P.flipCard ? P.flipCard(entry.card, {flipped, comboName: comboOf(entry)}) : P.html(entry.card, {comboName: comboOf(entry)})}<figcaption>${label}</figcaption></figure>` : '';
-    const perk = mine.status === 'won' && !other?.burned ? other?.card?.perk : null;
     const safe = value => String(value || '').replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
-    const perkLine = perk ? `<p class="gt-result-perk">${P.icon('gift')}<span><b>На обороте бонус: ${safe(perk.title)}</b>${P.perkWhere(perk) ? `<small>${P.perkWhere(perk)}</small>` : ''}</span></p>` : '';
-    const key = `${data.room.id}-${mine.status}-${other?.status || ''}-${other?.card?.code || ''}`;
-    const animate = Boolean(P.fx) && key !== heroResultKey && ['won', 'lost', 'returned'].includes(mine.status);
+    const count = n => `${n} ${P.cardsWord(n)}`;
+    const settled = ['won', 'lost', 'returned'].includes(mine.status);
+    const key = `${data.room.id}-${mine.status}-${other?.status || ''}`;
     if (key === heroResultKey) return;
+    // Карты, которые перешли: у победителя — чужие, у проигравшего — свои
+    const gone = (mine.cards || []).filter(card => card.status === 'lost');
+    const gained = (other?.cards || []).filter(card => card.status === 'lost');
+    const stay = (mine.cards || []).length - gone.length;
+    const shown = mine.status === 'won' ? gained : mine.status === 'lost' ? gone : (mine.cards || []);
+    const doubles = gained.filter(card => card.burned).length;
+    let line = 'Подсчитываем итог по картам…';
+    if (mine.status === 'won') {
+      const fresh = gained.length - doubles;
+      line = fresh ? `${count(fresh)} соперника теперь ${fresh === 1 ? 'ваша' : 'ваши'}. Своя колода осталась с вами.` : 'Своя колода осталась с вами.';
+      if (doubles) line += ` ${doubles === 1 ? 'Одна карта' : count(doubles)} у вас уже ${doubles === 1 ? 'была' : 'были'}, повтор не добавляется.`;
+    } else if (mine.status === 'lost') {
+      line = `Сопернику: ${count(gone.length)}.${stay > 0 ? ` Остальные (${stay}) вернулись в коллекцию.` : ''}`;
+    } else if (mine.status === 'returned') {
+      line = 'Ничья или отмена — все карты вернулись владельцам.';
+    }
+    const perk = mine.status === 'won' ? gained.find(card => card.perk && !card.burned)?.perk : null;
+    const perkLine = perk ? `<p class="gt-result-perk">${P.icon('gift')}<span><b>На обороте бонус: ${safe(perk.title)}</b>${P.perkWhere(perk) ? `<small>${P.perkWhere(perk)}</small>` : ''}</span></p>` : '';
+    const animate = Boolean(P.fx) && settled && !heroResultPlayed && shown.length > 0;
+    if (settled) heroResultPlayed = true;
     heroResultKey = key;
-    box.innerHTML = `<p>${line.replace(/[&<>]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]))}</p>${perkLine}<div class="gt-result-cards-row">${cardBlock(mine, 'Ваша карта', true)}${cardBlock(other, 'Карта соперника', !animate)}</div><a class="gt-btn gt-btn-ghost gt-btn-wide" href="${base}/collection.php">Коллекция</a>`;
+    // Карты соперника после боя открыты: видно, чем он играл
+    const reveal = settled && other?.cards?.length ? `<div class="gt-result-foe"><span>В колоде соперника ${other.cards.length === 1 ? 'была' : 'были'}</span><div>${other.cards.map(card => `<span title="${safe(card.name)}: ${safe(card.combo_name)}">${P.mini(card)}<small>${safe(card.combo_name)}</small></span>`).join('')}</div></div>` : '';
+    box.innerHTML = `<div class="gt-result-cards-row" data-count="${shown.length}">${shown.map(card => P.flipCard(card, {flipped: !(animate && mine.status === 'won'), comboName: card.combo_name})).join('')}</div><p>${safe(line)}</p>${perkLine}${reveal}<a class="gt-btn gt-btn-ghost gt-btn-wide" href="${base}/collection.php">Коллекция</a>`;
     box.hidden = false;
-    const [mineEl, otherEl] = box.querySelectorAll('.pk-card');
+    const els = [...box.querySelectorAll('.gt-result-cards-row .pk-card')];
     if (!animate) {
-      if (mine.status === 'won') mineEl?.classList.add('is-won-card');
-      if (mine.status === 'lost') mineEl?.classList.add('is-lost-card');
-      maybeCelebrateCollector(data);
+      els.forEach(el => el.classList.add(mine.status === 'won' ? 'is-won-card' : mine.status === 'lost' ? 'is-lost-card' : 'is-back-card'));
+      if (settled) maybeCelebrateCollector(data);
       return;
     }
-    playHeroResult(data, mine, other, mineEl, otherEl);
-  }
-
-  async function playHeroResult(data, mine, other, mineEl, otherEl) {
-    await window.PokerCards.result({status: mine.status, burned: Boolean(other?.burned), mineEl, otherEl});
-    maybeCelebrateCollector(data);
+    P.result({status: mine.status, cards: els.map((el, i) => ({el, burned: Boolean(shown[i].burned)}))}).then(() => maybeCelebrateCollector(data));
   }
 
   function maybeCelebrateCollector(data) {

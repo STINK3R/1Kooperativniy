@@ -34,6 +34,16 @@ function club_nav_items(): array
     ];
 }
 
+/** Боковое меню по смыслу: во что играть, чем играть, с кем и за что. */
+function club_nav_groups(): array
+{
+    return [
+        'Игра' => ['lobby', 'tournaments', 'missions'],
+        'Карты и вещи' => ['collection', 'shop', 'inventory'],
+        'Клуб' => ['friends', 'rating', 'leagues', 'seasons'],
+    ];
+}
+
 /**
  * Каркас страниц клуба.
  *
@@ -94,6 +104,8 @@ function render_header(string $title, string $active = ''): void
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/base.css')) ?>?v=<?= e(asset_version()) ?>">
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/club.css')) ?>?v=<?= e(asset_version()) ?>">
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/cards.css')) ?>?v=<?= e(asset_version()) ?>">
+    <link rel="stylesheet" href="<?= e(app_url('/assets/css/deck.css')) ?>?v=<?= e(asset_version()) ?>">
+    <?php if ($active === 'lobby'): ?><link rel="stylesheet" href="<?= e(app_url('/assets/css/lobby.css')) ?>?v=<?= e(asset_version()) ?>"><link rel="stylesheet" href="<?= e(app_url('/assets/css/tutorial.css')) ?>?v=<?= e(asset_version()) ?>"><?php endif; ?>
     <?php /* Must precede every script: app.js and the per-page bundles read
        window.APP_BASE at load time to prefix their API calls. */ ?>
     <script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
@@ -106,9 +118,9 @@ function render_header(string $title, string $active = ''): void
     <aside class="cl-side" aria-label="Разделы">
         <a class="cl-brand" href="<?= e(app_url('/lobby.php')) ?>"><span class="cl-brand-mark"><?= game_icon('spade') ?></span><span class="cl-brand-name"><?= e($brandTitle) ?></span></a>
         <nav class="cl-nav">
-            <?php foreach ($nav as $key => $item): ?>
-                <?php if ($key === 'rating' || $key === 'shop'): ?><span class="cl-nav-sep" aria-hidden="true"></span><?php endif; ?>
-                <?php if ($key !== 'profile') echo $navLink($key, $item); ?>
+            <?php foreach (club_nav_groups() as $caption => $keys): ?>
+                <span class="cl-nav-cap"><?= e($caption) ?></span>
+                <?php foreach ($keys as $key) echo $navLink($key, $nav[$key]); ?>
             <?php endforeach; ?>
             <?php if ((int)$user['is_admin'] === 1): ?><span class="cl-nav-sep" aria-hidden="true"></span><a href="<?= e(admin_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
         </nav>
@@ -119,7 +131,7 @@ function render_header(string $title, string $active = ''): void
                 <span class="cl-me-copy"><?= nickname_html((string)$user['username'], $user) ?><small><?= !empty($user['hero_collector_at']) ? 'Коллекционер РефСейл' : e((string)$league['short']) . ' · ' . number_format((int)$user['rating'], 0, ',', ' ') ?></small></span>
             </a>
             <div class="cl-side-links">
-                <a href="<?= e(app_url('/profile.php')) ?>"><?= game_icon('profile') ?>Профиль</a>
+                <a href="<?= e(app_url('/lobby.php?guide=1')) ?>"><?= game_icon('missions') ?>Как играть</a>
                 <form method="post" action="<?= e(app_url('/logout.php')) ?>" class="cl-logout-form"><?= csrf_field() ?><button type="submit"><?= game_icon('logout') ?>Выйти</button></form>
             </div>
         </div>
@@ -203,6 +215,7 @@ function render_table_header(string $title): void
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/base.css')) ?>?v=<?= e(asset_version()) ?>">
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/table.css')) ?>?v=<?= e(asset_version()) ?>">
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/cards.css')) ?>?v=<?= e(asset_version()) ?>">
+    <link rel="stylesheet" href="<?= e(app_url('/assets/css/deck.css')) ?>?v=<?= e(asset_version()) ?>">
     <script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
     <script src="<?= e(app_url('/assets/js/app.js')) ?>?v=<?= e(asset_version()) ?>"></script>
     <?php pokerwars_run_hook('head', $user); ?>
@@ -243,8 +256,9 @@ function render_footer(): void
     $navActive = pokerwars_nav_active();
     $friendRequests = $user ? friend_request_count((int)$user['id']) : 0;
     $nav = club_nav_items();
-    $tabs = ['lobby', 'missions', 'shop', 'friends'];
-    $more = ['collection', 'tournaments', 'rating', 'leagues', 'seasons', 'inventory', 'profile'];
+    // «Играть» — в середине и крупнее: главное действие под большим пальцем
+    $tabs = ['collection', 'missions', 'lobby', 'shop'];
+    $more = ['tournaments', 'friends', 'inventory', 'profile', 'rating', 'leagues', 'seasons'];
     $badgeHosts = ['friends' => 'friends', 'missions' => 'missions', 'tournaments' => 'tournament', 'leagues' => 'leagues', 'collection' => 'collection'];
     ?>
 <?php pokerwars_run_hook('before_main_end', $user); ?>
@@ -254,7 +268,7 @@ function render_footer(): void
 <?php if ($user): ?>
 <nav class="cl-tabbar" aria-label="Разделы">
     <?php foreach ($tabs as $key): $item = $nav[$key]; $count = $key === 'friends' ? $friendRequests : 0; ?>
-        <a class="nav-<?= e($key) ?><?= $navActive === $key ? ' is-active' : '' ?>" href="<?= e(app_url($item[0])) ?>" data-nav-badge="<?= e($badgeHosts[$key] ?? '') ?>"<?= $navActive === $key ? ' aria-current="page"' : '' ?>><?= game_icon($item[1]) ?><span><?= e($item[2]) ?></span><?php if ($count > 0): ?><i class="cl-badge"><?= min(99, $count) ?></i><?php endif; ?></a>
+        <a class="nav-<?= e($key) ?><?= $key === 'lobby' ? ' is-play' : '' ?><?= $navActive === $key ? ' is-active' : '' ?>" href="<?= e(app_url($item[0])) ?>" data-nav-badge="<?= e($badgeHosts[$key] ?? '') ?>"<?= $navActive === $key ? ' aria-current="page"' : '' ?>><?= game_icon($item[1]) ?><span><?= e($key === 'collection' ? 'Карты' : $item[2]) ?></span><?php if ($count > 0): ?><i class="cl-badge"><?= min(99, $count) ?></i><?php endif; ?></a>
     <?php endforeach; ?>
     <button type="button" class="<?= in_array($navActive, $more, true) ? 'is-active' : '' ?>" data-more-open aria-expanded="false" aria-controls="clMore"><?= game_icon('modules') ?><span>Ещё</span></button>
 </nav>
@@ -265,6 +279,7 @@ function render_footer(): void
             <?php foreach ($more as $key): $item = $nav[$key]; ?>
                 <a class="nav-<?= e($key) ?><?= $navActive === $key ? ' is-active' : '' ?>" href="<?= e(app_url($item[0])) ?>"<?= isset($badgeHosts[$key]) ? ' data-nav-badge="' . e($badgeHosts[$key]) . '"' : '' ?>><?= game_icon($item[1]) ?><span><?= e($item[2]) ?></span></a>
             <?php endforeach; ?>
+            <a class="nav-guide" href="<?= e(app_url('/lobby.php?guide=1')) ?>"><?= game_icon('sparkles') ?><span>Обучение</span></a>
             <?php if ((int)$user['is_admin'] === 1): ?><a href="<?= e(admin_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
         </div>
         <div class="cl-more-foot"><span>Версия <?= e(app_version()) ?></span><form method="post" action="<?= e(app_url('/logout.php')) ?>" class="cl-logout-form"><?= csrf_field() ?><button type="submit"><?= game_icon('logout') ?>Выйти</button></form></div>
@@ -321,6 +336,7 @@ function render_legacy_header(string $title, string $active = ''): void
     <link rel="apple-touch-icon" sizes="180x180" href="<?= e(app_url('/assets/apple-touch-icon.png')) ?>?v=<?= e(asset_version()) ?>">
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/app.css')) ?>?v=<?= e(asset_version()) ?>">
     <link rel="stylesheet" href="<?= e(app_url('/assets/css/cards.css')) ?>?v=<?= e(asset_version()) ?>">
+    <link rel="stylesheet" href="<?= e(app_url('/assets/css/deck.css')) ?>?v=<?= e(asset_version()) ?>">
     <?php /* Must precede every script: app.js and the per-page bundles read
        window.APP_BASE at load time to prefix their API calls. Upstream emits
        it at the end of <body>, which is harmless only when the game runs at

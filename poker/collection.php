@@ -51,8 +51,8 @@ $byFaction = [];
 foreach ($cards as $id => $card) $byFaction[(string)$card['faction']][$id] = $card;
 
 $stakeStats = ['won' => 0, 'lost' => 0];
-$stmt = $pdo->prepare("SELECT status,COUNT(*) c FROM hero_card_stakes WHERE user_id=? AND status IN ('won','lost') GROUP BY status");
-$stmt->execute([$ownerId]);
+$stmt = $pdo->prepare("SELECT 'won' status,COUNT(*) c FROM hero_card_stakes WHERE transferred_to=? AND status='lost' UNION ALL SELECT 'lost',COUNT(*) FROM hero_card_stakes WHERE user_id=? AND status='lost'");
+$stmt->execute([$ownerId, $ownerId]);
 foreach ($stmt->fetchAll() as $row) $stakeStats[(string)$row['status']] = (int)$row['c'];
 
 $title = $isOwn ? 'Коллекция героев' : 'Коллекция игрока';
@@ -161,5 +161,6 @@ render_header($title, 'collection');
 <script type="application/json" id="heroCardDetails"><?= json_encode((object)$details, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php if ($isOwn && $pack): ?><script src="<?= e(app_url('/assets/js/pack3d.js')) ?>?v=<?= e(asset_version()) ?>"></script><?php endif; ?>
 <script src="<?= e(app_url('/assets/js/cards.js')) ?>?v=<?= e(asset_version()) ?>"></script>
+<script src="<?= e(app_url('/assets/js/deck.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <?php endif; ?>
 <?php render_footer(); ?>

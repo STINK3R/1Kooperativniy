@@ -1213,3 +1213,7 @@ body.page-table [hidden] { display: none !important; }
 
 /* Пока показана плашка комбинации, подсказка под костями уступает ей место */
 .gt-stage:has(.gt-combo-pop) .gt-hint { opacity: 0; }
+
+/* Плавный вход за стол и обратно: та же смена, что между разделами клуба */
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }

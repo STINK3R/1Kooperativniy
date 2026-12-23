@@ -35,8 +35,8 @@ try {
     $rollsUsed = (int)$turn['rolls_used'] + 1;
     $luck = null;
     if ($useLuck) {
-        if (!hero_room_allows_cards($room) || !room_uses_classic_rules($room)) throw new RuntimeException('Удача героя есть только в игре на карту.');
-        $luck = hero_luck_roll($pdo, $room, (int)$user['id'], $currentDice, $held, $dice, $rollsUsed);
+        if (!hero_room_allows_cards($room) || !room_uses_classic_rules($room)) throw new RuntimeException('Удача героя есть только в бою на карты.');
+        $luck = hero_luck_roll($pdo, $room, (int)$user['id'], $currentDice, $held, $dice, $rollsUsed, isset($data['luck_combo']) && is_string($data['luck_combo']) ? $data['luck_combo'] : null);
         $dice = $luck['dice'];
         unset($luck['dice']);
     }

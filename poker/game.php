@@ -98,9 +98,16 @@ $isCreator = (int)$room['creator_id'] === (int)$user['id'];
             <div id="playerSeats" class="gt-players" aria-label="Игроки за столом"></div>
 
             <div class="gt-play">
-                <div class="gt-turn" id="turnBanner" aria-live="polite">
-                    <strong id="turnTitle">Загрузка партии…</strong>
-                    <span id="turnStatus" class="gt-turn-sub"></span>
+                <div class="gt-battle" id="battleStrip">
+                    <button class="gt-deck is-mine" id="battleMine" type="button" hidden aria-label="Ваша колода: посмотреть, что дают карты"></button>
+                    <div class="gt-battle-mid">
+                        <div class="gt-turn" id="turnBanner" aria-live="polite">
+                            <strong id="turnTitle">Загрузка партии…</strong>
+                            <span id="turnStatus" class="gt-turn-sub"></span>
+                        </div>
+                        <b class="gt-vs" id="battleVs" aria-hidden="true" hidden>VS</b>
+                    </div>
+                    <button class="gt-deck is-foe" id="battleFoe" type="button" hidden aria-label="Колода соперника: скрыта до конца партии"></button>
                 </div>
                 <div class="gt-stage">
                 <div id="diceArea" class="gt-dice" aria-label="Игровые кости">
@@ -246,6 +253,7 @@ $isCreator = (int)$room['creator_id'] === (int)$user['id'];
 </div>
 
 <script src="<?= e(app_url('/assets/js/cards.js')) ?>?v=<?= e(asset_version()) ?>"></script>
+<script src="<?= e(app_url('/assets/js/deck.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <script src="<?= e(app_url('/assets/js/dice3d.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <script src="<?= e(app_url('/assets/js/tablefx.js')) ?>?v=<?= e(asset_version()) ?>"></script>
 <script src="<?= e(app_url('/assets/js/game.js')) ?>?v=<?= e(asset_version()) ?>"></script>

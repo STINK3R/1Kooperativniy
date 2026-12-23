@@ -373,7 +373,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (key) setBadge(link, Number(data.counts?.[key] || 0), 'cl-badge', 'i');
       });
       const moreButton = document.querySelector('[data-more-open]');
-      if (moreButton) setBadge(moreButton, Number(data.counts?.tournament || 0) + Number(data.counts?.leagues || 0) + Number(data.counts?.collection || 0), 'cl-badge', 'i');
+      if (moreButton) setBadge(moreButton, Number(data.counts?.tournament || 0) + Number(data.counts?.leagues || 0) + Number(data.counts?.friends || 0), 'cl-badge', 'i');
 
       const tournamentCard = tournamentFeature;
       if (tournamentCard) {

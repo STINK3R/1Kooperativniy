@@ -252,19 +252,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 }
 
 /* ───── Выбор карты перед игрой ───── */
-.ui-confirm-card.cp-card { width: min(640px, 100%); max-height: calc(100dvh - 40px); overflow: auto; }
 .ui-confirm-ok[disabled] { opacity: .45; cursor: not-allowed; }
-.cp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; max-height: min(48vh, 420px); overflow: auto; padding: 4px 2px 8px; }
-.cp-item { display: grid; gap: 6px; justify-items: center; }
-.cp-item .hc { --hc-w: 100%; width: 100%; }
-.cp-item .hc.is-selected { box-shadow: inset 0 0 0 2px #ffe08a, 0 0 0 3px #ffe08a, 0 10px 26px rgba(0,0,0,.45); }
-.cp-luck { font-size: 12px; font-weight: 800; color: #ffe08a; }
-.cp-luck small { color: rgba(255,255,255,.5); font-weight: 600; }
-.cp-strong { font-size: 10.5px; padding: 2px 7px; border-radius: 99px; background: #3ce0a0; color: #052417; font-weight: 900; text-transform: uppercase; letter-spacing: .03em; }
-.cp-detail { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); font-size: 12.5px; color: rgba(255,255,255,.7); line-height: 1.5; }
-.cp-detail b { color: #fff; }
-.cp-empty { padding: 18px; border-radius: 12px; background: rgba(255,255,255,.03); text-align: center; color: rgba(255,255,255,.62); font-size: 13.5px; }
-.cp-combo { margin-top: 10px; }
 
 /* ───── Титул и рамка коллекционера ───── */
 .collector-title {
@@ -332,32 +320,6 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .cl-form .is-card-locked { opacity: .5; pointer-events: none; }
 
 /* ───── За столом ───── */
-.gt-seat-card {
-  --hc-frame: #8c9690;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 24px;
-  height: 32px;
-  margin-left: -16px;
-  margin-right: -2px;
-  align-self: flex-end;
-  border-radius: 5px;
-  background: repeating-linear-gradient(45deg, rgba(255,255,255,.06) 0 4px, transparent 4px 8px), linear-gradient(160deg, #1d3a2e, #0a1511);
-  box-shadow: inset 0 0 0 1.5px var(--hc-frame), 0 3px 8px rgba(0,0,0,.5);
-  color: var(--hc-frame);
-  font-size: 12px;
-  font-weight: 900;
-  line-height: 1;
-  transform: rotate(8deg);
-  position: relative;
-  z-index: 1;
-}
-.gt-seat-card.is-face { background: linear-gradient(170deg, var(--hc-a), var(--hc-b)); font-size: 14px; }
-.gt-seat-card.hc-rare { --hc-frame: #5aa8ff; }
-.gt-seat-card.hc-epic { --hc-frame: #b68cff; }
-.gt-seat-card.hc-legendary { --hc-frame: #ffd66e; }
-
 .gt-actions.has-luck { grid-template-columns: auto auto minmax(0, 1.2fr) minmax(0, 1fr); }
 .gt-btn-luck {
   padding: 0 14px;
@@ -398,7 +360,6 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   .gt-btn-luck .gt-btn-copy { align-items: center; }
   .gt-btn-luck .gt-btn-copy b { display: none; }
   .gt-btn-luck .gt-btn-copy small { margin-top: 0; }
-  .gt-seat-card { width: 20px; height: 27px; margin-left: -14px; font-size: 11px; }
   .gt-result-cards .hc { --hc-w: 104px; }
 }
 /* «Спокойные анимации» в меню стола и в коллекции (cards.js) */
@@ -464,28 +425,10 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   .cl-hero-shelf::-webkit-scrollbar { display: none; }
   .cl-hero-shelf .hc { --hc-w: 104px; width: 104px; flex: none; scroll-snap-align: start; }
 }
-@media (max-width: 640px) {
-  .ui-confirm-card.cp-card { padding: 18px 16px; }
-  .ui-confirm-card.cp-card > p { font-size: 13.5px; }
-  .cp-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-height: min(46dvh, 420px); }
-  .cp-luck { font-size: 11px; }
-  .cp-luck small { display: none; }
-  .cp-strong { font-size: 9px; padding: 2px 5px; }
-  .cp-detail { font-size: 12px; padding: 9px 10px; }
-}
 /* Самые узкие телефоны: при кнопке удачи подсказка уходит, чтобы «Бросить» и «Записать» читались целиком */
 @media (max-width: 374px) {
   .gt-actions.has-luck { grid-template-columns: 58px minmax(0, 1.15fr) minmax(0, 1fr); }
   .gt-actions.has-luck .gt-btn-hint { display: none; }
-}
-/* Выбор карты: кнопки всегда видны внизу окна */
-.cp-card .ui-confirm-actions { position: sticky; bottom: -22px; margin-bottom: -22px; padding: 12px 0 22px; background: linear-gradient(transparent, #121a18 30%); }
-@media (max-width: 640px) {
-  .cp-card .ui-confirm-actions { bottom: -18px; margin-bottom: -18px; padding-bottom: 18px; }
-}
-@media (max-height: 640px) {
-  .ui-confirm-card.cp-card > p { display: none; }
-  .cp-list { max-height: 44dvh; }
 }
 
 /* ═════════════ Анимации карт: пак, ставка, дуэль, удача, итог ═════════════ */

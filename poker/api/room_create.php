@@ -11,16 +11,15 @@ $maxPlayers = (int)($data['max_players'] ?? 2);
 $entryFee = (int)($data['entry_fee'] ?? 100);
 $totalRounds = (int)($data['total_rounds'] ?? 12);
 $cardStake = !empty($data['card_stake']);
-$cardId = (int)($data['card_id'] ?? 0);
-$cardCombo = isset($data['card_combo']) ? (string)$data['card_combo'] : null;
+$deck = hero_deck_input($data);
 if ($cardStake && !hero_cards_enabled()) {
     json_response(['ok' => false, 'error' => 'Игра на карты героев сейчас выключена.'], 422);
 }
 if ($cardStake) {
-    // Игра на карту — только один на один и только полная партия на 12 раундов.
+    // Игра на карты — только один на один и только полная партия на 12 раундов.
     $maxPlayers = 2;
     $totalRounds = 12;
-    if ($cardId <= 0) json_response(['ok' => false, 'error' => 'Выберите карту для ставки.'], 422);
+    if (!$deck) json_response(['ok' => false, 'error' => 'Соберите колоду: нужна хотя бы одна карта.'], 422);
 }
 
 if (mb_strlen($name) < 3 || mb_strlen($name) > 60) {
@@ -56,7 +55,7 @@ try {
     $stmt->execute([$roomId, (int)$user['id']]);
     if ($cardStake) {
         $room = room_by_id($roomId);
-        hero_stake_place($pdo, $room, (int)$user['id'], $cardId, $cardCombo);
+        hero_deck_place($pdo, $room, (int)$user['id'], $deck);
     }
     $pdo->commit();
     json_response(['ok' => true, 'room_id' => $roomId]);

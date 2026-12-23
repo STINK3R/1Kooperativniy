@@ -282,6 +282,14 @@ function nickname_style_vars(array $style): string
         '--nick-c:' . safe_nickname_color($style['tertiary'] ?? ($style['primary'] ?? '#F7F4EA')) . ';';
 }
 
+/** Сколько ждать, одним коротким словом: «3 дня», «5 ч», «40 мин». */
+function human_wait(int $seconds): string
+{
+    if ($seconds >= 86400) { $days = (int)ceil($seconds / 86400); return $days . ' ' . tournament_days_word($days); }
+    if ($seconds >= 3600) return (int)ceil($seconds / 3600) . ' ч';
+    return max(1, (int)ceil($seconds / 60)) . ' мин';
+}
+
 function nickname_html(string $username, array $source, string $extraClass = ''): string
 {
     $style = user_nickname_style($source);

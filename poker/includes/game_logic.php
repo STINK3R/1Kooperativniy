@@ -400,9 +400,9 @@ function start_waiting_room(PDO $pdo, array $room): array
     if (hero_room_allows_cards($room)) {
         $staked = $pdo->prepare("SELECT COUNT(*) FROM hero_card_stakes WHERE room_id=? AND user_id=? AND status='active'");
         foreach ($players as $player) {
-            if (user_is_bot($pdo, (int)$player['user_id'])) throw new RuntimeException('На карты играют только живые игроки.');
+            if (user_is_bot($pdo, (int)$player['user_id'])) throw new RuntimeException('В бою на карты играют только живые игроки.');
             $staked->execute([(int)$room['id'], (int)$player['user_id']]);
-            if ((int)$staked->fetchColumn() === 0) throw new RuntimeException('Игрок ' . $player['username'] . ' ещё не поставил карту.');
+            if ((int)$staked->fetchColumn() === 0) throw new RuntimeException('Игрок ' . $player['username'] . ' ещё не собрал колоду.');
         }
     }
 
@@ -603,6 +603,56 @@ function maintain_bot_rooms(PDO $pdo): int
         }
     }
     return $created;
+}
+
+/** Ставки, которые игрок может выбрать для партии с ИИ. */
+const AI_TABLE_FEES = [0, 50, 100, 250, 500];
+
+/**
+ * Стол с ИИ под выбранные длину и ставку: готовый, если такой уже ждёт, иначе новый
+ * за свободным соперником, иначе перенастроенный ждущий. Вызывать внутри транзакции:
+ * строка стола остаётся под замком до посадки игрока.
+ */
+function ai_table_take(PDO $pdo, int $rounds, int $fee): array
+{
+    $waiting = "SELECT gr.id FROM game_rooms gr JOIN users u ON u.id=gr.creator_id AND u.is_bot=1 AND u.is_banned=0
+        WHERE gr.status='waiting' AND gr.card_stakes=0 AND gr.tournament_match_id IS NULL AND gr.max_players=2
+          AND (SELECT COUNT(*) FROM game_players gp WHERE gp.room_id=gr.id AND gp.left_at IS NULL)=1";
+    $lock = static function (int $roomId) use ($pdo): ?array {
+        $stmt = $pdo->prepare("SELECT * FROM game_rooms WHERE id=? AND status='waiting' FOR UPDATE");
+        $stmt->execute([$roomId]);
+        $room = $stmt->fetch();
+        if (!$room) return null;
+        $seats = $pdo->prepare('SELECT COUNT(*) FROM game_players WHERE room_id=? AND left_at IS NULL');
+        $seats->execute([$roomId]);
+        return (int)$seats->fetchColumn() === 1 ? $room : null;
+    };
+
+    $stmt = $pdo->prepare($waiting . ' AND gr.total_rounds=? AND gr.entry_fee=? ORDER BY gr.id LIMIT 3');
+    $stmt->execute([$rounds, $fee]);
+    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $roomId) if ($room = $lock((int)$roomId)) return $room;
+
+    $botId = (int)$pdo->query(
+        "SELECT u.id FROM users u WHERE u.is_bot=1 AND u.is_banned=0 AND u.coins>=1000
+           AND NOT EXISTS (SELECT 1 FROM game_players gp JOIN game_rooms gr ON gr.id=gp.room_id
+             WHERE gp.user_id=u.id AND gp.left_at IS NULL AND gr.status IN ('waiting','playing'))
+         ORDER BY u.last_seen IS NULL DESC, RAND() LIMIT 1 FOR UPDATE"
+    )->fetchColumn();
+    if ($botId > 0) {
+        $pdo->prepare('INSERT INTO game_rooms (name,creator_id,max_players,entry_fee,total_rounds,ruleset) VALUES (?,?,2,?,?,?)')
+            ->execute(['Партия с ИИ', $botId, $fee, $rounds, classic_ruleset_for_rounds($rounds)]);
+        $roomId = (int)$pdo->lastInsertId();
+        $pdo->prepare('INSERT INTO game_players (room_id,user_id,seat_no) VALUES (?,?,1)')->execute([$roomId, $botId]);
+        return $lock($roomId) ?? throw new RuntimeException('Не получилось открыть стол. Попробуйте ещё раз.');
+    }
+
+    foreach ($pdo->query($waiting . ' ORDER BY gr.id LIMIT 5')->fetchAll(PDO::FETCH_COLUMN) as $roomId) {
+        $room = $lock((int)$roomId);
+        if (!$room) continue;
+        $pdo->prepare('UPDATE game_rooms SET entry_fee=?,total_rounds=?,ruleset=? WHERE id=?')->execute([$fee, $rounds, classic_ruleset_for_rounds($rounds), (int)$roomId]);
+        return $lock((int)$roomId);
+    }
+    throw new RuntimeException('Все соперники ИИ сейчас заняты. Попробуйте через минуту.');
 }
 
 function run_bot_lobby_cycle(PDO $pdo, bool $force = false): array

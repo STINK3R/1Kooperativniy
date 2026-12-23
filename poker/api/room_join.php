@@ -14,12 +14,13 @@ try {
     $stmt->execute([$roomId]);
     $room = $stmt->fetch();
     if (!$room) throw new RuntimeException('Стол уже недоступен.');
-    if (hero_room_allows_cards($room) && (int)($data['card_id'] ?? 0) <= 0) {
-        throw new RuntimeException('Это стол на карту: выберите карту для ставки.');
+    $deck = hero_room_allows_cards($room) ? hero_deck_input($data) : [];
+    if (hero_room_allows_cards($room) && !$deck) {
+        throw new RuntimeException('Это бой на карты: соберите колоду.');
     }
     join_waiting_room($pdo,$room,(int)$user['id']);
     if (hero_room_allows_cards($room)) {
-        hero_stake_place($pdo, $room, (int)$user['id'], (int)$data['card_id'], isset($data['card_combo']) ? (string)$data['card_combo'] : null);
+        hero_deck_place($pdo, $room, (int)$user['id'], $deck);
     }
     if (user_is_bot($pdo,(int)$room['creator_id'])) {
         start_waiting_room($pdo,$room);

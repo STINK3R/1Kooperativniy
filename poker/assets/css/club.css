@@ -708,47 +708,10 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
 }
 .cl-active-room .cl-row-main b { white-space: normal; }
 
-.cl-rooms-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .cl-online { display: inline-flex; align-items: center; gap: 8px; color: var(--cl-muted); font-size: 14px; white-space: nowrap; }
 
-.cl-room {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 70px 104px 92px 108px;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--cl-line);
-}
-.cl-list > .cl-room:first-child { border-top: 0; }
-.cl-room:hover { background: rgba(255, 255, 255, .02); }
-.cl-room.is-active { background: var(--cl-gold-soft); }
-.cl-room.is-full { opacity: .55; }
-.cl-room-mark { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--cl-s3); color: var(--cl-gold); }
-.cl-room-mark .game-icon { width: 20px; height: 20px; }
-.cl-room-name { min-width: 0; display: grid; }
-.cl-room-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.cl-room-name small { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--cl-muted); font-size: 13px; }
-.cl-room-name small .nickname-fx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.cl-room-bot { flex: none; padding: 1px 7px; border-radius: 6px; background: rgba(52, 211, 153, .12); color: var(--cl-green); font-size: 11.5px; font-weight: 650; }
-.cl-room-cell { display: flex; align-items: center; gap: 6px; color: var(--cl-muted); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cl-room-cell b { color: var(--cl-text); font-weight: 600; }
-.cl-room-cell .game-icon { width: 15px; height: 15px; }
-.cl-room-cell .is-coin { color: var(--cl-gold); }
-.cl-room .cl-btn { justify-self: end; }
-.cl-room-meta { display: none; }
-@container rooms (max-width: 660px) {
-  .cl-room { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 12px 16px; gap: 12px; }
-  .cl-room-cell { display: none; }
-  .cl-room-meta { display: flex; align-items: center; gap: 10px; color: var(--cl-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-  .cl-room-meta span { display: inline-flex; align-items: center; gap: 4px; }
-  .cl-room-meta .game-icon { width: 13px; height: 13px; }
-  .cl-room-meta .is-coin { color: var(--cl-gold); }
 }
 
-.cl-today .cl-row { padding: 13px 18px; }
-.cl-today .cl-row-main > b { white-space: normal; }
-.cl-today .cl-bar { margin-top: 7px; }
-.cl-today .feature-notice-badge { position: static; }
 .feature-notice-badge {
   min-width: 18px;
   height: 18px;
@@ -775,15 +738,6 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
 @media (max-width: 900px) { .cl-chat-stream { height: 320px; } }
 
 /* Обучение */
-.cl-tutorial-step { display: grid; justify-items: center; gap: 10px; padding: 8px 0 6px; text-align: center; }
-.cl-tutorial-step[hidden] { display: none; }
-.cl-tutorial-visual { width: 72px; height: 72px; display: grid; place-items: center; border-radius: 22px; background: var(--cl-gold-soft); color: var(--cl-gold); }
-.cl-tutorial-visual .game-icon { width: 34px; height: 34px; }
-.cl-tutorial-step h3 { font-size: 19px; font-weight: 650; }
-.cl-tutorial-step p { color: var(--cl-muted); max-width: 40ch; }
-.cl-steps { display: flex; justify-content: center; gap: 6px; margin: 18px 0; }
-.cl-steps i { width: 22px; height: 4px; border-radius: 4px; background: var(--cl-line-2); }
-.cl-steps i.is-active { background: var(--cl-gold); }
 .cl-modal-actions { display: flex; gap: 8px; }
 .cl-modal-actions .cl-btn { flex: 1; }
 
@@ -1096,14 +1050,7 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
 }
 
 /* Ник создателя стола рисуется в <i> — без курсива */
-.cl-room-name i { font-style: normal; }
-@container rooms (max-width: 660px) {
-  .cl-rooms-tools { flex-direction: column; align-items: stretch; }
-  .cl-rooms-tools .cl-tabs { display: flex; }
-  .cl-rooms-tools .cl-tabs button { flex: 1; }
 }
-@container rooms (max-width: 460px) { .cl-room-name small { display: none; } }
-.cl-rooms-card { container: rooms / inline-size; }
 
 /* Подсветка строк (текущая лига, готовое задание) не вылезает за скруглённые углы */
 .cl-card:not(.cl-notify) { overflow: hidden; }
@@ -1127,9 +1074,6 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
 
 /* Атрибут hidden сильнее любых display у компонентов */
 .page-club [hidden] { display: none !important; }
-@container rooms (max-width: 660px) {
-  .cl-room-meta { flex-wrap: wrap; row-gap: 2px; }
-  .cl-room-meta span { white-space: nowrap; }
 }
 
 /* --- UX pass: keyboard focus, busy buttons, scrollable tab hint --- */
@@ -1148,17 +1092,6 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
    На телефоне показываем только то, что нужно для действия: без описательных
    подзаголовков, без декоративных иконок в строках, длинные списки — лентами
    с горизонтальной прокруткой, справка — под раскрытием. */
-.cl-room-tags { display: none; }
-@container rooms (max-width: 660px) {
-  .cl-room { grid-template-columns: minmax(0, 1fr) auto; }
-  .cl-room-mark { display: none; }
-  .cl-room-name { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; row-gap: 3px; }
-  .cl-room-name > b { grid-column: 1; }
-  .cl-room-name > small { display: none; }
-  .cl-room-tags { grid-column: 2; display: flex; align-items: center; gap: 5px; min-width: 0; }
-  .cl-room-tags:empty { display: none; }
-  .cl-room-meta { grid-column: 1 / -1; flex-wrap: nowrap; gap: 12px; }
-  .cl-room-meta span { white-space: nowrap; }
 }
 @media (max-width: 640px) {
   .cl-head-desc { display: none; }
@@ -1169,14 +1102,8 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
   .cl-active-room { padding: 12px 14px; gap: 12px; }
   .cl-active-room > .cl-row-icon { display: none; }
   .cl-active-room .cl-row-main b { font-size: 14.5px; }
-  .cl-rooms-tools { gap: 10px; }
   .cl-chat .cl-card-head .cl-online { display: none; }
   .cl-chat-stream { height: 240px; padding: 10px 16px; gap: 10px; }
-}
-@media (max-width: 380px) {
-  .cl-room { padding: 11px 14px; gap: 10px; }
-  .cl-room-meta { gap: 9px; font-size: 12.5px; }
-  .cl-room .cl-btn.is-sm { padding: 0 12px; }
 }
 
 /* Меню «⋯» для второстепенных действий */
@@ -1685,10 +1612,6 @@ body.page-club {
 }
 
 /* Лобби: столы */
-.cl-room-mark { background: color-mix(in srgb, #34d399 14%, var(--cl-s2)); color: #34d399; }
-.cl-room.is-card-room .cl-room-mark { background: color-mix(in srgb, #c084fc 16%, var(--cl-s2)); color: #d8b4fe; }
-.cl-room.is-active .cl-room-mark { background: var(--cl-gold-soft); color: var(--cl-gold); }
-.cl-room-bot { background: rgba(167, 139, 250, .14); color: #c4b5fd; }
 
 /* Рейтинг: призовые места с цветом медали */
 .cl-podium a { position: relative; overflow: hidden; }
@@ -1794,4 +1717,65 @@ body.page-club {
 @media (max-width: 640px) {
   .cl-profile { align-items: start; }
   .cl-profile-meta { gap: 4px 12px; }
+}
+
+/* ═══════════════ Меню: группы, «Играть» в центре, светящиеся кнопки ═══════════════ */
+
+.cl-nav-cap { margin: 14px 12px 5px; font-size: 12px; font-weight: 600; color: var(--cl-faint); }
+.cl-nav-cap:first-child { margin-top: 2px; }
+.cl-nav a { transition: background .25s ease, color .25s ease; }
+.cl-nav a .game-icon { transition: color .25s ease, transform .4s cubic-bezier(.23, 1, .32, 1); }
+@media (hover: hover) { .cl-nav a:hover .game-icon { transform: scale(1.12); } }
+.nav-guide { --nav-c: #ffd66e; }
+
+.cl-tabbar { align-items: end; }
+.cl-tabbar .is-play { gap: 4px; padding-top: 0; color: var(--cl-text); }
+.cl-tabbar .is-play .game-icon {
+  box-sizing: border-box;
+  width: 54px;
+  height: 54px;
+  margin-top: -22px;
+  padding: 14px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffe6a3, #dfa940);
+  box-shadow: 0 0 0 5px #090e0d, 0 6px 26px rgba(230, 190, 104, .5);
+  color: #221604 !important;
+  stroke-width: 2.2;
+  filter: none !important;
+  transition: transform .35s cubic-bezier(.23, 1, .32, 1);
+}
+.cl-tabbar .is-play:active .game-icon { transform: scale(.93); }
+.cl-tabbar a.is-play[class*="nav-"].is-active::before { content: none; }
+.cl-tabbar a.is-play[class*="nav-"].is-active { color: #ffe6a3; }
+.cl-more-grid { grid-template-columns: repeat(4, 1fr); }
+.cl-more-grid a { padding: 13px 2px 11px; font-size: 12.5px; }
+.cl-more-grid a:last-child:nth-child(3n+1) { grid-column: auto; grid-auto-flow: row; gap: 6px; }
+.cl-more-grid a:last-child:nth-child(4n+1) { grid-column: 1 / -1; grid-auto-flow: column; justify-content: center; align-items: center; gap: 10px; }
+@media (max-width: 350px) { .cl-more-grid a { font-size: 11.5px; } }
+
+.cl-btn { transition: background .2s ease, border-color .2s ease, transform .25s cubic-bezier(.23, 1, .32, 1), filter .2s ease; }
+.cl-btn:active:not(:disabled) { transform: scale(.97); }
+.cl-btn.is-lg { height: 54px; padding: 0 22px; border-radius: 16px; font-size: 16.5px; }
+.cl-btn.is-lg .game-icon { width: 20px; height: 20px; }
+.cl-btn.is-cards { border-color: rgba(192, 132, 252, .45); background: linear-gradient(180deg, rgba(192, 132, 252, .22), rgba(192, 132, 252, .1)); color: #f0e4ff; }
+.cl-btn.is-cards:hover { border-color: rgba(192, 132, 252, .8); background: linear-gradient(180deg, rgba(192, 132, 252, .3), rgba(192, 132, 252, .16)); }
+.cl-btn.is-cards .game-icon { color: #d8b4fe; }
+/* Главное действие экрана: ровный свет вокруг кнопки медленно «дышит» */
+.cl-btn.is-glow { position: relative; }
+.cl-btn.is-glow::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 4px 30px color-mix(in srgb, var(--cl-gold) 62%, transparent); pointer-events: none; animation: clBreath 3.8s ease-in-out infinite alternate; }
+.cl-btn.is-glow:disabled::before, .cl-btn.is-glow.is-busy::before { content: none; }
+@keyframes clBreath { from { opacity: .35; } to { opacity: 1; } }
+@media (hover: hover) { .cl-btn.is-primary:not(:disabled):hover { transform: translateY(-2px); } }
+
+/* Переход между разделами: содержимое мягко сменяется, меню стоит на месте */
+@view-transition { navigation: auto; }
+::view-transition-group(root) { animation-duration: .22s; }
+.cl-side { view-transition-name: cl-side; }
+.cl-top { view-transition-name: cl-top; }
+.cl-tabbar { view-transition-name: cl-tabbar; }
+
+.motion-calm .cl-btn.is-glow::before { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .cl-btn.is-glow::before { animation: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

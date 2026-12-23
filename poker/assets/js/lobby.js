@@ -6,11 +6,11 @@
   const roomList = document.getElementById('roomList');
   const onlineCount = document.getElementById('onlineCount');
   const modal = document.getElementById('createModal');
-  const tutorialModal = document.getElementById('tutorialModal');
   const iconSvg = name => `<svg class="game-icon" aria-hidden="true"><use href="${base}/assets/icons.svg#icon-${name}"></use></svg>`;
   let roomsSignature = '';
   let chatSignature = '';
   let roomFilter = 'all';
+  let mode = 'people';
   let latestRooms = [];
   let latestActiveRoomId = null;
 
@@ -24,7 +24,8 @@
     return data;
   }
 
-  const cardTag = room => `<span class="card-table-tag hc-${room.card_rarity || 'common'}" title="Игра на карту героя">${iconSvg('cards')}${room.card_rarity_name ? room.card_rarity_name.toLowerCase() : 'на карту'}</span>`;
+  const go = roomId => { location.href = base + '/game.php?room=' + roomId; };
+  const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many; };
 
   async function loadRooms() {
     try {
@@ -36,191 +37,203 @@
       const signature = JSON.stringify([data.rooms, data.active_room_id]);
       if (signature === roomsSignature) return;
       roomsSignature = signature;
-      latestRooms = Array.isArray(data.rooms) ? data.rooms : [];
+      // Столы ИИ живут во вкладке «С ИИ»: там соперник садится сразу
+      latestRooms = (Array.isArray(data.rooms) ? data.rooms : []).filter(room => !room.creator_is_bot);
       latestActiveRoomId = data.active_room_id;
-      renderRooms(latestRooms, latestActiveRoomId);
+      renderRooms();
     } catch (error) {
-      roomList.innerHTML = '<div class="cl-empty"><b>Не удалось загрузить столы</b><small>Проверьте связь — список обновится сам.</small></div>';
+      if (!roomsSignature) roomList.innerHTML = '<div class="lb-empty"><b>Не удалось загрузить столы</b><small>Проверьте связь, список обновится сам.</small></div>';
     }
   }
 
-  function renderRooms(rooms, activeRoomId) {
-    const filtered = rooms.filter(room => roomFilter === 'all' || (roomFilter === 'cards' ? room.card_stakes : Number(room.total_rounds) === Number(roomFilter)));
+  function renderRooms() {
+    const rooms = latestRooms;
+    const count = document.querySelector('[data-people-count]');
+    if (count) { count.textContent = rooms.length ? `${rooms.length} ${plural(rooms.length, 'стол ждёт', 'стола ждут', 'столов ждут')}` : 'Откройте стол первым'; count.classList.toggle('is-live', rooms.length > 0); }
+    const filters = document.querySelector('[data-room-filters]');
+    const mixed = rooms.some(room => room.card_stakes) && rooms.some(room => !room.card_stakes);
+    if (filters) filters.hidden = !mixed;
+    if (!mixed) roomFilter = 'all';
+    document.querySelectorAll('[data-room-filter]').forEach(item => item.classList.toggle('is-active', item.dataset.roomFilter === roomFilter));
+    const filtered = rooms.filter(room => roomFilter === 'all' || (roomFilter === 'cards') === Boolean(room.card_stakes));
     roomList.innerHTML = '';
     if (!filtered.length) {
-      roomList.innerHTML = `<div class="cl-empty">${iconSvg('dice')}<b>${rooms.length ? 'В этом формате столов нет' : 'Открытых столов пока нет'}</b><small>${rooms.length ? 'Выберите другой формат или создайте стол.' : 'Создайте стол — он сразу появится здесь.'}</small></div>`;
+      roomList.innerHTML = `<div class="lb-empty"><b>Сейчас никто не ждёт</b><small>Создайте стол, и он появится у всех игроков.${root.dataset.ai === '1' ? ' А пока можно размяться с ИИ.' : ''}</small>${root.dataset.ai === '1' ? '<button class="cl-btn" type="button" data-to-ai>Сыграть с ИИ</button>' : ''}</div>`;
       return;
     }
     const fragment = document.createDocumentFragment();
-    filtered.forEach(room => {
-      const card = document.createElement('article');
-      const full = room.player_count >= room.max_players;
-      const active = Number(activeRoomId) === Number(room.id);
-      const fee = Number(room.entry_fee).toLocaleString('ru-RU');
-      card.className = `cl-room${active ? ' is-active' : ''}${full && !active ? ' is-full' : ''}${room.card_stakes ? ' is-card-room' : ''}`;
-      card.dataset.rounds = String(room.total_rounds);
-      card.innerHTML = `
-        <span class="cl-room-mark">${iconSvg('dice')}</span>
-        <div class="cl-room-name">
-          <b></b>
-          <small>${room.card_stakes ? cardTag(room) : ''}${room.creator_is_bot ? '<span class="cl-room-bot">бот</span>' : ''}<i></i></small>
-          <span class="cl-room-tags">${room.card_stakes ? cardTag(room) : ''}${room.creator_is_bot ? '<span class="cl-room-bot">бот</span>' : ''}</span>
-          <span class="cl-room-meta"><span>${iconSvg('friends')}${room.player_count}/${room.max_players}</span><span>${room.total_rounds} раундов</span><span class="is-coin">${iconSvg('coins')}${fee}</span></span>
-        </div>
-        <span class="cl-room-cell" title="Игроки">${iconSvg('friends')}<b>${room.player_count}/${room.max_players}</b></span>
-        <span class="cl-room-cell"><b>${room.total_rounds}</b>раундов</span>
-        <span class="cl-room-cell" title="Ставка"><span class="is-coin">${iconSvg('coins')}</span><b>${fee}</b></span>
-        <button class="cl-btn is-sm ${active || full ? '' : 'is-primary'}" type="button" ${full && !active ? 'disabled' : ''}></button>`;
-      card.querySelector('.cl-room-name b').textContent = room.name;
-      const creatorName = card.querySelector('.cl-room-name i');
-      creatorName.textContent = room.creator_name;
-      applyNicknameStyle(creatorName, room.creator_style || {primary:room.creator_color});
-      const button = card.querySelector('button');
-      button.textContent = active ? 'Открыть' : (full ? 'Мест нет' : 'Играть');
-      button.addEventListener('click', async () => {
-        if (active) { location.href = base + '/game.php?room=' + room.id; return; }
-        const payload = {room_id: room.id};
-        let stakeCard = null;
-        if (room.card_stakes) {
-          const choice = await window.PokerCards?.pick({
-            title: 'Стол на карту',
-            text: `Соперник поставил ${String(room.card_rarity_name || 'карту').toLowerCase()} карту. Выберите свою: проигравший отдаёт карту победителю.`,
-            ok: 'Поставить и сесть',
-          });
-          if (!choice) return;
-          payload.card_id = choice.card_id;
-          payload.card_combo = choice.card_combo;
-          stakeCard = choice.card;
-        }
-        button.disabled = true;
-        try {
-          await api('/api/room_join.php', {method:'POST', body:JSON.stringify(payload)});
-          if (stakeCard) await window.PokerCards?.stake?.(stakeCard);
-          location.href = base + '/game.php?room=' + room.id;
-        } catch (error) { window.PokerUI.toast(error.message, 'error'); button.disabled = false; loadRooms(); }
-      });
-      fragment.appendChild(card);
-    });
+    filtered.forEach((room, index) => fragment.appendChild(roomRow(room, index)));
     roomList.appendChild(fragment);
   }
 
-  document.querySelectorAll('[data-room-filter]').forEach(button => {
-    button.addEventListener('click', () => {
-      roomFilter = button.dataset.roomFilter || 'all';
-      document.querySelectorAll('[data-room-filter]').forEach(item => item.classList.toggle('is-active', item === button));
-      renderRooms(latestRooms, latestActiveRoomId);
+  function roomRow(room, index) {
+    const row = document.createElement('article');
+    const full = room.player_count >= room.max_players;
+    const active = Number(latestActiveRoomId) === Number(room.id);
+    const fee = Number(room.entry_fee);
+    row.className = `lb-room${active ? ' is-active' : ''}${full && !active ? ' is-full' : ''}${room.card_stakes ? ' is-cards' : ''}`;
+    row.style.setProperty('--i', String(Math.min(index, 8)));
+    // Метки — в своей строке: на телефоне они не доходят до кнопки
+    row.innerHTML = `
+      <span class="lb-room-mark" aria-hidden="true">${room.card_stakes ? `<span class="dk-fan" style="--n:${Math.min(3, room.card_count || 1)}">${Array.from({length: Math.min(3, room.card_count || 1)}, (_, i) => `<span class="dk-mini is-back" style="--d:${i - (Math.min(3, room.card_count || 1) - 1) / 2};z-index:${i + 1}"></span>`).join('')}</span>` : iconSvg('dice')}</span>
+      <div class="lb-room-main"><b></b><small></small>
+        <span class="lb-room-tags">${room.card_stakes ? `<i class="is-cards">Бой на карты · ${Number(room.card_count) || 1}</i>` : ''}<i class="is-coin">${iconSvg('coins')}${fee ? fee.toLocaleString('ru-RU') : 'без ставки'}</i>${room.card_stakes ? '' : `<i>${Number(room.total_rounds)} раундов</i>`}${Number(room.max_players) > 2 ? `<i>${iconSvg('friends')}${Number(room.player_count)}/${Number(room.max_players)}</i>` : ''}</span></div>
+      <button class="cl-btn ${active || full ? '' : 'is-primary'}" type="button" ${full && !active ? 'disabled' : ''}>${active ? 'Открыть' : full ? 'Мест нет' : 'Сесть'}</button>`;
+    row.querySelector('b').textContent = room.name;
+    const creator = row.querySelector('small');
+    const name = document.createElement('span');
+    name.textContent = room.creator_name;
+    applyNicknameStyle(name, room.creator_style || {primary: room.creator_color});
+    creator.append(name);
+    const button = row.querySelector('button');
+    button.setAttribute('aria-label', `${button.textContent}: ${room.name}`);
+    button.addEventListener('click', () => (active ? go(room.id) : joinRoom(room, button)));
+    return row;
+  }
+
+  async function joinRoom(room, button) {
+    const payload = {room_id: room.id};
+    let choice = null;
+    if (room.card_stakes) {
+      choice = await window.PokerCards?.pick({
+        text: `У соперника в бою ${Number(room.card_count) || 1} ${window.PokerCards.cardsWord(Number(room.card_count) || 1)}. Соберите свою колоду.`,
+        ok: 'В бой',
+      });
+      if (!choice) return;
+      payload.deck = choice.deck;
+    }
+    button.classList.add('is-busy');
+    try {
+      await api('/api/room_join.php', {method:'POST', body:JSON.stringify(payload)});
+      if (choice) await window.PokerCards?.stake?.(choice.cards, {loss: choice.loss});
+      go(room.id);
+    } catch (error) { window.PokerUI.toast(error.message, 'error'); button.classList.remove('is-busy'); roomsSignature = ''; loadRooms(); }
+  }
+
+  document.querySelectorAll('[data-room-filter]').forEach(button => button.addEventListener('click', () => {
+    roomFilter = button.dataset.roomFilter || 'all';
+    renderRooms();
+  }));
+
+  /* ── С людьми / С ИИ ── */
+  const modeTabs = [...document.querySelectorAll('[data-mode]')];
+  function setMode(next, animate = true) {
+    if (!modeTabs.some(tab => tab.dataset.mode === next)) return;
+    mode = next;
+    modeTabs.forEach(tab => {
+      const on = tab.dataset.mode === mode;
+      tab.classList.toggle('is-active', on);
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+    });
+    document.querySelectorAll('[data-panel]').forEach(panel => {
+      panel.hidden = panel.dataset.panel !== mode;
+      panel.classList.toggle('is-entering', animate && panel.dataset.panel === mode);
+    });
+    try { localStorage.setItem('pokerwars_mode', mode); } catch (_) { /* хранилище закрыто */ }
+  }
+  modeTabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => { if (tab.dataset.mode !== mode) setMode(tab.dataset.mode); });
+    tab.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+      const next = modeTabs[(index + (event.key === 'ArrowRight' ? 1 : modeTabs.length - 1)) % modeTabs.length];
+      setMode(next.dataset.mode);
+      next.focus();
     });
   });
+  roomList.addEventListener('click', event => { if (event.target.closest('[data-to-ai]')) { setMode('ai'); document.getElementById('modeAi')?.focus({preventScroll: true}); } });
+  const asked = new URLSearchParams(location.search).get('mode');
+  let saved = asked;
+  try { saved = asked || localStorage.getItem('pokerwars_mode'); } catch (_) { /* хранилище закрыто */ }
+  if (saved === 'ai') setMode('ai', false); else if (modeTabs.length) setMode('people', false);
 
-  function openCreateModal() {
+  const aiForm = document.getElementById('aiForm');
+  const aiNote = () => {
+    const note = aiForm?.querySelector('[data-ai-note]');
+    if (!note) return;
+    const fee = Number(aiForm.elements.entry_fee.value);
+    note.textContent = fee ? `Победите — заберёте банк ${(fee * 2).toLocaleString('ru-RU')} монет. Карты героев в игре с ИИ не участвуют.` : 'Монеты и карты не рискуют: спокойная тренировка.';
+  };
+  aiForm?.addEventListener('change', aiNote);
+  aiNote();
+  aiForm?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = aiForm.querySelector('[type="submit"]');
+    button.classList.add('is-busy');
+    try {
+      const data = await api('/api/ai_table.php', {method:'POST', body:JSON.stringify({total_rounds: Number(aiForm.elements.total_rounds.value), entry_fee: Number(aiForm.elements.entry_fee.value)})});
+      go(data.room_id);
+    } catch (error) { window.PokerUI.toast(error.message, 'error'); button.classList.remove('is-busy'); }
+  });
+
+  /* ── Новый стол ── */
+  const createForm = document.getElementById('createRoomForm');
+  const kind = () => createForm?.elements.kind?.value || 'coins';
+  function syncCreate() {
+    if (!createForm) return;
+    const cards = kind() === 'cards';
+    createForm.querySelectorAll('[data-coins-only]').forEach(el => { el.hidden = cards; });
+    createForm.querySelectorAll('[data-cards-only]').forEach(el => { el.hidden = !cards; });
+    createForm.querySelector('[data-create-submit]').textContent = cards ? 'Собрать колоду' : 'Создать стол';
+    createForm.classList.toggle('is-cards', cards);
+  }
+  let createOpener = null;
+  function openCreateModal(event) {
     if (!modal) return;
+    createOpener = event?.currentTarget || null;
+    const wanted = createOpener?.dataset.openCreate;
+    if (wanted && createForm.elements.kind) createForm.elements.kind.value = wanted;
+    syncCreate();
     modal.hidden = false;
     document.body.classList.add('cl-lock');
-    // На телефоне фокус в поле сразу открыл бы клавиатуру поверх формы.
-    if (matchMedia('(pointer: fine)').matches) window.setTimeout(() => modal.querySelector('input[name="name"]')?.focus(), 40);
+    modal.querySelector('.cl-modal-close')?.focus({preventScroll: true});
   }
-
   function closeCreateModal() {
-    if (!modal) return;
+    if (!modal || modal.hidden) return;
     modal.hidden = true;
     document.body.classList.remove('cl-lock');
+    createOpener?.focus?.({preventScroll: true});
   }
-
-  document.querySelectorAll('[data-open-create]').forEach(button => {
-    button.addEventListener('click', openCreateModal);
-  });
-  document.querySelectorAll('[data-close-create]').forEach(button => {
-    button.addEventListener('click', closeCreateModal);
-  });
+  document.querySelectorAll('[data-open-create]').forEach(button => button.addEventListener('click', openCreateModal));
+  document.querySelectorAll('[data-close-create]').forEach(button => button.addEventListener('click', closeCreateModal));
   modal?.addEventListener('click', event => { if (event.target === modal) closeCreateModal(); });
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
-    if (tutorialModal && !tutorialModal.hidden) { closeTutorial(); return; }
-    if (modal && !modal.hidden) closeCreateModal();
+    if (event.key === 'Escape' && modal && !modal.hidden && !document.querySelector('.dkb')) closeCreateModal();
   });
-
-  let tutorialStep = 0;
-  const tutorialSteps = tutorialModal ? Array.from(tutorialModal.querySelectorAll('[data-tutorial-step]')) : [];
-  const tutorialDots = tutorialModal ? Array.from(tutorialModal.querySelectorAll('.cl-steps i')) : [];
-  const tutorialBack = tutorialModal?.querySelector('[data-tutorial-back]');
-  const tutorialNext = tutorialModal?.querySelector('[data-tutorial-next]');
-
-  function renderTutorialStep() {
-    tutorialSteps.forEach((step, index) => {
-      const active = index === tutorialStep;
-      step.hidden = !active;
-      step.classList.toggle('is-active', active);
-    });
-    tutorialDots.forEach((dot, index) => dot.classList.toggle('is-active', index <= tutorialStep));
-    if (tutorialBack) tutorialBack.hidden = tutorialStep === 0;
-    if (tutorialNext) tutorialNext.textContent = tutorialStep === tutorialSteps.length - 1 ? 'Начать играть' : 'Далее';
-  }
-
-  async function closeTutorial() {
-    if (!tutorialModal) return;
-    tutorialModal.hidden = true;
-    if (!modal || modal.hidden) document.body.classList.remove('cl-lock');
-    try {
-      await api('/api/tutorial_complete.php', {method:'POST', body:JSON.stringify({})});
-    } catch (_) {}
-  }
-
-  if (tutorialModal) {
-    document.body.classList.add('cl-lock');
-    renderTutorialStep();
-    tutorialNext?.addEventListener('click', () => {
-      if (tutorialStep >= tutorialSteps.length - 1) {
-        closeTutorial();
-        return;
-      }
-      tutorialStep += 1;
-      renderTutorialStep();
-    });
-    tutorialBack?.addEventListener('click', () => {
-      tutorialStep = Math.max(0, tutorialStep - 1);
-      renderTutorialStep();
-    });
-    tutorialModal.querySelectorAll('[data-tutorial-skip]').forEach(button => button.addEventListener('click', closeTutorial));
-    tutorialModal.addEventListener('click', event => {
-      if (event.target === tutorialModal) closeTutorial();
-    });
-  }
-
-  // «На карту» — только один на один и 12 раундов: эти поля фиксируются.
-  const cardToggle = document.querySelector('[data-card-stake-toggle]');
-  cardToggle?.addEventListener('change', () => {
-    const form = cardToggle.form;
-    const players = form.elements.max_players;
-    const rounds = form.elements.total_rounds;
-    if (cardToggle.checked) { players.value = '2'; rounds.value = '12'; }
-    [players, rounds].forEach(field => field.closest('.cl-field')?.classList.toggle('is-card-locked', cardToggle.checked));
-    const submit = form.querySelector('[data-create-submit]');
-    if (submit) submit.textContent = cardToggle.checked ? 'Выбрать карту и создать стол' : 'Создать и сесть за стол';
+  createForm?.addEventListener('change', event => {
+    if (event.target.name === 'kind') syncCreate();
+    if (event.target.name === 'fee_preset') createForm.elements.entry_fee.value = event.target.value;
   });
-
-  document.getElementById('createRoomForm')?.addEventListener('submit', async event => {
+  createForm?.elements.entry_fee?.addEventListener('input', event => {
+    createForm.querySelectorAll('[name="fee_preset"]').forEach(radio => { radio.checked = radio.value === event.target.value; });
+  });
+  createForm?.addEventListener('submit', async event => {
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
-    values.max_players = Number(values.max_players);
-    values.entry_fee = Number(values.entry_fee);
-    values.total_rounds = Number(values.total_rounds);
-    let stakeCard = null;
-    if (values.card_stake) {
-      const choice = await window.PokerCards?.pick({ok: 'Поставить и создать стол'});
+    const cards = kind() === 'cards';
+    const values = {
+      name: createForm.elements.name.value.trim(),
+      entry_fee: Number(createForm.elements.entry_fee.value),
+      max_players: cards ? 2 : Number(createForm.elements.max_players.value),
+      total_rounds: cards ? 12 : Number(createForm.elements.total_rounds.value),
+    };
+    if (values.entry_fee > Number(root.dataset.coins)) { window.PokerUI.toast('Недостаточно монет для такой ставки.', 'error'); return; }
+    let choice = null;
+    if (cards) {
+      choice = await window.PokerCards?.pick({ok: 'Открыть стол'});
       if (!choice) return;
       values.card_stake = true;
-      values.card_id = choice.card_id;
-      values.card_combo = choice.card_combo;
-      stakeCard = choice.card;
-      values.max_players = 2;
-      values.total_rounds = 12;
+      values.deck = choice.deck;
     }
+    const submit = createForm.querySelector('[data-create-submit]');
+    submit.classList.add('is-busy');
     try {
-      const data = await api('/api/room_create.php', {method:'POST',body:JSON.stringify(values)});
-      if (stakeCard) await window.PokerCards?.stake?.(stakeCard);
-      location.href = base + '/game.php?room=' + data.room_id;
-    } catch (error) { window.PokerUI.toast(error.message, 'error'); }
+      const data = await api('/api/room_create.php', {method:'POST', body:JSON.stringify(values)});
+      if (choice) await window.PokerCards?.stake?.(choice.cards, {loss: choice.loss});
+      go(data.room_id);
+    } catch (error) { window.PokerUI.toast(error.message, 'error'); submit.classList.remove('is-busy'); }
   });
+
+  document.querySelectorAll('[data-open-guide]').forEach(button => button.addEventListener('click', () => window.PokerGuide?.open({first: false})));
 
   async function loadChat() {
     if (!document.getElementById('chatMessages')) return;

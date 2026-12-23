@@ -6,10 +6,12 @@ declare(strict_types=1);
  *
  * Коллекция из 52 карт: 12 фракций (по одной на каждую комбинацию игры) и
  * 2 легендарные. Карта у игрока хранится максимум в одном экземпляре. Перед
- * партией на 12 раундов один на один игрок может поставить карту: она даёт
- * «удачу героя» — один раз за школу и один раз за покерную часть бросок
- * делается дважды и остаётся лучший вариант. Проигравший отдаёт карту
- * победителю; если такая у победителя уже есть, карта сгорает.
+ * партией на 12 раундов один на один игрок собирает боевую колоду — от одной до
+ * пяти карт. Каждая усиливает свою комбинацию, карты одной комбинации складывают
+ * шанс. «Удача героя» работает один раз за школу и один раз за покерную часть:
+ * бросок делается дважды и остаётся лучший вариант. Проигравший отдаёт победителю
+ * две карты из колоды, остальные возвращаются; если такая карта у победителя уже
+ * есть, она сгорает.
  *
  * Справочник живёт здесь и при обновлении игры записывается в таблицу
  * hero_cards (по коду карты), чтобы у ставок и коллекций были внешние ключи.
@@ -31,6 +33,11 @@ function hero_balance_defaults(): array
         'hero_weight_common' => 60, 'hero_weight_rare' => 28, 'hero_weight_epic' => 10, 'hero_weight_legendary' => 2,
         'hero_base_common' => 10, 'hero_base_rare' => 16, 'hero_base_epic' => 24, 'hero_base_legendary' => 20,
         'hero_support_common' => 3, 'hero_support_rare' => 5, 'hero_support_epic' => 7,
+        // Боевая колода: сколько карт можно взять, сколько отдаёт проигравший,
+        // сколько раз за этап работает удача и сколько добавляет вторая и следующие
+        // карты той же комбинации, если они тоже в колоде.
+        'hero_deck_max' => 5, 'hero_loss_cards' => 2, 'hero_luck_uses' => 1,
+        'hero_deck_common' => 6, 'hero_deck_rare' => 9, 'hero_deck_epic' => 12, 'hero_deck_legendary' => 12,
     ];
 }
 
@@ -38,7 +45,9 @@ function hero_balance_defaults(): array
 function hero_balance_limits(): array
 {
     $limits = ['hero_cards_enabled' => [0, 1], 'hero_pack_size' => [3, 10], 'hero_pack_interval_days' => [1, 60], 'hero_pack_pity' => [0, 20], 'hero_luck_cap' => [5, 90], 'hero_legend_bonus' => [0, 20]];
+    $limits += ['hero_deck_max' => [1, 5], 'hero_loss_cards' => [1, 5], 'hero_luck_uses' => [1, 3]];
     foreach (['common', 'rare', 'epic', 'legendary'] as $r) {
+        $limits['hero_deck_' . $r] = [0, 60];
         $limits['hero_weight_' . $r] = [0, 1000];
         $limits['hero_base_' . $r] = [0, 90];
         if ($r !== 'legendary') $limits['hero_support_' . $r] = [0, 40];
@@ -57,6 +66,9 @@ function hero_cards_enabled(): bool { return hero_setting('hero_cards_enabled') 
 function hero_pack_size(): int { return hero_setting('hero_pack_size'); }
 function hero_pack_interval_days(): int { return hero_setting('hero_pack_interval_days'); }
 function hero_luck_cap(): int { return hero_setting('hero_luck_cap'); }
+function hero_deck_max(): int { return hero_setting('hero_deck_max'); }
+function hero_loss_cards(): int { return min(hero_setting('hero_loss_cards'), hero_deck_max()); }
+function hero_luck_uses(): int { return hero_setting('hero_luck_uses'); }
 
 function hero_rarity_meta(): array
 {
@@ -71,6 +83,7 @@ function hero_rarity_meta(): array
             'name' => $name,
             'base' => hero_setting('hero_base_' . $key),
             'support' => $key === 'legendary' ? 0 : hero_setting('hero_support_' . $key),
+            'deck' => hero_setting('hero_deck_' . $key),
             'weight' => hero_setting('hero_weight_' . $key),
         ];
     }
@@ -295,6 +308,61 @@ function hero_card_delete_art(string $code): bool
     return hero_card_art_path($code) === '';
 }
 
+/** Маленькая карта для меню и вееров: то же, что PokerCards.mini() в браузере. */
+function hero_mini_html(array $public, string $style = ''): string
+{
+    $art = $public['art'] ? '<img src="' . e((string)$public['art']) . '" alt="" loading="lazy">' : '<i aria-hidden="true">' . e((string)$public['icon']) . '</i>';
+    return '<span class="dk-mini hc-' . e((string)$public['rarity']) . '" style="--hc-a:' . e((string)$public['colors'][0]) . ';--hc-b:' . e((string)$public['colors'][1]) . ($style !== '' ? ';' . e($style) : '') . '"><span class="dk-mini-art">' . $art . '</span></span>';
+}
+
+/** Карты для обучения: три на одну комбинацию, две на другие и легендарная. */
+function hero_guide_cards(PDO $pdo): array
+{
+    $meta = hero_rarity_meta();
+    $groups = [];
+    $legend = null;
+    foreach (hero_cards_all($pdo) as $card) {
+        if ((string)$card['rarity'] === 'legendary') { $legend ??= $card; continue; }
+        $groups[(string)$card['combo_key']][] = $card;
+    }
+    $main = $groups['poker'] ?? (reset($groups) ?: []);
+    $rank = ['common' => 0, 'rare' => 1, 'epic' => 2];
+    usort($main, static fn($a, $b) => ($rank[$b['rarity']] ?? 0) <=> ($rank[$a['rarity']] ?? 0));
+    $list = array_slice($main, 0, 3);
+    foreach ($groups as $combo => $cards) {
+        if ($main && $combo === (string)$main[0]['combo_key']) continue;
+        if (count($list) >= 5) break;
+        usort($cards, static fn($a, $b) => ($rank[$b['rarity']] ?? 0) <=> ($rank[$a['rarity']] ?? 0));
+        $list[] = $cards[0];
+    }
+    if ($legend) $list[] = $legend;
+    return array_map(static function (array $card) use ($meta): array {
+        $public = hero_card_public($card);
+        return $public + ['base' => (int)$meta[$public['rarity']]['base'], 'deck_points' => (int)$meta[$public['rarity']]['deck']];
+    }, $list);
+}
+
+/** Три карты для витрины: лучшие у игрока, а если их мало — самые яркие из каталога. */
+function hero_showcase(PDO $pdo, int $userId, int $count = 3): array
+{
+    $cards = hero_cards_all($pdo);
+    $rank = ['common' => 0, 'rare' => 1, 'epic' => 2, 'legendary' => 3];
+    $sort = static function (array $list) use ($rank): array {
+        usort($list, static fn($a, $b) => [$rank[$b['rarity']] ?? 0, (int)$a['id']] <=> [$rank[$a['rarity']] ?? 0, (int)$b['id']]);
+        return $list;
+    };
+    $own = $sort(array_values(array_intersect_key($cards, hero_user_cards($pdo, $userId))));
+    $list = array_slice($own, 0, $count);
+    if (count($list) < $count) {
+        $used = array_column($list, 'id');
+        foreach ($sort(array_values($cards)) as $card) {
+            if (count($list) >= $count) break;
+            if (!in_array($card['id'], $used, false)) $list[] = $card;
+        }
+    }
+    return array_map('hero_card_public', $list);
+}
+
 /** Карта в виде, который отдаётся в браузер. */
 function hero_card_public(array $card): array
 {
@@ -402,6 +470,108 @@ function hero_luck_breakdown(PDO $pdo, int $userId, int $cardId, ?string $comboK
         'legend_bonus' => $legendBonus,
         'combo' => $combo,
         'capped' => ($base + $supportSum + $legendBonus) > $cap,
+    ];
+}
+
+/** Фракция, чьи карты усиливают эту комбинацию. */
+function hero_combo_faction(string $combo): ?string
+{
+    foreach (hero_factions() as $key => $info) if ($info['combo'] === $combo) return $key;
+    return null;
+}
+
+/**
+ * Удача боевой колоды по каждой её комбинации.
+ *
+ * $deck — [card_id => комбинация]. Для комбинации:
+ *   база сильнейшей карты + вклад остальных карт колоды с той же комбинацией
+ *   + до трёх лучших карт этой фракции, оставшихся в коллекции
+ *   + бонус за каждую легендарную, которая в колоду не вошла,
+ * но не больше потолка. Колода из одной карты даёт ровно ту же удачу, что и
+ * одиночная ставка. То же самое считает подборщик колоды (cards.js, deckChances).
+ */
+function hero_deck_chances(PDO $pdo, int $userId, array $deck, ?array $owned = null): array
+{
+    $cards = hero_cards_all($pdo);
+    $owned ??= hero_user_cards($pdo, $userId);
+    $meta = hero_rarity_meta();
+    $cap = hero_luck_cap();
+    $legendBonus = 0;
+    foreach ($owned as $ownedId => $_row) {
+        if (!isset($deck[$ownedId]) && (string)($cards[$ownedId]['rarity'] ?? '') === 'legendary') $legendBonus += hero_setting('hero_legend_bonus');
+    }
+    $byCombo = [];
+    foreach ($deck as $cardId => $combo) {
+        if (isset($cards[$cardId])) $byCombo[(string)$combo][] = (int)$cardId;
+    }
+    $result = [];
+    foreach ($byCombo as $combo => $ids) {
+        $gain = static fn(int $id): int => $meta[(string)$cards[$id]['rarity']]['base'] - $meta[(string)$cards[$id]['rarity']]['deck'];
+        // Главной считается карта, у которой база больше всего превышает вклад «второй»:
+        // так сумма получается наибольшей при любых настройках.
+        usort($ids, static fn($a, $b) => [$gain($b), $a] <=> [$gain($a), $b]);
+        $base = (int)$meta[(string)$cards[$ids[0]]['rarity']]['base'];
+        $deckSum = 0;
+        foreach (array_slice($ids, 1) as $id) $deckSum += (int)$meta[(string)$cards[$id]['rarity']]['deck'];
+        $faction = hero_combo_faction((string)$combo);
+        $support = [];
+        foreach ($owned as $ownedId => $_row) {
+            if (isset($deck[$ownedId]) || !isset($cards[$ownedId]) || $faction === null || (string)$cards[$ownedId]['faction'] !== $faction) continue;
+            $support[] = (int)$meta[(string)$cards[$ownedId]['rarity']]['support'];
+        }
+        rsort($support);
+        $support = array_slice($support, 0, 3);
+        $sum = $base + $deckSum + array_sum($support) + $legendBonus;
+        $result[(string)$combo] = [
+            'luck' => min($cap, $sum), 'base' => $base, 'deck_sum' => $deckSum, 'cards' => count($ids),
+            'support_sum' => array_sum($support), 'support_count' => count($support), 'legend_bonus' => $legendBonus, 'capped' => $sum > $cap,
+        ];
+    }
+    return $result;
+}
+
+/** Колода из запроса: новый вид {deck: [{id, combo}]} или прежний {card_id, card_combo}. */
+function hero_deck_input(array $data): array
+{
+    $raw = $data['deck'] ?? null;
+    if (is_string($raw)) $raw = json_decode($raw, true);
+    $deck = [];
+    if (is_array($raw)) {
+        foreach (array_slice(array_values($raw), 0, 20) as $item) {
+            if (!is_array($item)) continue;
+            $id = (int)($item['id'] ?? 0);
+            if ($id > 0) $deck[] = ['id' => $id, 'combo' => isset($item['combo']) && is_string($item['combo']) ? $item['combo'] : null];
+        }
+    } elseif ((int)($data['card_id'] ?? 0) > 0) {
+        $deck[] = ['id' => (int)$data['card_id'], 'combo' => isset($data['card_combo']) ? (string)$data['card_combo'] : null];
+    }
+    return $deck;
+}
+
+/** Всё, что нужно подборщику колоды: карты, правила и вклад коллекции. */
+function hero_deck_builder(PDO $pdo, int $userId): array
+{
+    $options = hero_stake_options($pdo, $userId);
+    $cards = hero_cards_all($pdo);
+    $meta = hero_rarity_meta();
+    foreach ($options as &$option) {
+        $option['base'] = (int)$meta[$option['rarity']]['base'];
+        $option['deck_points'] = (int)$meta[$option['rarity']]['deck'];
+    }
+    unset($option);
+    $support = [];
+    $legends = [];
+    foreach (hero_user_cards($pdo, $userId) as $cardId => $_row) {
+        if (!isset($cards[$cardId])) continue;
+        $card = $cards[$cardId];
+        if ((string)$card['rarity'] === 'legendary') { $legends[] = $cardId; continue; }
+        $support[(string)$card['combo_key']][] = ['id' => $cardId, 'points' => (int)$meta[(string)$card['rarity']]['support']];
+    }
+    return [
+        'options' => $options,
+        'support' => (object)$support,
+        'legends' => $legends,
+        'rules' => ['cap' => hero_luck_cap(), 'legend_bonus' => hero_setting('hero_legend_bonus'), 'max' => hero_deck_max(), 'loss' => hero_loss_cards(), 'uses' => hero_luck_uses()],
     ];
 }
 
@@ -709,33 +879,47 @@ function hero_room_allows_cards(array $room): bool
 }
 
 /**
- * Поставить карту на стол. Вызывающий держит транзакцию и блокировку стола.
+ * Поставить боевую колоду (1–5 карт) на стол. Вызывающий держит транзакцию и
+ * блокировку стола. Возвращает удачу по комбинациям колоды.
  */
-function hero_stake_place(PDO $pdo, array $room, int $userId, int $cardId, ?string $comboKey): array
+function hero_deck_place(PDO $pdo, array $room, int $userId, array $deckInput): array
 {
     if (!hero_room_allows_cards($room)) throw new RuntimeException('Этот стол без игры на карты.');
     if (!hero_cards_enabled()) throw new RuntimeException('Игра на карты героев сейчас выключена.');
+    if (!$deckInput) throw new RuntimeException('Соберите колоду: нужна хотя бы одна карта.');
+    $max = hero_deck_max();
+    if (count($deckInput) > $max) throw new RuntimeException('В колоду можно взять не больше ' . $max . ' ' . ($max === 1 ? 'карты' : 'карт') . '.');
     $owned = hero_user_cards($pdo, $userId, true);
-    if (!isset($owned[$cardId])) throw new RuntimeException('Этой карты нет в вашей коллекции.');
-    if ($owned[$cardId]['staked_room_id'] !== null) throw new RuntimeException('Эта карта уже стоит на другом столе.');
     $cards = hero_cards_all($pdo);
-    $card = $cards[$cardId] ?? null;
-    if (!$card) throw new RuntimeException('Карта недоступна.');
-    if ((string)$card['rarity'] === 'legendary') {
-        if (!isset(classic_category_catalog()[(string)$comboKey])) throw new RuntimeException('Выберите комбинацию, которую усилит легендарная карта.');
-    } else {
-        $comboKey = (string)$card['combo_key'];
+    $catalog = classic_category_catalog();
+    $deck = [];
+    foreach ($deckInput as $item) {
+        $cardId = (int)$item['id'];
+        if (isset($deck[$cardId])) throw new RuntimeException('Одна и та же карта не может стоять в колоде дважды.');
+        if (!isset($owned[$cardId])) throw new RuntimeException('Этой карты нет в вашей коллекции.');
+        if ($owned[$cardId]['staked_room_id'] !== null) throw new RuntimeException('Одна из карт уже стоит на другом столе.');
+        $card = $cards[$cardId] ?? null;
+        if (!$card) throw new RuntimeException('Одна из карт сейчас недоступна.');
+        $combo = (string)$card['combo_key'];
+        if ((string)$card['rarity'] === 'legendary') {
+            $combo = (string)($item['combo'] ?? '');
+            if (!isset($catalog[$combo])) throw new RuntimeException('Выберите комбинацию, которую усилит легендарная карта.');
+        }
+        $deck[$cardId] = $combo;
     }
-    $existing = $pdo->prepare("SELECT id FROM hero_card_stakes WHERE room_id=? AND user_id=? AND status='active'");
+    $existing = $pdo->prepare("SELECT id FROM hero_card_stakes WHERE room_id=? AND user_id=? AND status='active' LIMIT 1");
     $existing->execute([(int)$room['id'], $userId]);
-    if ($existing->fetchColumn()) throw new RuntimeException('Вы уже поставили карту на этот стол.');
+    if ($existing->fetchColumn()) throw new RuntimeException('Вы уже поставили карты на этот стол.');
 
-    $luck = hero_luck_breakdown($pdo, $userId, $cardId, $comboKey, $owned);
-    $pdo->prepare("INSERT INTO hero_card_stakes (room_id,user_id,card_id,combo_key,luck_pct,status) VALUES (?,?,?,?,?,'active')")
-        ->execute([(int)$room['id'], $userId, $cardId, $comboKey, (int)$luck['luck']]);
-    $pdo->prepare('UPDATE user_hero_cards SET staked_room_id=? WHERE user_id=? AND card_id=?')->execute([(int)$room['id'], $userId, $cardId]);
-    hero_log($pdo, $userId, $cardId, 'stake', (int)$room['id']);
-    return $luck;
+    $chances = hero_deck_chances($pdo, $userId, $deck, $owned);
+    $insert = $pdo->prepare("INSERT INTO hero_card_stakes (room_id,user_id,card_id,combo_key,luck_pct,status) VALUES (?,?,?,?,?,'active')");
+    $lock = $pdo->prepare('UPDATE user_hero_cards SET staked_room_id=? WHERE user_id=? AND card_id=?');
+    foreach ($deck as $cardId => $combo) {
+        $insert->execute([(int)$room['id'], $userId, $cardId, $combo, (int)$chances[$combo]['luck']]);
+        $lock->execute([(int)$room['id'], $userId, $cardId]);
+        hero_log($pdo, $userId, $cardId, 'stake', (int)$room['id']);
+    }
+    return $chances;
 }
 
 /** Снять ставку игрока, ушедшего из ожидающего стола: карта возвращается в коллекцию. */
@@ -769,8 +953,29 @@ function hero_stake_funnel(PDO $pdo, array $room, array $playerIds): bool
 }
 
 /**
+ * Какие карты колоды отдаёт проигравший: случайные, но сначала те, которых у
+ * победителя ещё нет, — чтобы выигрыш не сгорал повтором, пока есть что забрать.
+ */
+function hero_loss_pick(array $stakes, array $winnerOwned, int $limit): array
+{
+    $new = $dup = [];
+    foreach ($stakes as $stake) {
+        if (isset($winnerOwned[(int)$stake['card_id']])) $dup[] = $stake; else $new[] = $stake;
+    }
+    $mix = static function (array $list): array {
+        for ($i = count($list) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            [$list[$i], $list[$j]] = [$list[$j], $list[$i]];
+        }
+        return $list;
+    };
+    return array_column(array_slice(array_merge($mix($new), $mix($dup)), 0, max(0, $limit)), 'id');
+}
+
+/**
  * Итог по картам после партии. Идемпотентно: трогает только активные ставки.
- *  — один победитель: карты проигравших уходят ему (дубль сгорает), его карта остаётся;
+ *  — один победитель: проигравший отдаёт ему hero_loss_cards() карт колоды (дубль
+ *    сгорает), остальные карты проигравшего и вся колода победителя остаются у них;
  *  — ничья или отмена: все карты возвращаются.
  */
 function hero_cards_settle_room(PDO $pdo, int $roomId): void
@@ -780,7 +985,7 @@ function hero_cards_settle_room(PDO $pdo, int $roomId): void
     $room = $stmt->fetch();
     if ($room && in_array((string)$room['status'], ['waiting', 'playing'], true)) return;
 
-    $stmt = $pdo->prepare("SELECT * FROM hero_card_stakes WHERE room_id=? AND status='active' ORDER BY user_id FOR UPDATE");
+    $stmt = $pdo->prepare("SELECT * FROM hero_card_stakes WHERE room_id=? AND status='active' ORDER BY user_id,id FOR UPDATE");
     $stmt->execute([$roomId]);
     $stakes = $stmt->fetchAll();
     if (!$stakes) return;
@@ -796,39 +1001,56 @@ function hero_cards_settle_room(PDO $pdo, int $roomId): void
     $cards = hero_cards_all($pdo);
     $unlock = $pdo->prepare('UPDATE user_hero_cards SET staked_room_id=NULL WHERE user_id=? AND card_id=?');
     $settle = $pdo->prepare('UPDATE hero_card_stakes SET status=?,transferred_to=?,burned=?,settled_at=NOW() WHERE id=?');
+    $byOwner = [];
+    foreach ($stakes as $stake) $byOwner[(int)$stake['user_id']][] = $stake;
 
-    foreach ($stakes as $stake) {
-        $ownerId = (int)$stake['user_id'];
-        $cardId = (int)$stake['card_id'];
-        $name = (string)($cards[$cardId]['name'] ?? 'Карта');
-        if ($winnerId === 0) {
-            $unlock->execute([$ownerId, $cardId]);
-            $settle->execute(['returned', null, 0, (int)$stake['id']]);
-            hero_log($pdo, $ownerId, $cardId, 'returned', $roomId);
-            continue;
+    foreach ($byOwner as $ownerId => $deck) {
+        $give = [];
+        $winnerOwned = [];
+        if ($winnerId > 0 && $ownerId !== $winnerId) {
+            $winnerOwned = hero_user_cards($pdo, $winnerId, true);
+            $give = array_flip(hero_loss_pick($deck, $winnerOwned, hero_loss_cards()));
         }
-        if ($ownerId === $winnerId) {
-            $unlock->execute([$ownerId, $cardId]);
-            $settle->execute(['won', null, 0, (int)$stake['id']]);
-            continue;
+        $gained = $repeats = $lostNames = [];
+        foreach ($deck as $stake) {
+            $cardId = (int)$stake['card_id'];
+            $name = (string)($cards[$cardId]['name'] ?? 'Карта');
+            if (!isset($give[$stake['id']])) {
+                // Победитель, ничья, отмена или карта колоды, которая не ушла: остаётся у владельца
+                $unlock->execute([$ownerId, $cardId]);
+                $settle->execute([$ownerId === $winnerId ? 'won' : 'returned', null, 0, (int)$stake['id']]);
+                if ($ownerId !== $winnerId) hero_log($pdo, $ownerId, $cardId, 'returned', $roomId);
+                continue;
+            }
+            $pdo->prepare('DELETE FROM user_hero_cards WHERE user_id=? AND card_id=?')->execute([$ownerId, $cardId]);
+            hero_log($pdo, $ownerId, $cardId, 'lost', $roomId, null, $winnerId);
+            $lostNames[] = $name;
+            $burned = isset($winnerOwned[$cardId]);
+            if (!$burned) {
+                $pdo->prepare("INSERT INTO user_hero_cards (user_id,card_id,source) VALUES (?,?,'won')")->execute([$winnerId, $cardId]);
+                $winnerOwned[$cardId] = true;
+                hero_log($pdo, $winnerId, $cardId, 'won', $roomId, null, $ownerId);
+                $gained[$cardId] = $name;
+            } else {
+                hero_log($pdo, $winnerId, $cardId, 'won_duplicate', $roomId, null, $ownerId);
+                $repeats[] = $name;
+            }
+            $settle->execute(['lost', $winnerId, $burned ? 1 : 0, (int)$stake['id']]);
         }
-        // Проигрыш: карта уходит победителю.
-        $pdo->prepare('DELETE FROM user_hero_cards WHERE user_id=? AND card_id=?')->execute([$ownerId, $cardId]);
-        hero_log($pdo, $ownerId, $cardId, 'lost', $roomId, null, $winnerId);
-        $has = $pdo->prepare('SELECT 1 FROM user_hero_cards WHERE user_id=? AND card_id=?');
-        $has->execute([$winnerId, $cardId]);
-        $burned = (bool)$has->fetchColumn();
-        if (!$burned) {
-            $pdo->prepare("INSERT INTO user_hero_cards (user_id,card_id,source) VALUES (?,?,'won')")->execute([$winnerId, $cardId]);
-            hero_log($pdo, $winnerId, $cardId, 'won', $roomId, null, $ownerId);
-            $perk = hero_perks_for_user($pdo, $winnerId, [$cardId])[$cardId] ?? null;
-            create_notification($pdo, $winnerId, 'hero_card_won', 'Карта ваша: ' . $name, 'Вы выиграли карту соперника, она уже в коллекции.' . ($perk ? ' На обороте бонус: ' . $perk['title'] . '.' : ''), '/collection.php', 'hero_won:' . (int)$stake['id']);
-        } else {
-            hero_log($pdo, $winnerId, $cardId, 'won_duplicate', $roomId, null, $ownerId);
-            create_notification($pdo, $winnerId, 'hero_card_won', 'Карта уже есть: ' . $name, 'Вы выиграли карту, которая у вас уже была. Повтор в коллекцию не добавляется.', '/collection.php', 'hero_won:' . (int)$stake['id']);
+        if (!$give) continue;
+
+        // Одно уведомление на сторону, сколько бы карт ни перешло
+        $list = static fn(array $names): string => '«' . implode('», «', $names) . '»';
+        if ($gained) {
+            $perks = array_map(static fn($p) => $p['title'], hero_perks_for_user($pdo, $winnerId, array_keys($gained)));
+            create_notification($pdo, $winnerId, 'hero_card_won', count($gained) === 1 ? 'Карта ваша: ' . reset($gained) : 'Вы забрали ' . count($gained) . ' ' . hero_cards_word(count($gained)),
+                'Из колоды соперника в вашу коллекцию: ' . $list($gained) . '.' . ($repeats ? ' Повтор ' . $list($repeats) . ' не добавляется.' : '') . ($perks ? ' На обороте бонус: ' . implode(', ', $perks) . '.' : ''),
+                '/collection.php', 'hero_won:room:' . $roomId);
+        } elseif ($repeats) {
+            create_notification($pdo, $winnerId, 'hero_card_won', 'Эти карты у вас уже есть', 'Вы выиграли ' . $list($repeats) . ', но повторы в коллекцию не добавляются.', '/collection.php', 'hero_won:room:' . $roomId);
         }
-        create_notification($pdo, $ownerId, 'hero_card_lost', 'Карта проиграна: ' . $name, 'Карта ушла сопернику. Её можно вернуть из пака или в следующей игре на карту.', '/collection.php', 'hero_lost:' . (int)$stake['id']);
-        $settle->execute(['lost', $winnerId, $burned ? 1 : 0, (int)$stake['id']]);
+        create_notification($pdo, $ownerId, 'hero_card_lost', count($lostNames) === 1 ? 'Карта проиграна: ' . $lostNames[0] : 'Проиграно ' . count($lostNames) . ' ' . hero_cards_word(count($lostNames)),
+            'Сопернику ушли: ' . $list($lostNames) . '. Остальные карты колоды вернулись к вам.', '/collection.php', 'hero_lost:room:' . $roomId);
     }
     if ($winnerId > 0) hero_collector_check($pdo, $winnerId);
 }
@@ -908,43 +1130,70 @@ function hero_closeness(array $dice, string $combo): int
     };
 }
 
-/** Активная ставка игрока за этим столом (или null). */
-function hero_active_stake(PDO $pdo, int $roomId, int $userId, bool $forUpdate = false): ?array
+/** Боевая колода игрока за этим столом: активные ставки по порядку. */
+function hero_active_stakes(PDO $pdo, int $roomId, int $userId, bool $forUpdate = false): array
 {
-    $stmt = $pdo->prepare("SELECT * FROM hero_card_stakes WHERE room_id=? AND user_id=? AND status='active' LIMIT 1" . ($forUpdate ? ' FOR UPDATE' : ''));
+    $stmt = $pdo->prepare("SELECT * FROM hero_card_stakes WHERE room_id=? AND user_id=? AND status='active' ORDER BY id" . ($forUpdate ? ' FOR UPDATE' : ''));
     $stmt->execute([$roomId, $userId]);
-    return $stmt->fetch() ?: null;
+    return $stmt->fetchAll();
+}
+
+/** Шанс по комбинациям колоды: [combo => %], сильнейшие первыми. */
+function hero_deck_combos(array $stakes): array
+{
+    $combos = [];
+    foreach ($stakes as $stake) $combos[(string)$stake['combo_key']] = max($combos[(string)$stake['combo_key']] ?? 0, (int)$stake['luck_pct']);
+    arsort($combos);
+    return $combos;
 }
 
 /**
- * Применить удачу героя к броску. Один раз за школу и один раз за покерную
- * часть: заряд тратится при нажатии, а срабатывает с вероятностью p. Если
- * сработала — незафиксированные кости бросаются второй раз и остаётся лучший
- * вариант: для комбинации карты, пока она открыта и идёт её этап, иначе —
- * по лучшим очкам среди открытых строк таблицы.
+ * На что сейчас может сработать удача: комбинации колоды, которые ещё не записаны
+ * и играются в этом этапе. Если таких нет, удача всё равно работает — на лучший
+ * результат среди открытых строк, с шансом сильнейшей комбинации колоды.
  */
-function hero_luck_roll(PDO $pdo, array $room, int $userId, array $currentDice, array $held, array $firstDice, int $rollsUsed): array
+function hero_luck_targets(array $stakes, array $available): array
 {
-    $stake = hero_active_stake($pdo, (int)$room['id'], $userId, true);
-    if (!$stake) throw new RuntimeException('В этой партии у вас нет карты.');
+    $combos = hero_deck_combos($stakes);
+    $targets = array_filter($combos, static fn($_pct, $combo) => isset($available[$combo]), ARRAY_FILTER_USE_BOTH);
+    return $targets ?: ['' => $combos ? max($combos) : 0];
+}
+
+/**
+ * Применить удачу героя к броску. Работает hero_luck_uses() раз за школу и столько
+ * же за покерную часть (по умолчанию по одному): заряд тратится при нажатии, а
+ * срабатывает с вероятностью p. Если сработала — незафиксированные кости бросаются
+ * второй раз и остаётся лучший вариант: для выбранной комбинации колоды, а если
+ * подходящих открытых комбинаций нет — по лучшим очкам среди открытых строк.
+ */
+function hero_luck_roll(PDO $pdo, array $room, int $userId, array $currentDice, array $held, array $firstDice, int $rollsUsed, ?string $target = null): array
+{
+    $stakes = hero_active_stakes($pdo, (int)$room['id'], $userId, true);
+    if (!$stakes) throw new RuntimeException('В этой партии у вас нет карт.');
     $stage = classic_stage_for_round($room, (int)$room['current_round']);
     $column = $stage === 'school' ? 'luck_school_used' : 'luck_main_used';
-    if ((int)$stake[$column] === 1) throw new RuntimeException($stage === 'school' ? 'Удача героя в школе уже использована.' : 'Удача героя в покерной части уже использована.');
+    if (max(array_map(static fn($s) => (int)$s[$column], $stakes)) >= hero_luck_uses()) throw new RuntimeException($stage === 'school' ? 'Удача героя в школе уже использована.' : 'Удача героя в покерной части уже использована.');
     if (!in_array(false, $held, true)) throw new RuntimeException('Отпустите хотя бы одну кость, чтобы сработала удача.');
 
-    $pdo->prepare("UPDATE hero_card_stakes SET $column=1 WHERE id=?")->execute([(int)$stake['id']]);
-    $fired = random_int(1, 100) <= (int)$stake['luck_pct'];
+    $available = classic_available_categories($pdo, $room, $userId);
+    $targets = hero_luck_targets($stakes, $available);
+    $combo = $target !== null && isset($targets[$target]) ? $target : (string)array_key_first($targets);
+    $chance = (int)$targets[$combo];
+
+    // Заряд общий на всю колоду, поэтому отметка ставится на всех её картах сразу
+    $pdo->prepare("UPDATE hero_card_stakes SET $column=$column+1 WHERE room_id=? AND user_id=? AND status='active'")->execute([(int)$room['id'], $userId]);
+    $catalog = classic_category_catalog();
+    $hero = null;
+    foreach ($stakes as $stake) if ($combo === '' || (string)$stake['combo_key'] === $combo) { $hero = $stake; break; }
+    $fired = random_int(1, 100) <= $chance;
     // first/second — оба броска, чтобы игрок видел, что сделала удача (это его же кости)
-    $result = ['used' => true, 'fired' => $fired, 'improved' => false, 'dice' => $firstDice, 'first' => array_values($firstDice), 'second' => null, 'target' => '', 'stage' => $stage];
+    $result = ['used' => true, 'fired' => $fired, 'improved' => false, 'dice' => $firstDice, 'first' => array_values($firstDice), 'second' => null,
+        'target' => $combo !== '' ? (string)$catalog[$combo]['name'] : 'лучший результат', 'combo' => $combo, 'chance' => $chance, 'card_id' => (int)($hero['card_id'] ?? 0), 'stage' => $stage];
     if (!$fired) return $result;
 
     $second = roll_dice($currentDice, $held);
     $result['second'] = array_values($second);
-    $combo = (string)$stake['combo_key'];
-    $available = classic_available_categories($pdo, $room, $userId);
-    $catalog = classic_category_catalog();
-    if ($combo !== '' && isset($available[$combo])) {
-        $result['target'] = (string)$catalog[$combo]['name'];
+    if ($combo !== '') {
         $better = hero_closeness($second, $combo) > hero_closeness($firstDice, $combo);
     } else {
         $score = static function (array $dice) use ($available, $rollsUsed): array {
@@ -954,10 +1203,9 @@ function hero_luck_roll(PDO $pdo, array $room, int $userId, array $currentDice, 
             }
             return [$best, array_sum($dice)];
         };
-        $result['target'] = 'лучший результат';
         $better = $score($second) > $score($firstDice);
     }
-    $pdo->prepare('UPDATE hero_card_stakes SET luck_fired=luck_fired+1 WHERE id=?')->execute([(int)$stake['id']]);
+    if ($hero) $pdo->prepare('UPDATE hero_card_stakes SET luck_fired=luck_fired+1 WHERE id=?')->execute([(int)$hero['id']]);
     if ($better) {
         $result['dice'] = $second;
         $result['improved'] = true;
@@ -965,52 +1213,72 @@ function hero_luck_roll(PDO $pdo, array $room, int $userId, array $currentDice, 
     return $result;
 }
 
-/** Данные о картах для состояния стола: своя ставка целиком, чужая — только рубашка до конца партии. */
+/**
+ * Карты в состоянии стола. Своя колода — целиком, с шансами и тем, на что сейчас
+ * сработает удача. Чужая — только число карт: какие они, видно после партии.
+ */
 function hero_room_state(PDO $pdo, array $room, int $viewerId): ?array
 {
     if (!hero_room_allows_cards($room)) return null;
     $stmt = $pdo->prepare('SELECT * FROM hero_card_stakes WHERE room_id=? ORDER BY id');
     $stmt->execute([(int)$room['id']]);
-    $stakes = $stmt->fetchAll();
     $cards = hero_cards_all($pdo);
     $catalog = classic_category_catalog();
     $over = in_array((string)$room['status'], ['finished', 'cancelled'], true);
-    $stage = classic_stage_for_round($room, (int)$room['current_round']);
-    $out = ['enabled' => true, 'mine' => null, 'others' => []];
-    foreach ($stakes as $stake) {
-        $card = $cards[(int)$stake['card_id']] ?? null;
-        if (!$card) continue;
-        $pub = hero_card_public($card);
-        $combo = (string)$stake['combo_key'];
+    $decks = [];
+    foreach ($stmt->fetchAll() as $stake) $decks[(int)$stake['user_id']][] = $stake;
+
+    $out = ['enabled' => true, 'loss' => hero_loss_cards(), 'mine' => null, 'others' => []];
+    foreach ($decks as $ownerId => $stakes) {
+        $statuses = array_column($stakes, 'status');
         $entry = [
-            'user_id' => (int)$stake['user_id'],
-            'rarity' => $pub['rarity'],
-            'rarity_name' => $pub['rarity_name'],
-            'status' => (string)$stake['status'],
-            'burned' => (int)$stake['burned'] === 1,
+            'user_id' => $ownerId,
+            'count' => count($stakes),
+            // Итог колоды: хоть одна карта ушла — проигрыш
+            'status' => in_array('lost', $statuses, true) ? 'lost' : (in_array('won', $statuses, true) ? 'won' : (in_array('active', $statuses, true) ? 'active' : 'returned')),
         ];
-        if ((int)$stake['user_id'] === $viewerId || $over) {
-            $entry['card'] = $pub;
-            $entry['combo'] = $combo;
-            $entry['combo_name'] = (string)($catalog[$combo]['name'] ?? '');
-        }
-        if ((int)$stake['user_id'] === $viewerId) {
-            $entry['luck'] = (int)$stake['luck_pct'];
-            $entry['luck_school_used'] = (int)$stake['luck_school_used'] === 1;
-            $entry['luck_main_used'] = (int)$stake['luck_main_used'] === 1;
-            $entry['luck_available'] = !$over && (string)$stake['status'] === 'active'
-                && ($stage === 'school' ? (int)$stake['luck_school_used'] === 0 : (int)$stake['luck_main_used'] === 0);
-            $out['mine'] = $entry;
-        } else {
-            // Выигранная карта: сразу показать, что на обороте есть бонус
-            if ($entry['status'] === 'lost' && !$entry['burned'] && (int)($stake['transferred_to'] ?? 0) === $viewerId) {
-                $owned = $pdo->prepare('SELECT 1 FROM user_hero_cards WHERE user_id=? AND card_id=?');
-                $owned->execute([$viewerId, (int)$stake['card_id']]);
-                $perk = $owned->fetchColumn() ? (hero_perks_for_user($pdo, $viewerId, [(int)$stake['card_id']])[(int)$stake['card_id']] ?? null) : null;
-                if ($perk && isset($entry['card'])) $entry['card']['perk'] = $perk;
+        if ($ownerId === $viewerId || $over) {
+            $won = [];
+            foreach ($stakes as $stake) if ((string)$stake['status'] === 'lost' && (int)$stake['burned'] === 0 && (int)($stake['transferred_to'] ?? 0) === $viewerId) $won[] = (int)$stake['card_id'];
+            $perks = [];
+            if ($won) {
+                // Выигранная карта: сразу показать, что на обороте есть бонус (если она ещё у игрока)
+                $ownedNow = hero_user_cards($pdo, $viewerId);
+                $perks = hero_perks_for_user($pdo, $viewerId, array_values(array_filter($won, static fn($id) => isset($ownedNow[$id]))));
             }
-            $out['others'][] = $entry;
+            $entry['cards'] = [];
+            foreach ($stakes as $stake) {
+                $card = $cards[(int)$stake['card_id']] ?? null;
+                if (!$card) continue;
+                $pub = hero_card_public($card);
+                $combo = (string)$stake['combo_key'];
+                $pub['combo'] = $combo;
+                $pub['combo_name'] = (string)($catalog[$combo]['name'] ?? '');
+                $pub['luck'] = (int)$stake['luck_pct'];
+                $pub['status'] = (string)$stake['status'];
+                $pub['burned'] = (int)$stake['burned'] === 1;
+                if (isset($perks[(int)$stake['card_id']])) $pub['perk'] = $perks[(int)$stake['card_id']];
+                $entry['cards'][] = $pub;
+            }
         }
+        if ($ownerId !== $viewerId) { $out['others'][] = $entry; continue; }
+
+        $uses = hero_luck_uses();
+        $school = max(array_map('intval', array_column($stakes, 'luck_school_used')));
+        $main = max(array_map('intval', array_column($stakes, 'luck_main_used')));
+        $entry['luck_school_left'] = max(0, $uses - $school);
+        $entry['luck_main_left'] = max(0, $uses - $main);
+        $entry['luck_available'] = false;
+        $entry['targets'] = [];
+        if (!$over && $entry['status'] === 'active' && (string)$room['status'] === 'playing') {
+            $stage = classic_stage_for_round($room, (int)$room['current_round']);
+            $entry['luck_available'] = ($stage === 'school' ? $entry['luck_school_left'] : $entry['luck_main_left']) > 0;
+            foreach (hero_luck_targets($stakes, classic_available_categories($pdo, $room, $viewerId)) as $combo => $pct) {
+                $entry['targets'][] = ['combo' => (string)$combo, 'name' => $combo !== '' ? (string)$catalog[$combo]['name'] : 'Лучший результат', 'luck' => (int)$pct];
+            }
+        }
+        $entry['luck'] = $entry['targets'][0]['luck'] ?? max(array_map('intval', array_column($stakes, 'luck_pct')));
+        $out['mine'] = $entry;
     }
     return $out;
 }
@@ -1110,7 +1378,7 @@ function hero_log_action_name(string $action): string
 {
     return [
         'pack' => 'Из пака', 'pack_duplicate' => 'Повтор из пака (не добавлен)', 'stake' => 'Поставил на стол',
-        'unstake' => 'Снял со стола', 'returned' => 'Вернулась после отмены', 'won' => 'Выиграл у соперника',
+        'unstake' => 'Снял со стола', 'returned' => 'Вернулась владельцу', 'won' => 'Выиграл у соперника',
         'won_duplicate' => 'Выиграл повтор (не добавлен)', 'lost' => 'Проиграл',
         'admin_give' => 'Выдал админ', 'admin_take' => 'Забрал админ',
     ][$action] ?? $action;

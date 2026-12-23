@@ -19,12 +19,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     }
 }
 
-// GET: карты, которые можно поставить, с удачей по каждой.
+// GET: всё для подборщика колоды — свободные карты, вклад коллекции и правила.
 try { hero_cards_reconcile_user($pdo, $userId); } catch (Throwable $ignored) {}
 $catalog = classic_category_catalog();
 json_response([
     'ok' => true,
-    'options' => hero_stake_options($pdo, $userId),
     'combos' => array_map(static fn($k, $v) => ['key' => $k, 'name' => $v['name']], array_keys($catalog), $catalog),
     'luck_cap' => hero_luck_cap(),
-]);
+] + hero_deck_builder($pdo, $userId));

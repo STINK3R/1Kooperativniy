@@ -1,4 +1,4 @@
-/* Карточки героев: отрисовка карты, выбор карты для ставки, открытие пака. */
+/* Карточки героев: отрисовка карты, эффекты, удача героя, открытие пака. */
 (() => {
   const base = window.APP_BASE || '';
   const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
@@ -35,83 +35,6 @@
     const data = await response.json().catch(() => ({ok: false, error: 'Сервер не ответил.'}));
     if (!response.ok || data.ok === false) throw new Error(data.error || 'Не получилось.');
     return data;
-  };
-
-  const detailText = card => {
-    const d = card.luck_detail || {};
-    const parts = [`поставленная карта <b>${Number(d.base || 0)}%</b>`];
-    (d.support || []).forEach(s => parts.push(`${esc(s.name)} <b>+${Number(s.points)}%</b>`));
-    if (d.legend_bonus) parts.push(`легендарные в коллекции <b>+${Number(d.legend_bonus)}%</b>`);
-    return `Удача героя <b>${Number(card.luck)}%</b>: ${parts.join(' · ')}${d.capped ? ' (потолок)' : ''}. Срабатывает раз в школе и раз в покерной части.`;
-  };
-
-  /**
-   * Окно выбора карты перед игрой на карту.
-   * Возвращает {card_id, card_combo} или null, если игрок передумал.
-   */
-  const pick = async (options = {}) => {
-    let data;
-    try { data = await request('/api/hero_cards.php'); }
-    catch (error) { window.PokerUI?.toast(error.message, 'error'); return null; }
-
-    return new Promise(resolve => {
-      const root = document.createElement('div');
-      root.className = 'ui-confirm';
-      const list = data.options || [];
-      const combos = data.combos || [];
-      root.innerHTML = `<div class="ui-confirm-backdrop"></div>
-        <div class="ui-confirm-card cp-card" role="dialog" aria-modal="true" aria-labelledby="cpTitle">
-          <b id="cpTitle">${esc(options.title || 'Выберите карту для ставки')}</b>
-          <p>${esc(options.text || 'Проиграете — карта уйдёт сопернику. Выиграете — заберёте его карту и сохраните свою.')}</p>
-          ${list.length ? `<div class="cp-list" role="listbox">${list.map(card => `<div class="cp-item">${html(card, {button: true, comboName: card.rarity === 'legendary' ? 'Любая на выбор' : card.combo_name})}<span class="cp-luck">удача ${Number(card.luck)}%</span>${card.strongest ? '<span class="cp-strong">Сильнейшая</span>' : ''}</div>`).join('')}</div>
-          <label class="cp-combo cl-field" hidden>Какую комбинацию усилит легендарная карта
-            <select class="cl-select" data-cp-combo>${combos.map(c => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('')}</select>
-          </label>
-          <div class="cp-detail" data-cp-detail>Нажмите на карту, чтобы увидеть её удачу.</div>`
-          : `<div class="cp-empty">Свободных карт нет. Карты приходят в недельном паке — загляните в <a class="cl-link" href="${esc(base)}/collection.php">коллекцию</a>.</div>`}
-          <div class="ui-confirm-actions"><button type="button" class="ui-confirm-cancel">Отмена</button><button type="button" class="ui-confirm-ok" ${list.length ? 'disabled' : 'hidden'}>${esc(options.ok || 'Поставить карту')}</button></div>
-        </div>`;
-      document.body.appendChild(root);
-      requestAnimationFrame(() => root.classList.add('show'));
-      let selected = null;
-      const ok = root.querySelector('.ui-confirm-ok');
-      const comboWrap = root.querySelector('.cp-combo');
-      const comboSelect = root.querySelector('[data-cp-combo]');
-      const detail = root.querySelector('[data-cp-detail]');
-      const updateDetail = () => {
-        if (!selected) return;
-        const card = {...selected};
-        if (card.rarity === 'legendary' && comboSelect) {
-          card.luck = card.luck_by_combo?.[comboSelect.value] ?? card.luck;
-          detail.innerHTML = `Удача героя <b>${Number(card.luck)}%</b> для выбранной комбинации. Легендарной помогают карты фракции этой комбинации.`;
-        } else detail.innerHTML = detailText(card);
-      };
-      root.querySelectorAll('.cp-item .hc').forEach(button => button.addEventListener('click', () => {
-        root.querySelectorAll('.cp-item .hc').forEach(b => b.classList.remove('is-selected'));
-        button.classList.add('is-selected');
-        selected = list.find(card => Number(card.id) === Number(button.dataset.cardId)) || null;
-        if (comboWrap) comboWrap.hidden = !(selected && selected.rarity === 'legendary');
-        if (selected?.rarity === 'legendary' && comboSelect && selected.best_combo) comboSelect.value = selected.best_combo;
-        ok.disabled = !selected;
-        updateDetail();
-      }));
-      comboSelect?.addEventListener('change', updateDetail);
-      const close = value => {
-        root.classList.remove('show');
-        document.removeEventListener('keydown', onKey);
-        setTimeout(() => root.remove(), 160);
-        resolve(value);
-      };
-      const onKey = event => { if (event.key === 'Escape') close(null); };
-      document.addEventListener('keydown', onKey);
-      root.querySelector('.ui-confirm-backdrop').addEventListener('click', () => close(null));
-      root.querySelector('.ui-confirm-cancel').addEventListener('click', () => close(null));
-      ok.addEventListener('click', () => {
-        if (!selected) return;
-        close({card_id: Number(selected.id), card_combo: selected.rarity === 'legendary' ? comboSelect?.value : null, card: selected});
-      });
-      (root.querySelector('.cp-item .hc') || root.querySelector('.ui-confirm-cancel'))?.focus();
-    });
   };
 
   /* ───────────── Эффекты: частицы, пружины, вспышки, звук ─────────────
@@ -776,129 +699,6 @@
   });
 
   /**
-   * Карта на кону: карта взлетает, зависает и с ударом ложится на кон.
-   * Вызывается после того, как сервер принял ставку, — перед переходом за стол.
-   */
-  const stake = card => new Promise(resolve => {
-    if (!card) { resolve(); return; }
-    fx.setSpeed(1);
-    const root = document.createElement('div');
-    root.className = 'fx-stage fx-stake';
-    root.innerHTML = `<div class="fx-stake-plate" aria-hidden="true"></div><div class="fx-stake-card">${flipCard(card, {flipped: true})}</div>
-      <div class="fx-stake-text" role="status"><b>Карта на кону</b><span>Выиграете — заберёте карту соперника. Проиграете — эта уйдёт ему.</span></div><button type="button" class="fx-skip fx-continue" hidden>Продолжить</button>`;
-    document.body.appendChild(root);
-    const cardEl = root.querySelector('.fx-stake-card');
-    const text = root.querySelector('.fx-stake-text');
-    const plate = root.querySelector('.fx-stake-plate');
-    const color = RARITY_COLOR[card.rarity] || '#ffd66e';
-    (async () => {
-      fx.anim(root, [{opacity: 0}, {opacity: 1}], {duration: 500, easing: EASE_OUT});
-      fx.sound.whoosh();
-      // Карта поднимается, зависает и набирает силу…
-      await fx.springTo(cardEl, [{transform: 'translateY(48vh) scale(.8) rotate(-12deg)', opacity: 0}, {transform: 'translateY(-36px) scale(1.1) rotate(2deg)', opacity: 1}], {duration: 1.4, bounce: .1}).finished;
-      fx.implode(...fx.center(cardEl), {count: 30, colors: RARITY_SPARK[card.rarity] || RARITY_SPARK.common, radius: 200, life: [.8, 1.3]});
-      fx.sound.charge(1);
-      await fx.wobble(cardEl, {duration: 1500, amp: [.2, 2.2], freq: [2, 7], base: 'translateY(-36px) scale(1.1) rotate(2deg)'}).finished;
-      // …и с ударом ложится на кон
-      await fx.anim(cardEl, [{transform: 'translateY(-36px) scale(1.1) rotate(2deg)'}, {transform: 'translateY(0) scale(.97, 1.02) rotate(0)', offset: .8}, {transform: 'translateY(0) scale(1)'}], {duration: 260, easing: 'cubic-bezier(.55,0,.85,.35)'}).finished;
-      const r = cardEl.getBoundingClientRect();
-      const x = r.left + r.width / 2, y = r.bottom - 6;
-      fx.sound.thud();
-      fx.buzz(35);
-      fx.aura(cardEl, color, {strength: .9});
-      fx.burst(x, y, {count: 20, kind: 'coin', speed: [220, 480], angle: -Math.PI / 2, cone: 2.3, gravity: 820, drag: .985, size: [6, 9], life: [1.3, 1.9]});
-      fx.burst(x, y, {count: 26, colors: ['#ffd66e', '#fff4c9'], angle: -Math.PI / 2, cone: 2.6, speed: [150, 420], drag: .94, gravity: 200, life: [.9, 1.5]});
-      fx.shake(root, 7, 460);
-      plate.classList.add('is-hit');
-      await fx.wait(400);
-      text.classList.add('is-shown');
-      // Текст висит, пока игрок сам не нажмёт «Продолжить»
-      await fx.wait(900);
-      const go = root.querySelector('.fx-continue');
-      go.hidden = false;
-      fx.anim(go, [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 500, easing: EASE_OUT});
-      go.focus({preventScroll: true});
-      await new Promise(r => {
-        go.addEventListener('click', r, {once: true});
-        go.addEventListener('keydown', e => { if (e.key === 'Escape') r(); });
-      });
-      await fx.anim(root, [{opacity: 1}, {opacity: 0}], {duration: 450, easing: EASE_OUT}).finished;
-      root.remove();
-      fx.setSpeed(1);
-      resolve();
-    })();
-  });
-
-  /**
-   * Дуэль карт в начале партии: своя карта лицом, у соперника — рубашка.
-   * Один раз на стол (запоминается в sessionStorage).
-   */
-  const duel = ({mine, mineLabel, otherRarity, otherRarityName, otherLabel}) => new Promise(resolve => {
-    const root = document.createElement('div');
-    root.className = 'fx-stage fx-duel';
-    root.setAttribute('role', 'dialog');
-    root.setAttribute('aria-label', 'Дуэль карт');
-    root.innerHTML = `<div class="fx-duel-row">
-        <figure class="fx-duel-side is-mine">${html(mine)}<figcaption>${esc(mineLabel)}</figcaption></figure>
-        <b class="fx-vs" aria-hidden="true">VS</b>
-        <figure class="fx-duel-side is-other"><span class="hc-back hc-${esc(otherRarity)} fx-duel-back"><span class="pk-mark">R</span><small>${esc(otherRarityName)}</small></span><figcaption>${esc(otherLabel)}</figcaption></figure>
-      </div><p class="fx-duel-text">Дуэль карт: победитель забирает карту соперника</p><button type="button" class="fx-skip">Играть</button>`;
-    document.body.appendChild(root);
-    const [left, right] = root.querySelectorAll('.fx-duel-side');
-    const vs = root.querySelector('.fx-vs');
-    const textEl = root.querySelector('.fx-duel-text');
-    let closed = false;
-    const close = () => {
-      if (closed) return; closed = true;
-      document.removeEventListener('keydown', onKey);
-      fx.anim(root, [{opacity: 1}, {opacity: 0}], {duration: 400, easing: EASE_OUT}).finished.then(() => { root.remove(); resolve(); });
-    };
-    let ready = false;
-    const onKey = e => { if (ready && (e.key === 'Escape' || e.key === 'Enter')) close(); };
-    document.addEventListener('keydown', onKey);
-    root.querySelector('.fx-skip').addEventListener('click', () => { if (ready) close(); });
-    const skipBtn = root.querySelector('.fx-skip');
-    skipBtn.style.opacity = '0';
-    vs.style.opacity = '0';
-    (async () => {
-      fx.anim(root, [{opacity: 0}, {opacity: 1}], {duration: 700, easing: EASE_OUT});
-      // Карты медленно выходят с разных сторон
-      fx.sound.whoosh();
-      fx.springTo(left, [{transform: 'translateX(-60vw) rotate(-18deg)', opacity: 0}, {transform: 'translateX(16px) rotate(-5deg)', opacity: 1}], {duration: 1.9, bounce: .08});
-      await fx.wait(450);
-      fx.sound.whoosh();
-      await fx.springTo(right, [{transform: 'translateX(60vw) rotate(18deg)', opacity: 0}, {transform: 'translateX(-16px) rotate(5deg)', opacity: 1}], {duration: 1.9, bounce: .08}).finished;
-      // Напряжение: карты дрожат и медленно сходятся, искры стягиваются в центр
-      const [x, y] = fx.center(vs);
-      fx.sound.charge(1.6);
-      fx.implode(x, y, {count: 40, colors: ['#ffd66e', '#ff9a3d', '#ffffff'], radius: 220, life: [1, 1.5]});
-      fx.wobble(left, {duration: 1600, amp: [.2, 2.4], freq: [2, 9], base: 'translateX(16px) rotate(-5deg)'});
-      await fx.wobble(right, {duration: 1600, amp: [.2, 2.4], freq: [2, 9], base: 'translateX(-16px) rotate(5deg)'}).finished;
-      // Столкновение
-      fx.sound.clash();
-      fx.buzz(40);
-      fx.ring(x, y, '#ff9a3d', 420, {duration: 1300, host: root, z: -1});
-      const stopRays = fx.rays(x, y, '#ffb35c', Math.min(700, window.innerWidth * 1.2), root, -1);
-      fx.burst(x, y, {count: 70, colors: ['#fff4c9', '#ffd66e', '#ff8a3d', '#ffffff'], speed: [220, 680], drag: .94, gravity: 200, size: [1.6, 3.2], life: [1, 1.7]});
-      fx.shake(root.querySelector('.fx-duel-row'), 12, 480);
-      fx.springTo(vs, [{transform: 'scale(2.6) rotate(-10deg)', opacity: 0}, {transform: 'scale(1) rotate(0)', opacity: 1}], {duration: .9, bounce: .3});
-      vs.style.opacity = '';
-      fx.springTo(left, [{transform: 'translateX(16px) rotate(-5deg)'}, {transform: 'none'}], {duration: 1.1, bounce: .25});
-      fx.springTo(right, [{transform: 'translateX(-16px) rotate(5deg)'}, {transform: 'none'}], {duration: 1.1, bounce: .25});
-      await fx.wait(1100);
-      textEl.textContent = 'Победитель забирает карту соперника';
-      textEl.classList.add('is-shown');
-      await fx.wait(1200);
-      stopRays();
-      ready = true;
-      fx.anim(skipBtn, [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 600, easing: EASE_OUT});
-      skipBtn.style.opacity = '';
-      skipBtn.focus({preventScroll: true});
-    })();
-  });
-
-  /** Удача героя над костями. */
-  /**
    * Удача героя над костями. Начинается сразу по нажатию: карта набирает силу,
    * пока кости крутятся (минимум ~2,5 с), затем finish(итог) показывает оба броска
    * и какой остался. Висит до нажатия (максимум 12 с).
@@ -1043,59 +843,6 @@
     luckStart({card, anchor}).finish({fired, improved, first: f, second: fired ? sec : null});
   };
 
-  /**
-   * Итог партии на карту: карта соперника открывается, затем победа
-   * (карта «ваша», конфетти), дубль складывается с имеющейся, поражение (своя карта уходит)
-   * или ничья (обе возвращаются).
-   */
-  const result = async ({status, burned, mineEl, otherEl}) => {
-    await fx.wait(1300);
-    if (otherEl) {
-      const [x, y] = fx.center(otherEl);
-      otherEl.classList.add('is-charging');
-      fx.implode(x, y, {count: 26, colors: RARITY_SPARK[otherEl.dataset.rarity] || RARITY_SPARK.common, radius: 140, life: [.8, 1.2]});
-      fx.sound.charge(.9);
-      await fx.wobble(otherEl.querySelector('.pk-tilt'), {duration: 1500, amp: [.2, 2], freq: [3, 8]}).finished;
-      otherEl.classList.remove('is-charging');
-      await flip(otherEl, true, {duration: 1200});
-    }
-    await fx.wait(1100);
-    if (status === 'won') {
-      mineEl?.classList.add('is-won-card');
-      if (otherEl && burned) {
-        await merge(otherEl);
-      } else if (otherEl) {
-        stamp(otherEl, 'Ваша!', 'win');
-        const [x, y] = fx.center(otherEl);
-        fx.aura(otherEl, '#ffd66e', {strength: .9, duration: 3000});
-        fx.burst(x, y, {box: otherEl.getBoundingClientRect(), count: 50, colors: ['#ffd66e', '#fff4c9', '#3ce0a0', '#ffffff'], speed: [220, 640]});
-        fx.anim(otherEl, [{scale: '1'}, {scale: '1.1', offset: .4}, {scale: '1'}], {duration: 1400, easing: EASE_IN_OUT, fill: 'none'});
-      }
-      fx.sound.win();
-      fx.buzz([25, 40, 25]);
-      fx.confetti(90);
-    } else if (status === 'lost') {
-      if (mineEl) {
-        fx.shake(mineEl, 6, 520);
-        fx.sound.lose();
-        // Сразу после удара — одно движение: штамп, посерение и уход в одном темпе
-        await fx.wait(380);
-        mineEl.classList.add('is-lost-card');
-        stamp(mineEl, 'Ушла', 'lost');
-        if (otherEl && !fx.reduce()) {
-          const [mx, my] = fx.center(mineEl);
-          const [ox, oy] = fx.center(otherEl);
-          fx.anim(mineEl, [{transform: 'none', opacity: 1}, {transform: `translate(${(ox - mx) * .3}px, ${(oy - my) * .3}px) rotate(7deg) scale(.92)`, opacity: .55}], {duration: 1400, easing: 'cubic-bezier(.45,0,.55,1)'});
-        }
-      }
-    } else if (mineEl) {
-      stamp(mineEl, 'Вернулась', 'back');
-      if (otherEl) stamp(otherEl, 'Вернулась', 'back');
-      fx.aura(mineEl, '#d7ded9', {strength: .4});
-      fx.sound.reveal('common');
-    }
-    await fx.wait(900);
-  };
 
   /**
    * Сценарий объёмного пака (картинку рисует pack3d.js). Все движения — одна поза,
@@ -1896,7 +1643,8 @@
     })();
   };
 
-  window.PokerCards = {view, perkWhere, icon, html, back, pick, request, fx, flipCard, flip, stamp, merge, stake, duel, luck, luckStart, result, celebrate, openPack, holo, walkout};
+  // Подбор колоды и сцены боя (pick, stake, duel, result) добавляет deck.js
+  window.PokerCards = {view, perkWhere, icon, html, back, request, fx, flipCard, flip, stamp, merge, luck, luckStart, celebrate, openPack, holo, walkout};
 
   document.addEventListener('DOMContentLoaded', () => {
     // Готовый пак в карточке — тот же объёмный, что и при открытии
