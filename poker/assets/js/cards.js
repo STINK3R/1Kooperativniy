@@ -786,7 +786,7 @@
       const improved = Boolean(o.improved), fired = Boolean(o.fired);
       el.classList.remove('is-rolling');
       el.classList.add(improved ? 'is-good' : fired ? 'is-even' : 'is-miss');
-      res.innerHTML = improved ? `<b>Удача героя!</b><span>${esc(card.name)} перебросил кости — второй бросок лучше</span>`
+      res.innerHTML = improved ? `<b>Удача героя!</b><span>${esc(card.name)}: второй бросок лучше, остаётся он</span>`
         : fired ? `<b>Удача сработала</b><span>Но первый бросок был лучше — он и остался</span>`
         : `<b>Не повезло</b><span>Удача не сработала и на этом этапе потрачена</span>`;
       fx.anim(wait, [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(-8px)'}], {duration: 450, easing: EASE_OUT});

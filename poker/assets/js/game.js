@@ -1111,11 +1111,11 @@
       window.setTimeout(() => tray?.classList.remove('is-lucky'), 1400);
     }
     if (window.PokerCards?.luck && card) {
-      window.PokerCards.luck({card, fired: Boolean(luck.fired), improved: Boolean(luck.improved), anchor: tray});
+      window.PokerCards.luck({card, fired: Boolean(luck.fired), improved: Boolean(luck.improved), first: luck.first, second: luck.second, anchor: tray});
       return;
     }
     if (luck.fired && luck.improved) {
-      showToast(`Удача героя! ${name} перебросил кости — остался лучший бросок.`, 'success');
+      showToast(`Удача героя! ${name}: кости переброшены, остался лучший бросок.`, 'success');
       tray?.classList.add('is-lucky');
       window.setTimeout(() => tray?.classList.remove('is-lucky'), 1400);
     } else if (luck.fired) {

@@ -137,7 +137,7 @@ $isCreator = (int)$room['creator_id'] === (int)$user['id'];
 
             <div class="gt-actions">
                 <button id="autoSelectButton" class="gt-btn gt-btn-ghost gt-btn-hint" type="button" disabled title="Подсказка: удержать подходящие кости"><?= game_icon('sparkles') ?><span>Подсказка</span></button>
-                <button id="luckButton" class="gt-btn gt-btn-luck" type="button" hidden disabled title="Удача героя: бросок делается дважды, остаётся лучший">
+                <button id="luckButton" class="gt-btn gt-btn-luck" type="button" aria-label="Удача героя" hidden disabled title="Удача героя: бросок делается дважды, остаётся лучший">
                     <span class="gt-luck-icon" aria-hidden="true">🍀</span>
                     <span class="gt-btn-copy"><b>Удача</b><small id="luckButtonDetail">—</small></span>
                 </button>
