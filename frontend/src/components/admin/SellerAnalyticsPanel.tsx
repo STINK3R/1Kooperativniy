@@ -1,38 +1,61 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Activity, AlertCircle, Loader2, RefreshCw, ShoppingBag, Store, TrendingUp } from 'lucide-react';
-import type { Row, AdminApi } from './types';
+import { useState } from 'react';
+import { CalendarDays, CircleAlert, Package, ShoppingBag, Store, TrendingUp } from 'lucide-react';
+import type { AdminApi, Row } from './types';
+import { Alert, Empty, Loading, Stat } from './ui';
+import { card, num, plural } from './uiStyles';
+import { useLoad } from './useLoad';
 
-type Api = AdminApi;
-const money = (value: unknown) => `${Math.round(Number(value || 0)).toLocaleString('ru-RU')} ₽`;
-const day = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+const rub = (value: unknown) => `${Math.round(Number(value || 0)).toLocaleString('ru-RU')} ₽`;
+const dayLabel = (value: string) => new Date(`${String(value).slice(0, 10)}T00:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+const orders = (n: unknown) => `${num(n)} ${plural(Number(n || 0), 'заказ', 'заказа', 'заказов')}`;
 
-export default function SellerAnalyticsPanel({ api }: { api: Api }) {
-  const [stats, setStats] = useState<Row | null>(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    setBusy(true); setError('');
-    try { setStats(await api('/api/admin/seller/stats')); }
-    catch (e) { setError((e as Error).message || 'Не удалось загрузить аналитику'); }
-    finally { setBusy(false); }
-  }, [api]);
-  useEffect(() => { void load(); }, [load]);
-  const cards = [
-    ['Поставщики', stats?.total_sellers, Store], ['Товары', stats?.total_products, Activity],
-    ['На проверке', stats?.pending_products, AlertCircle], ['Заказы', stats?.total_orders, ShoppingBag],
-    ['Оборот', money(stats?.total_revenue), TrendingUp],
-  ] as const;
-  const daily: Row[] = stats?.daily_revenue || [];
-  const max = Math.max(1, ...daily.map((x) => Number(x.revenue || 0)));
-  return <section className="space-y-4">
-    <div className="flex justify-end"><button onClick={() => void load()} disabled={busy} className="flex items-center gap-2 rounded-xl border border-[#C5D4EB] bg-white px-4 py-2 text-sm font-semibold text-[#42688B] hover:bg-[#EDF3FA] disabled:opacity-50"><RefreshCw size={16} className={busy ? 'animate-spin' : ''}/>Обновить</button></div>
-    {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
-    {busy && !stats ? <div className="grid min-h-40 place-items-center text-[#6BA5D7]"><Loader2 className="animate-spin"/></div> : stats && <>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{cards.map(([label, value, Icon]) => <div key={label} className="flex min-w-0 items-center gap-3 rounded-2xl border border-[#C5D4EB] bg-white p-4"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EDF3FA] text-[#42688B]"><Icon size={19}/></span><div className="min-w-0"><div className="truncate text-xl font-black">{value ?? '—'}</div><div className="text-xs text-slate-500">{label}</div></div></div>)}</div>
-      <div className="grid gap-4 xl:grid-cols-2">
-        <div className="rounded-2xl border border-[#C5D4EB] bg-white p-5"><h2 className="font-extrabold">Оборот за 30 дней</h2>{daily.length ? <div className="mt-5 flex h-52 items-end gap-1 overflow-x-auto border-b border-slate-200 pb-1">{daily.map((item) => <div key={item.day} className="group flex h-full min-w-5 flex-1 flex-col justify-end" title={`${day(item.day)} · ${money(item.revenue)} · ${item.orders} заказов`}><div className="rounded-t-md bg-[#6BA5D7] transition-colors group-hover:bg-[#42688B]" style={{ height: `${Math.max(3, Number(item.revenue || 0) / max * 88)}%` }}/><span className="mt-1 truncate text-center text-[9px] text-slate-400">{day(item.day)}</span></div>)}</div> : <p className="py-12 text-center text-sm text-slate-500">За последние 30 дней заказов нет</p>}</div>
-        <div className="overflow-hidden rounded-2xl border border-[#C5D4EB] bg-white"><h2 className="border-b border-[#E5EDF7] p-5 font-extrabold">Поставщики по обороту</h2>{(stats.top_sellers || []).length ? <div className="divide-y divide-slate-100">{(stats.top_sellers as Row[]).map((seller, i) => <div key={seller.id} className="flex items-center gap-3 p-4"><span className="grid h-9 w-9 place-items-center rounded-full bg-[#EDF3FA] text-sm font-black text-[#42688B]">{i + 1}</span><div className="min-w-0 flex-1"><div className="truncate font-bold">{seller.full_name || 'Поставщик'}</div><div className="text-xs text-slate-500">{seller.orders_count || 0} заказов · {seller.phone || 'без телефона'}</div></div><b className="text-sm text-[#42688B]">{money(seller.revenue)}</b></div>)}</div> : <p className="p-8 text-center text-sm text-slate-500">Пока нет данных</p>}</div>
-      </div>
-    </>}
+export default function SellerAnalyticsPanel({ api }: { api: AdminApi }) {
+  const { data, error } = useLoad<Row>(api, '/api/admin/seller/stats');
+  if (!data) return error ? <Alert>{error}</Alert> : <Loading />;
+  const sellers: Row[] = data.top_sellers || [];
+  const top = Math.max(1, ...sellers.map((s) => Number(s.revenue || 0)));
+  return <div className="space-y-4">
+    <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <Stat label="Продавцов" value={num(data.total_sellers)} icon={<Store size={20} />} />
+      <Stat label="Товаров" value={num(data.total_products)} icon={<Package size={20} />} />
+      <Stat label="На проверке" value={num(data.pending_products)} icon={<CircleAlert size={20} />} tone={Number(data.pending_products) ? 'attention' : undefined} />
+      <Stat label="Заказов" value={num(data.total_orders)} icon={<ShoppingBag size={20} />} />
+      <Stat label="Оборот" value={rub(data.total_revenue)} icon={<TrendingUp size={20} />} />
+    </section>
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <RevenueChart rows={data.daily_revenue || []} />
+      <section className={`${card} p-4 sm:p-5`}><h2 className="font-extrabold">Продавцы по обороту</h2>
+        {sellers.length ? <ol className="mt-4 space-y-4">{sellers.map((s) => <li key={s.id}>
+          <div className="flex items-baseline justify-between gap-3 text-sm"><b className="truncate">{s.full_name || 'Продавец'}</b><span className="shrink-0 font-bold tabular-nums">{rub(s.revenue)}</span></div>
+          <div className="mt-1.5 h-2 rounded bg-[#EDF3FA]"><div className="h-full rounded bg-[#4A86BC]" style={{ width: `${Number(s.revenue || 0) / top * 100}%` }} /></div>
+          <div className="mt-1 text-xs text-slate-500">{orders(s.orders_count)}{s.phone ? ` · ${s.phone}` : ''}</div></li>)}</ol> : <Empty icon={<Store size={22} />} title="Продаж пока нет" />}</section>
+    </div>
+  </div>;
+}
+
+/** Оборот за 30 дней: дни без продаж показаны пустыми, один ряд. */
+function RevenueChart({ rows }: { rows: Row[] }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const [days] = useState(() => {
+    const byDay = new Map(rows.map((r) => [String(r.day).slice(0, 10), r]));
+    return Array.from({ length: 30 }, (_, i) => {
+      const d = new Date(); d.setDate(d.getDate() - (29 - i));
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return { key, revenue: Number(byDay.get(key)?.revenue || 0), orders: Number(byDay.get(key)?.orders || 0) };
+    });
+  });
+  const top = Math.max(1, ...days.map((d) => d.revenue));
+  const total = days.reduce((sum, d) => sum + d.revenue, 0);
+  const best = days.findIndex((d) => d.revenue === top);
+  const shown = days[picked ?? 29];
+  return <section className={`${card} p-4 sm:p-5`}>
+    <div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="font-extrabold">Оборот за 30 дней</h2><p className="text-sm text-slate-500">Всего {rub(total)}</p></div>
+      <div aria-live="polite" className="flex items-center gap-2 rounded-xl bg-[#F1F6FC] px-3 py-1.5 text-sm"><CalendarDays size={15} className="text-[#4A86BC]" /><span className="text-slate-500">{dayLabel(shown.key)}</span><b className="tabular-nums">{rub(shown.revenue)}</b>{shown.orders > 0 && <span className="text-slate-500">{orders(shown.orders)}</span>}</div></div>
+    {total === 0 ? <p className="py-14 text-center text-sm text-slate-500">За это время продаж не было</p> : <div className="mt-7" onMouseLeave={() => setPicked(null)}>
+      <div className="flex h-40 items-end gap-[2px] border-b border-[#D9E4F2]">{days.map((d, i) => <button key={d.key} type="button" onMouseEnter={() => setPicked(i)} onFocus={() => setPicked(i)} onBlur={() => setPicked(null)} onClick={() => setPicked(i)} aria-label={`${dayLabel(d.key)}: ${rub(d.revenue)}, ${orders(d.orders)}`}
+        className="group relative flex h-full min-w-0 flex-1 items-end justify-center outline-none">
+        {i === best && <span className={`absolute whitespace-nowrap text-[11px] font-bold tabular-nums text-slate-600 ${i < 4 ? 'left-0' : i > 25 ? 'right-0' : ''}`} style={{ bottom: `calc(${d.revenue / top * 100}% + 4px)` }}>{rub(d.revenue)}</span>}
+        <span className={`w-full max-w-5 rounded-t transition-colors ${i === picked ? 'bg-[#33597F]' : 'bg-[#4A86BC] group-focus-visible:bg-[#33597F]'}`} style={{ height: d.revenue ? `max(3px, ${d.revenue / top * 100}%)` : 0 }} /></button>)}</div>
+      <div className="mt-1.5 flex justify-between text-[11px] tabular-nums text-slate-500"><span>{dayLabel(days[0].key)}</span><span>{dayLabel(days[15].key)}</span><span>{dayLabel(days[29].key)}</span></div></div>}
   </section>;
 }

@@ -40,11 +40,47 @@ def _bootstrap_schema():
         # Joining asks to accept the cooperative's charter: when, which version
         "ALTER TABLE coop_users ADD COLUMN charter_accepted_at TIMESTAMPTZ DEFAULT NULL",
         "ALTER TABLE coop_users ADD COLUMN charter_version VARCHAR(40) DEFAULT NULL",
+        "ALTER TABLE coop_products ADD COLUMN is_adult BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE coop_products ADD COLUMN requires_variant BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE coop_users ADD COLUMN admin_note TEXT DEFAULT ''",
+        "ALTER TABLE coop_users ADD COLUMN referral_code VARCHAR(20) DEFAULT NULL",
+        "ALTER TABLE coop_users ADD COLUMN referred_by INTEGER DEFAULT NULL",
+        "ALTER TABLE coop_music ADD COLUMN duration VARCHAR(20) DEFAULT ''",
+    ]
+    # Tables that used to come only from the hand-run migrations: without them
+    # an order could not be moved to "ready" and the admin lists failed.
+    template_columns = """(
+        id SERIAL PRIMARY KEY, name VARCHAR(255) NOT NULL, bank_name VARCHAR(255) DEFAULT '',
+        recipient_name VARCHAR(255) DEFAULT '', card_number VARCHAR(50) DEFAULT '', phone_number VARCHAR(50) DEFAULT '',
+        account_number VARCHAR(50) DEFAULT '', bik VARCHAR(20) DEFAULT '', inn VARCHAR(20) DEFAULT '',
+        extra_info TEXT DEFAULT '', is_default BOOLEAN DEFAULT FALSE, created_at TIMESTAMPTZ DEFAULT NOW())"""
+    tables = [
+        f"CREATE TABLE IF NOT EXISTS coop_payment_templates {template_columns}",
+        f"CREATE TABLE IF NOT EXISTS coop_vip_payment_templates {template_columns}",
+        """CREATE TABLE IF NOT EXISTS coop_promo_codes (
+            id SERIAL PRIMARY KEY, code VARCHAR(50) NOT NULL UNIQUE,
+            discount_amount NUMERIC(12,2) NOT NULL DEFAULT 0, min_order_amount NUMERIC(12,2) DEFAULT 0,
+            max_activations INTEGER DEFAULT NULL, current_activations INTEGER DEFAULT 0,
+            expires_at TIMESTAMPTZ DEFAULT NULL, is_active BOOLEAN DEFAULT TRUE, is_vip BOOLEAN DEFAULT FALSE,
+            created_at TIMESTAMPTZ DEFAULT NOW())""",
+        """CREATE TABLE IF NOT EXISTS coop_promo_usages (
+            id SERIAL PRIMARY KEY, promo_id INTEGER REFERENCES coop_promo_codes(id) ON DELETE CASCADE,
+            user_id INTEGER REFERENCES coop_users(id) ON DELETE SET NULL,
+            order_id INTEGER REFERENCES coop_orders(id) ON DELETE SET NULL,
+            used_at TIMESTAMPTZ DEFAULT NOW())""",
+        """CREATE TABLE IF NOT EXISTS coop_referral_rewards (
+            id SERIAL PRIMARY KEY, referrer_id INTEGER NOT NULL REFERENCES coop_users(id) ON DELETE CASCADE,
+            referred_id INTEGER NOT NULL REFERENCES coop_users(id) ON DELETE CASCADE,
+            promo_id INTEGER REFERENCES coop_promo_codes(id) ON DELETE SET NULL,
+            reward_amount NUMERIC(12,2) DEFAULT 200, is_claimed BOOLEAN DEFAULT FALSE,
+            created_at TIMESTAMPTZ DEFAULT NOW())""",
     ]
     try:
         with get_db() as cur:
             # Gunicorn runs this bootstrap in every worker; serialize DDL.
             cur.execute("SELECT pg_advisory_xact_lock(724916230461)")
+            for sql in tables:
+                cur.execute(sql)
             for sql in migrations:
                 cur.execute(
                     f"DO $$ BEGIN {sql}; EXCEPTION WHEN duplicate_column THEN NULL; END $$;"

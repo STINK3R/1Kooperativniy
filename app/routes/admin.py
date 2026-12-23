@@ -178,12 +178,65 @@ def api_admin_data():
         return jsonify({"error": "Ошибка сервера"}), 500
 
 
+# ── What is waiting for an answer ──────────────
+@bp.route("/api/admin/inbox")
+def api_admin_inbox():
+    """Counters for the sections the bulk data does not cover.
+
+    The tables of quick and seller orders are created on first use, so a fresh
+    database may not have them yet: a missing table simply counts as zero."""
+    queries = {
+        "quick_orders": ("coop_quick_orders", "status = 'new'"),
+        "vip_orders": ("coop_vip_orders", "status = 'new'"),
+        "seller_products": ("coop_seller_products", "approval_status = 'pending'"),
+    }
+    counts = {}
+    try:
+        with get_db() as cur:
+            for key, (table, where) in queries.items():
+                cur.execute("SELECT to_regclass(%s) IS NOT NULL AS ok", (table,))
+                if not cur.fetchone()["ok"]:
+                    counts[key] = 0
+                    continue
+                cur.execute(f"SELECT COUNT(*) AS n FROM {table} WHERE {where}")
+                counts[key] = int(cur.fetchone()["n"])
+        return jsonify(counts)
+    except Exception as e:
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
+
+
 # ── Settings ───────────────────────────────────
+# What the shop settings screen shows. Anything else in the table stays unseen.
+_SHOP_SETTINGS = (
+    "quick_orders_enabled", "referral_reward_amount", "referral_referred_bonus", "hero_video_url", "telegram_admin_chat_ids",
+)
+_AMOUNT_SETTINGS = {"referral_reward_amount", "referral_referred_bonus"}
+
+
+@bp.route("/api/admin/settings")
+def api_admin_get_settings():
+    try:
+        with get_db() as cur:
+            cur.execute("SELECT key, value FROM coop_settings WHERE key = ANY(%s)", (list(_SHOP_SETTINGS),))
+            return jsonify({r["key"]: r["value"] for r in cur.fetchall()})
+    except Exception as e:
+        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
+        return jsonify({"error": "Ошибка сервера"}), 500
+
+
 @bp.route("/api/admin/settings", methods=["PATCH"])
 def api_admin_save_settings():
     d = request.json or {}
     if not isinstance(d, dict) or len(d) > 50 or not all(isinstance(k, str) and re.fullmatch(r"[a-z0-9_]{1,64}", k) for k in d):
         return jsonify({"error": "Некорректные настройки"}), 400
+    for key in _AMOUNT_SETTINGS & d.keys():
+        # The shop turns these into numbers at checkout and on registration
+        if not re.fullmatch(r"\d{1,7}(\.\d{1,2})?", str(d[key])):
+            return jsonify({"error": "Сумма должна быть числом от нуля"}), 400
+    chats = str(d.get("telegram_admin_chat_ids") or "").strip()
+    if chats and not re.fullmatch(r"-?\d{1,20}(\s*,\s*-?\d{1,20}){0,19}", chats):
+        return jsonify({"error": "Номера чатов Telegram: только цифры через запятую"}), 400
     results = {}
     try:
         with get_db() as cur:
@@ -196,6 +249,7 @@ def api_admin_save_settings():
                 results[key] = value
     except Exception as e:
         print(f"Settings save error: {e}")
+        return jsonify({"error": "Не удалось сохранить настройки"}), 500
     return jsonify(results)
 
 
@@ -232,6 +286,12 @@ def api_update_category(cid):
 def api_delete_category(cid):
     try:
         with get_db() as cur:
+            # Subscriptions of the category, and what members bought, would be
+            # deleted along with it (ON DELETE CASCADE)
+            cur.execute("SELECT COUNT(*) AS n FROM coop_subscriptions WHERE category_id = %s", (cid,))
+            linked = int(cur.fetchone()["n"])
+            if linked:
+                return jsonify({"error": f"К категории привязаны подписки: {linked}. Сначала перенесите их в другую категорию или удалите."}), 409
             cur.execute("DELETE FROM coop_categories WHERE id = %s", (cid,))
         return jsonify({"ok": True})
     except Exception as e:
@@ -979,6 +1039,11 @@ def api_admin_update_subscription(sid):
 def api_admin_delete_subscription(sid):
     try:
         with get_db() as cur:
+            # Purchases go away together with the subscription (ON DELETE CASCADE)
+            cur.execute("SELECT COUNT(*) AS n FROM coop_user_subscriptions WHERE subscription_id = %s AND is_active = TRUE AND expires_at > NOW()", (sid,))
+            active = int(cur.fetchone()["n"])
+            if active:
+                return jsonify({"error": f"Эта подписка сейчас действует у участников: {active}. Снимите её с продажи, а удалите, когда она у всех закончится."}), 409
             cur.execute("DELETE FROM coop_subscriptions WHERE id = %s", (sid,))
         return jsonify({"ok": True})
     except Exception as e:

@@ -4,8 +4,3 @@ gunicorn==23.0.0
 psycopg2-binary==2.9.13
 python-dotenv==1.2.2
 bcrypt==4.2.1
-# The game's MySQL 8 authenticates with caching_sha2_password. Its fast path works
-# off a server-side cache, so a plain PyMySQL connects fine — until the database
-# restarts, and then the full handshake needs RSA. The [rsa] extra pulls in
-# cryptography; without it the poker section dies after every restart of the game DB.
-PyMySQL[rsa]==1.1.1

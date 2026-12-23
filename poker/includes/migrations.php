@@ -490,10 +490,24 @@ function combo_gif_sync_library(PDO $pdo): void
     $freeId = (int)$pdo->query('SELECT id FROM combo_gif_sets WHERE price_dice=0 ORDER BY sort_order,id LIMIT 1')->fetchColumn();
     if ($freeId && $freeFolder !== null) $assignments[$freeId] = $packs[$freeFolder];
 
-    $paidIds = $pdo->query('SELECT id FROM combo_gif_sets WHERE price_dice>0 ORDER BY sort_order,id')->fetchAll(PDO::FETCH_COLUMN);
+    // Набор, который уже показывает файлы своей папки, за ней и остаётся: порядок и цену
+    // админ меняет свободно. Наборы, загруженные из админки (/gif.php), здесь не участвуют.
+    $known = [];
+    foreach ($pdo->query("SELECT id, positive_self_path FROM combo_gif_sets WHERE positive_self_path LIKE '/assets/gifs/%'")->fetchAll() as $set) {
+        $folder = explode('/', (string)$set['positive_self_path'])[3] ?? '';
+        if ($folder !== $freeFolder && isset($packs[$folder]) && !in_array($folder, $known, true)) $known[(int)$set['id']] = $folder;
+    }
+    $keepState = [];
+    foreach ($known as $setId => $folder) {
+        $assignments[$setId] = $packs[$folder];
+        $keepState[$setId] = true;
+        if (preg_match('/(\d+)/', $folder, $match)) unset($paidFolders[(int)$match[1]]);
+    }
+
+    $paidIds = $pdo->query("SELECT id FROM combo_gif_sets WHERE price_dice>0 AND positive_self_path NOT LIKE '/gif.php%' ORDER BY sort_order,id")->fetchAll(PDO::FETCH_COLUMN);
     foreach ($paidFolders as $number => $files) {
         $setId = (int)($paidIds[$number - 1] ?? 0);
-        if ($setId) $assignments[$setId] = $files;
+        if ($setId && !isset($assignments[$setId])) $assignments[$setId] = $files;
     }
 
     $upsertItem = $pdo->prepare(
@@ -504,7 +518,7 @@ function combo_gif_sync_library(PDO $pdo): void
     );
     $hideExtraItems = $pdo->prepare('UPDATE combo_gif_items SET is_active=0 WHERE set_id=? AND slot_no>?');
     $updateSet = $pdo->prepare(
-        'UPDATE combo_gif_sets SET positive_self_path=?,positive_opponent_path=?,negative_self_path=?,negative_opponent_path=?,is_active=1 WHERE id=?'
+        'UPDATE combo_gif_sets SET positive_self_path=?,positive_opponent_path=?,negative_self_path=?,negative_opponent_path=?,is_active=IF(?,is_active,1) WHERE id=?'
     );
 
     foreach ($assignments as $setId => $files) {
@@ -516,13 +530,13 @@ function combo_gif_sync_library(PDO $pdo): void
         $hideExtraItems->execute([$setId, count($files)]);
         $first = $files[0];
         $second = $files[1] ?? $first;
-        $updateSet->execute([$first, $second, $second, $first, $setId]);
+        $updateSet->execute([$first, $second, $second, $first, isset($keepState[$setId]) ? 1 : 0, $setId]);
     }
 
     // Наборы без папки не должны висеть в магазине со ссылками на несуществующие файлы.
     if ($assignments) {
         $placeholders = implode(',', array_fill(0, count($assignments), '?'));
-        $pdo->prepare("UPDATE combo_gif_sets SET is_active=0 WHERE id NOT IN ($placeholders)")
+        $pdo->prepare("UPDATE combo_gif_sets SET is_active=0 WHERE id NOT IN ($placeholders) AND positive_self_path NOT LIKE '/gif.php%'")
             ->execute(array_keys($assignments));
     }
 }

@@ -13,6 +13,7 @@ define('POKER_INTERNAL_API', true);
 require __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/tournament_admin.php';
 require_once __DIR__ . '/../includes/hero_admin.php';
+require_once __DIR__ . '/../includes/club_admin.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -93,6 +94,25 @@ try {
         case 'hero_action':
             $result = hadmin_action($pdo, (string)($in['action'] ?? ''), $in);
             error_log('[poker internal] hero ' . (string)($in['action'] ?? '') . ' by ' . $admin);
+            internal_reply(200, ['ok' => true] + $result);
+        // Клуб: сводка, игроки, столы, чат, каталоги, настройки
+        case 'club_overview':
+            internal_reply(200, cadmin_overview($pdo));
+        case 'club_catalog':
+            internal_reply(200, cadmin_catalog($pdo, (string)($in['entity'] ?? '')));
+        case 'club_settings':
+            internal_reply(200, cadmin_settings($pdo));
+        case 'club_rooms':
+            internal_reply(200, cadmin_rooms($pdo, (string)($in['status'] ?? '')));
+        case 'club_chat':
+            internal_reply(200, cadmin_chat($pdo));
+        case 'club_players':
+            internal_reply(200, cadmin_players($pdo, $in));
+        case 'club_player':
+            internal_reply(200, cadmin_player($pdo, (int)($in['id'] ?? 0)));
+        case 'club_action':
+            $result = cadmin_action($pdo, (string)($in['action'] ?? ''), $in);
+            error_log('[poker internal] club ' . (string)($in['action'] ?? '') . ' by ' . $admin . ': ' . $result['message']);
             internal_reply(200, ['ok' => true] + $result);
     }
     internal_reply(400, ['error' => 'Неизвестная операция']);

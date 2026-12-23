@@ -1832,6 +1832,8 @@ def _check_referral_milestone(cur, user_id):
         cur.execute("SELECT value FROM coop_settings WHERE key = 'referral_reward_amount' LIMIT 1")
         srow = cur.fetchone()
         reward_amount = float(srow["value"]) if srow else 200
+        if reward_amount <= 0:
+            return  # the reward is switched off in the settings
         cur.execute("""CREATE TABLE IF NOT EXISTS coop_promo_codes (
             id SERIAL PRIMARY KEY, code VARCHAR(50) NOT NULL UNIQUE,
             discount_amount NUMERIC(12,2) NOT NULL DEFAULT 0,

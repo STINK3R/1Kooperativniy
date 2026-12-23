@@ -1,15 +1,48 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowLeft, Box, Check, CircleAlert, Coins, CreditCard, FileText, Headset, Loader2, LogOut, MessageCircle, Music2, Package, Paperclip, RefreshCw, Search, ShieldCheck, ShoppingBag, Tag, Ticket, Truck, Users, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BarChart3, Box, Boxes, CreditCard, Menu, Dices, FileText, Headset, History, LayoutGrid, Link2, LogOut, MessageCircle, MessagesSquare, Music2, Package, RefreshCw, Repeat, Settings2, ShieldCheck, ShoppingBag, Star, Store, Tag, Ticket, Truck, Users, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import ResourcePanel, { RESOURCE_KEYS } from './ResourcePanel';
+import ResourcePanel from './ResourcePanel';
+import { RESOURCE_KEYS } from './resources';
+import ShopSettings from './ShopSettings';
 import ForumsPanel from './ForumsPanel';
 import PokerPanel from './PokerPanel';
 import SellerAnalyticsPanel from './SellerAnalyticsPanel';
 import CharterPanel from './CharterPanel';
+import OverviewPanel from './OverviewPanel';
+import OrdersPanel from './OrdersPanel';
+import UsersPanel from './UsersPanel';
+import SupportPanel from './SupportPanel';
+import ChatDrawer from './ChatDrawer';
+import { DialogsProvider } from './dialogs';
+import { useDialogs } from './dialogsContext';
+import { Alert, Empty, Loading, Modal, SearchBox } from './ui';
+import { btnMain, iconBtn } from './uiStyles';
 import cooperativeLogo from './kokonkoop-logo.png';
 import type { Row } from './types';
 
 const API_BASE = import.meta.env.VITE_API_URL || import.meta.env.BASE_URL.replace(/\/$/, '');
+
+type NavItem = { id: string; label: string; icon: LucideIcon; hint?: string };
+const NAV: Array<{ title: string; items: NavItem[] }> = [
+  { title: 'Работа', items: [
+    { id: 'overview', label: 'Обзор', icon: LayoutGrid }, { id: 'orders', label: 'Заказы', icon: ShoppingBag }, { id: 'support', label: 'Обращения', icon: Headset },
+    { id: 'users', label: 'Участники', icon: Users }, { id: 'quickOrders', label: 'Быстрые заказы', icon: Zap, hint: 'Заказы без регистрации' }] },
+  { title: 'Игра', items: [{ id: 'poker', label: 'Покер на костях', icon: Dices, hint: 'Игроки, турниры, карточки, магазин, настройки' }] },
+  { title: 'Каталог', items: [
+    { id: 'products', label: 'Товары', icon: Package }, { id: 'categories', label: 'Категории', icon: Box }, { id: 'subcategories', label: 'Подкатегории', icon: Boxes },
+    { id: 'suppliers', label: 'Поставщики', icon: Truck }, { id: 'reviews', label: 'Отзывы', icon: Star }] },
+  { title: 'Продажи', items: [
+    { id: 'promos', label: 'Промокоды', icon: Tag }, { id: 'quickCodes', label: 'Коды быстрых заказов', icon: Ticket }, { id: 'subscriptions', label: 'Подписки', icon: Repeat },
+    { id: 'subscriptionOrders', label: 'Заказы подписок', icon: ShoppingBag }, { id: 'subscriptionHistory', label: 'История подписок', icon: History },
+    { id: 'paymentTemplates', label: 'Реквизиты для оплаты', icon: CreditCard }, { id: 'referralStats', label: 'Рефералы', icon: Link2 }] },
+  { title: 'Сообщество', items: [{ id: 'forums', label: 'Форум', icon: MessagesSquare }, { id: 'publicChat', label: 'Общий чат', icon: MessageCircle }, { id: 'music', label: 'Музыка', icon: Music2 }, { id: 'charter', label: 'Устав', icon: FileText }] },
+  { title: 'Продавцы', items: [{ id: 'sellers', label: 'Продавцы', icon: Store }, { id: 'sellerProducts', label: 'Товары продавцов', icon: Package }, { id: 'sellerOrders', label: 'Заказы продавцов', icon: ShoppingBag }, { id: 'sellerAnalytics', label: 'Аналитика продавцов', icon: BarChart3 }] },
+  { title: 'VIP', items: [
+    { id: 'vipOrders', label: 'VIP заказы', icon: ShoppingBag }, { id: 'vipProducts', label: 'VIP товары', icon: Package },
+    { id: 'vipUsers', label: 'VIP участники', icon: Users }, { id: 'vipSubscriptions', label: 'VIP подписки', icon: Repeat }, { id: 'vipPromos', label: 'VIP промокоды', icon: Tag }, { id: 'vipPaymentTemplates', label: 'VIP реквизиты', icon: CreditCard }] },
+  { title: 'Настройка', items: [{ id: 'shopSettings', label: 'Настройки сайта', icon: Settings2, hint: 'Сбор, приглашения, видео на главной, Telegram, администраторы' }] },
+];
+const ITEMS = NAV.flatMap((g) => g.items);
 
 function sourceAdminToken(): string {
   try {
@@ -18,103 +51,89 @@ function sourceAdminToken(): string {
   } catch { return ''; }
 }
 
-function safeImages(value: unknown): string[] {
-  if (Array.isArray(value)) return value.filter((x): x is string => typeof x === 'string' && x.startsWith('/uploads/'));
-  if (typeof value !== 'string') return [];
-  try { return safeImages(JSON.parse(value)); } catch { return []; }
-}
-
-/** Texts are stored HTML-escaped by the API; React escapes again on render. */
-function unescapeHtml(value: unknown): string {
-  return String(value ?? '').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-}
-
-const TICKET_STATUS: Record<string, string> = { open: 'Открыто', in_progress: 'В работе', closed: 'Закрыто' };
-
-function dateLabel(value?: string): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+/** Раздел живёт в адресе: ссылка из RefSale ведёт сразу в игру, работает кнопка «Назад». */
+function readPlace(): { tab: string; sec: string } {
+  const q = new URLSearchParams(window.location.search);
+  const tab = q.get('tab') || '';
+  return { tab: ITEMS.some((i) => i.id === tab) ? tab : 'overview', sec: (q.get('sec') || '').slice(0, 40) };
 }
 
 export default function AdminApp() {
+  return <DialogsProvider><AdminShell /></DialogsProvider>;
+}
+
+function AdminShell() {
+  const { confirm } = useDialogs();
   const [authorized, setAuthorized] = useState(false);
   const [admin, setAdmin] = useState<Row | null>(() => {
     try { return JSON.parse(sessionStorage.getItem('kokonkoop_admin') || 'null'); } catch { return null; }
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  // RefSale's admin links straight to the game's section: /kokonkoop/admin?tab=poker
-  const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).get('tab') === 'poker' ? 'poker' : 'overview'));
-  const [data, setData] = useState<Row>({});
+  const [place, setPlace] = useState(readPlace);
+  const { tab, sec } = place;
+  const [raw, setRaw] = useState<Row>({});
   const [tickets, setTickets] = useState<Row[]>([]);
   const [orderChats, setOrderChats] = useState<Row[]>([]);
-  const [activeOrder, setActiveOrder] = useState<Row | null>(null);
-  const [activeTicket, setActiveTicket] = useState<Row | null>(null);
-  const [messages, setMessages] = useState<Row[]>([]);
-  const [reply, setReply] = useState('');
-  const [replyFiles, setReplyFiles] = useState<string[]>([]);
-  const [search, setSearch] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [inbox, setInbox] = useState<Row>({});
+  const [chat, setChat] = useState<{ kind: 'order' | 'ticket'; thread: Row } | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [find, setFind] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
 
   const api = useCallback(async (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
     if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-    const response = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'same-origin' });
+    let response: Response;
+    try { response = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'same-origin' }); }
+    catch { throw new Error('Нет связи с сервером. Проверьте интернет и повторите.'); }
     const body = await response.json().catch(() => ({}));
+    if (response.status === 401) throw new Error('Вход устарел. Обновите страницу.');
     if (!response.ok) throw new Error(body.error || 'Ошибка сервера');
     return body;
   }, []);
 
-  // The inboxes are cheap and drive the red counters; the full data set
-  // (every product, order and member) is fetched only on demand.
+  // Списки сообщений лёгкие и держат красные счётчики; полный набор данных
+  // (товары, заказы, участники) перечитывается только по делу.
   const loadInbox = useCallback(async () => {
-    if (!authorized) return;
-    const [support, orders] = await Promise.all([api('/api/admin/support/tickets'), api('/api/admin/order-chats')]);
+    const [support, orders, counts] = await Promise.all([api('/api/admin/support/tickets'), api('/api/admin/order-chats'), api('/api/admin/inbox').catch(() => ({}))]);
     setTickets(Array.isArray(support) ? support : []);
     setOrderChats(Array.isArray(orders) ? orders : []);
-  }, [api, authorized]);
+    setInbox(counts || {});
+  }, [api]);
+  const loadData = useCallback(async () => {
+    const [summary, subcategories] = await Promise.all([api('/api/admin/data'), api('/api/admin/subcategories').catch(() => [])]);
+    setRaw({ ...summary, subcategories: Array.isArray(subcategories) ? subcategories : [] });
+  }, [api]);
+  const load = useCallback(async () => { await Promise.all([loadData(), loadInbox()]); }, [loadData, loadInbox]);
 
-  const load = useCallback(async () => {
-    if (!authorized) return;
-    const [summary] = await Promise.all([api('/api/admin/data'), loadInbox()]);
-    setData(summary || {});
-  }, [api, authorized, loadInbox]);
+  // В товарах лежат только номера категорий и поставщиков — подставляем имена
+  const data = useMemo<Row>(() => {
+    const names = (rows?: Row[]) => new Map((rows || []).map((r) => [Number(r.id), r.name]));
+    const categories = names(raw.categories), subcategories = names(raw.subcategories), suppliers = names(raw.suppliers);
+    return { ...raw, products: (raw.products || []).map((p: Row) => ({ ...p, category_name: [categories.get(Number(p.category_id)), subcategories.get(Number(p.subcategory_id))].filter(Boolean).join(' · '), supplier_name: suppliers.get(Number(p.supplier_id)) || '' })) };
+  }, [raw]);
 
   useEffect(() => {
     let alive = true;
-    // Drop the earlier JavaScript-readable coop token after the cookie-session migration.
+    // Старый токен, который был виден скриптам, больше не нужен
     sessionStorage.removeItem('kokonkoop_admin_token');
     const start = async () => {
       try {
         const refToken = sourceAdminToken();
-        if (!refToken) throw new Error('Сначала войдите в админку RefSale в этой вкладке браузера.');
-        const response = await fetch(`${API_BASE}/api/admin/sso/exchange`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
-          body: JSON.stringify({ source_token: refToken }),
-        });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || 'Не удалось подтвердить доступ RefSale.');
+        if (!refToken) throw new Error('Сначала войдите в админку RefSale в этом браузере.');
+        const result = await api('/api/admin/sso/exchange', { method: 'POST', body: JSON.stringify({ source_token: refToken }) })
+          .catch((e: Error) => { throw new Error(e.message.startsWith('Вход устарел') ? 'Войдите в админку RefSale заново.' : e.message); });
         sessionStorage.setItem('kokonkoop_admin', JSON.stringify(result.admin || null));
-        if (alive) setAdmin(result.admin || null);
-        if (alive) setAuthorized(true);
-        const [summary, support, orders] = await Promise.all([
-          api('/api/admin/data'),
-          api('/api/admin/support/tickets'),
-          api('/api/admin/order-chats'),
-        ]);
         if (!alive) return;
-        setData(summary || {});
-        setTickets(Array.isArray(support) ? support : []);
-        setOrderChats(Array.isArray(orders) ? orders : []);
-        setError('');
-      } catch (e) {
-        if (alive) setError((e as Error).message);
-      } finally { if (alive) setLoading(false); }
+        setAdmin(result.admin || null); setAuthorized(true); setLoading(false);
+        await load();
+      } catch (e) { if (alive) setError((e as Error).message); }
+      finally { if (alive) setLoading(false); }
     };
     void start();
     return () => { alive = false; };
-    // Initial SSO is exchanged for an HttpOnly, same-site admin session cookie.
+    // Вход выполняется один раз: дальше работает защищённая cookie
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -123,141 +142,99 @@ export default function AdminApp() {
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void loadInbox().catch(() => {}); }, 20000);
     return () => window.clearInterval(timer);
   }, [loadInbox, authorized]);
+  // Открытый раздел всегда виден в боковом меню, даже если список длиннее экрана
+  const side = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = side.current, item = box?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!box || !item) return;
+    const top = item.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    if (top < box.scrollTop || top + item.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top - box.clientHeight / 2;
+  }, [tab, authorized]);
+  useEffect(() => {
+    const back = () => { setPlace(readPlace()); setChat(null); setMenu(false); };
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, []);
 
-  const openOrder = async (order: Row) => {
-    const orderId = order.order_id ?? order.id;
-    setActiveOrder(order); setActiveTicket(null); setMessages([]); setBusy(true);
-    try {
-      const result = await api(`/api/admin/orders/${orderId}/messages`);
-      setMessages(result.messages || []);
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
+  const go = useCallback((nextTab: string, nextSec = '') => {
+    const before = readPlace();
+    const q = new URLSearchParams();
+    if (nextTab !== 'overview') q.set('tab', nextTab);
+    if (nextSec) q.set('sec', nextSec);
+    const url = `${window.location.pathname}${q.size ? `?${q}` : ''}`;
+    if (url !== `${window.location.pathname}${window.location.search}`) window.history.pushState(null, '', url);
+    setPlace({ tab: nextTab, sec: nextSec }); setChat(null); setError(''); setMenu(false); setFind('');
+    // Открытая поверх списка карточка не должна сбрасывать прокрутку
+    if (nextTab !== before.tab || nextSec.split('/')[0] !== before.sec.split('/')[0]) window.scrollTo({ top: 0 });
+  }, []);
+
+  const refresh = async () => {
+    setRefreshing(true); setError('');
+    try { await load(); } catch (e) { setError((e as Error).message); }
+    finally { setRefreshing(false); }
   };
-
-  const openTicket = async (ticket: Row) => {
-    setActiveTicket(ticket); setActiveOrder(null); setMessages([]); setBusy(true);
-    try {
-      const result = await api(`/api/support/tickets/${ticket.id}/messages`);
-      setMessages(Array.isArray(result) ? result : []);
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
-  };
-
-  const sendReply = async () => {
-    const text = reply.trim();
-    if ((!text && !replyFiles.length) || busy) return;
-    setBusy(true);
-    try {
-      const path = activeOrder
-        ? `/api/admin/orders/${activeOrder.order_id ?? activeOrder.id}/messages`
-        : `/api/support/tickets/${activeTicket?.id}/messages`;
-      const item = await api(path, { method: 'POST', body: JSON.stringify({ text, images: replyFiles, sender_name: 'Администратор' }) });
-      setMessages((all) => [...all, item]); setReply(''); setReplyFiles([]);
-      void loadInbox().catch(() => {});
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
-  };
-
-  const attachFiles = async (input: HTMLInputElement) => {
-    const files = Array.from(input.files || []).slice(0, Math.max(0, 4 - replyFiles.length));
-    input.value = '';
-    for (const file of files) {
-      const isVideo = file.type.startsWith('video/');
-      if (!file.type.startsWith('image/') && !isVideo) { setError('Можно прикрепить изображение или видео.'); continue; }
-      if (file.size > (isVideo ? 50 : 10) * 1024 * 1024) { setError(isVideo ? 'Видео больше 50 МБ.' : 'Изображение больше 10 МБ.'); continue; }
-      const form = new FormData(); form.append('file', file); form.append('prefix', 'order_chat');
-      try {
-        const result = await api('/api/admin/upload', { method: 'POST', body: form });
-        if (typeof result.url === 'string' && result.url.startsWith('/uploads/')) setReplyFiles((all) => [...all, result.url].slice(0, 4));
-      } catch (e) { setError((e as Error).message || `Не удалось загрузить ${file.name}`); }
-    }
-  };
-
-  const changeUser = async (user: Row, action: 'approve' | 'block' | 'unblock') => {
-    setBusy(true);
-    try {
-      await api(`/api/admin/users/${user.id}/${action}`, { method: 'PATCH', body: '{}' });
-      const result = await api('/api/admin/data'); setData(result || {});
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
-  };
-
   const logout = async () => {
-    try { await fetch(`${API_BASE}/api/admin/sso/logout`, { method: 'POST', credentials: 'same-origin' }); } catch { /* The cookie expires on its own. */ }
+    if (!await confirm({ title: 'Выйти из админки?', ok: 'Выйти' })) return;
+    try { await fetch(`${API_BASE}/api/admin/sso/logout`, { method: 'POST', credentials: 'same-origin' }); } catch { /* Cookie истечёт сама */ }
     sessionStorage.removeItem('kokonkoop_admin');
     window.location.href = '/admin';
   };
 
-  const filteredProducts = useMemo(() => (data.products || []).filter((p: Row) => `${p.name || ''} ${p.category_name || ''}`.toLowerCase().includes(search.toLowerCase())), [data.products, search]);
-  const unreadCount = tickets.filter((t) => t.admin_unread).length + orderChats.filter((c) => c.needs_reply).length;
+  if (loading) return <Loading className="min-h-dvh bg-[#F5F8FD]" />;
+  if (!authorized) return <div className="grid min-h-dvh place-items-center bg-[#F5F8FD] p-5"><div className="max-w-md rounded-3xl border border-[#D9E4F2] bg-white p-8 text-center shadow-xl"><ShieldCheck className="mx-auto mb-4 text-[#4A86BC]" size={40} /><h1 className="text-xl font-extrabold text-slate-800">Админка кооператива</h1><p className="mt-3 text-slate-600">{error}</p><a className={`${btnMain} mt-6`} href="/admin">Открыть админку RefSale</a></div></div>;
 
-  if (loading) return <div className="min-h-screen bg-[#F5F8FD] grid place-items-center text-[#42688B]"><Loader2 className="animate-spin" /></div>;
-  if (error && !authorized) return <div className="min-h-screen bg-[#F5F8FD] grid place-items-center p-5"><div className="max-w-md rounded-3xl border border-[#C5D4EB] bg-white p-7 text-center shadow-xl"><ShieldCheck className="mx-auto mb-4 text-[#6BA5D7]" size={40} /><h1 className="text-xl font-bold text-slate-800">Админка кооператива</h1><p className="mt-3 text-sm text-slate-600">{error}</p><a className="mt-5 inline-flex rounded-xl bg-[#6BA5D7] px-5 py-3 font-semibold text-white" href="/admin">Открыть админку RefSale</a></div></div>;
+  const badges: Record<string, number> = {
+    orders: orderChats.filter((c) => c.needs_reply).length + (data.orders || []).filter((o: Row) => (o.status || 'new') === 'new').length,
+    support: tickets.filter((t) => t.admin_unread).length,
+    users: (data.users || []).filter((u: Row) => !u.is_approved && !u.is_blocked && u.address).length,
+    quickOrders: Number(inbox.quick_orders || 0), vipOrders: Number(inbox.vip_orders || 0), sellerProducts: Number(inbox.seller_products || 0),
+  };
+  const current = ITEMS.find((i) => i.id === tab) || ITEMS[0];
+  const adminName = String(admin?.display_name || admin?.username || '');
+  const isMain = ['overview', 'orders', 'support', 'poker'].includes(tab);
+  const wanted = find.trim().toLowerCase();
+  const shownNav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !wanted || `${i.label} ${i.hint || ''} ${g.title}`.toLowerCase().includes(wanted)) })).filter((g) => g.items.length);
+  const nav = (big: boolean) => <nav aria-label="Разделы">{shownNav.length ? shownNav.map((g) => <div key={g.title} className="mb-3 last:mb-0">
+    <div className="px-3 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-[.1em] text-slate-400">{g.title}</div>
+    <div className={big ? 'grid grid-cols-2 gap-2' : ''}>{g.items.map(({ id, label, icon: Icon }) => { const on = tab === id; return <button key={id} onClick={() => go(id)} aria-current={on ? 'page' : undefined}
+      className={`flex w-full min-w-0 items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold transition ${big ? `min-h-14 border ${on ? 'border-transparent' : 'border-[#E5EDF7]'}` : 'min-h-10'} ${on ? 'bg-[#33597F] text-white shadow-sm' : 'text-slate-600 hover:bg-[#EDF3FA]'}`}>
+      <Icon size={17} className={`shrink-0 ${on ? '' : 'text-[#4A86BC]'}`} /><span className={`min-w-0 leading-tight ${big ? '' : 'truncate'}`}>{label}</span>{badges[id] > 0 && <span className={`ml-auto rounded-full px-1.5 py-0.5 text-[11px] font-bold ${on ? 'bg-white/20' : 'bg-red-100 text-red-700'}`}>{badges[id]}</span>}</button>; })}</div>
+  </div>) : <Empty title="Такого раздела нет" text="Попробуйте другое слово." />}</nav>;
 
-  type NavItem = [string, string, LucideIcon, number];
-  const groups: Array<[string, NavItem[]]> = [
-    ['Работа', [['overview', 'Обзор', Activity, 0], ['orders', 'Заказы', ShoppingBag, orderChats.filter((c) => c.needs_reply).length],
-      ['support', 'Обращения', Headset, tickets.filter((t) => t.admin_unread).length], ['users', 'Участники', Users, (data.users || []).filter((u: Row) => !u.is_approved && !u.is_blocked && u.address).length], ['charter', 'Устав', FileText, 0]]],
-    ['Каталог', [['categories', 'Категории', Box, 0], ['subcategories', 'Подкатегории', Box, 0], ['products', 'Товары', Package, 0],
-      ['suppliers', 'Поставщики', Truck, 0], ['reviews', 'Отзывы', MessageCircle, 0]]],
-    ['Сообщество', [['forums', 'Форум', MessageCircle, 0], ['publicChat', 'Общий чат', MessageCircle, 0], ['music', 'Музыка', Music2, 0]]],
-    ['Продажи', [['promos', 'Промокоды', Tag, 0], ['quickOrders', 'Быстрые заказы', Ticket, 0], ['quickCodes', 'Коды быстрых заказов', Ticket, 0],
-      ['subscriptions', 'Подписки', CreditCard, 0], ['subscriptionOrders', 'Заказы подписок', ShoppingBag, 0], ['subscriptionHistory', 'История подписок', CreditCard, 0],
-      ['paymentTemplates', 'Шаблоны оплаты', CreditCard, 0], ['referralStats', 'Рефералы', Users, 0]]],
-    ['VIP', [['vipProducts', 'VIP товары', Package, 0], ['vipCategories', 'VIP категории', Box, 0], ['vipSubcategories', 'VIP подкатегории', Box, 0],
-      ['vipOrders', 'VIP заказы', ShoppingBag, 0], ['vipSuppliers', 'VIP поставщики', Truck, 0], ['vipSubscriptions', 'VIP подписки', CreditCard, 0],
-      ['vipUsers', 'VIP участники', Users, 0], ['vipPromos', 'VIP промокоды', Tag, 0]]],
-    ['Продавцы', [['sellers', 'Продавцы', Users, 0], ['sellerProducts', 'Товары продавцов', Package, 0], ['sellerOrders', 'Заказы продавцов', ShoppingBag, 0],
-      ['sellerAnalytics', 'Аналитика продавцов', Activity, 0]]],
-    ['Система', [['admins', 'Администраторы', ShieldCheck, 0], ['poker', 'Покер на костях', Coins, 0]]],
-  ];
-  const nav: NavItem[] = groups.flatMap(([, items]) => items);
-  const go = (id: string) => { setTab(id); setActiveOrder(null); setActiveTicket(null); setError(''); };
-
-  return (
-    <div className="min-h-screen bg-[#F5F8FD] text-slate-800">
-      <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[#C5D4EB] bg-white/95 px-4 shadow-sm backdrop-blur sm:px-7">
-        <div className="flex items-center gap-3"><img src={cooperativeLogo} className="h-9 w-9 rounded-lg object-cover" alt="Логотип кооператива Кокон" /><div><div className="font-extrabold text-[#42688B]">Кооператив Кокон</div><div className="text-[11px] text-slate-500">Администрирование через RefSale</div></div></div>
-        <div className="flex items-center gap-3"><span className="hidden text-sm text-slate-500 sm:block">{admin?.display_name || 'Вход подтверждён RefSale'}</span><button onClick={() => void logout()} className="flex items-center gap-2 rounded-xl border border-[#C5D4EB] px-3 py-2 text-sm font-semibold hover:bg-[#EDF3FA]"><LogOut size={16} /> Выйти</button></div>
-      </header>
-      <div className="mx-auto grid max-w-[1500px] gap-5 p-4 sm:p-6 lg:grid-cols-[220px_1fr]">
-        {/* Phones and tablets: the three working tabs with counters, the rest in a grouped list */}
-        <div className="space-y-2 lg:hidden">
-          <div className="grid grid-cols-3 gap-2">{groups[0][1].slice(0, 3).map(([id, label, Icon, count]) => <button key={id} onClick={() => go(id)} className={`relative flex min-w-0 items-center justify-center gap-1.5 rounded-xl border px-1.5 py-2.5 text-[12px] font-semibold ${tab === id ? 'border-[#6BA5D7] bg-[#6BA5D7] text-white' : 'border-[#C5D4EB] bg-white text-slate-600'}`}><Icon size={16} className="shrink-0" /><span className="truncate">{label}</span>{count > 0 && <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{count}</span>}</button>)}</div>
-          <label className="block"><span className="sr-only">Раздел</span><select value={tab} onChange={(e) => go(e.target.value)} className="h-11 w-full rounded-xl border border-[#C5D4EB] bg-white px-3 text-sm font-semibold text-slate-700">{groups.map(([group, items]) => <optgroup key={group} label={group}>{items.map(([id, label, , count]) => <option key={id} value={id}>{label}{count > 0 ? ` (${count})` : ''}</option>)}</optgroup>)}</select></label>
-        </div>
-        <aside className="hidden rounded-2xl border border-[#C5D4EB] bg-white p-2 lg:sticky lg:top-[84px] lg:block lg:max-h-[calc(100vh-104px)] lg:self-start lg:overflow-y-auto">
-          {groups.map(([group, items]) => <div key={group} className="mb-2 last:mb-0">
-            <div className="px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{group}</div>
-            {items.map(([id, label, Icon, count]) => <button key={id} onClick={() => go(id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition ${tab === id ? 'bg-[#6BA5D7] text-white shadow' : 'text-slate-600 hover:bg-[#EDF3FA]'}`}><Icon size={17} className="shrink-0" /><span className="min-w-0 truncate">{label}</span>{count > 0 && <span className={`ml-auto rounded-full px-2 py-0.5 text-[11px] ${tab === id ? 'bg-white/25' : 'bg-red-100 text-red-700'}`}>{count}</span>}</button>)}
-          </div>)}
-        </aside>
-
-        <main className="min-w-0">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-extrabold">{nav.find(([id]) => id === tab)?.[1]}</h1><p className="mt-1 text-sm text-slate-500">Данные обновляются автоматически</p></div><button onClick={() => void load().catch((e) => setError(e.message))} className="flex items-center gap-2 rounded-xl border border-[#C5D4EB] bg-white px-4 py-2.5 text-sm font-semibold hover:bg-[#EDF3FA]"><RefreshCw size={16} /> Обновить</button></div>
-          {error && <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><CircleAlert size={17} />{error}<button className="ml-auto" onClick={() => setError('')}><X size={16} /></button></div>}
-          {tab === 'overview' && <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">{([
-            ['Товары', data.products?.length || 0, Package], ['Заказы', data.orders?.length || 0, ShoppingBag], ['Участники', data.users?.length || 0, Users], ['Нужен ответ', unreadCount, MessageCircle],
-          ] as Array<[string, number, LucideIcon]>).map(([label, value, Icon]) => <div key={label} className="flex min-w-0 items-center gap-3 rounded-2xl border border-[#C5D4EB] bg-white p-4 shadow-sm sm:gap-4 sm:p-5"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EDF3FA] text-[#6BA5D7] sm:h-12 sm:w-12"><Icon size={21} /></span><div><div className="text-2xl font-black">{value}</div><div className="text-sm text-slate-500">{label}</div></div></div>)}
-            <div className="col-span-2 rounded-2xl border border-[#C5D4EB] bg-white p-5 xl:col-span-4"><h2 className="font-bold">Требуют внимания</h2><div className="mt-3 flex flex-wrap gap-3"><button onClick={() => go('orders')} className={`rounded-xl px-4 py-3 text-sm font-semibold ${orderChats.some((c) => c.needs_reply) ? 'bg-[#FFF1F0] text-red-700' : 'bg-[#EDF3FA] text-slate-600'}`}>Заказы с новыми сообщениями: {orderChats.filter((c) => c.needs_reply).length}</button><button onClick={() => go('support')} className={`rounded-xl px-4 py-3 text-sm font-semibold ${tickets.some((t) => t.admin_unread) ? 'bg-[#FFF1F0] text-red-700' : 'bg-[#EDF3FA] text-slate-600'}`}>Непрочитанные обращения: {tickets.filter((t) => t.admin_unread).length}</button></div></div>
-          </div>}
-
-          {tab === 'orders' && <div className="overflow-hidden rounded-2xl border border-[#C5D4EB] bg-white"><div className="divide-y divide-slate-100">{(data.orders || []).length ? (data.orders as Row[]).map((order) => { const thread = orderChats.find((chat) => Number(chat.order_id) === Number(order.id)); return <div key={order.id} className="flex flex-wrap items-center gap-3 p-4 hover:bg-[#F7FAFD]"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EDF3FA] text-[#6BA5D7]"><ShoppingBag size={18} /></span><div className="min-w-0 flex-1"><div className="flex items-center gap-2 font-bold">Заказ №{order.id}{thread?.needs_reply && <i className="h-2.5 w-2.5 rounded-full bg-red-500" aria-label="Нужно ответить" />}</div><div className="truncate text-sm text-slate-500">{order.full_name || 'Покупатель'} · {dateLabel(order.created_at)} · {Number(order.total || 0).toLocaleString('ru-RU')} ₽</div></div><select aria-label={`Статус заказа ${order.id}`} value={order.status || 'new'} onChange={(e) => { const status = e.target.value; void api(`/api/admin/orders/${order.id}`, { method: 'PATCH', body: JSON.stringify({ status }) }).then(() => load()).catch((error) => setError(error.message)); }} className="h-10 rounded-xl border border-[#C5D4EB] bg-white px-3 text-sm font-semibold"><option value="new">Новый</option><option value="processing">В обработке</option><option value="collecting">Сборка</option><option value="ready">Готов к выдаче</option><option value="done">Выполнен</option><option value="cancelled">Отменён</option></select><button disabled={!thread} onClick={() => thread && void openOrder({ ...thread, id: order.id })} className="rounded-xl border border-[#C5D4EB] px-3 py-2 text-sm font-semibold text-[#42688B] disabled:opacity-40">Открыть чат</button></div>; }) : <div className="p-10 text-center text-slate-500">Заказов пока нет</div>}</div></div>}
-
-          {tab === 'support' && <div className="overflow-hidden rounded-2xl border border-[#C5D4EB] bg-white"><div className="divide-y divide-slate-100">{tickets.length ? tickets.map((ticket) => <button key={ticket.id} onClick={() => void openTicket(ticket)} className={`flex w-full items-center gap-3 p-4 text-left hover:bg-[#F7FAFD] ${ticket.admin_unread ? 'bg-red-50' : ''}`}><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EDF3FA] text-[#6BA5D7]"><Headset size={18} /></span><span className="min-w-0 flex-1"><span className="flex min-w-0 items-center gap-2 font-bold"><span className="truncate">{unescapeHtml(ticket.subject)}</span>{ticket.admin_unread && <i className="h-2.5 w-2.5 rounded-full bg-red-500" />}</span><span className="block text-sm text-slate-500">{ticket.user_name || 'Покупатель'} · {TICKET_STATUS[ticket.status] || ticket.status}</span></span><span className="text-xs text-slate-400">{dateLabel(ticket.updated_at)}</span></button>) : <div className="p-10 text-center text-slate-500">Обращений пока нет</div>}</div></div>}
-
-          {tab === 'users' && <div className="overflow-hidden rounded-2xl border border-[#C5D4EB] bg-white"><div className="divide-y divide-slate-100">{(data.users || []).map((user: Row) => <div key={user.id} className="flex flex-wrap items-center gap-3 p-4"><span className="grid h-10 w-10 place-items-center rounded-full bg-[#EDF3FA] font-bold text-[#42688B]">{(user.full_name || '?').slice(0, 1)}</span><div className="min-w-0 flex-1"><div className="font-bold">{user.full_name}</div><div className="text-sm text-slate-500">{user.email || user.phone || '—'} · {user.is_approved ? 'Участник' : user.address ? 'Заявка на рассмотрении' : 'Не подавал заявку'}</div>{user.address && <div className="text-xs text-slate-500 mt-0.5">{user.address}</div>}<div className={`text-xs mt-0.5 ${user.charter_accepted_at ? 'text-emerald-700' : 'text-amber-700'}`}>{user.charter_accepted_at ? `Устав принят ${dateLabel(user.charter_accepted_at)}${user.charter_version ? ` · версия ${user.charter_version}` : ''}` : 'Устав не принят'}</div></div>{!user.is_approved && <button disabled={busy} onClick={() => void changeUser(user, 'approve')} className="rounded-lg bg-emerald-100 px-3 py-2 text-sm font-bold text-emerald-800">Одобрить</button>}<button disabled={busy} onClick={() => void changeUser(user, user.is_blocked ? 'unblock' : 'block')} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold">{user.is_blocked ? 'Разблокировать' : 'Заблокировать'}</button></div>)}</div></div>}
-
-          {tab === 'catalog' && <div className="overflow-hidden rounded-2xl border border-[#C5D4EB] bg-white"><div className="border-b border-slate-100 p-3"><label className="flex items-center gap-2 rounded-xl border border-[#C5D4EB] px-3"><Search size={17} className="text-slate-400" /><input value={search} onChange={(e) => setSearch(e.target.value)} className="h-11 w-full outline-none" placeholder="Найти товар" /></label></div><div className="divide-y divide-slate-100">{filteredProducts.map((product: Row) => <div key={product.id} className="flex items-center gap-3 p-4"><img src={product.image_url || cooperativeLogo} className="h-12 w-12 rounded-xl border border-slate-100 object-cover" alt="" /><div className="min-w-0 flex-1"><div className="truncate font-bold">{product.name}</div><div className="text-sm text-slate-500">{product.category_name || 'Без категории'} · {product.price}</div></div><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${product.is_available ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>{product.is_available ? 'В каталоге' : 'Скрыт'}</span></div>)}</div></div>}
-          {RESOURCE_KEYS.includes(tab) && <ResourcePanel kind={tab} data={data} api={api} onRefresh={load} />}
-          {tab === 'forums' && <ForumsPanel api={api} />}
-          {tab === 'poker' && <PokerPanel api={api} />}
-          {tab === 'sellerAnalytics' && <SellerAnalyticsPanel api={api} />}
-          {tab === 'charter' && <CharterPanel api={api} />}
-        </main>
-      </div>
-
-      {(activeOrder || activeTicket) && <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/40" onClick={() => { setActiveOrder(null); setActiveTicket(null); setReplyFiles([]); }}><section className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}><header className="flex items-center gap-3 border-b border-slate-200 p-4"><button onClick={() => { setActiveOrder(null); setActiveTicket(null); setReplyFiles([]); }} className="rounded-lg p-2 hover:bg-slate-100"><ArrowLeft size={18} /></button><div className="min-w-0 flex-1"><div className="font-extrabold">{activeOrder ? `Заказ №${activeOrder.order_id ?? activeOrder.id}` : `Обращение: ${unescapeHtml(activeTicket?.subject)}`}</div><div className="text-xs text-slate-500">{activeOrder?.full_name || activeTicket?.user_name || ''}</div></div><button onClick={() => { setActiveOrder(null); setActiveTicket(null); setReplyFiles([]); }}><X size={18} /></button></header><div className="flex-1 space-y-3 overflow-y-auto bg-[#F4F7FB] p-4">{busy && !messages.length ? <Loader2 className="mx-auto mt-10 animate-spin text-[#6BA5D7]" /> : messages.map((message) => <div key={message.id} className={`max-w-[85%] rounded-2xl p-3 shadow-sm ${message.sender_type === 'admin' ? 'ml-auto bg-[#6BA5D7] text-white' : 'bg-white text-slate-800'}`}><div className="mb-1 text-xs font-bold opacity-70">{message.sender_name || (message.sender_type === 'admin' ? 'Администратор' : 'Покупатель')}</div><div className="whitespace-pre-wrap break-words">{unescapeHtml(message.text)}</div>{safeImages(message.images).map((url) => /\.(mp4|webm|mov)$/i.test(url) ? <video key={url} src={url} controls playsInline className="mt-2 max-h-64 rounded-lg" /> : <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt="Вложение" className="mt-2 max-h-56 rounded-lg object-contain" /></a>)}</div>)}</div>{(activeOrder || activeTicket?.status !== 'closed') && <form className="border-t border-slate-200 p-3" onSubmit={(e) => { e.preventDefault(); void sendReply(); }}>{replyFiles.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{replyFiles.map((url) => <span key={url} className="flex items-center gap-2 rounded-lg bg-[#EDF3FA] px-2 py-1 text-xs"><a href={url} target="_blank" rel="noreferrer" className="max-w-36 truncate underline">{url.split('/').pop()}</a><button type="button" onClick={() => setReplyFiles((all) => all.filter((item) => item !== url))} aria-label="Удалить вложение"><X size={13} /></button></span>)}</div>}<div className="flex gap-2"><label className="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-[#C5D4EB] text-[#42688B] hover:bg-[#EDF3FA]" title="Прикрепить фото или видео"><Paperclip size={17} /><input type="file" accept="image/*,video/mp4,video/webm,video/quicktime" multiple className="hidden" onChange={(e) => void attachFiles(e.currentTarget)} /></label><input value={reply} onChange={(e) => setReply(e.target.value)} className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 px-3 outline-none focus:border-[#6BA5D7]" placeholder="Ответить…" /><button disabled={busy || (!reply.trim() && !replyFiles.length)} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#6BA5D7] text-white disabled:opacity-50">{busy ? <Loader2 size={17} className="animate-spin" /> : <Check size={17} />}</button></div></form>}</section></div>}
+  return <div className="min-h-dvh bg-[#F5F8FD] text-slate-800">
+    <header className="sticky top-0 z-20 border-b border-[#D9E4F2] bg-white/90 backdrop-blur"><div className="mx-auto flex h-16 max-w-[1500px] items-center gap-3 px-4 sm:px-6">
+      <button onClick={() => go('overview')} className="flex min-w-0 items-center gap-3 text-left"><img src={cooperativeLogo} className="h-9 w-9 rounded-xl object-cover" alt="" /><span className="min-w-0"><span className="block truncate font-extrabold leading-tight text-[#33597F] max-[359px]:text-[13px]">Кооператив Кокон</span><span className="block text-[11px] text-slate-500">Админка</span></span></button>
+      <span className="flex-1" />
+      <button onClick={() => void refresh()} disabled={refreshing} className={iconBtn} aria-label="Обновить данные" title="Обновить данные"><RefreshCw size={18} className={refreshing ? 'animate-spin' : ''} /></button>
+      {adminName && <span className="hidden max-w-44 truncate text-sm font-semibold text-slate-600 sm:block">{adminName}</span>}
+      <button onClick={() => void logout()} className={iconBtn} aria-label="Выйти" title="Выйти"><LogOut size={18} /></button></div></header>
+    <div className="mx-auto grid max-w-[1500px] gap-6 px-4 pb-28 pt-5 sm:px-6 lg:grid-cols-[232px_minmax(0,1fr)] lg:pb-10">
+      <aside className="hidden lg:sticky lg:top-[84px] lg:flex lg:max-h-[calc(100dvh-104px)] lg:flex-col lg:gap-3 lg:self-start"><SearchBox value={find} onChange={setFind} placeholder="Найти раздел" onSubmit={() => { const first = shownNav[0]?.items[0]; if (first && wanted) go(first.id); }} /><div ref={side} className="relative -mr-2 overflow-y-auto pr-2 [scrollbar-width:thin]">{nav(false)}</div></aside>
+      <main className="min-w-0">
+        <div className="mb-5"><h1 className="text-2xl font-extrabold leading-tight sm:text-[28px]">{current.label}</h1></div>
+        {error && <div className="mb-4"><Alert onClose={() => setError('')}>{error}</Alert></div>}
+        {tab === 'overview' && <OverviewPanel data={data} badges={badges} tickets={tickets} orderChats={orderChats} name={adminName} onGo={go} />}
+        {tab === 'orders' && <OrdersPanel api={api} orders={data.orders || []} chats={orderChats} onChat={(thread) => setChat({ kind: 'order', thread })} onChanged={loadData} />}
+        {tab === 'support' && <SupportPanel tickets={tickets} onOpen={(thread) => setChat({ kind: 'ticket', thread })} />}
+        {tab === 'users' && <UsersPanel key={raw.users ? 'ready' : 'wait'} api={api} users={data.users || []} onChanged={loadData} />}
+        {RESOURCE_KEYS.includes(tab) && <ResourcePanel key={tab} kind={tab} data={data} api={api} onRefresh={loadData} onChanged={() => void loadInbox().catch(() => {})} />}
+        {tab === 'forums' && <ForumsPanel api={api} />}
+        {tab === 'poker' && <PokerPanel api={api} section={sec} onSection={(next) => go('poker', next)} />}
+        {tab === 'sellerAnalytics' && <SellerAnalyticsPanel api={api} />}
+        {tab === 'charter' && <CharterPanel api={api} />}
+        {tab === 'shopSettings' && <ShopSettings api={api} />}
+      </main>
     </div>
-  );
+    <nav aria-label="Главное меню" className="fixed inset-x-0 bottom-0 z-20 border-t border-[#D9E4F2] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"><div className="mx-auto grid max-w-lg grid-cols-5">
+      {([['overview', 'Обзор', LayoutGrid], ['orders', 'Заказы', ShoppingBag], ['support', 'Обращения', Headset], ['poker', 'Покер', Dices]] as Array<[string, string, LucideIcon]>).map(([id, label, Icon]) => <BottomTab key={id} label={label} icon={Icon} on={tab === id && !menu} badge={badges[id]} onClick={() => go(id)} />)}
+      <BottomTab label="Меню" icon={Menu} on={menu || !isMain} badge={badges.users + badges.quickOrders + badges.vipOrders + badges.sellerProducts} onClick={() => setMenu(true)} menu /></div></nav>
+    {menu && <Modal title="Все разделы" subtitle={adminName || undefined} onClose={() => { setMenu(false); setFind(''); }}><div className="space-y-4"><SearchBox value={find} onChange={setFind} placeholder="Найти раздел" />{nav(true)}</div></Modal>}
+    {chat && <ChatDrawer key={`${chat.kind}-${chat.thread.id}`} api={api} kind={chat.kind} thread={chat.thread} onClose={() => setChat(null)} onChanged={() => void loadInbox().catch(() => {})} />}
+  </div>;
+}
+
+function BottomTab({ label, icon: Icon, on, badge = 0, onClick, menu }: { label: string; icon: LucideIcon; on: boolean; badge?: number; onClick: () => void; menu?: boolean }) {
+  return <button onClick={onClick} aria-current={on ? 'page' : undefined} aria-haspopup={menu ? 'dialog' : undefined} className={`relative flex min-h-[60px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${on ? 'text-[#33597F]' : 'text-slate-500'}`}>
+    <span className={`grid h-7 w-12 place-items-center rounded-full transition ${on ? 'bg-[#DCE9F7]' : ''}`}><Icon size={20} /></span>{label}
+    {badge > 0 && <span className="absolute left-1/2 top-1 ml-2 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">{badge > 99 ? '99+' : badge}</span>}</button>;
 }

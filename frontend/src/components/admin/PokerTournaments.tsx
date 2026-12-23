@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  ArrowLeft, Ban, CalendarClock, Check, CircleAlert, ExternalLink, Gavel, Loader2, Lock, Play, Plus, Power,
-  RefreshCw, RotateCcw, Send, Settings2, Trash2, TriangleAlert, Trophy, UserMinus, X,
+  ArrowLeft, Ban, CalendarClock, Check, CircleAlert, ExternalLink, Gavel, Loader2, Lock, Play, Plus,
+  RefreshCw, RotateCcw, Send, Settings2, Trash2, TriangleAlert, Trophy, UserMinus,
 } from 'lucide-react';
 import type { AdminApi, Row } from './types';
+import { useDialogs } from './dialogsContext';
+import { Alert, Empty, Loading, Pill, Tabs, Toggle } from './ui';
+import { btnDanger, btnLine, btnMain, card as box, iconBtn, input, num as n, type Tone } from './uiStyles';
 import { Deliveries, SpecialPrizesEditor } from './PokerPrizes';
 import { REGIONS, prizesPayload, type SpecialPrize } from './pokerPrizeData';
 
@@ -11,12 +14,8 @@ import { REGIONS, prizesPayload, type SpecialPrize } from './pokerPrizeData';
  * бэкенд передаёт запросы ей по подписанному мосту, здесь только интерфейс. */
 
 const GAME = `${import.meta.env.BASE_URL}poker`;
-const n = (v: unknown) => Number(v || 0).toLocaleString('ru-RU');
 const when = (iso?: string | null) => iso ? new Date(iso).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
-const STATUS_TONE: Record<string, string> = {
-  draft: 'bg-slate-100 text-slate-600', announced: 'bg-violet-100 text-violet-800', registration: 'bg-emerald-100 text-emerald-800',
-  checkin: 'bg-amber-100 text-amber-800', running: 'bg-red-100 text-red-700', finished: 'bg-sky-100 text-sky-800', cancelled: 'bg-slate-100 text-slate-500',
-};
+const STATUS_TONE: Record<string, Tone> = { draft: 'mute', announced: 'violet', registration: 'ok', checkin: 'warn', running: 'bad', finished: 'info', cancelled: 'mute' };
 const ENTRY_LABEL: Record<string, string> = {
   registered: 'Записан', checked_in: 'Отметился', playing: 'Играет', eliminated: 'Выбыл', champion: 'Чемпион',
   withdrawn: 'Снят', no_checkin: 'Не отметился', disqualified: 'Дисквалифицирован', refunded: 'Возврат',
@@ -29,30 +28,29 @@ const LOG_LABEL: Record<string, string> = {
   prize_delivery: 'Доставка приза',
 };
 const DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-const box = 'rounded-2xl border border-[#C5D4EB] bg-white';
-const input = 'h-10 w-full rounded-xl border border-[#C5D4EB] bg-white px-3 text-sm outline-none focus:border-[#6BA5D7] disabled:bg-slate-50 disabled:text-slate-400';
-const btn = 'inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-50';
-const btnLine = `${btn} border border-[#C5D4EB] text-[#42688B] hover:bg-[#EDF3FA]`;
-const btnMain = `${btn} bg-[#6BA5D7] text-white hover:bg-[#5894c7]`;
-const btnDanger = `${btn} bg-red-50 text-red-700 hover:bg-red-100`;
 
 function Badge({ status, label }: { status: string; label: string }) {
-  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${STATUS_TONE[status] || 'bg-slate-100 text-slate-600'}`}>{label}</span>;
+  return <Pill tone={STATUS_TONE[status] || 'mute'}>{label}</Pill>;
 }
 
 function Field({ label, hint, locked, children, wide }: { label: string; hint?: string; locked?: boolean; children: ReactNode; wide?: boolean }) {
   return <label className={`block min-w-0 ${wide ? 'sm:col-span-2 lg:col-span-3' : ''}`}>
-    <span className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-500">{label}{locked && <Lock size={11} aria-label="Заблокировано" />}</span>
+    <span className="mb-1.5 flex items-center gap-1 text-[13px] font-semibold text-slate-600">{label}{locked && <Lock size={12} aria-label="Заблокировано" />}</span>
     {children}
-    {hint && <span className="mt-1 block text-[11px] text-slate-400">{hint}</span>}
+    {hint && <span className="mt-1 block text-xs leading-snug text-slate-500">{hint}</span>}
   </label>;
 }
 
-const ask = (text: string) => {
-  const value = window.prompt(text, '');
-  if (value === null) return null;
-  return value.trim();
-};
+/** Часть длинной формы: заголовок и сетка полей. */
+function Part({ title, text, children }: { title: string; text?: string; children: ReactNode }) {
+  return <section className={`${box} p-4 sm:p-5`}><h3 className="font-extrabold">{title}</h3>{text && <p className="mt-0.5 text-sm leading-snug text-slate-500">{text}</p>}
+    <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div></section>;
+}
+
+function ColorField({ value, disabled, onChange }: { value: string; disabled?: boolean; onChange: (e: { target: { value: string } }) => void }) {
+  return <Field label="Цвет"><span className="flex gap-2"><input type="color" aria-label="Выбрать цвет" className="h-11 w-14 shrink-0 cursor-pointer rounded-xl border border-[#C5D4EB] bg-white p-1" value={value} onChange={onChange} disabled={disabled} />
+    <input aria-label="Код цвета" className={input} value={value} maxLength={7} onChange={onChange} disabled={disabled} /></span></Field>;
+}
 
 type Props = { api: AdminApi };
 
@@ -63,26 +61,25 @@ export default function PokerTournaments({ api }: Props) {
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [allAlerts, setAllAlerts] = useState(false);
+  const { confirm, toast } = useDialogs();
 
-  const load = useCallback(async () => {
-    setError('');
-    try { setList(await api('/api/admin/poker/tournaments')); } catch (e) { setError((e as Error).message); }
-  }, [api]);
+  const load = useCallback(() => api('/api/admin/poker/tournaments').then(
+    (d: Row) => { setList(d); setError(''); }, (e: Error) => setError(e.message)), [api]);
   useEffect(() => { void load(); }, [load]);
 
   const run = useCallback(async (payload: Row, confirmText?: string) => {
-    if (confirmText && !window.confirm(confirmText)) return null;
-    setBusy(true); setError(''); setNotice('');
+    if (confirmText && !await confirm({ title: confirmText, ok: 'Удалить', danger: true })) return null;
+    setBusy(true);
     try {
       const result = await api('/api/admin/poker/tournaments/action', { method: 'POST', body: JSON.stringify(payload) });
-      setNotice(result.message || 'Готово');
+      toast(result.message || 'Готово');
       await load();
       return result;
-    } catch (e) { setError((e as Error).message); return null; }
+    } catch (e) { toast((e as Error).message, 'bad'); return null; }
     finally { setBusy(false); }
-  }, [api, load]);
+  }, [api, load, confirm, toast]);
 
   if (openId !== null || creating) {
     return <TournamentDetail api={api} id={openId} onBack={() => { setOpenId(null); setCreating(false); void load(); }} onCreated={(id) => { setCreating(false); setOpenId(id); }} />;
@@ -90,20 +87,21 @@ export default function PokerTournaments({ api }: Props) {
 
   const attention: Row[] = list?.attention || [];
   return <section className="space-y-4">
-    <div className="flex flex-wrap items-center gap-2">
-      {([['active', 'Активные', list?.active?.length], ['archive', 'Архив', list?.archive?.length], ['templates', 'Шаблоны', list?.templates?.length], ['delivery', 'Доставка', list?.claims_open], ['settings', 'Настройки', 0]] as const).map(([id, label, count]) =>
-        <button key={id} onClick={() => setView(id)} className={`${btn} ${view === id ? 'bg-[#42688B] text-white' : 'border border-[#C5D4EB] bg-white text-slate-600'}`}>{label}{count ? <span className="opacity-70">{count}</span> : null}</button>)}
-      <span className="flex-1" />
-      <button onClick={() => { void load(); setRefresh((r) => r + 1); }} className={btnLine} aria-label="Обновить"><RefreshCw size={15} /></button>
-      <button onClick={() => setCreating(true)} className={btnMain}><Plus size={16} /> Новый Кубок</button>
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+      <div className="min-w-0 flex-1"><Tabs label="Что показать" value={view} onChange={setView} items={[
+        { id: 'active', label: 'Активные', count: list?.active?.length }, { id: 'archive', label: 'Архив', count: list?.archive?.length }, { id: 'templates', label: 'Шаблоны', count: list?.templates?.length },
+        { id: 'delivery', label: 'Доставка призов', count: Number(list?.claims_open || 0) }, { id: 'settings', label: 'Правила' }]} /></div>
+      <div className={view === 'active' || view === 'archive' ? 'flex gap-2' : 'hidden gap-2 lg:flex'}>
+        {(view === 'active' || view === 'archive') && <button type="button" onClick={() => setCreating(true)} className={`${btnMain} flex-1 lg:flex-none`}><Plus size={16} /> Новый Кубок</button>}
+        <button type="button" onClick={() => { void load(); setRefresh((r) => r + 1); }} className={`${iconBtn} border border-[#C5D4EB] bg-white`} aria-label="Обновить"><RefreshCw size={16} /></button></div>
     </div>
-    {error && <div role="alert" className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><CircleAlert size={17} />{error}</div>}
-    {notice && <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"><Check size={17} />{notice}</div>}
-    {!list ? <div className={`${box} grid min-h-40 place-items-center text-[#6BA5D7]`}><Loader2 className="animate-spin" /></div> : <>
-      {view !== 'settings' && view !== 'delivery' && attention.length > 0 && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+    {error && <Alert onClose={() => setError('')}>{error}</Alert>}
+    {!list ? !error && <Loading /> : <>
+      {view === 'active' && attention.length > 0 && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
         <div className="mb-2 flex items-center gap-2 font-bold text-amber-900"><TriangleAlert size={17} /> Требует внимания · {attention.length}</div>
-        <div className="grid gap-2 md:grid-cols-2">{attention.map((a, i) => <button key={i} disabled={!a.tournament_id} onClick={() => a.claim_id ? setView('delivery') : a.tournament_id && setOpenId(Number(a.tournament_id))} className="rounded-xl bg-white/70 p-3 text-left text-sm hover:bg-white disabled:cursor-default">
-          <div className="font-semibold text-amber-950">{a.title}</div><div className="text-xs text-amber-800/80">{a.text}</div></button>)}</div>
+        <div className="grid gap-2 md:grid-cols-2">{(allAlerts ? attention : attention.slice(0, 4)).map((a, i) => <button key={i} type="button" disabled={!a.tournament_id} onClick={() => a.claim_id ? setView('delivery') : a.tournament_id && setOpenId(Number(a.tournament_id))} className="min-h-14 rounded-xl bg-white/70 p-3 text-left text-sm transition hover:bg-white disabled:cursor-default">
+          <div className="font-semibold text-amber-950">{a.title}</div><div className="text-xs text-amber-900/80">{a.text}</div></button>)}</div>
+        {attention.length > 4 && <button type="button" onClick={() => setAllAlerts((v) => !v)} className="mt-2 min-h-10 w-full rounded-xl text-sm font-semibold text-amber-900 transition hover:bg-white/60">{allAlerts ? 'Свернуть' : `Показать все: ${attention.length}`}</button>}
       </div>}
       {(view === 'active' || view === 'archive') && <TournamentList rows={view === 'active' ? list.active : list.archive} onOpen={setOpenId} empty={view === 'active' ? 'Активных турниров нет. Создайте Кубок или включите шаблон.' : 'Архив пуст'} />}
       {view === 'templates' && <Templates api={api} rows={list.templates || []} busy={busy} run={run} />}
@@ -114,15 +112,15 @@ export default function PokerTournaments({ api }: Props) {
 }
 
 function TournamentList({ rows, onOpen, empty }: { rows: Row[]; onOpen: (id: number) => void; empty: string }) {
-  if (!rows?.length) return <div className={`${box} p-10 text-center text-slate-500`}>{empty}</div>;
-  return <div className={`${box} divide-y divide-slate-100 overflow-hidden`}>{rows.map((t) => <button key={t.id} onClick={() => onOpen(Number(t.id))} className="flex w-full items-center gap-3 p-4 text-left hover:bg-[#F7FAFD]">
+  if (!rows?.length) return <div className={box}><Empty icon={<Trophy size={22} />} title={empty} /></div>;
+  return <div className={`${box} divide-y divide-[#EEF3FA] overflow-hidden`}>{rows.map((t) => <button type="button" key={t.id} onClick={() => onOpen(Number(t.id))} className="flex w-full items-center gap-3 p-4 text-left hover:bg-[#F7FAFD]">
     <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white" style={{ background: t.accent_color }}><Trophy size={19} /></span>
     <span className="min-w-0 flex-1">
-      <span className="flex flex-wrap items-center gap-2 font-bold">{t.title}<Badge status={t.status} label={t.status_label} />{t.template_id && <span className="text-[11px] font-semibold text-slate-400">по шаблону</span>}</span>
+      <span className="flex flex-wrap items-center gap-2 font-bold">{t.title}<Badge status={t.status} label={t.status_label} />{t.template_id && <span className="text-[11px] font-semibold text-slate-500">по шаблону</span>}</span>
       <span className="block truncate text-xs text-slate-500">{t.format_label}{t.format === 'cup' ? ` · старт ${when(t.starts_at)}` : ''}{t.stage ? ` · ${t.stage}` : ''}{t.champion ? ` · чемпион ${t.champion}` : ''}{t.cancel_reason ? ` · ${t.cancel_reason}` : ''}</span>
       {t.special_label && <span className="mt-0.5 block truncate text-xs font-semibold text-[#B7791F]">🎁 {t.special_label}{t.prize_region ? ` · ${REGIONS[t.prize_region] || ''}` : ''}</span>}
     </span>
-    <span className="shrink-0 text-right text-sm leading-tight"><b>{n(t.pool)}</b><span className="block text-[11px] text-slate-400">{t.taken} / {t.max_players} игроков{t.status === 'checkin' ? ` · отм. ${t.checked_in}` : ''}</span></span>
+    <span className="shrink-0 text-right text-sm leading-tight"><b>{n(t.pool)}</b><span className="block text-[11px] text-slate-500">{t.taken} / {t.max_players} игроков{t.status === 'checkin' ? ` · отм. ${t.checked_in}` : ''}</span></span>
   </button>)}</div>;
 }
 
@@ -133,12 +131,10 @@ function TournamentDetail({ api, id, onBack, onCreated }: { api: AdminApi; id: n
   const [tab, setTab] = useState<'bracket' | 'players' | 'report' | 'log' | 'edit'>(id ? 'bracket' : 'edit');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const { confirm, prompt, toast } = useDialogs();
 
-  const load = useCallback(async () => {
-    if (!id) return;
-    try { setData(await api(`/api/admin/poker/tournaments/${id}`)); } catch (e) { setError((e as Error).message); }
-  }, [api, id]);
+  const load = useCallback(() => (id ? api(`/api/admin/poker/tournaments/${id}`).then(
+    (d: Row) => { setData(d); setError(''); }, (e: Error) => setError(e.message)) : Promise.resolve()), [api, id]);
   useEffect(() => { void load(); }, [load]);
   // Идущий турнир обновляется сам, чтобы сетка и столы были живыми
   useEffect(() => {
@@ -147,20 +143,19 @@ function TournamentDetail({ api, id, onBack, onCreated }: { api: AdminApi; id: n
     return () => window.clearInterval(timer);
   }, [id, data, load]);
 
-  const act = async (payload: Row, confirmText?: string) => {
-    if (confirmText && !window.confirm(confirmText)) return;
-    setBusy(true); setError(''); setNotice('');
+  const act = async (payload: Row, question?: { title: string; text?: string; ok?: string }) => {
+    if (question && !await confirm(question)) return;
+    setBusy(true);
     try {
       const result = await api('/api/admin/poker/tournaments/action', { method: 'POST', body: JSON.stringify({ id, ...payload }) });
-      setNotice(result.message || 'Готово');
+      toast(result.message || 'Готово');
       await load();
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) { toast((e as Error).message, 'bad'); }
     finally { setBusy(false); }
   };
-  const withReason = (payload: Row, question: string) => {
-    const reason = ask(question);
-    if (reason === null) return;
-    void act({ ...payload, reason });
+  const withReason = async (payload: Row, title: string, text: string, ok: string, danger = true) => {
+    const reason = await prompt({ title, text, ok, danger, input: { label: 'Причина', required: true, max: 200, long: true } });
+    if (reason !== null) await act({ ...payload, reason: reason.trim() });
   };
 
   const t = data?.tournament;
@@ -178,36 +173,33 @@ function TournamentDetail({ api, id, onBack, onCreated }: { api: AdminApi; id: n
     </div>}
     {!id && <div className="text-lg font-extrabold">Новый Кубок</div>}
     {t && <div className="flex flex-wrap gap-2">
-      {actions.publish && <button disabled={busy} onClick={() => void act({ action: 'publish' }, 'Опубликовать турнир? Игроки увидят его в списке.')} className={btnMain}><Send size={15} /> Опубликовать</button>}
-      {actions.start_now && <button disabled={busy || !actions.start_now.allowed} title={actions.start_now.allowed ? '' : `Отметились ${actions.start_now.checked}, нужно ${actions.start_now.min}`} onClick={() => void act({ action: 'start_now' }, `Начать сейчас? Отметились ${actions.start_now.checked}. Неотметившимся вернутся взносы.`)} className={btnMain}><Play size={15} /> Начать сейчас ({actions.start_now.checked}/{actions.start_now.min})</button>}
-      {actions.cancel && <button disabled={busy} onClick={() => withReason({ action: 'cancel' }, 'Причина отмены — её получат все участники. Взносы активных игроков вернутся.')} className={btnDanger}><Ban size={15} /> Отменить с возвратом</button>}
+      {actions.publish && <button disabled={busy} onClick={() => void act({ action: 'publish' }, { title: 'Опубликовать турнир?', text: 'Игроки увидят его в списке и смогут записаться.', ok: 'Опубликовать' })} className={btnMain}><Send size={15} /> Опубликовать</button>}
+      {actions.start_now && <button disabled={busy || !actions.start_now.allowed} title={actions.start_now.allowed ? '' : `Отметились ${actions.start_now.checked}, нужно ${actions.start_now.min}`} onClick={() => void act({ action: 'start_now' }, { title: 'Начать сейчас?', text: `Отметились: ${actions.start_now.checked}. Остальные выбывают, их взносы вернутся.`, ok: 'Начать' })} className={btnMain}><Play size={15} /> Начать сейчас ({actions.start_now.checked}/{actions.start_now.min})</button>}
+      {actions.cancel && <button disabled={busy} onClick={() => void withReason({ action: 'cancel' }, 'Отменить турнир?', 'Взносы вернутся игрокам, причину получат все участники.', 'Отменить турнир')} className={btnDanger}><Ban size={15} /> Отменить с возвратом</button>}
     </div>}
-    {error && <div role="alert" className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><CircleAlert size={17} />{error}<button className="ml-auto" onClick={() => setError('')}><X size={15} /></button></div>}
-    {notice && <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"><Check size={17} />{notice}</div>}
-    {id && !data ? <div className={`${box} grid min-h-40 place-items-center text-[#6BA5D7]`}><Loader2 className="animate-spin" /></div> : <>
-      {id && <div className="flex gap-1 overflow-x-auto rounded-2xl border border-[#C5D4EB] bg-white p-1">
-        {([['bracket', 'Сетка'], ['players', `Участники ${data?.entries?.length || 0}`], ['report', 'Отчёт'], ['log', 'Журнал'], ['edit', 'Настройки']] as const).map(([key, label]) =>
-          <button key={key} onClick={() => setTab(key)} className={`flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold ${tab === key ? 'bg-[#EDF3FA] text-[#42688B]' : 'text-slate-500'}`}>{label}</button>)}
-      </div>}
+    {error && <Alert onClose={() => setError('')}>{error}</Alert>}
+    {id && !data ? !error && <Loading /> : <>
+      {id && <Tabs label="Раздел турнира" value={tab} onChange={setTab} items={[
+        { id: 'bracket', label: 'Сетка' }, { id: 'players', label: 'Участники', count: data?.entries?.length || 0 }, { id: 'report', label: 'Отчёт' }, { id: 'log', label: 'Журнал' }, { id: 'edit', label: 'Настройки' }]} />}
       {tab === 'bracket' && data && <Bracket data={data} busy={busy} judge={!!actions.judge}
-        onAward={(m, winner) => withReason({ action: 'award', match_id: m.id, winner_id: winner.id }, `Присудить победу: ${winner.name}. Причина (попадёт в журнал и проигравшему):`)}
-        onReplay={(m) => withReason({ action: 'replay', match_id: m.id }, 'Переиграть матч: стол закроется, игрокам придёт новое приглашение. Причина:')} />}
+        onAward={(m, winner) => void withReason({ action: 'award', match_id: m.id, winner_id: winner.id }, `Присудить победу: ${winner.name}?`, 'Причина попадёт в журнал и придёт проигравшему.', 'Присудить')}
+        onReplay={(m) => void withReason({ action: 'replay', match_id: m.id }, 'Переиграть матч?', 'Стол закроется, игрокам придёт новое приглашение.', 'Переиграть', false)} />}
       {tab === 'players' && data && <Entries rows={data.entries} busy={busy} judge={!!actions.judge} kick={!!actions.kick}
-        onDisqualify={(e) => withReason({ action: 'disqualify', user_id: e.user_id }, `Дисквалифицировать ${e.name}? Он выбывает без приза. Причина:`)}
-        onKick={(e) => withReason({ action: 'kick', user_id: e.user_id }, `Снять ${e.name} с турнира с возвратом взноса. Причина:`)} />}
+        onDisqualify={(e) => void withReason({ action: 'disqualify', user_id: e.user_id }, `Дисквалифицировать ${e.name}?`, 'Игрок выбывает без приза.', 'Дисквалифицировать')}
+        onKick={(e) => void withReason({ action: 'kick', user_id: e.user_id }, `Снять ${e.name} с турнира?`, 'Взнос вернётся игроку.', 'Снять')} />}
       {tab === 'report' && data && <Report report={data.report} />}
       {tab === 'log' && data && <Log rows={data.log} />}
-      {tab === 'edit' && <TournamentForm key={data?.tournament?.id ?? 'new'} api={api} data={data} onSaved={(newId, message) => { setNotice(message); if (!id) onCreated(newId); else void load(); }} onError={setError} />}
+      {tab === 'edit' && <TournamentForm key={data?.tournament?.id ?? 'new'} api={api} data={data} onSaved={(newId, message) => { toast(message); if (!id) onCreated(newId); else void load(); }} onError={(m) => toast(m, 'bad')} />}
     </>}
   </section>;
 }
 
 function Bracket({ data, busy, judge, onAward, onReplay }: { data: Row; busy: boolean; judge: boolean; onAward: (m: Row, p: Row) => void; onReplay: (m: Row) => void }) {
   const rounds: Row[] = data.rounds || [];
-  if (!rounds.length) return <div className={`${box} p-10 text-center text-slate-500`}>Сетка появится в момент старта. Записано {data.tournament.taken} из {data.tournament.max_players}.</div>;
+  if (!rounds.length) return <div className={box}><Empty icon={<Trophy size={22} />} title="Сетка появится в момент старта" text={`Записано ${data.tournament.taken} из ${data.tournament.max_players}.`} /></div>;
   return <div className="grid gap-4 overflow-x-auto pb-2" style={{ gridTemplateColumns: `repeat(${rounds.length}, minmax(240px, 1fr))` }}>
     {rounds.map((r) => <div key={r.name} className="flex flex-col gap-3">
-      <div className="text-center text-xs font-bold uppercase tracking-wide text-slate-400">{r.name}</div>
+      <div className="text-center text-xs font-bold uppercase tracking-wide text-slate-500">{r.name}</div>
       <div className="flex flex-1 flex-col justify-around gap-3">{r.matches.map((m: Row) => {
         const live = m.status === 'ready' || m.status === 'playing';
         return <article key={m.id} className={`${box} overflow-hidden ${m.stuck ? 'ring-2 ring-amber-300' : ''} ${live ? 'border-red-200' : ''}`}>
@@ -215,16 +207,16 @@ function Bracket({ data, busy, judge, onAward, onReplay }: { data: Row; busy: bo
             <span>Матч {m.id}{m.best_of === 3 ? ` · до 2 побед (${m.wins1}:${m.wins2})` : ''}</span>
             <span className={live ? 'font-bold text-red-600' : ''}>{m.status === 'playing' ? `идёт · раунд ${m.room_round}/${m.room_rounds}` : m.status === 'ready' ? `сбор до ${when(m.ready_deadline).split(', ').pop()}` : m.status === 'pending' ? 'ждёт' : (m.reason_label || 'сыгран')}</span>
           </div>
-          {[m.p1, m.p2].map((p: Row | null, i: number) => <div key={i} className={`flex items-center gap-2 px-3 py-2 text-sm ${p && m.winner_id === p.id ? 'bg-emerald-50 font-bold' : ''} ${p && m.status === 'finished' && m.winner_id !== p.id ? 'text-slate-400' : ''}`}>
-            <span className="w-5 text-center text-xs text-slate-400">{p?.seed ?? ''}</span>
+          {[m.p1, m.p2].map((p: Row | null, i: number) => <div key={i} className={`flex items-center gap-2 px-3 py-2 text-sm ${p && m.winner_id === p.id ? 'bg-emerald-50 font-bold' : ''} ${p && m.status === 'finished' && m.winner_id !== p.id ? 'text-slate-500' : ''}`}>
+            <span className="w-5 text-center text-xs text-slate-500">{p?.seed ?? ''}</span>
             <span className="min-w-0 flex-1 truncate">{p?.name || <span className="text-slate-300">—</span>}</span>
             {(i === 0 ? m.score1 : m.score2) !== null && <b className="tabular-nums">{i === 0 ? m.score1 : m.score2}</b>}
-            {judge && live && p && m.p1 && m.p2 && <button disabled={busy} onClick={() => onAward(m, p)} title="Присудить победу" className="rounded-lg p-1 text-[#42688B] hover:bg-[#EDF3FA]"><Gavel size={14} /></button>}
+            {judge && live && p && m.p1 && m.p2 && <button disabled={busy} onClick={() => onAward(m, p)} title="Присудить победу" aria-label={`Присудить победу: ${p.name}`} className="-my-1 grid h-9 w-9 place-items-center rounded-lg text-[#42688B] hover:bg-[#EDF3FA]"><Gavel size={16} /></button>}
           </div>)}
           {(m.room_id || (judge && live)) && <div className="flex items-center gap-2 border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500">
             {m.room_id && <span>стол {m.room_id}{m.room_status ? ` · ${m.room_status === 'playing' ? 'идёт' : m.room_status === 'waiting' ? 'ожидание' : 'закрыт'}` : ''}</span>}
             <span className="flex-1" />
-            {judge && live && <button disabled={busy} onClick={() => onReplay(m)} className="inline-flex items-center gap-1 font-semibold text-[#42688B] hover:underline"><RotateCcw size={12} /> Переиграть</button>}
+            {judge && live && <button disabled={busy} onClick={() => onReplay(m)} className="-my-1 inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-[#42688B] hover:underline"><RotateCcw size={13} /> Переиграть</button>}
           </div>}
         </article>;
       })}</div>
@@ -233,23 +225,16 @@ function Bracket({ data, busy, judge, onAward, onReplay }: { data: Row; busy: bo
 }
 
 function Entries({ rows, busy, judge, kick, onDisqualify, onKick }: { rows: Row[]; busy: boolean; judge: boolean; kick: boolean; onDisqualify: (e: Row) => void; onKick: (e: Row) => void }) {
-  if (!rows?.length) return <div className={`${box} p-10 text-center text-slate-500`}>Пока никто не записался</div>;
-  return <div className={`${box} overflow-x-auto`}><table className="w-full min-w-[720px] text-sm">
-    <thead className="text-left text-xs text-slate-400"><tr className="border-b border-slate-100"><th className="px-4 py-2">Посев</th><th>Игрок</th><th>Статус</th><th>Место</th><th className="text-right">Взнос</th><th className="text-right">Приз</th><th className="text-right">Возврат</th><th className="px-4" /></tr></thead>
-    <tbody className="divide-y divide-slate-100">{rows.map((e) => <tr key={e.user_id} className="hover:bg-[#F7FAFD]">
-      <td className="px-4 py-2 text-slate-400">{e.seed ?? '—'}</td>
-      <td><b>{e.name}</b> <span className="text-xs text-slate-400">· {n(e.rating)}</span>{e.banned && <span className="ml-1 rounded bg-red-100 px-1.5 text-[10px] font-bold text-red-700">бан</span>}</td>
-      <td>{ENTRY_LABEL[e.status] || e.status}</td>
-      <td>{e.place_label || '—'}</td>
-      <td className="text-right tabular-nums">{n(e.fee_paid)}</td>
-      <td className="text-right tabular-nums">{e.prize ? n(e.prize) : '—'}{e.prize_dice ? <span className="text-xs text-violet-600"> +{e.prize_dice} к.</span> : null}{e.prize_packs ? <span className="text-xs text-sky-700"> +{e.prize_packs} пак.</span> : null}{e.prize_item ? <span className="block text-xs font-semibold text-[#B7791F]">🎁 {e.prize_item}</span> : null}</td>
-      <td className="text-right tabular-nums">{e.refund ? n(e.refund) : '—'}</td>
-      <td className="px-4 text-right">
-        {judge && e.status === 'playing' && <button disabled={busy} onClick={() => onDisqualify(e)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 hover:underline"><Ban size={12} /> Дисквалифицировать</button>}
-        {kick && ['registered', 'checked_in'].includes(e.status) && <button disabled={busy} onClick={() => onKick(e)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 hover:underline"><UserMinus size={12} /> Снять</button>}
-      </td>
-    </tr>)}</tbody>
-  </table></div>;
+  if (!rows?.length) return <div className={box}><Empty icon={<Trophy size={22} />} title="Пока никто не записался" /></div>;
+  return <ul className={`${box} divide-y divide-[#EEF3FA]`}>{rows.map((e) => <li key={e.user_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#EDF3FA] text-sm font-bold tabular-nums text-[#3A6288]" title="Посев">{e.seed ?? '·'}</span>
+    <div className="min-w-0 flex-1 basis-40"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><b className="truncate">{e.name}</b><span className="text-xs text-slate-500">рейтинг {n(e.rating)}</span>{e.banned && <Pill tone="bad">бан</Pill>}</div>
+      <div className="mt-0.5 text-[13px] text-slate-500">{ENTRY_LABEL[e.status] || e.status}{e.place_label ? ` · ${e.place_label}` : ''}{e.fee_paid ? ` · взнос ${n(e.fee_paid)}` : ''}{e.refund ? ` · возврат ${n(e.refund)}` : ''}</div></div>
+    {(e.prize || e.prize_dice || e.prize_packs || e.prize_item) ? <div className="text-right text-sm leading-tight"><b className="tabular-nums">{[e.prize ? `${n(e.prize)} монет` : '', e.prize_dice ? `${e.prize_dice} костей` : '', e.prize_packs ? `паков: ${e.prize_packs}` : ''].filter(Boolean).join(' · ')}</b>
+      {e.prize_item && <span className="block text-xs font-semibold text-[#9A6412]">{e.prize_item}</span>}</div> : null}
+    {judge && e.status === 'playing' && <button type="button" disabled={busy} onClick={() => onDisqualify(e)} className={btnDanger}><Ban size={14} /> Дисквалифицировать</button>}
+    {kick && ['registered', 'checked_in'].includes(e.status) && <button type="button" disabled={busy} onClick={() => onKick(e)} className={btnDanger}><UserMinus size={14} /> Снять</button>}
+  </li>)}</ul>;
 }
 
 function Report({ report: r }: { report: Row }) {
@@ -267,16 +252,16 @@ function Report({ report: r }: { report: Row }) {
     </div>
     <div className={`${box} p-5`}>
       <h3 className="mb-2 font-bold">Выплаты по местам</h3>
-      {r.places?.length ? r.places.map((p: Row) => <div key={p.place} className="flex items-center justify-between py-1.5"><span>{p.label}{p.players > 1 ? <span className="text-xs text-slate-400"> · {p.players} игр.</span> : null}</span><b className="tabular-nums">{n(p.total)}</b></div>) : <p className="text-sm text-slate-400">Мест пока нет.</p>}
+      {r.places?.length ? r.places.map((p: Row) => <div key={p.place} className="flex items-center justify-between py-1.5"><span>{p.label}{p.players > 1 ? <span className="text-xs text-slate-500"> · {p.players} игр.</span> : null}</span><b className="tabular-nums">{n(p.total)}</b></div>) : <p className="text-sm text-slate-500">Мест пока нет.</p>}
       <div className="mt-3 border-t border-slate-100 pt-2 text-sm text-slate-500">Призовой фонд: <b className="text-slate-700">{n(r.pool)}</b>{r.dice ? <> · кости победителю: <b className="text-slate-700">{n(r.dice)}</b></> : null}</div>
     </div>
   </div>;
 }
 
 function Log({ rows }: { rows: Row[] }) {
-  if (!rows?.length) return <div className={`${box} p-10 text-center text-slate-500`}>Журнал пуст</div>;
-  return <div className={`${box} divide-y divide-slate-100`}>{rows.map((l) => <div key={l.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-2 text-sm">
-    <span className="w-28 shrink-0 text-xs text-slate-400">{when(l.at)}</span>
+  if (!rows?.length) return <div className={box}><Empty title="Журнал пуст" /></div>;
+  return <div className={`${box} divide-y divide-[#EEF3FA]`}>{rows.map((l) => <div key={l.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-2 text-sm">
+    <span className="w-28 shrink-0 text-xs text-slate-500">{when(l.at)}</span>
     <b className={l.admin ? 'text-[#42688B]' : ''}>{LOG_LABEL[l.event] || l.event}</b>
     {l.user && <span>{l.user}</span>}
     {l.amount ? <span className="tabular-nums text-slate-500">{n(l.amount)}</span> : null}
@@ -315,39 +300,46 @@ function TournamentForm({ api, data, onSaved, onError }: { api: AdminApi; data: 
   };
   const num = (k: string, label: string, hint?: string, min = 0) => <Field label={label} hint={hint} locked={isLocked(k)}><input type="number" min={min} className={input} value={form[k] ?? ''} disabled={isLocked(k) || !!closed} onChange={set(k)} /></Field>;
 
-  return <form className={`${box} space-y-5 p-5`} onSubmit={(e) => { e.preventDefault(); void save(false); }}>
-    {locked.length > 1 && !closed && <div className="flex items-start gap-2 rounded-xl bg-[#EDF3FA] p-3 text-sm text-[#42688B]"><Lock size={15} className="mt-0.5 shrink-0" />{data?.tournament?.status === 'running' || data?.tournament?.status === 'checkin' ? 'Турнир уже стартовал: менять можно только название, описание, цвет и подсветку.' : 'Есть записавшиеся: взнос, комиссия, порог рейтинга и особые призы заблокированы.'}</div>}
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  const flag = (k: string) => (value: boolean) => setForm((f) => ({ ...f, [k]: value }));
+  return <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(false); }}>
+    {locked.length > 1 && !closed && <Alert tone="info">{data?.tournament?.status === 'running' || data?.tournament?.status === 'checkin' ? 'Турнир уже стартовал: менять можно только название, описание, цвет и показ в лобби.' : 'Есть записавшиеся: взнос, комиссия, порог рейтинга и особые призы заблокированы.'}</Alert>}
+    <Part title="О турнире">
       <Field label="Название" wide><input className={input} maxLength={100} value={form.title} onChange={set('title')} disabled={!!closed} required /></Field>
       <Field label="Описание" wide><input className={input} maxLength={255} value={form.description} onChange={set('description')} disabled={!!closed} placeholder="Коротко: для кого и что на кону" /></Field>
-      <Field label="Старт (МСК)" locked={isLocked('starts_at')}><input type="datetime-local" className={input} value={form.starts_at || ''} onChange={set('starts_at')} disabled={isLocked('starts_at') || !!closed} required /></Field>
-      <Field label="Регистрация с (МСК)" hint="Пусто — сразу после публикации" locked={isLocked('registration_opens_at')}><input type="datetime-local" className={input} value={form.registration_opens_at || ''} onChange={set('registration_opens_at')} disabled={isLocked('registration_opens_at') || !!closed} /></Field>
-      {num('checkin_minutes', 'Отметка за, минут', '5–60', 5)}
-      {num('min_players', 'Минимум игроков', 'Меньше — отмена с возвратом', 2)}
-      {num('max_players', 'Максимум игроков', 'до 64', 2)}
-      {num('min_rating', 'Порог рейтинга', '0 — для всех')}
+      <ColorField value={form.accent_color} onChange={set('accent_color')} disabled={!!closed} />
+      <div className="sm:self-end lg:col-span-2"><Toggle label="Показывать в лобби" checked={!!form.is_featured} onChange={flag('is_featured')} disabled={!!closed} /></div>
+    </Part>
+    <Part title="Когда" text="Время московское.">
+      <Field label="Старт" locked={isLocked('starts_at')}><input type="datetime-local" className={input} value={form.starts_at || ''} onChange={set('starts_at')} disabled={isLocked('starts_at') || !!closed} required /></Field>
+      <Field label="Запись открывается" hint="Пусто: сразу после публикации" locked={isLocked('registration_opens_at')}><input type="datetime-local" className={input} value={form.registration_opens_at || ''} onChange={set('registration_opens_at')} disabled={isLocked('registration_opens_at') || !!closed} /></Field>
+      {num('checkin_minutes', 'Отметка перед стартом, минут', 'От 5 до 60. Кто не отметился, не играет', 5)}
+    </Part>
+    <Part title="Игроки и матчи">
+      {num('min_players', 'Минимум игроков', 'Наберётся меньше: отмена с возвратом', 2)}
+      {num('max_players', 'Максимум игроков', 'До 64', 2)}
+      {num('min_rating', 'Порог рейтинга', '0: пускаем всех')}
       <Field label="Длина матча" locked={isLocked('match_rounds')}><select className={input} value={form.match_rounds} onChange={set('match_rounds')} disabled={isLocked('match_rounds') || !!closed}><option value={12}>12 раундов</option><option value={6}>6 раундов (только школа)</option></select></Field>
       <Field label="Финал" locked={isLocked('final_best_of')}><select className={input} value={form.final_best_of} onChange={set('final_best_of')} disabled={isLocked('final_best_of') || !!closed}><option value={1}>Одна партия</option><option value={3}>До 2 побед</option></select></Field>
-      {num('turn_seconds', 'Время на ход, сек', '15–120', 15)}
-      {num('entry_fee', 'Взнос, монет')}
+      {num('turn_seconds', 'Время на ход, секунд', 'От 15 до 120', 15)}
+    </Part>
+    <Part title="Взнос и призовой фонд" text="Фонд = взносы игроков без комиссии + гарантия клуба.">
+      {num('entry_fee', 'Взнос, монет', '0: вход бесплатный')}
       {num('prize_coins', 'Гарантия клуба, монет', 'Добавляется к взносам')}
-      {num('rake_percent', 'Комиссия, %', 'Удерживается из взносов, 0–50')}
+      {num('rake_percent', 'Комиссия, %', 'Удерживается из взносов, до 50')}
       {num('reward_dice', 'Кости чемпиону')}
-      <Field label="Цвет"><div className="flex gap-2"><input type="color" className="h-10 w-12 rounded-lg border border-[#C5D4EB]" value={form.accent_color} onChange={set('accent_color')} disabled={!!closed} /><input className={input} value={form.accent_color} onChange={set('accent_color')} disabled={!!closed} /></div></Field>
-      <label className="flex items-center gap-2 self-end pb-2 text-sm font-semibold"><input type="checkbox" checked={!!form.is_featured} onChange={set('is_featured')} disabled={!!closed} /> Показывать в лобби</label>
-    </div>
-    <div className="rounded-xl border border-slate-200 p-4">
-      <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={custom} onChange={(e) => setCustom(e.target.checked)} disabled={isLocked('prize_scheme') || !!closed} /> Своя схема призов {isLocked('prize_scheme') && <Lock size={12} />}</label>
-      <p className="mt-1 text-xs text-slate-500">Без своей схемы фонд делится по стандартной таблице в зависимости от числа игроков. Доля указывается на одного игрока группы; сумма с учётом числа мест — 100%.</p>
-      {custom && <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">{([['1', '1 место'], ['2', '2 место'], ['3', '3–4 (каждому)'], ['5', '5–8 (каждому)'], ['9', '9–16 (каждому)']] as const).map(([k, label]) =>
-        <Field key={k} label={`${label}, %`}><input type="number" step="0.25" min={0} className={input} value={scheme[k] ?? ''} disabled={isLocked('prize_scheme') || !!closed} onChange={(e) => setScheme((s) => ({ ...s, [k]: e.target.value }))} /></Field>)}
-        <div className={`col-span-2 self-center text-sm font-semibold sm:col-span-5 ${Math.abs(schemeTotal - 100) < 0.01 ? 'text-emerald-700' : 'text-red-600'}`}>Сумма: {schemeTotal.toLocaleString('ru-RU')}%</div></div>}
-    </div>
+      <div className="space-y-3 sm:col-span-2 lg:col-span-3">
+        <Toggle label="Своя схема призов" hint="Без неё фонд делится по стандартной таблице, она зависит от числа игроков" checked={custom} onChange={setCustom} disabled={isLocked('prize_scheme') || !!closed} />
+        {custom && <div className="rounded-xl bg-[#F7FAFD] p-4"><p className="mb-3 text-sm text-slate-500">Доля указывается на одного игрока. Вместе с учётом числа мест должно быть 100%.</p>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">{([['1', '1 место'], ['2', '2 место'], ['3', '3–4, каждому'], ['5', '5–8, каждому'], ['9', '9–16, каждому']] as const).map(([k, label]) =>
+            <Field key={k} label={`${label}, %`}><input type="number" step="0.25" min={0} className={input} value={scheme[k] ?? ''} disabled={isLocked('prize_scheme') || !!closed} onChange={(e) => setScheme((s) => ({ ...s, [k]: e.target.value }))} /></Field>)}</div>
+          <div className={`mt-3 text-sm font-semibold ${Math.abs(schemeTotal - 100) < 0.01 ? 'text-emerald-700' : 'text-red-700'}`}>Сумма: {schemeTotal.toLocaleString('ru-RU')}%</div></div>}
+      </div>
+    </Part>
     <SpecialPrizesEditor api={api} rows={(form.special_prizes || []) as SpecialPrize[]} region={form.prize_region || ''} entryFee={Number(form.entry_fee || 0)}
       disabled={isLocked('special_prizes') || !!closed} onChange={(rows, region) => setForm((f) => ({ ...f, special_prizes: rows, prize_region: region }))} />
-    {!closed && <div className="flex flex-wrap gap-2">
-      <button disabled={saving} className={btnMain}>{saving ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} {data ? 'Сохранить' : 'Сохранить черновик'}</button>
-      {!data && <button type="button" disabled={saving} onClick={() => void save(true)} className={btnLine}><Send size={15} /> Создать и опубликовать</button>}
+    {!closed && <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex gap-2 rounded-2xl border border-[#D9E4F2] bg-white/95 p-2.5 shadow-lg sm:p-3 backdrop-blur lg:bottom-4">
+      <button disabled={saving} className={`${btnMain} min-w-0 flex-1 px-2 sm:flex-none sm:px-4`}>{saving ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} {data ? 'Сохранить' : 'Черновик'}</button>
+      {!data && <button type="button" disabled={saving} onClick={(e) => { if (e.currentTarget.form?.reportValidity()) void save(true); }} className={`${btnLine} min-w-0 flex-1 px-2 sm:flex-none sm:px-4`}><Send size={15} /> Опубликовать</button>}
     </div>}
   </form>;
 }
@@ -369,13 +361,13 @@ function Templates({ api, rows, busy, run }: { api: AdminApi; rows: Row[]; busy:
       <button onClick={() => setEdit({ ...EMPTY_TEMPLATE, format: 'cup', max_players: 32, min_players: 4, entry_fee: 250, prize_coins: 10000, match_rounds: 12, accent_color: '#7FB2FF', is_featured: true })} className={btnLine}><CalendarClock size={15} /> Кубок по расписанию</button>
     </div>
     <p className="text-sm text-slate-500">Быстрый турнир открыт всегда: как только наберутся все места, он стартует, а следующий открывается сам. Кубок по расписанию публикуется заранее в выбранные дни.</p>
-    {!rows.length ? <div className={`${box} p-10 text-center text-slate-500`}>Шаблонов пока нет</div> : <div className={`${box} divide-y divide-slate-100`}>{rows.map((tpl) => <div key={tpl.id} className="flex flex-wrap items-center gap-3 p-4">
+    {!rows.length ? <div className={box}><Empty icon={<CalendarClock size={22} />} title="Шаблонов пока нет" /></div> : <div className={`${box} divide-y divide-[#EEF3FA]`}>{rows.map((tpl) => <div key={tpl.id} className="flex flex-wrap items-center gap-3 p-4">
       <span className="grid h-10 w-10 place-items-center rounded-xl text-white" style={{ background: tpl.accent_color }}>{tpl.format === 'sitgo' ? <Play size={17} /> : <CalendarClock size={17} />}</span>
-      <div className="min-w-0 flex-1 basis-56"><div className="flex flex-wrap items-center gap-2 font-bold">{tpl.title}<span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${tpl.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>{tpl.is_active ? 'Включён' : 'Выключен'}</span></div>
+      <div className="min-w-0 flex-1 basis-56"><div className="flex flex-wrap items-center gap-2 font-bold">{tpl.title}{!tpl.is_active && <Pill>Выключен</Pill>}</div>
         <div className="text-xs text-slate-500">{tpl.format === 'sitgo' ? `Быстрый · ${tpl.max_players} игроков` : `Кубок · ${tpl.schedule_days.map((d: number) => DAYS[d - 1]).join(', ')} в ${tpl.schedule_time} · публикация за ${tpl.publish_hours} ч`} · взнос {n(tpl.entry_fee)}{tpl.prize_coins ? ` · гарантия ${n(tpl.prize_coins)}` : ''} · турниров: {tpl.used}</div>
         {tpl.special_label && <div className="text-xs font-semibold text-[#B7791F]">🎁 {tpl.special_label}{tpl.prize_region ? ` · ${REGIONS[tpl.prize_region] || ''}` : ''}</div>}</div>
       <button disabled={busy} onClick={() => setEdit({ ...tpl, template_id: tpl.id })} className={btnLine}><Settings2 size={14} /> Изменить</button>
-      <button disabled={busy} onClick={() => void run({ action: 'template_toggle', template_id: tpl.id })} className={btnLine}><Power size={14} /> {tpl.is_active ? 'Выключить' : 'Включить'}</button>
+      <button disabled={busy} onClick={() => void run({ action: 'template_toggle', template_id: tpl.id })} className={btnLine}><Play size={14} /> {tpl.is_active ? 'Выключить' : 'Включить'}</button>
       {!tpl.used && <button disabled={busy} onClick={() => void run({ action: 'template_delete', template_id: tpl.id }, `Удалить шаблон «${tpl.title}»?`)} className={btnDanger} aria-label="Удалить"><Trash2 size={14} /></button>}
     </div>)}</div>}
   </div>;
@@ -387,25 +379,31 @@ function TemplateForm({ api, value, busy, onCancel, onSave }: { api: AdminApi; v
   const set = (k: string) => (e: { target: { value: string; type?: string; checked?: boolean } }) => setF((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const toggleDay = (d: number) => setF((s) => ({ ...s, schedule_days: s.schedule_days.includes(d) ? s.schedule_days.filter((x: number) => x !== d) : [...s.schedule_days, d].sort() }));
   const num = (k: string, label: string, hint?: string) => <Field label={label} hint={hint}><input type="number" min={0} className={input} value={f[k] ?? ''} onChange={set(k)} /></Field>;
-  return <form className={`${box} space-y-5 p-5`} onSubmit={(e) => { e.preventDefault(); onSave(f); }}>
-    <div className="flex items-center gap-2 text-lg font-extrabold">{f.template_id ? 'Шаблон' : 'Новый шаблон'}: {sitgo ? 'быстрый турнир' : 'Кубок по расписанию'}</div>
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  return <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onSave(f); }}>
+    <h2 className="text-lg font-extrabold">{f.template_id ? 'Шаблон' : 'Новый шаблон'}: {sitgo ? 'быстрый турнир' : 'Кубок по расписанию'}</h2>
+    <Part title="О турнире">
       <Field label="Название" wide><input className={input} value={f.title} onChange={set('title')} maxLength={100} required /></Field>
       <Field label="Описание" wide><input className={input} value={f.description} onChange={set('description')} maxLength={255} /></Field>
+      <ColorField value={f.accent_color} onChange={set('accent_color')} />
+      {!sitgo && <div className="sm:self-end lg:col-span-2"><Toggle label="Показывать в лобби" checked={!!f.is_featured} onChange={(v) => setF((s) => ({ ...s, is_featured: v }))} /></div>}
+    </Part>
+    {!sitgo && <Part title="Расписание" text="Время московское.">
+      <div className="sm:col-span-2 lg:col-span-3"><span className="mb-1.5 block text-[13px] font-semibold text-slate-600">Дни недели</span><div className="flex flex-wrap gap-1.5">{DAYS.map((d, i) => <button type="button" key={d} aria-pressed={f.schedule_days.includes(i + 1)} onClick={() => toggleDay(i + 1)} className={`h-11 w-11 rounded-xl text-sm font-semibold transition ${f.schedule_days.includes(i + 1) ? 'bg-[#3D6E9C] text-white' : 'border border-[#C5D4EB] bg-white text-slate-500'}`}>{d}</button>)}</div></div>
+      <Field label="Старт"><input type="time" className={input} value={f.schedule_time} onChange={set('schedule_time')} /></Field>
+      {num('publish_hours', 'Публиковать за, часов', 'Когда Кубок появится в списке')}
+      {num('checkin_minutes', 'Отметка перед стартом, минут', 'От 5 до 60')}
+    </Part>}
+    <Part title="Игроки и матчи">
       {sitgo ? <Field label="Игроков"><select className={input} value={f.max_players} onChange={set('max_players')}><option value={4}>4</option><option value={8}>8</option><option value={16}>16</option></select></Field>
-        : <>{num('min_players', 'Минимум игроков')}{num('max_players', 'Максимум игроков', 'до 64')}{num('checkin_minutes', 'Отметка за, минут')}</>}
+        : <>{num('min_players', 'Минимум игроков')}{num('max_players', 'Максимум игроков', 'До 64')}</>}
+      {num('min_rating', 'Порог рейтинга', '0: пускаем всех')}
       <Field label="Длина матча"><select className={input} value={f.match_rounds} onChange={set('match_rounds')}><option value={6}>6 раундов</option><option value={12}>12 раундов</option></select></Field>
       <Field label="Финал"><select className={input} value={f.final_best_of} onChange={set('final_best_of')}><option value={1}>Одна партия</option><option value={3}>До 2 побед</option></select></Field>
-      {num('turn_seconds', 'Время на ход, сек', '15–120')}
-      {num('entry_fee', 'Взнос')}{num('prize_coins', 'Гарантия клуба')}{num('rake_percent', 'Комиссия, %')}{num('reward_dice', 'Кости чемпиону')}{num('min_rating', 'Порог рейтинга')}
-      <Field label="Цвет"><div className="flex gap-2"><input type="color" className="h-10 w-12 rounded-lg border border-[#C5D4EB]" value={f.accent_color} onChange={set('accent_color')} /><input className={input} value={f.accent_color} onChange={set('accent_color')} /></div></Field>
-      {!sitgo && <>
-        <Field label="Дни недели" wide><div className="flex flex-wrap gap-1.5">{DAYS.map((d, i) => <button type="button" key={d} onClick={() => toggleDay(i + 1)} className={`h-9 w-11 rounded-lg text-sm font-semibold ${f.schedule_days.includes(i + 1) ? 'bg-[#6BA5D7] text-white' : 'border border-[#C5D4EB] text-slate-500'}`}>{d}</button>)}</div></Field>
-        <Field label="Время старта (МСК)"><input type="time" className={input} value={f.schedule_time} onChange={set('schedule_time')} /></Field>
-        {num('publish_hours', 'Публиковать за, часов', 'Когда Кубок появится в списке')}
-        <label className="flex items-center gap-2 self-end pb-2 text-sm font-semibold"><input type="checkbox" checked={!!f.is_featured} onChange={set('is_featured')} /> Показывать в лобби</label>
-      </>}
-    </div>
+      {num('turn_seconds', 'Время на ход, секунд', 'От 15 до 120')}
+    </Part>
+    <Part title="Взнос и призовой фонд" text="Фонд = взносы игроков без комиссии + гарантия клуба.">
+      {num('entry_fee', 'Взнос, монет')}{num('prize_coins', 'Гарантия клуба, монет')}{num('rake_percent', 'Комиссия, %')}{num('reward_dice', 'Кости чемпиону')}
+    </Part>
     <SpecialPrizesEditor api={api} rows={(f.special_prizes || []) as SpecialPrize[]} region={f.prize_region || ''} entryFee={Number(f.entry_fee || 0)}
       onChange={(rows, region) => setF((s) => ({ ...s, special_prizes: rows, prize_region: region }))} />
     {(f.special_prizes || []).some((r: Row) => r.kind === 'item') && <p className="-mt-2 text-xs text-slate-500">Каждый турнир по шаблону разыграет свою вещь — проверьте, что их хватит на все дни расписания.</p>}
@@ -420,10 +418,10 @@ function TournamentSettings({ settings, serverTime, busy, run }: { settings: Row
   const field = (k: string, label: string, hint: string) => <Field label={label} hint={hint}><input type="number" className={input} value={f[k] ?? ''} onChange={(e) => setF((s) => ({ ...s, [k]: e.target.value }))} /></Field>;
   return <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
     <form className={`${box} space-y-4 p-5`} onSubmit={(e) => { e.preventDefault(); void run({ action: 'settings_save', ...f }); }}>
-      <h3 className="font-bold">Правила для всех турниров</h3>
+      <h3 className="font-extrabold">Правила для всех турниров</h3>
       <div className="grid gap-4 sm:grid-cols-2">
         {field('tournament_ready_seconds', 'Время на сбор к матчу, сек', 'Кто не пришёл — поражение неявкой. 60–600')}
-        <span />
+        <span className="hidden sm:block" />
         {field('tournament_bonus_1', 'Рейтинг за 1 место', '')}{field('tournament_bonus_2', 'Рейтинг за 2 место', '')}
         {field('tournament_bonus_3', 'Рейтинг за 3–4 место', '')}{field('tournament_bonus_5', 'Рейтинг за 5–8 место', '')}
         {field('sitgo_prize_daily_limit', 'Быстрых турниров с призами клуба в день', 'На одного игрока. Защита от сбора призов вторыми аккаунтами')}

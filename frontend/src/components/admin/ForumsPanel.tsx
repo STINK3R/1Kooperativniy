@@ -1,38 +1,56 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Loader2, MessageSquare, RefreshCw, Trash2 } from 'lucide-react';
-import type { Row, AdminApi } from './types';
+import { useState } from 'react';
+import { ArrowLeft, MessageSquare, RefreshCw, Trash2 } from 'lucide-react';
+import type { AdminApi, Row } from './types';
+import { useDialogs } from './dialogsContext';
+import { Alert, Empty, Loading } from './ui';
+import { btnDanger, btnLine, card, dateLabel, iconBtn, num, plural, unescapeHtml } from './uiStyles';
+import { useLoad } from './useLoad';
 
-type Props = { api: AdminApi };
+/** Эти форумы есть всегда: сервер создаёт их заново. */
+const PERMANENT = new Set(['general', 'social', 'vip_general', 'vip_social', 'vip_local']);
+const posts = (n: number) => `${num(n)} ${plural(n, 'сообщение', 'сообщения', 'сообщений')}`;
 
-export default function ForumsPanel({ api }: Props) {
-  const [forums, setForums] = useState<Row[]>([]);
-  const [posts, setPosts] = useState<Row[]>([]);
-  const [active, setActive] = useState<Row | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const loadForums = useCallback(async () => {
-    setLoading(true); setError('');
-    try { const rows = await api('/api/admin/forums'); setForums(Array.isArray(rows) ? rows : []); }
-    catch (e) { setError((e as Error).message); }
-    finally { setLoading(false); }
-  }, [api]);
-  useEffect(() => { void loadForums(); }, [loadForums]);
-  const open = async (forum: Row) => {
-    setActive(forum); setLoading(true); setError('');
-    try { const rows = await api(`/api/admin/forums/${forum.id}/posts`); setPosts(Array.isArray(rows) ? rows : []); }
-    catch (e) { setError((e as Error).message); }
-    finally { setLoading(false); }
-  };
+export default function ForumsPanel({ api }: { api: AdminApi }) {
+  const { data, error, reload } = useLoad<Row[]>(api, '/api/admin/forums');
+  const [openId, setOpenId] = useState<number | null>(null);
+  const forums = Array.isArray(data) ? data : [];
+  const active = forums.find((f) => f.id === openId);
+  if (active) return <Forum key={active.id} api={api} forum={active} onBack={() => { setOpenId(null); void reload(); }} />;
+  return <section className="space-y-4">
+    <div className="flex items-center gap-3"><p className="min-w-0 flex-1 text-sm leading-snug text-slate-500">Местные форумы появляются сами, когда участник заходит со своим адресом.</p>
+      <button type="button" onClick={() => void reload()} className={`${iconBtn} border border-[#C5D4EB] bg-white`} aria-label="Обновить"><RefreshCw size={16} /></button></div>
+    {error && <Alert>{error}</Alert>}
+    {!data ? !error && <Loading /> : <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{forums.map((f) => <button key={f.id} type="button" onClick={() => setOpenId(f.id)} className={`${card} flex min-h-16 items-center gap-3 p-4 text-left transition hover:border-[#9FBCE0] hover:shadow-sm`}>
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EDF3FA] text-[#4A86BC]"><MessageSquare size={18} /></span>
+      <span className="min-w-0"><b className="block truncate">{unescapeHtml(f.name)}</b><span className="text-[13px] text-slate-500">{Number(f.post_count) ? posts(Number(f.post_count)) : 'пока пусто'}</span></span></button>)}</div>}
+  </section>;
+}
+
+function Forum({ api, forum, onBack }: { api: AdminApi; forum: Row; onBack: () => void }) {
+  const { confirm, toast } = useDialogs();
+  const { data, setData, error, reload } = useLoad<Row[]>(api, `/api/admin/forums/${forum.id}/posts`);
+  const rows = Array.isArray(data) ? data : [];
   const removePost = async (post: Row) => {
-    if (!window.confirm('Удалить это сообщение форума?')) return;
-    try { await api(`/api/admin/forums/posts/${post.id}`, { method: 'DELETE' }); setPosts((all) => all.filter((item) => item.id !== post.id)); setForums((all) => all.map((f) => f.id === active?.id ? { ...f, post_count: Math.max(0, Number(f.post_count || 0) - 1) } : f)); }
-    catch (e) { setError((e as Error).message); }
+    if (!await confirm({ title: 'Удалить сообщение?', text: 'Вернуть его не получится.', ok: 'Удалить', danger: true })) return;
+    try { await api(`/api/admin/forums/posts/${post.id}`, { method: 'DELETE' }); setData((all) => (all || []).filter((p) => p.id !== post.id)); toast('Сообщение удалено'); }
+    catch (e) { toast((e as Error).message, 'bad'); }
   };
-  return <section className="rounded-2xl border border-[#C5D4EB] bg-white shadow-sm">
-    <div className="flex items-center justify-between border-b border-[#E5EDF7] p-4"><div><h2 className="font-extrabold">Модерация форума</h2><p className="text-sm text-slate-500">Откройте форум, чтобы проверить и при необходимости удалить публикацию.</p></div><button onClick={() => void (active ? open(active) : loadForums())} className="grid h-10 w-10 place-items-center rounded-xl border border-[#C5D4EB] text-[#42688B] hover:bg-[#EDF3FA]" title="Обновить"><RefreshCw size={16} /></button></div>
-    {error && <div className="m-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
-    {active ? <><div className="flex items-center gap-3 border-b border-[#E5EDF7] px-4 py-3"><button onClick={() => { setActive(null); setPosts([]); }} className="rounded-lg border border-[#C5D4EB] px-3 py-2 text-sm font-semibold text-[#42688B]">Все форумы</button><h3 className="font-bold">{active.name}</h3><span className="text-sm text-slate-500">{posts.length} публикаций</span></div>
-      {loading ? <div className="grid min-h-32 place-items-center text-[#6BA5D7]"><Loader2 className="animate-spin" /></div> : <div className="divide-y divide-slate-100">{posts.length ? posts.map((post) => <article key={post.id} className="flex gap-3 p-4"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#EDF3FA] text-[#42688B]"><MessageSquare size={17} /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><b>{post.user_name || post.author_name || 'Участник'}</b><time className="text-xs text-slate-400">{post.created_at ? new Date(post.created_at).toLocaleString('ru-RU') : ''}</time></div><p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{post.text || post.content || ''}</p>{Array.isArray(post.images) && post.images.map((url: string) => <img key={url} src={url} alt="Вложение" className="mt-2 max-h-48 rounded-xl border border-slate-100 object-contain" />)}</div><button onClick={() => void removePost(post)} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-red-500 hover:bg-red-50" title="Удалить публикацию"><Trash2 size={16} /></button></article>) : <div className="p-10 text-center text-slate-500">Публикаций нет</div>}</div>}</>
-      : loading ? <div className="grid min-h-32 place-items-center text-[#6BA5D7]"><Loader2 className="animate-spin" /></div> : <div className="grid gap-3 p-4 sm:grid-cols-2">{forums.map((forum) => <button key={forum.id} onClick={() => void open(forum)} className="flex items-center gap-3 rounded-2xl border border-[#C5D4EB] p-4 text-left transition hover:border-[#6BA5D7] hover:bg-[#F7FAFD]"><span className="grid h-11 w-11 place-items-center rounded-xl bg-[#EDF3FA] text-[#42688B]"><MessageSquare size={18} /></span><span className="min-w-0 flex-1"><b className="block truncate">{forum.name}</b><small className="text-slate-500">{Number(forum.post_count || 0)} публикаций</small></span></button>)}</div>}
+  const removeForum = async () => {
+    if (!await confirm({ title: `Удалить форум «${unescapeHtml(forum.name)}»?`, text: rows.length ? 'Вместе с ним удалятся все сообщения.' : undefined, ok: 'Удалить форум', danger: true })) return;
+    try { await api(`/api/admin/forums/${forum.id}`, { method: 'DELETE' }); toast('Форум удалён'); onBack(); }
+    catch (e) { toast((e as Error).message, 'bad'); }
+  };
+  return <section className="space-y-4">
+    <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={onBack} className={btnLine}><ArrowLeft size={16} /> Все форумы</button><span className="flex-1" />
+      {!PERMANENT.has(String(forum.address_key)) && <button type="button" onClick={() => void removeForum()} className={btnDanger}><Trash2 size={15} /> Удалить форум</button>}
+      <button type="button" onClick={() => void reload()} className={`${iconBtn} border border-[#C5D4EB] bg-white`} aria-label="Обновить"><RefreshCw size={16} /></button></div>
+    <div><h2 className="text-lg font-extrabold">{unescapeHtml(forum.name)}</h2><p className="text-sm text-slate-500">{rows.length ? `${posts(rows.length)}${rows.length === 200 ? ', показаны последние' : ''}` : unescapeHtml(forum.description)}</p></div>
+    {error && <Alert>{error}</Alert>}
+    {!data ? !error && <Loading /> : <div className={`${card} divide-y divide-[#EEF3FA]`}>{rows.length ? rows.map((p) => <article key={p.id} className="flex gap-3 p-4">
+      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline gap-x-2"><b>{unescapeHtml(p.user_name || p.author_name) || 'Участник'}</b><time className="text-xs text-slate-500">{dateLabel(p.created_at)}</time></div>
+        <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">{unescapeHtml(p.text || p.content)}</p>
+        {Array.isArray(p.images) && p.images.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{p.images.map((url: string) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt="Вложение" loading="lazy" className="h-28 rounded-xl border border-[#E5EDF7] object-cover" /></a>)}</div>}</div>
+      <button type="button" onClick={() => void removePost(p)} className={`${iconBtn} hover:bg-red-50 hover:text-red-700`} aria-label="Удалить сообщение"><Trash2 size={16} /></button></article>)
+      : <Empty icon={<MessageSquare size={22} />} title="Сообщений пока нет" />}</div>}
   </section>;
 }

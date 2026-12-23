@@ -195,7 +195,7 @@ function tadmin_attention(PDO $pdo): array
     $rows = $stmt->fetchAll();
     $names = tadmin_names($pdo, array_column($rows, 'uid'));
     foreach ($rows as $r) {
-        $items[] = ['kind' => 'no_show', 'user_id' => (int)$r['uid'], 'title' => ($names[(int)$r['uid']]['name'] ?? 'Игрок') . ': ' . (int)$r['n'] . ' неявки за неделю',
+        $items[] = ['kind' => 'no_show', 'user_id' => (int)$r['uid'], 'title' => ($names[(int)$r['uid']]['name'] ?? 'Игрок') . ': ' . 'неявок за неделю ' . (int)$r['n'],
             'text' => 'Возможно, записывается и не играет. Рейтинг за неявку уже снят.'];
     }
 

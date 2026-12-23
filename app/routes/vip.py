@@ -495,11 +495,11 @@ def api_admin_update_vip_order(oid):
             result = _row_to_dict(row)
             # Send VIP status email if status changed
             new_status = d.get("status")
-            if new_status and result:
+            if new_status and new_status != old_status and result:
                 uid = result.get("user_id")
                 # A VIP subscription bought through the VIP cart starts when the
                 # order is completed — the same rule as the regular catalog.
-                if uid and new_status != old_status:
+                if uid:
                     from .admin import _activate_order_subscriptions, _deactivate_order_subscriptions
                     if old_status == "done":
                         _deactivate_order_subscriptions(cur, oid, uid, table="coop_vip_orders")
@@ -562,6 +562,8 @@ def api_vip_subscriptions():
 
 @bp.route("/api/admin/vip/data")
 def api_admin_vip_data():
+    """VIP goods and orders. Categories and suppliers are the main catalog's:
+    the VIP storefront and the foreign keys both use those."""
     try:
         with get_db() as cur:
             _ensure_vip_products_requires_variant(cur)
@@ -569,19 +571,12 @@ def api_admin_vip_data():
             prods = _rows_to_list(cur.fetchall())
             cur.execute("SELECT * FROM coop_vip_orders ORDER BY created_at DESC")
             ords = _rows_to_list(cur.fetchall())
-            cur.execute("SELECT * FROM coop_vip_categories ORDER BY created_at ASC")
-            cats = _rows_to_list(cur.fetchall())
-            cur.execute("SELECT * FROM coop_vip_subcategories ORDER BY id ASC")
-            subcats = _rows_to_list(cur.fetchall())
-            cur.execute("SELECT * FROM coop_vip_suppliers ORDER BY name ASC")
-            supps = _rows_to_list(cur.fetchall())
-        return jsonify({"products": prods, "orders": ords, "categories": cats, "subcategories": subcats, "suppliers": supps})
+        return jsonify({"products": prods, "orders": ords})
     except Exception as e:
         print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
         return jsonify({"error": "Ошибка сервера"}), 500
 
 
-# ── VIP Categories ────────────────────────────
 @bp.route("/api/admin/vip/categories", methods=["POST"])
 def api_admin_add_vip_category():
     d = request.json or {}

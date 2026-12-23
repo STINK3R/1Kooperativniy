@@ -45,13 +45,6 @@ services:
       # Same-origin deployment needs no wildcard CORS. Set an explicit list
       # in .env only if a separately hosted frontend is intentionally used.
       CORS_ORIGINS: ${CORS_ORIGINS:-https://refsale.ru,https://www.refsale.ru}
-      # Read-write access to the game database, for the poker section of the
-      # admin panel (balances, bans).
-      POKER_DB_HOST: poker-db
-      POKER_DB_PORT: "3306"
-      POKER_DB_NAME: ${POKER_DB_NAME:-poker}
-      POKER_DB_USER: ${POKER_DB_USER:-poker}
-      POKER_DB_PASSWORD: '${POKER_DB_PASSWORD:?set POKER_DB_PASSWORD in .env}'
       # Members sign in with RefSale: the backend asks RefSale whose token it is
       REFSALE_API: ${REFSALE_API:-http://refsale-api:5000}
       # Same value in RefSale's .env: lets the game's push notifications reach RefSale
