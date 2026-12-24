@@ -1,4 +1,4 @@
-import type { Category, Subcategory, Product, Supplier, MusicTrack, User, Order, Review, Admin } from '../types';
+import type { Category, Subcategory, Product, Supplier, MusicTrack, User, Order, Review } from '../types';
 import { setToken } from './authToken';
 
 // Under refsale.ru/kokonkoop the API is /kokonkoop/api/…
@@ -27,10 +27,6 @@ function _patch<T = unknown>(path: string, body: unknown): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-}
-
-function _del(path: string): Promise<unknown> {
-  return _api(path, { method: 'DELETE' });
 }
 
 // ==================== PUBLIC DATA ====================
@@ -216,101 +212,14 @@ export async function addReview(review: { user_id: number; text: string; rating:
   }
 }
 
-// ==================== ADMIN ====================
-export async function loginAdmin(username: string, password: string): Promise<Admin | null> {
-  try {
-    const d = await _post<{ admin: Admin }>('/api/admin/login', { username, password });
-    return d.admin || null;
-  } catch {
-    return null;
-  }
-}
-
-interface AdminData {
-  categories: Category[];
-  products: Product[];
-  orders: Order[];
-  suppliers: Supplier[];
-  music: MusicTrack[];
-  admins: Admin[];
-  users: User[];
-}
-
-export async function fetchAdminData(): Promise<AdminData> {
-  return _api('/api/admin/data');
-}
-
-export async function addCategory(cat: Partial<Category>): Promise<Category | null> {
-  try { return await _post('/api/admin/categories', cat); } catch { return null; }
-}
-export async function updateCategory(id: number, updates: Partial<Category>): Promise<Category | null> {
-  try { return await _patch(`/api/admin/categories/${id}`, updates); } catch { return null; }
-}
-export async function deleteCategory(id: number): Promise<boolean> {
-  try { await _del(`/api/admin/categories/${id}`); return true; } catch { return false; }
-}
-
-export async function addProduct(product: Partial<Product>): Promise<Product | null> {
-  try { return await _post('/api/admin/products', product); } catch { return null; }
-}
-export async function updateProduct(id: number, updates: Partial<Product>): Promise<Product | null> {
-  try { return await _patch(`/api/admin/products/${id}`, updates); } catch { return null; }
-}
-export async function deleteProduct(id: number): Promise<boolean> {
-  try { await _del(`/api/admin/products/${id}`); return true; } catch { return false; }
-}
-
-export async function fetchOrders(): Promise<Order[]> {
-  try { return await _api('/api/admin/orders'); } catch { return []; }
-}
-export async function updateOrderStatus(id: number, status: string): Promise<Order | null> {
-  try { return await _patch(`/api/admin/orders/${id}`, { status }); } catch { return null; }
-}
-export async function deleteOrder(id: number): Promise<boolean> {
-  try { await _del(`/api/admin/orders/${id}`); return true; } catch { return false; }
-}
-
-export async function addSupplier(supplier: Partial<Supplier>): Promise<Supplier | null> {
-  try { return await _post('/api/admin/suppliers', supplier); } catch { return null; }
-}
-export async function updateSupplier(id: number, updates: Partial<Supplier>): Promise<Supplier | null> {
-  try { return await _patch(`/api/admin/suppliers/${id}`, updates); } catch { return null; }
-}
-export async function deleteSupplier(id: number): Promise<boolean> {
-  try { await _del(`/api/admin/suppliers/${id}`); return true; } catch { return false; }
-}
-
-export async function addMusic(track: Partial<MusicTrack>): Promise<MusicTrack | null> {
-  try { return await _post('/api/admin/music', track); } catch { return null; }
-}
-export async function deleteMusic(id: number): Promise<boolean> {
-  try { await _del(`/api/admin/music/${id}`); return true; } catch { return false; }
-}
-
-export async function addAdmin(admin: Partial<Admin>): Promise<Admin | null> {
-  try { return await _post('/api/admin/admins', admin); } catch { return null; }
-}
-export async function deleteAdmin(id: number): Promise<boolean> {
-  try { await _del(`/api/admin/admins/${id}`); return true; } catch { return false; }
-}
-
-export async function approveUser(id: number): Promise<boolean> {
-  try { await _patch(`/api/admin/users/${id}/approve`, {}); return true; } catch { return false; }
-}
-export async function deleteUser(id: number): Promise<boolean> {
-  try { await _del(`/api/admin/users/${id}`); return true; } catch { return false; }
-}
-
+// ==================== FILES ====================
 export async function uploadFile(file: File, prefix: string, userId?: number): Promise<string | null> {
   const form = new FormData();
   form.append('file', file);
   form.append('prefix', prefix);
-  // If userId provided, use the public authenticated endpoint (for sellers, etc.);
-  // otherwise fall back to the admin endpoint.
-  const endpoint = userId ? '/api/upload' : '/api/admin/upload';
   if (userId) form.append('user_id', String(userId));
   try {
-    const d = await _api<{ url: string }>(endpoint, { method: 'POST', body: form });
+    const d = await _api<{ url: string }>('/api/upload', { method: 'POST', body: form });
     return d.url || null;
   } catch {
     return null;
