@@ -24,19 +24,19 @@ export default function OrdersPanel({ api, orders, chats, onChat, onChanged }: P
   return <div className="space-y-4">
     <SearchBox value={query} onChange={(v) => { setQuery(v); setShown(PAGE); }} placeholder="Номер, имя, телефон или товар" />
     <Tabs label="Статус" value={filter} onChange={(v) => { setFilter(v); setShown(PAGE); }} items={[{ id: 'all', label: 'Все', count: orders.length }, ...(needReply ? [{ id: 'reply', label: 'Ждут ответа', count: needReply }] : []), ...ORDER_STATUS.map(([id, label]) => ({ id: id as string, label, count: count(id) }))]} />
-    <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-[#EDF3FA]">{list.slice(0, shown).map((o) => {
+    <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-adm-soft">{list.slice(0, shown).map((o) => {
       const status = ORDER_STATUS.find(([key]) => key === (o.status || 'new'));
       const items = orderItems(o.items).filter((i) => !isFee(i));
       const reply = chatOf.get(Number(o.id))?.needs_reply;
-      return <li key={o.id}><button onClick={() => setOpenId(o.id)} className="flex w-full items-center gap-3 p-4 text-left hover:bg-[#F7FAFD]">
-        <span className="relative hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EDF3FA] text-[#4A86BC] sm:grid"><ShoppingBag size={18} /></span>
+      return <li key={o.id}><button onClick={() => setOpenId(o.id)} className="flex w-full items-center gap-3 p-4 text-left hover:bg-adm-pale">
+        <span className="relative hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-adm-soft text-adm-accent sm:grid"><ShoppingBag size={18} /></span>
         <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-x-2 gap-y-1"><b>№{o.id}</b><Pill tone={status?.[2]}>{status?.[1] || o.status}</Pill>{reply && <Pill tone="bad"><MessageCircle size={11} />Ждёт ответа</Pill>}</span>
           <span className="mt-0.5 block truncate text-sm text-slate-600">{unescapeHtml(o.full_name) || 'Покупатель'} · {dateLabel(o.created_at)}</span>
           <span className="block truncate text-xs text-slate-400">{items.map((i) => unescapeHtml(i.name)).join(', ') || 'Состав не указан'}</span></span>
         <span className="shrink-0 text-right"><b className="block tabular-nums">{money(o.total)}</b><span className="text-xs text-slate-400">{items.length} {plural(items.length, 'позиция', 'позиции', 'позиций')}</span></span>
       </button></li>; })}</ul>
       : <Empty icon={<ShoppingBag size={22} />} title={orders.length ? 'Ничего не найдено' : 'Заказов пока нет'} text={orders.length ? 'Измените поиск или статус.' : 'Новый заказ появится здесь сам.'} />}
-      {list.length > shown && <div className="border-t border-[#EDF3FA] p-3 text-center"><button className={btnLine} onClick={() => setShown((v) => v + PAGE)}>Показать ещё {Math.min(PAGE, list.length - shown)}</button></div>}
+      {list.length > shown && <div className="border-t border-adm-soft p-3 text-center"><button className={btnLine} onClick={() => setShown((v) => v + PAGE)}>Показать ещё {Math.min(PAGE, list.length - shown)}</button></div>}
     </div>
     {opened && <OrderCard key={opened.id} api={api} order={opened} chat={chatOf.get(Number(opened.id))} onClose={() => setOpenId(null)} onChat={(c) => { setOpenId(null); onChat(c); }} onChanged={onChanged} />}
   </div>;
@@ -78,13 +78,13 @@ function OrderCard({ api, order, chat, onClose, onChat, onChanged }: { api: Admi
     <button disabled={busy || !changed} onClick={() => void save()} className={btnMain}>Сохранить</button></>}>
     <div className="space-y-5">
       <div className="space-y-1.5 text-sm"><div className="text-base font-bold">{unescapeHtml(order.full_name) || 'Покупатель'}</div>
-        {order.phone && <a href={`tel:${order.phone}`} className="flex items-center gap-2 font-semibold text-[#3A6288]"><Phone size={15} />{order.phone}</a>}
+        {order.phone && <a href={`tel:${order.phone}`} className="flex items-center gap-2 font-semibold text-adm-text"><Phone size={15} />{order.phone}</a>}
         {order.address && <div className="flex items-start gap-2 text-slate-600"><MapPin size={15} className="mt-0.5 shrink-0" />{unescapeHtml(order.address)}</div>}
         {order.comment && <div className="rounded-xl bg-amber-50 p-3 text-amber-950">{unescapeHtml(order.comment)}</div>}</div>
-      <ul className="divide-y divide-[#EDF3FA] rounded-2xl border border-[#D9E4F2]">
-        {items.map((i, n) => <li key={n} className="flex items-baseline gap-3 px-4 py-2.5 text-sm"><span className="min-w-0 flex-1">{unescapeHtml(i.name)}{i.variant_comment ? <span className="block text-[13px] text-slate-500">Уточнение: {unescapeHtml(i.variant_comment)}</span> : null}{typeof i.variant_photo_url === 'string' && i.variant_photo_url.startsWith('/uploads/') ? <a className="text-[13px] font-semibold text-[#3A6288] underline" href={i.variant_photo_url} target="_blank" rel="noreferrer">Фото от покупателя</a> : null}</span><span className="shrink-0 text-slate-500">{i.qty || 1} ×</span><span className="shrink-0 font-semibold tabular-nums">{money(i.price)}</span></li>)}
+      <ul className="divide-y divide-adm-soft rounded-2xl border border-adm-line">
+        {items.map((i, n) => <li key={n} className="flex items-baseline gap-3 px-4 py-2.5 text-sm"><span className="min-w-0 flex-1">{unescapeHtml(i.name)}{i.variant_comment ? <span className="block text-[13px] text-slate-500">Уточнение: {unescapeHtml(i.variant_comment)}</span> : null}{typeof i.variant_photo_url === 'string' && i.variant_photo_url.startsWith('/uploads/') ? <a className="text-[13px] font-semibold text-adm-text underline" href={i.variant_photo_url} target="_blank" rel="noreferrer">Фото от покупателя</a> : null}</span><span className="shrink-0 text-slate-500">{i.qty || 1} ×</span><span className="shrink-0 font-semibold tabular-nums">{money(i.price)}</span></li>)}
         {Number(order.discount_amount) > 0 && <li className="flex justify-between px-4 py-2.5 text-sm text-emerald-700"><span>Скидка{order.promo_code ? ` · ${order.promo_code}` : ''}</span><b>−{money(order.discount_amount)}</b></li>}
-        <li className="flex justify-between bg-[#F7FAFD] px-4 py-3 font-extrabold"><span>Итого</span><span className="tabular-nums">{money(order.total)}</span></li></ul>
+        <li className="flex justify-between bg-adm-pale px-4 py-3 font-extrabold"><span>Итого</span><span className="tabular-nums">{money(order.total)}</span></li></ul>
       <Field label="Статус" hint="Покупатель получит письмо о новом статусе"><select className={input} value={status} onChange={(e) => setStatus(e.target.value)}>{ORDER_STATUS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field>
       {askPayment && <Field label="Реквизиты для оплаты" hint={templates.length ? 'Уйдут покупателю в письме' : 'Добавьте их в разделе «Шаблоны оплаты»'}><select className={input} value={template} onChange={(e) => setTemplate(e.target.value)}><option value="">По умолчанию</option>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>}
     </div>

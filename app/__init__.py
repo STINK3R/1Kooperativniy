@@ -210,6 +210,7 @@ def create_app():
 
     @app.route("/admin")
     @app.route("/admin.html")
+    @app.route("/poker/admin")
     def serve_admin():
         return send_from_directory(FRONTEND_DIST, "index.html")
 

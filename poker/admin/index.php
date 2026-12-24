@@ -1,5 +1,14 @@
 <?php
 declare(strict_types=1);
+
+/*
+ * Старая панель игры отключена: админка живёт на странице /poker/admin и
+ * работает через internal/admin_api.php. Наружу файл закрыт в nginx; этот
+ * выход — второй замок, если правило nginx однажды потеряется.
+ */
+http_response_code(404);
+exit;
+
 require __DIR__ . '/../includes/bootstrap.php';
 require __DIR__ . '/../includes/layout.php';
 $admin=require_admin();

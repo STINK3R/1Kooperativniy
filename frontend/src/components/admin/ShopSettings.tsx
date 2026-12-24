@@ -19,7 +19,7 @@ export default function ShopSettings({ api }: { api: AdminApi }) {
   const { data, error, reload } = useLoad<Row>(api, '/api/admin/settings');
   if (!data) return error ? <Alert>{error}</Alert> : <Loading />;
   return <div className="grid items-start gap-4 xl:grid-cols-2">{GROUPS.map((g) => <Group key={g.title} api={api} group={g} saved={data} onSaved={reload} />)}
-    <section className={`${card} p-5`}><h2 className="flex items-center gap-2 font-extrabold"><ShieldCheck size={18} className="text-[#4A86BC]" />Кто может войти сюда</h2><p className="mt-1 text-sm leading-relaxed text-slate-500">Вход общий с РефСейл: администраторов добавляют и убирают в его админке.</p><a href="/admin" className={`${btnLine} mt-4`}>Открыть админку РефСейл<ExternalLink size={15} /></a></section></div>;
+    <section className={`${card} p-5`}><h2 className="flex items-center gap-2 font-extrabold"><ShieldCheck size={18} className="text-adm-accent" />Кто может войти сюда</h2><p className="mt-1 text-sm leading-relaxed text-slate-500">Вход общий с РефСейл: администраторов добавляют и убирают в его админке.</p><a href="/admin" className={`${btnLine} mt-4`}>Открыть админку РефСейл<ExternalLink size={15} /></a></section></div>;
 }
 
 function Group({ api, group, saved, onSaved }: { api: AdminApi; group: (typeof GROUPS)[number]; saved: Row; onSaved: () => Promise<void> }) {

@@ -52,14 +52,14 @@ export function SpecialPrizesEditor({ api, rows, region, entryFee, disabled, onC
   };
 
   return <section className={`${box} space-y-3 p-4 sm:p-5`}>
-    <div><h3 className="flex items-center gap-2 font-extrabold"><Gift size={18} className="text-[#4A86BC]" /> Особые призы</h3>
+    <div><h3 className="flex items-center gap-2 font-extrabold"><Gift size={18} className="text-adm-accent" /> Особые призы</h3>
       <p className="mt-0.5 text-sm leading-snug text-slate-500">{rows.length ? 'Кроме монет: вещь или паки карт героев.' : 'Пока нет. Добавьте вещь (ящик мандаринов, парфюм) или паки карт: их получат игроки на выбранных местах.'}</p></div>
-    {rows.map((r, i) => <div key={i} className="relative grid gap-3 rounded-xl bg-[#F7FAFD] p-3 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_7.5rem_auto]">
+    {rows.map((r, i) => <div key={i} className="relative grid gap-3 rounded-xl bg-adm-pale p-3 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_7.5rem_auto]">
       <label className="block min-w-0 pr-10 sm:pr-0"><span className="mb-1 block text-[13px] font-semibold text-slate-600">Место</span>
         <select className={input} value={r.place} disabled={disabled} onChange={(e) => set(i, { place: Number(e.target.value) })}>{PLACES.map(([p, l]) => <option key={p} value={p}>{l}</option>)}</select></label>
       {r.kind === 'item' ? <div className="flex min-w-0 gap-3">
         <button type="button" disabled={disabled || uploading === i} onClick={() => files.current[i]?.click()} aria-label="Загрузить картинку"
-          className="relative grid h-[4.5rem] w-[4.5rem] shrink-0 place-items-center overflow-hidden rounded-xl border border-dashed border-[#9FBCE0] bg-white text-[#6BA5D7] hover:bg-[#EDF3FA] disabled:opacity-60">
+          className="relative grid h-[4.5rem] w-[4.5rem] shrink-0 place-items-center overflow-hidden rounded-xl border border-dashed border-adm-edge bg-white text-adm-mid hover:bg-adm-soft disabled:opacity-60">
           {uploading === i ? <Loader2 size={18} className="animate-spin" /> : r.image_url ? <img src={r.image_url} alt="" className="h-full w-full object-cover" /> : <ImagePlus size={20} />}
         </button>
         <input ref={(el) => { files.current[i] = el; }} type="file" accept="image/webp,image/png,image/jpeg" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(i, f); e.target.value = ''; }} />
@@ -144,7 +144,7 @@ function Claim({ api, claim: c, statuses, onSaved }: { api: AdminApi; claim: Row
   };
   return <article className={`${box} min-w-0 space-y-3 p-4`}>
     <div className="flex gap-3">
-      <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#EDF3FA] text-[#6BA5D7]">{c.image ? <img src={c.image} alt="" className="h-full w-full object-cover" /> : <Package size={22} />}</span>
+      <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-adm-soft text-adm-mid">{c.image ? <img src={c.image} alt="" className="h-full w-full object-cover" /> : <Package size={22} />}</span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2 font-bold leading-tight">{c.title}<Pill tone={STATUS_TONE[c.status] || 'mute'}>{c.status_label}</Pill></div>
         <div className="mt-0.5 truncate text-xs text-slate-500">{c.user} · {c.place} · {c.tournament}</div>
@@ -152,18 +152,18 @@ function Claim({ api, claim: c, statuses, onSaved }: { api: AdminApi; claim: Row
       </div>
     </div>
     {c.wiped ? <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-400">Контакты стёрты по сроку хранения.</div>
-      : hasContacts ? <div className="space-y-1 rounded-xl bg-[#F7FAFD] p-3 text-sm">
-        <div><b>{c.recipient}</b> · <a className="inline-flex items-center gap-1 text-[#42688B] hover:underline" href={`tel:${c.phone}`}><Phone size={12} />{c.phone}</a></div>
+      : hasContacts ? <div className="space-y-1 rounded-xl bg-adm-pale p-3 text-sm">
+        <div><b>{c.recipient}</b> · <a className="inline-flex items-center gap-1 text-adm-text hover:underline" href={`tel:${c.phone}`}><Phone size={12} />{c.phone}</a></div>
         <div className="text-slate-600">{[c.country, c.city, c.address].filter(Boolean).join(', ')}</div>
         {c.comment && <div className="text-xs text-slate-500">Комментарий: {c.comment}</div>}
         {c.contacts_at && <div className="text-xs text-slate-500">Указано {when(c.contacts_at)}</div>}
       </div>
         : c.status === 'expired' || c.overdue ? <div className="rounded-xl bg-red-50 p-3 text-xs text-red-800">Победитель не указал адрес до {when(c.expires_at)} — приз сгорел. Можно продлить срок, если он попросит.</div>
           : <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Победитель ещё не указал адрес. Ему пришло уведомление, форма — на странице турнира.</div>}
-    {canExtend && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#C5D4EB] p-2.5 text-xs text-slate-600">
-      <Clock size={14} className="shrink-0 text-[#6BA5D7]" />
+    {canExtend && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-adm-border p-2.5 text-xs text-slate-600">
+      <Clock size={14} className="shrink-0 text-adm-mid" />
       <span className="min-w-0 flex-1">{c.expires_at ? <>Указать адрес до <b>{when(c.expires_at)}</b>{c.overdue || c.status === 'expired' ? ' · истёк' : ''}</> : 'Срок не задан'}</span>
-      <select className="h-10 rounded-xl border border-[#C5D4EB] bg-white px-2 text-sm" value={extendDays} onChange={(e) => setExtendDays(Number(e.target.value))} aria-label="На сколько продлить">
+      <select className="h-10 rounded-xl border border-adm-border bg-white px-2 text-sm" value={extendDays} onChange={(e) => setExtendDays(Number(e.target.value))} aria-label="На сколько продлить">
         {[1, 3, 7, 14, 30].map((d) => <option key={d} value={d}>+{daysLabel(d)}</option>)}</select>
       <button disabled={extending} onClick={() => void extend()} className={btnLine}>{extending ? <Loader2 size={13} className="animate-spin" /> : null}Продлить</button>
     </div>}

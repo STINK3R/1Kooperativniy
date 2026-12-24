@@ -4,12 +4,12 @@ import { Check, CircleAlert, Info, Loader2, Search, X } from 'lucide-react';
 import { TONES, card, iconBtn, input, num, type Tone } from './uiStyles';
 
 export function Loading({ className = 'min-h-40' }: { className?: string }) {
-  return <div className={`grid place-items-center text-[#6BA5D7] ${className}`} role="status" aria-label="Загрузка"><Loader2 className="animate-spin" /></div>;
+  return <div className={`grid place-items-center text-adm-mid ${className}`} role="status" aria-label="Загрузка"><Loader2 className="animate-spin" /></div>;
 }
 
 export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: string; text?: string; action?: ReactNode }) {
   return <div className="grid justify-items-center gap-2 px-6 py-12 text-center">
-    {icon && <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#EDF3FA] text-[#6BA5D7]">{icon}</span>}
+    {icon && <span className="grid h-12 w-12 place-items-center rounded-2xl bg-adm-soft text-adm-mid">{icon}</span>}
     <div className="font-bold text-slate-700">{title}</div>
     {text && <p className="max-w-sm text-sm leading-relaxed text-slate-500">{text}</p>}
     {action && <div className="mt-2">{action}</div>}
@@ -17,7 +17,7 @@ export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: 
 }
 
 export function Alert({ tone = 'bad', children, onClose }: { tone?: 'bad' | 'ok' | 'warn' | 'info'; children: ReactNode; onClose?: () => void }) {
-  const look = { bad: 'border-red-200 bg-red-50 text-red-800', ok: 'border-emerald-200 bg-emerald-50 text-emerald-800', warn: 'border-amber-200 bg-amber-50 text-amber-900', info: 'border-[#D9E4F2] bg-[#F1F6FC] text-slate-600' }[tone];
+  const look = { bad: 'border-red-200 bg-red-50 text-red-800', ok: 'border-emerald-200 bg-emerald-50 text-emerald-800', warn: 'border-amber-200 bg-amber-50 text-amber-900', info: 'border-adm-line bg-adm-hover text-slate-600' }[tone];
   const Icon = tone === 'ok' ? Check : tone === 'info' ? Info : CircleAlert;
   return <div role={tone === 'bad' ? 'alert' : undefined} className={`flex items-start gap-2.5 rounded-xl border p-3 text-sm leading-snug ${look}`}>
     <Icon size={17} className="mt-px shrink-0" /><div className="min-w-0 flex-1">{children}</div>
@@ -38,10 +38,10 @@ export function Field({ label, hint, children, wide }: { label: string; hint?: s
 }
 
 export function Toggle({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (value: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
-  return <label className={`flex min-h-11 items-center gap-3 rounded-xl border border-[#D9E4F2] bg-white px-3 py-2 ${disabled ? 'opacity-60' : 'cursor-pointer hover:border-[#9FBCE0]'}`}>
+  return <label className={`flex min-h-11 items-center gap-3 rounded-xl border border-adm-line bg-white px-3 py-2 ${disabled ? 'opacity-60' : 'cursor-pointer hover:border-adm-edge'}`}>
     <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-700">{label}</span>{hint && <span className="block text-xs leading-snug text-slate-500">{hint}</span>}</span>
     <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-    <span aria-hidden="true" className="relative h-6 w-10 shrink-0 rounded-full bg-slate-300 transition after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:bg-[#3D6E9C] peer-checked:after:translate-x-4 peer-focus-visible:ring-4 peer-focus-visible:ring-[#4A86BC]/30" />
+    <span aria-hidden="true" className="relative h-6 w-10 shrink-0 rounded-full bg-slate-300 transition after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:bg-adm-main peer-checked:after:translate-x-4 peer-focus-visible:ring-4 peer-focus-visible:ring-adm-accent/30" />
   </label>;
 }
 
@@ -63,19 +63,19 @@ export function Tabs<T extends string>({ items, value, onChange, label, beside }
   }, [value]);
   return <div ref={row} role="group" aria-label={label} className={`relative flex gap-1.5 overflow-x-auto pb-1 ${beside ? '-ml-4 pl-4 sm:ml-0 sm:pl-0' : '-mx-4 px-4'} [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0`}>
     {items.map((item) => <button key={item.id} type="button" aria-pressed={item.id === value} onClick={() => onChange(item.id)}
-      className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition ${item.id === value ? 'bg-[#33597F] text-white shadow-sm' : 'border border-[#D9E4F2] bg-white text-slate-600 hover:border-[#9FBCE0]'}`}>
-      {item.label}{item.count ? <span className={`rounded-full px-1.5 text-[11px] ${item.id === value ? 'bg-white/20' : 'bg-[#EDF3FA] text-[#3A6288]'}`}>{num(item.count)}</span> : null}</button>)}
+      className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition ${item.id === value ? 'bg-adm-ink text-white shadow-sm' : 'border border-adm-line bg-white text-slate-600 hover:border-adm-edge'}`}>
+      {item.label}{item.count ? <span className={`rounded-full px-1.5 text-[11px] ${item.id === value ? 'bg-white/20' : 'bg-adm-soft text-adm-text'}`}>{num(item.count)}</span> : null}</button>)}
   </div>;
 }
 
 export function Stat({ label, value, icon, hint, onClick, tone }: { label: string; value: ReactNode; icon?: ReactNode; hint?: string; onClick?: () => void; tone?: 'attention' }) {
   const body = <>
-    {icon && <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${tone ? 'bg-red-50 text-red-600' : 'bg-[#EDF3FA] text-[#4A86BC]'}`}>{icon}</span>}
+    {icon && <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${tone ? 'bg-red-50 text-red-600' : 'bg-adm-soft text-adm-accent'}`}>{icon}</span>}
     <span className="min-w-0"><span className="block truncate text-xl font-extrabold leading-tight tabular-nums text-slate-800 sm:text-2xl">{value}</span>
       <span className="block text-xs leading-tight text-slate-500 sm:text-[13px]">{label}</span>{hint && <span className="block text-[11px] text-slate-400">{hint}</span>}</span>
   </>;
   const look = `${card} flex min-w-0 items-center gap-3 p-3.5 text-left sm:p-4`;
-  return onClick ? <button type="button" onClick={onClick} className={`${look} transition hover:-translate-y-0.5 hover:border-[#9FBCE0] hover:shadow-md ${tone ? 'border-red-200' : ''}`}>{body}</button> : <div className={look}>{body}</div>;
+  return onClick ? <button type="button" onClick={onClick} className={`${look} transition hover:-translate-y-0.5 hover:border-adm-edge hover:shadow-md ${tone ? 'border-red-200' : ''}`}>{body}</button> : <div className={look}>{body}</div>;
 }
 
 /** Окно: на телефоне выезжает снизу, на компьютере по центру. */
@@ -108,9 +108,9 @@ export function Modal({ title, subtitle, onClose, children, footer, wide, busy }
     onMouseDown={(e) => { if (e.target === e.currentTarget) close.current(); }}>
     <div ref={box} data-admin-modal tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={id}
       className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl outline-none motion-safe:animate-[adminRise_.26s_cubic-bezier(.2,.8,.3,1)] sm:max-h-[88dvh] sm:rounded-3xl ${wide ? 'sm:max-w-3xl' : 'sm:max-w-xl'}`}>
-      <header className="flex items-start gap-3 border-b border-[#E5EDF7] px-5 py-4"><div className="min-w-0 flex-1"><h2 id={id} className="text-lg font-extrabold leading-snug">{title}</h2>{subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}</div>
+      <header className="flex items-start gap-3 border-b border-adm-tint px-5 py-4"><div className="min-w-0 flex-1"><h2 id={id} className="text-lg font-extrabold leading-snug">{title}</h2>{subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}</div>
         <button type="button" onClick={onClose} disabled={busy} className={`${iconBtn} -mr-2 -mt-1`} aria-label="Закрыть"><X size={19} /></button></header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
-      {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5EDF7] bg-[#FAFCFF] px-5 pb-[max(.875rem,env(safe-area-inset-bottom))] pt-3.5">{footer}</footer>}
+      {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-adm-tint bg-adm-pale px-5 pb-[max(.875rem,env(safe-area-inset-bottom))] pt-3.5">{footer}</footer>}
     </div></div>, document.body);
 }

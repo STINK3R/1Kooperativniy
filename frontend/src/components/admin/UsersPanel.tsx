@@ -44,12 +44,12 @@ export default function UsersPanel({ api, users, onChanged }: Props) {
   return <div className="space-y-4">
     <SearchBox value={query} onChange={(v) => { setQuery(v); setShown(PAGE); }} placeholder="Имя, телефон, почта или адрес" />
     <Tabs label="Кого показать" value={filter} onChange={(v) => { setFilter(v); setShown(PAGE); }} items={[{ id: 'applicants', label: 'Заявки', count: applicants }, { id: 'members', label: 'Участники', count: users.filter(test.members).length }, { id: 'vip', label: 'VIP', count: users.filter(test.vip).length }, { id: 'blocked', label: 'Закрыт доступ', count: users.filter(test.blocked).length }, { id: 'all', label: 'Все', count: users.length }]} />
-    <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-[#EDF3FA]">{list.slice(0, shown).map((u) => <li key={u.id} className="flex items-center gap-2 pr-3 hover:bg-[#F7FAFD]">
-      <button onClick={() => setOpenId(u.id)} className="flex min-w-0 flex-1 items-center gap-3 p-4 pr-1 text-left"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#EDF3FA] font-bold text-[#3A6288]">{(unescapeHtml(u.full_name) || '?').slice(0, 1).toUpperCase()}</span>
+    <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-adm-soft">{list.slice(0, shown).map((u) => <li key={u.id} className="flex items-center gap-2 pr-3 hover:bg-adm-pale">
+      <button onClick={() => setOpenId(u.id)} className="flex min-w-0 flex-1 items-center gap-3 p-4 pr-1 text-left"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-adm-soft font-bold text-adm-text">{(unescapeHtml(u.full_name) || '?').slice(0, 1).toUpperCase()}</span>
         <span className="min-w-0"><span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold">{unescapeHtml(u.full_name) || 'Без имени'}<UserPills user={u} /></span><span className="block truncate text-sm text-slate-500">{u.phone || u.email || '—'}</span></span></button>
       {isApplicant(u) && <button disabled={busy} onClick={() => void approve(u)} className={btnGood}><Check size={16} />Принять</button>}</li>)}</ul>
       : <Empty icon={<Users size={22} />} title={users.length ? 'Никого не нашлось' : 'Участников пока нет'} text={filter === 'applicants' && !q ? 'Новых заявок нет.' : undefined} />}
-      {list.length > shown && <div className="border-t border-[#EDF3FA] p-3 text-center"><button className={btnLine} onClick={() => setShown((v) => v + PAGE)}>Показать ещё</button></div>}</div>
+      {list.length > shown && <div className="border-t border-adm-soft p-3 text-center"><button className={btnLine} onClick={() => setShown((v) => v + PAGE)}>Показать ещё</button></div>}</div>
     {opened && <Modal title={unescapeHtml(opened.full_name) || 'Без имени'} subtitle={`ID ${opened.id} · с нами с ${dateLabel(opened.created_at, false)}`} busy={busy} onClose={() => setOpenId(null)} footer={<>
       <button disabled={busy} onClick={() => void remove(opened)} className={`${btnDanger} mr-auto`} aria-label="Удалить аккаунт"><Trash2 size={16} /></button>
       <button disabled={busy} onClick={() => void block(opened)} className={btnLine}>{opened.is_blocked ? <LockOpen size={16} /> : <Lock size={16} />}{opened.is_blocked ? 'Открыть доступ' : 'Заблокировать'}</button>
@@ -57,8 +57,8 @@ export default function UsersPanel({ api, users, onChanged }: Props) {
       <div className="space-y-4">
         <div className="flex flex-wrap gap-1.5"><UserPills user={opened} /></div>
         <div className="space-y-2 text-sm">
-          {opened.phone && <a href={`tel:${opened.phone}`} className="flex items-center gap-2 font-semibold text-[#3A6288]"><Phone size={15} />{opened.phone}</a>}
-          {opened.email && <a href={`mailto:${opened.email}`} className="flex items-center gap-2 break-all font-semibold text-[#3A6288]"><Mail size={15} className="shrink-0" />{opened.email}</a>}
+          {opened.phone && <a href={`tel:${opened.phone}`} className="flex items-center gap-2 font-semibold text-adm-text"><Phone size={15} />{opened.phone}</a>}
+          {opened.email && <a href={`mailto:${opened.email}`} className="flex items-center gap-2 break-all font-semibold text-adm-text"><Mail size={15} className="shrink-0" />{opened.email}</a>}
           {opened.address && <div className="flex items-start gap-2 text-slate-600"><MapPin size={15} className="mt-0.5 shrink-0" />{unescapeHtml(opened.address)}</div>}</div>
         <div className={`rounded-xl p-3 text-sm ${opened.charter_accepted_at ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-950'}`}>{opened.charter_accepted_at ? `Устав принят ${dateLabel(opened.charter_accepted_at)}${opened.charter_version ? `, версия ${opened.charter_version}` : ''}` : 'Устав ещё не принят'}</div>
         <Toggle label="VIP" hint="Открывает VIP-каталог" disabled={busy} checked={Boolean(opened.is_vip)} onChange={(v) => void act(opened, 'vip', { is_vip: v }, v ? 'VIP включён.' : 'VIP снят.')} />

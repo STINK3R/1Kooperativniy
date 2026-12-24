@@ -95,7 +95,7 @@ export default function ResourceForm({ api, resource, row, refs, onClose, onDele
     const value = String(form[f.key] ?? '');
     if (f.type === 'boolean') return <div key={f.key} className="sm:col-span-2"><Toggle label={f.label} hint={f.hint} checked={Boolean(form[f.key])} onChange={(v) => set(f.key, v)} /></div>;
     if (f.type === 'image' || f.type === 'audio') return <div key={f.key} className="sm:col-span-2"><div className="mb-1.5 text-[13px] font-semibold text-slate-600">{f.label}{f.required ? ' *' : ''}</div><div className="flex items-center gap-3">
-      {value && f.type === 'image' && <span className="relative"><img src={value} alt="" className="h-24 w-24 rounded-xl border border-[#D9E4F2] object-contain" /><button type="button" aria-label="Убрать фото" onClick={() => set(f.key, '')} className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full border border-[#D9E4F2] bg-white text-red-600 shadow-sm"><X size={14} /></button></span>}
+      {value && f.type === 'image' && <span className="relative"><img src={value} alt="" className="h-24 w-24 rounded-xl border border-adm-line object-contain" /><button type="button" aria-label="Убрать фото" onClick={() => set(f.key, '')} className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full border border-adm-line bg-white text-red-600 shadow-sm"><X size={14} /></button></span>}
       {value && f.type === 'audio' && <audio controls src={value} className="h-10 min-w-0 flex-1" />}
       <label className={`${btnLine} min-h-11 cursor-pointer`}>{busy === f.key ? <Loader2 size={17} className="animate-spin" /> : f.type === 'image' ? <ImagePlus size={17} /> : <FileAudio size={17} />}{value ? 'Заменить' : f.type === 'image' ? 'Загрузить фото' : 'Загрузить файл'}<input type="file" className="sr-only" disabled={Boolean(busy)} accept={f.type === 'image' ? 'image/jpeg,image/png,image/gif,image/webp' : '.mp3,.wav,.ogg,.flac'} onChange={(e) => void upload(f, e.currentTarget)} /></label></div></div>;
     return <Field key={f.key} label={`${f.label}${f.required ? ' *' : ''}`} hint={f.hint} wide={f.type === 'textarea' || (f.required && f.key === 'name')}>
@@ -121,15 +121,15 @@ function OrderBody({ resource, row }: { resource: ResourceDef; row: Row }) {
   const items = orderItems(row.items);
   return <div className="space-y-3"><div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">{(resource.pills?.(row) || []).map((p) => p && <Pill key={p[0]} tone={p[1]}>{p[0]}</Pill>)}<span>{(resource.meta?.(row) || []).filter(Boolean).join(' · ')}</span></div>
     {row.address && <p className="text-sm text-slate-600">{unescapeHtml(row.address)}</p>}
-    <ul className="divide-y divide-[#EDF3FA] rounded-2xl border border-[#D9E4F2]">{items.map((i, n) => <li key={n} className="flex items-baseline gap-3 px-4 py-2.5 text-sm"><span className="min-w-0 flex-1">{unescapeHtml(i.name)}{i.variant_comment ? <span className="block text-[13px] text-slate-500">Уточнение: {unescapeHtml(i.variant_comment)}</span> : null}</span><span className="shrink-0 text-slate-500">{i.qty || 1} ×</span><span className="shrink-0 font-semibold tabular-nums">{money(i.price)}</span></li>)}
-      <li className="flex justify-between bg-[#F7FAFD] px-4 py-3 font-extrabold"><span>Итого</span><span className="tabular-nums">{money(row.total)}</span></li></ul></div>;
+    <ul className="divide-y divide-adm-soft rounded-2xl border border-adm-line">{items.map((i, n) => <li key={n} className="flex items-baseline gap-3 px-4 py-2.5 text-sm"><span className="min-w-0 flex-1">{unescapeHtml(i.name)}{i.variant_comment ? <span className="block text-[13px] text-slate-500">Уточнение: {unescapeHtml(i.variant_comment)}</span> : null}</span><span className="shrink-0 text-slate-500">{i.qty || 1} ×</span><span className="shrink-0 font-semibold tabular-nums">{money(i.price)}</span></li>)}
+      <li className="flex justify-between bg-adm-pale px-4 py-3 font-extrabold"><span>Итого</span><span className="tabular-nums">{money(row.total)}</span></li></ul></div>;
 }
 
 function Usages({ api, id }: { api: AdminApi; id: number }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   useEffect(() => { let live = true; api(`/api/admin/promo-codes/${id}/usages`).then((r) => { if (live) setRows(Array.isArray(r) ? r : []); }).catch(() => { if (live) setRows([]); }); return () => { live = false; }; }, [api, id]);
   if (!rows?.length) return null;
-  return <section><h3 className="mb-2 font-extrabold">Кто применил</h3><ul className="max-h-56 divide-y divide-[#EDF3FA] overflow-y-auto rounded-2xl border border-[#D9E4F2] text-sm">{rows.map((u) => <li key={u.id} className="flex justify-between gap-3 px-4 py-2.5"><span className="min-w-0 truncate"><b>{unescapeHtml(u.user_name) || 'Участник'}</b>{u.order_id ? ` · заказ №${u.order_id}` : ''}</span><span className="shrink-0 text-slate-500">{dateLabel(u.used_at)}</span></li>)}</ul></section>;
+  return <section><h3 className="mb-2 font-extrabold">Кто применил</h3><ul className="max-h-56 divide-y divide-adm-soft overflow-y-auto rounded-2xl border border-adm-line text-sm">{rows.map((u) => <li key={u.id} className="flex justify-between gap-3 px-4 py-2.5"><span className="min-w-0 truncate"><b>{unescapeHtml(u.user_name) || 'Участник'}</b>{u.order_id ? ` · заказ №${u.order_id}` : ''}</span><span className="shrink-0 text-slate-500">{dateLabel(u.used_at)}</span></li>)}</ul></section>;
 }
 
 /** До семи фото товара; первое или отмеченное звездой видно в каталоге. */
@@ -158,13 +158,13 @@ function Photos({ api, product, onChanged }: { api: AdminApi; product: Row; onCh
   }); };
   const drop = async (photo: Row) => { if (await confirm({ title: 'Удалить фото?', ok: 'Удалить', danger: true })) await run(async () => { await api(`/api/admin/product-images/${photo.id}`, { method: 'DELETE' }); await refresh(); }); };
   const dropLegacy = async () => { if (await confirm({ title: 'Удалить фото?', ok: 'Удалить', danger: true })) await run(async () => { await api(`/api/admin/products/${product.id}`, { method: 'PATCH', body: JSON.stringify({ image_url: null }) }); await refresh(''); }); };
-  const tile = 'relative aspect-square overflow-hidden rounded-xl border border-[#D9E4F2] bg-white';
+  const tile = 'relative aspect-square overflow-hidden rounded-xl border border-adm-line bg-white';
   const corner = 'absolute top-1 grid h-8 w-8 place-items-center rounded-lg bg-white/90 shadow-sm disabled:opacity-60';
   return <section><div className="mb-1.5 text-[13px] font-semibold text-slate-600">Фото{list.length > 1 ? ', звезда отмечает обложку' : ''}</div><div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
     {legacy && <div className={tile}><img src={cover} alt="" className="h-full w-full object-contain" /><button type="button" disabled={busy} aria-label="Удалить фото" className={`${corner} right-1 text-red-600`} onClick={() => void dropLegacy()}><X size={15} /></button></div>}
     {list.map((p) => <div key={p.id} className={tile}><img src={p.url} alt="" className="h-full w-full object-contain" />
       <button type="button" disabled={busy || p.is_main} aria-label={p.is_main ? 'Обложка' : 'Сделать обложкой'} className={`${corner} left-1 ${p.is_main ? 'text-amber-500' : 'text-slate-400'}`} onClick={() => void run(async () => { await api(`/api/admin/product-images/${p.id}/set-main`, { method: 'POST' }); await refresh(p.url); })}><Star size={15} fill={p.is_main ? 'currentColor' : 'none'} /></button>
       <button type="button" disabled={busy} aria-label="Удалить фото" className={`${corner} right-1 text-red-600`} onClick={() => void drop(p)}><X size={15} /></button></div>)}
-    {photos && list.length + (legacy ? 1 : 0) < 7 && <label className="grid aspect-square cursor-pointer place-items-center rounded-xl border-2 border-dashed border-[#C5D4EB] text-[#3A6288] hover:bg-[#F1F6FC]"><span className="grid justify-items-center gap-1 text-xs font-semibold">{busy ? <Loader2 className="animate-spin" /> : <ImagePlus />}Добавить</span><input type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple className="sr-only" disabled={busy} onChange={(e) => add(e.currentTarget)} /></label>}
+    {photos && list.length + (legacy ? 1 : 0) < 7 && <label className="grid aspect-square cursor-pointer place-items-center rounded-xl border-2 border-dashed border-adm-border text-adm-text hover:bg-adm-hover"><span className="grid justify-items-center gap-1 text-xs font-semibold">{busy ? <Loader2 className="animate-spin" /> : <ImagePlus />}Добавить</span><input type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple className="sr-only" disabled={busy} onChange={(e) => add(e.currentTarget)} /></label>}
   </div></section>;
 }

@@ -8,16 +8,14 @@ import PokerCatalog from './PokerCatalog';
 import PokerSeasons from './PokerSeasons';
 import PokerChat from './PokerChat';
 import PokerSettings from './PokerSettings';
-import { POKER_SECTIONS, SHOP } from './pokerSections';
+import { SHOP } from './pokerSections';
 import { Tabs } from './ui';
 
-/** Рабочее место игры. Раздел хранится в адресе: «players/15» открывает игрока. */
+/** Разделы игры. «players/15» открывает игрока, «shop/dice_skins» — полку магазина. */
 export default function PokerPanel({ api, section, onSection }: { api: AdminApi; section: string; onSection: (section: string) => void }) {
-  const [head, detail = ''] = section.split('/');
-  const current = POKER_SECTIONS.find((s) => s.id === head)?.id || 'overview';
+  const [current, detail = ''] = section.split('/');
   const shop = SHOP.find((s) => s.id === detail)?.id || SHOP[0].id;
-  return <div className="space-y-5">
-    <Tabs label="Раздел игры" value={current} onChange={(id) => onSection(id === 'overview' ? '' : id)} items={POKER_SECTIONS} />
+  return <>
     {current === 'overview' && <PokerOverview api={api} onGo={onSection} />}
     {current === 'players' && <PokerPlayers api={api} openId={Number(detail) || 0} onOpen={(id) => onSection(id ? `players/${id}` : 'players')} />}
     {current === 'rooms' && <PokerRooms api={api} onPlayer={(id) => onSection(`players/${id}`)} />}
@@ -28,5 +26,5 @@ export default function PokerPanel({ api, section, onSection }: { api: AdminApi;
     {current === 'leagues' && <PokerSeasons api={api} />}
     {current === 'chat' && <PokerChat api={api} onPlayer={(id) => onSection(`players/${id}`)} />}
     {current === 'settings' && <PokerSettings api={api} />}
-  </div>;
+  </>;
 }

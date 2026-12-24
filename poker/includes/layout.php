@@ -122,7 +122,7 @@ function render_header(string $title, string $active = ''): void
                 <span class="cl-nav-cap"><?= e($caption) ?></span>
                 <?php foreach ($keys as $key) echo $navLink($key, $nav[$key]); ?>
             <?php endforeach; ?>
-            <?php if ((int)$user['is_admin'] === 1): ?><span class="cl-nav-sep" aria-hidden="true"></span><a href="<?= e(admin_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
+            <?php if ((int)$user['is_admin'] === 1): ?><span class="cl-nav-sep" aria-hidden="true"></span><a href="<?= e(admin_panel_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
         </nav>
         <div class="cl-side-foot">
             <a class="cl-me<?= $navActive === 'profile' ? ' is-active' : '' ?>" href="<?= e(app_url('/profile.php')) ?>">
@@ -280,7 +280,7 @@ function render_footer(): void
                 <a class="nav-<?= e($key) ?><?= $navActive === $key ? ' is-active' : '' ?>" href="<?= e(app_url($item[0])) ?>"<?= isset($badgeHosts[$key]) ? ' data-nav-badge="' . e($badgeHosts[$key]) . '"' : '' ?>><?= game_icon($item[1]) ?><span><?= e($item[2]) ?></span></a>
             <?php endforeach; ?>
             <a class="nav-guide" href="<?= e(app_url('/lobby.php?guide=1')) ?>"><?= game_icon('sparkles') ?><span>Обучение</span></a>
-            <?php if ((int)$user['is_admin'] === 1): ?><a href="<?= e(admin_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
+            <?php if ((int)$user['is_admin'] === 1): ?><a href="<?= e(admin_panel_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
         </div>
         <div class="cl-more-foot"><span>Версия <?= e(app_version()) ?></span><form method="post" action="<?= e(app_url('/logout.php')) ?>" class="cl-logout-form"><?= csrf_field() ?><button type="submit"><?= game_icon('logout') ?>Выйти</button></form></div>
     </div>
@@ -435,7 +435,7 @@ function render_legacy_header(string $title, string $active = ''): void
                 <a class="<?= $navActive === 'shop' ? 'active' : '' ?>" href="<?= e(app_url('/shop.php')) ?>"><?= game_icon('shop') ?><span>Магазин</span></a>
                 <a class="<?= $navActive === 'inventory' ? 'active' : '' ?>" href="<?= e(app_url('/inventory.php')) ?>"><?= game_icon('inventory') ?><span>Инвентарь</span></a>
                 <a class="<?= $navActive === 'profile' ? 'active' : '' ?>" href="<?= e(app_url('/profile.php')) ?>"><?= game_icon('profile') ?><span>Профиль</span></a>
-                <?php if ((int)$user['is_admin'] === 1): ?><a class="admin-nav-link" href="<?= e(admin_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
+                <?php if ((int)$user['is_admin'] === 1): ?><a class="admin-nav-link" href="<?= e(admin_panel_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
             </div>
         </nav>
 <?php endif; ?>
@@ -472,7 +472,7 @@ function render_legacy_footer(): void
             <a href="<?= e(app_url('/rating.php')) ?>"><?= game_icon('rating') ?><span>Рейтинг</span></a>
             <a href="<?= e(app_url('/inventory.php')) ?>"><?= game_icon('inventory') ?><span>Инвентарь</span></a>
             <?php if (setting('lobby_chat_enabled', '1') === '1'): ?><a href="<?= e(app_url('/lobby.php#clubChat')) ?>"><?= game_icon('chat') ?><span>Чат клуба</span></a><?php endif; ?>
-            <?php if ((int)$user['is_admin'] === 1): ?><a href="<?= e(admin_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
+            <?php if ((int)$user['is_admin'] === 1): ?><a href="<?= e(admin_panel_url()) ?>"><?= game_icon('admin') ?><span>Управление</span></a><?php endif; ?>
         </div>
     </details>
     <?php /* The bottom bar marked nothing as current, so on a phone there was no telling

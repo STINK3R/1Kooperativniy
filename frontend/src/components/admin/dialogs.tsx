@@ -33,7 +33,7 @@ export function DialogsProvider({ children }: { children: ReactNode }) {
     {children}
     {ask && <Modal title={ask.title} onClose={() => finish(null)} footer={<>
       <button type="button" className={btnLine} onClick={() => finish(null)}>Отмена</button>
-      <button type="button" disabled={blocked} onClick={() => finish(ask.input ? value.trim() : 'yes')} className={ask.danger ? btnMain.replace('bg-[#3D6E9C]', 'bg-red-600').replace('hover:bg-[#335E86]', 'hover:bg-red-700') : btnMain}>{ask.ok || 'Да'}</button></>}>
+      <button type="button" disabled={blocked} onClick={() => finish(ask.input ? value.trim() : 'yes')} className={ask.danger ? btnMain.replace('bg-adm-main', 'bg-red-600').replace('hover:bg-adm-main-deep', 'hover:bg-red-700') : btnMain}>{ask.ok || 'Да'}</button></>}>
       <div className="space-y-4">
         {ask.text && <p className="whitespace-pre-line text-[15px] leading-relaxed text-slate-600">{ask.text}</p>}
         {ask.input && <Field label={ask.input.label}>{ask.input.long

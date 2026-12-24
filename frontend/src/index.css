@@ -15,7 +15,55 @@
   --color-danger: #EF4444;
   --color-success: #22C55E;
   --font-sans: 'Inter', 'Segoe UI', sans-serif;
+
+  /* Admin panels: one set of components, two looks (see html[data-admin]) */
+  --color-adm-ink: #33597F;
+  --color-adm-main: #3D6E9C;
+  --color-adm-main-deep: #335E86;
+  --color-adm-text: #3A6288;
+  --color-adm-accent: #4A86BC;
+  --color-adm-mid: #6BA5D7;
+  --color-adm-edge: #9FBCE0;
+  --color-adm-border: #C5D4EB;
+  --color-adm-line: #D9E4F2;
+  --color-adm-tint: #E0EBF7;
+  --color-adm-soft: #EDF3FA;
+  --color-adm-hover: #F1F6FC;
+  --color-adm-pale: #F7FAFD;
+  --color-adm-page: #F5F8FD;
 }
+
+/* The game's admin is a tab of RefSale's panel: its cream page and yellow
+   header, with the green of the game table for controls and warm greys. */
+html[data-admin="poker"] {
+  --color-adm-ink: #14503A;
+  --color-adm-main: #1B6B4C;
+  --color-adm-main-deep: #14573D;
+  --color-adm-text: #1F5A43;
+  --color-adm-accent: #2A8460;
+  --color-adm-mid: #5DB490;
+  --color-adm-edge: #9CCBB4;
+  --color-adm-border: #D3D9C4;
+  --color-adm-line: #E6E4D0;
+  --color-adm-tint: #E1EFE6;
+  --color-adm-soft: #EFF5EC;
+  --color-adm-hover: #F4F8F0;
+  --color-adm-pale: #FAFBF4;
+  --color-adm-page: #FFFCF0;
+  --color-primary: #2A8460;
+  --color-primary-light: #9CCBB4;
+  --color-primary-dark: #1B6B4C;
+  --color-slate-50: #FAFAF9;
+  --color-slate-100: #F5F5F4;
+  --color-slate-200: #E7E5E4;
+  --color-slate-300: #D6D3D1;
+  --color-slate-400: #A09890;
+  --color-slate-500: #726B64;
+  --color-slate-600: #57534E;
+  --color-slate-700: #44403C;
+  --color-slate-800: #292524;
+}
+html[data-admin="poker"] body { background: var(--color-adm-page); }
 
 * {
   -webkit-font-smoothing: antialiased;

@@ -8,6 +8,7 @@
   const P = window.PokerCards;
   if (!P) return;
   const {fx, html, flipCard, flip, stamp, merge, icon, request} = P;
+  const Motion = window.PokerMotion;
   const base = window.APP_BASE || '';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[ch]));
   const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
@@ -387,120 +388,251 @@
 
   const strongest = cards => cards.reduce((a, b) => (RANK[b.rarity] > RANK[a.rarity] ? b : a), cards[0]);
 
-  /** Кнопка появляется, сцена ждёт нажатия. */
-  const waitButton = async (root, button) => {
-    button.hidden = false;
-    fx.anim(button, [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 500, easing: EASE_OUT, fill: 'none'});
+  /**
+   * Движок поз для сцен с колодами. У каждой величины (место, поворот, размер, раскрытие
+   * веера) есть цель, и она догоняет её пружиной каждый кадр. Новый этап только меняет цель:
+   * движение продолжается с того же места и с той же скоростью — без пауз, скачков и
+   * карт, которые стоят на месте до своего выхода. Время сцены идёт вместе с кадрами,
+   * поэтому в свёрнутой вкладке она ждёт, а не проскакивает.
+   */
+  const makeScene = () => {
+    const values = [], painters = [], marks = [];
+    let time = 0, last = 0, raf = 0, stopped = false;
+    const step = dt => {
+      const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
+      for (const v of values) for (let i = 0; i < n; i++) {
+        v.speed += (v.pace * v.pace * (v.to - v.now) - 2 * v.damping * v.pace * v.speed) * h;
+        v.now += v.speed * h;
+      }
+    };
+    const paint = () => painters.forEach(fn => fn(time));
+    const check = () => { for (let i = marks.length - 1; i >= 0; i--) if (marks[i].ready()) marks.splice(i, 1)[0].done(); };
+    const frame = now => {
+      if (stopped) return;
+      const dt = last ? Math.min(.05, (now - last) / 1000) : .016;
+      last = now;
+      time += dt * 1000;
+      step(dt); paint(); check();
+      raf = requestAnimationFrame(frame);
+    };
+    const until = (ready, limit = Infinity) => new Promise(done => { const end = time + limit; marks.push({ready: () => time >= end || ready(), done}); });
+    return {
+      value: (now, pace = 5, damping = 1) => { const v = {now, to: now, speed: 0, pace, damping}; values.push(v); return v; },
+      go: (v, to, pace, damping) => { v.to = to; if (pace) v.pace = pace; if (damping) v.damping = damping; },
+      onPaint: fn => painters.push(fn),
+      until,
+      wait: ms => until(() => false, ms),
+      start: () => { paint(); raf = requestAnimationFrame(frame); },
+      /** «Спокойные» анимации: сразу конечная поза, без движения. */
+      settle: () => { values.forEach(v => { v.now = v.to; v.speed = 0; }); paint(); },
+      stop: () => { stopped = true; cancelAnimationFrame(raf); marks.splice(0).forEach(m => m.done()); },
+    };
+  };
+
+  /** Колода в сцене: поза целиком + раскрытие веера у каждой карты. */
+  const deckActor = (scene, el, start) => {
+    const cards = [...el.querySelector('.dk-fan').children];
+    const v = k => scene.value(start[k] ?? (k === 'scale' ? 1 : 0), 4.6);
+    const a = {el, x: v('x'), y: v('y'), rot: v('rot'), tilt: v('tilt'), scale: v('scale'), alpha: v('alpha'), float: scene.value(0, 2), hum: scene.value(0, 2),
+      fan: cards.map(() => scene.value(start.fan || 0, 4)), phase: start.phase || 0, axis: start.axis || 'x'};
+    a.alpha.pace = 9;
+    el.style.willChange = 'transform, opacity';
+    scene.onPaint(t => {
+      const s = t / 1000, f = a.float.now, h = a.hum.now;
+      const dy = Math.sin(s * 1.15 + a.phase) * 5 * f + Math.sin(s * 31 + a.phase) * h * .5;
+      const dx = Math.sin(s * 27 + a.phase * 2) * h;
+      const rot = a.rot.now + Math.sin(s * .9 + a.phase) * .7 * f + Math.sin(s * 23 + a.phase) * h * .25;
+      const turn = a.axis === 'x' ? `rotateY(${a.tilt.now.toFixed(2)}deg)` : `rotateX(${a.tilt.now.toFixed(2)}deg)`;
+      el.style.transform = `perspective(1200px) translate3d(${(a.x.now + dx).toFixed(2)}px, ${(a.y.now + dy).toFixed(2)}px, 0) ${turn} rotate(${rot.toFixed(3)}deg) scale(${a.scale.now.toFixed(4)})`;
+      el.style.opacity = Math.max(0, Math.min(1, a.alpha.now)).toFixed(3);
+      cards.forEach((card, i) => {
+        const d = i - (cards.length - 1) / 2, k = a.fan[i].now;
+        card.style.transform = `translateX(calc(var(--step) * ${(d * (k - 1)).toFixed(4)})) translateY(${(d * d * 1.6 * k).toFixed(2)}px) rotate(${(d * 6 * k).toFixed(3)}deg)`;
+      });
+    });
+    a.open = (k, pace, damping, spreadBy = 0) => a.fan.forEach((f, i) => scene.go(f, k, pace * (1 - spreadBy * Math.abs(i - (cards.length - 1) / 2)), damping));
+    return a;
+  };
+  /** Рисунки героев готовы до выхода карт — иначе они «допрыгивают» уже в полёте. */
+  const artReady = root => Promise.race([Promise.all([...root.querySelectorAll('img')].map(img => img.decode?.().catch(() => {}))), new Promise(done => setTimeout(done, 1200))]);
+  const pressed = async (root, button) => {
+    // Место под кнопку занято с самого начала: её появление ничего не сдвигает
+    button.style.visibility = '';
+    fx.anim(button, [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 600, easing: EASE_OUT, fill: 'none'});
     button.focus({preventScroll: true});
     await new Promise(done => {
       button.addEventListener('click', done, {once: true});
       root.addEventListener('keydown', event => { if (event.key === 'Escape') done(); });
     });
-    await fx.anim(root, [{opacity: 1}, {opacity: 0}], {duration: 450, easing: EASE_OUT}).finished;
-    root.remove();
   };
 
-  /** Поставить веер в положение: k = 0 — стопка, 1 — раскрыт. */
-  const spread = (fanEl, from, to, options) => [...fanEl.children].map((el, i, list) => {
-    const d = i - (list.length - 1) / 2;
-    const at = k => `translateX(calc(var(--step) * ${(d * (k - 1)).toFixed(3)})) translateY(${(d * d * 1.6 * k).toFixed(2)}px) rotate(${(d * 6 * k).toFixed(2)}deg)`;
-    return options.spring ? fx.springTo(el, [{transform: at(from)}, {transform: at(to)}], {...options.spring, delay: i * (options.stagger || 0)})
-      : fx.anim(el, [{transform: at(from)}, {transform: at(to)}], {duration: 1, ...options});
-  });
-
-  /** Колода ложится на кон: стопка поднимается, набирает силу, бьёт о стол и раскрывается веером. */
-  const stake = (cards, info = {}) => {
+  /** Колода ложится на кон: поднимается, набирает силу, бьёт о стол и раскрывается веером. */
+  const stake = async (cards, info = {}) => {
     const list = (Array.isArray(cards) ? cards : [cards]).filter(Boolean);
-    if (!list.length) return Promise.resolve();
+    if (!list.length) return;
     const top = strongest(list);
     const loss = Math.min(info.loss || 2, list.length);
     fx.setSpeed(1);
     const root = document.createElement('div');
     root.className = 'fx-stage fx-stake';
-    root.innerHTML = `<div class="fx-stake-plate" aria-hidden="true"></div><div class="fx-stake-card">${fan(list, {labels: true})}</div>
-      <div class="fx-stake-text" role="status"><b>${list.length > 1 ? 'Колода на кону' : 'Карта на кону'}</b><span>${list.length > 1 ? `Выиграете — все карты останутся с вами и придут карты соперника. Проиграете — ${loss} ${cardsWord(loss)} уйдут ему.` : 'Выиграете — заберёте карты соперника. Проиграете — эта уйдёт ему.'}</span></div><button type="button" class="fx-skip fx-continue" hidden>Продолжить</button>`;
+    root.innerHTML = `<div class="fx-stake-plate" aria-hidden="true"></div><div class="fx-stake-card"><i class="fx-duel-light" aria-hidden="true" style="--c:${GLOW[top.rarity]}"></i>${fan(list, {labels: true})}</div>
+      <div class="fx-stake-text" role="status"><b>${list.length > 1 ? 'Колода на кону' : 'Карта на кону'}</b><span>${list.length > 1 ? `Выиграете — все карты останутся с вами и придут карты соперника. Проиграете — ${loss} ${cardsWord(loss)} уйдут ему.` : 'Выиграете — заберёте карты соперника. Проиграете — эта уйдёт ему.'}</span></div><button type="button" class="fx-skip fx-continue" style="visibility:hidden">Продолжить</button>`;
+    root.style.opacity = '0';
     document.body.appendChild(root);
     const deckEl = root.querySelector('.fx-stake-card');
-    const fanEl = root.querySelector('.dk-fan');
-    return (async () => {
-      const lift = 'translateY(-30px) scale(1.08) rotate(2deg)';
-      spread(fanEl, 0, 0, {});
-      fx.anim(root, [{opacity: 0}, {opacity: 1}], {duration: 500, easing: EASE_OUT});
-      fx.sound.whoosh();
-      await fx.springTo(deckEl, [{transform: 'translateY(48vh) scale(.8) rotate(-10deg)', opacity: 0}, {transform: lift, opacity: 1}], {duration: 1.4, bounce: .1}).finished;
-      fx.implode(...fx.center(deckEl), {count: 30, colors: SPARK[top.rarity], radius: 200, life: [.8, 1.3]});
-      fx.sound.charge(1);
-      await fx.wobble(deckEl, {duration: 1300, amp: [.2, 2], freq: [2, 7], base: lift}).finished;
-      await fx.anim(deckEl, [{transform: lift}, {transform: 'translateY(0) scale(.97, 1.02)', offset: .8}, {transform: 'none'}], {duration: 260, easing: 'cubic-bezier(.55,0,.85,.35)'}).finished;
-      const r = deckEl.getBoundingClientRect();
-      const x = r.left + r.width / 2, y = r.bottom - 6;
-      fx.sound.thud();
-      fx.buzz(35);
-      fx.aura(deckEl, GLOW[top.rarity], {strength: .8});
-      fx.burst(x, y, {count: 20, kind: 'coin', speed: [220, 480], angle: -Math.PI / 2, cone: 2.3, gravity: 820, drag: .985, size: [6, 9], life: [1.3, 1.9]});
-      fx.burst(x, y, {count: 26, colors: ['#ffd66e', '#fff4c9'], angle: -Math.PI / 2, cone: 2.6, speed: [150, 420], drag: .94, gravity: 200, life: [.9, 1.5]});
-      fx.shake(root, 6, 440);
+    const scene = makeScene();
+    const deck = deckActor(scene, deckEl, {y: innerHeight * .5 + 160, rot: -9, scale: .82, tilt: 34, axis: 'y'});
+    const light = root.querySelector('.fx-duel-light'), shine = scene.value(0, 3);
+    scene.onPaint(t => { light.style.opacity = Math.max(0, Math.min(1, shine.now * (1 + Math.sin(t / 900) * .06))).toFixed(3); });
+    scene.go(shine, .6);
+    scene.go(deck.y, 0); scene.go(deck.rot, 0); scene.go(deck.scale, 1); scene.go(deck.tilt, 0); scene.go(deck.alpha, 1); deck.open(1, 4, 1);
+    try {
+      await artReady(root);
+      fx.anim(root, [{opacity: 0}, {opacity: 1}], {duration: 600, easing: EASE_OUT});
+      if (fx.reduce()) scene.settle();
+      else {
+        scene.go(deck.y, -34, 4.4); scene.go(deck.rot, 2, 4.4); scene.go(deck.scale, 1.06, 4.4); scene.go(deck.tilt, 10, 4); scene.go(shine, 0); deck.open(0, 4, 1);
+        scene.start();
+        fx.sound.whoosh();
+        await scene.wait(1250);
+        fx.implode(...fx.center(deckEl), {count: 34, colors: SPARK[top.rarity], radius: 200, life: [.8, 1.4]});
+        fx.sound.charge(1);
+        scene.go(shine, .55, 2.4); scene.go(deck.y, -58, 3.4); scene.go(deck.scale, 1.12, 3.4); scene.go(deck.tilt, 16, 3.4); if (!Motion.soft()) scene.go(deck.hum, 1.1, 2.6);
+        await scene.wait(1150);
+        // Удар о стол: разгон вниз, на касании — отскок
+        scene.go(deck.hum, 0, 12); scene.go(deck.y, 26, 15); scene.go(deck.rot, 0, 9); scene.go(deck.scale, .99, 13); scene.go(deck.tilt, 0, 12);
+        await scene.until(() => deck.y.now >= -1, 600);
+        deck.y.speed = -190; scene.go(deck.y, 0, 9, .8); scene.go(deck.scale, 1, 7, .8);
+        deck.open(1, 7.5, .74, .07);
+        const r = deckEl.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.bottom - 6;
+        fx.sound.thud();
+        fx.buzz(35);
+        shine.speed = 2.5; scene.go(shine, .62, 2.2);
+        fx.burst(x, y, {count: 20, kind: 'coin', speed: [220, 480], angle: -Math.PI / 2, cone: 2.3, gravity: 820, drag: .985, size: [6, 9], life: [1.3, 1.9]});
+        fx.burst(x, y, {count: 26, colors: ['#ffd66e', '#fff4c9'], angle: -Math.PI / 2, cone: 2.6, speed: [150, 420], drag: .94, gravity: 200, life: [.9, 1.5]});
+        if (list.length > 1) fx.sound.flip();
+        await scene.wait(800);
+      }
       root.querySelector('.fx-stake-plate').classList.add('is-hit');
-      // Веер раскрывается от удара — видно каждую карту
-      spread(fanEl, 0, 1, {spring: {duration: 1.1, bounce: .18}, stagger: 45});
-      if (list.length > 1) fx.sound.flip();
-      await fx.wait(700);
       root.querySelector('.fx-stake-text').classList.add('is-shown');
       await fx.wait(800);
-      await waitButton(root, root.querySelector('.fx-continue'));
-      fx.setSpeed(1);
-    })();
+      await pressed(root, root.querySelector('.fx-continue'));
+      await fx.anim(root, [{opacity: 1}, {opacity: 0}], {duration: 450, easing: EASE_OUT}).finished;
+    } finally { scene.stop(); root.remove(); fx.setSpeed(1); }
   };
 
-  /** Начало боя: свой веер слева, рубашки соперника справа, между ними VS. */
-  const duel = ({mine, mineLabel, otherCount, otherLabel, loss}) => {
+  /**
+   * Начало боя. Обе колоды выезжают с двух сторон одновременно, отходят для разгона,
+   * сталкиваются и раскрываются; после «Играть» каждая улетает на своё место на столе.
+   * На вертикальном экране соперник сверху, свои карты снизу — так они крупнее.
+   */
+  const duel = async ({mine, mineLabel, otherCount, otherLabel, loss}) => {
     const cards = Array.isArray(mine) ? mine : [mine];
-    const take = Math.min(loss || 2, otherCount || 1);
+    const theirs = Math.max(1, Number(otherCount) || 1);
+    const take = Math.min(loss || 2, theirs);
     const root = document.createElement('div');
     root.className = 'fx-stage fx-duel';
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-label', 'Бой на карты');
-    root.innerHTML = `<div class="fx-duel-row">
-        <figure class="fx-duel-side is-mine">${fan(cards, {labels: true})}<figcaption>${esc(mineLabel)}</figcaption></figure>
-        <b class="fx-vs" aria-hidden="true">VS</b>
-        <figure class="fx-duel-side is-other">${fan([], {back: true, count: otherCount || 1})}<figcaption>${esc(otherLabel)}</figcaption></figure>
-      </div><p class="fx-duel-text">Победитель заберёт ${take} ${cardsAcc(take)} из колоды соперника</p><button type="button" class="fx-skip" hidden>Играть</button>`;
-    document.body.appendChild(root);
-    const [left, right] = root.querySelectorAll('.fx-duel-side');
-    const fans = root.querySelectorAll('.dk-fan');
+    const side = (cls, fanHtml, label, n) => `<figure class="fx-duel-side ${cls}"><span class="fx-duel-deck">${fanHtml}</span><figcaption><b>${esc(label)}</b><small>${n} ${cardsWord(n)}</small></figcaption></figure>`;
+    root.innerHTML = `<div class="fx-duel-bg"></div><div class="fx-duel-row">
+        ${side('is-mine', fan(cards, {labels: true}), mineLabel, cards.length)}
+        <span class="fx-duel-mid"><i class="fx-duel-light" aria-hidden="true"></i><b class="fx-vs" aria-hidden="true">VS</b></span>
+        ${side('is-other', fan([], {back: true, count: theirs}), otherLabel, theirs)}
+      </div><p class="fx-duel-text">Победитель заберёт ${take} ${cardsAcc(take)} соперника</p><button type="button" class="fx-skip" style="visibility:hidden">Играть</button>`;
+    const bg = root.querySelector('.fx-duel-bg');
     const vs = root.querySelector('.fx-vs');
-    vs.style.opacity = '0';
-    return (async () => {
-      fans.forEach(f => spread(f, 0, 0, {}));
-      fx.anim(root, [{opacity: 0}, {opacity: 1}], {duration: 700, easing: EASE_OUT});
-      fx.sound.whoosh();
-      fx.springTo(left, [{transform: 'translateX(-60vw) rotate(-14deg)', opacity: 0}, {transform: 'translateX(12px) rotate(-4deg)', opacity: 1}], {duration: 1.7, bounce: .08});
-      await fx.wait(380);
-      fx.sound.whoosh();
-      await fx.springTo(right, [{transform: 'translateX(60vw) rotate(14deg)', opacity: 0}, {transform: 'translateX(-12px) rotate(4deg)', opacity: 1}], {duration: 1.7, bounce: .08}).finished;
-      const [x, y] = fx.center(vs);
-      fx.sound.charge(1.4);
-      fx.implode(x, y, {count: 40, colors: ['#ffd66e', '#ff9a3d', '#ffffff'], radius: 220, life: [1, 1.5]});
-      fx.wobble(left, {duration: 1400, amp: [.2, 2.2], freq: [2, 9], base: 'translateX(12px) rotate(-4deg)'});
-      await fx.wobble(right, {duration: 1400, amp: [.2, 2.2], freq: [2, 9], base: 'translateX(-12px) rotate(4deg)'}).finished;
-      fx.sound.clash();
-      fx.buzz(40);
-      fx.ring(x, y, '#ff9a3d', 420, {duration: 1300, host: root, z: -1});
-      const stopRays = fx.rays(x, y, '#ffb35c', Math.min(700, window.innerWidth * 1.2), root, -1);
-      fx.burst(x, y, {count: 70, colors: ['#fff4c9', '#ffd66e', '#ff8a3d', '#ffffff'], speed: [220, 680], drag: .94, gravity: 200, size: [1.6, 3.2], life: [1, 1.7]});
-      fx.shake(root.querySelector('.fx-duel-row'), 10, 460);
-      vs.style.opacity = '';
-      fx.springTo(vs, [{transform: 'scale(2.4) rotate(-10deg)', opacity: 0}, {transform: 'scale(1) rotate(0)', opacity: 1}], {duration: .9, bounce: .3});
-      fx.springTo(left, [{transform: 'translateX(12px) rotate(-4deg)'}, {transform: 'none'}], {duration: 1.1, bounce: .2});
-      fx.springTo(right, [{transform: 'translateX(-12px) rotate(4deg)'}, {transform: 'none'}], {duration: 1.1, bounce: .2});
-      // От столкновения обе колоды раскрываются веером
-      fans.forEach(f => spread(f, 0, 1, {spring: {duration: 1.2, bounce: .16}, stagger: 50}));
-      await fx.wait(1100);
+    const light = root.querySelector('.fx-duel-light');
+    const captions = root.querySelectorAll('figcaption');
+    // Всё скрыто до своего выхода
+    [bg, vs, light, ...captions, ...root.querySelectorAll('.fx-duel-deck')].forEach(el => { el.style.opacity = '0'; });
+    document.body.appendChild(root);
+    const docks = [document.getElementById('battleMine'), document.getElementById('battleFoe')];
+    const upright = matchMedia('(max-width: 640px) and (orientation: portrait)').matches;
+    const axis = upright ? 'y' : 'x';
+    const scene = makeScene();
+    // out — направление от центра: свои карты слева (или снизу), соперник справа (или сверху)
+    const actors = [...root.querySelectorAll('.fx-duel-deck')].map((el, i) => {
+      const out = upright ? (i ? -1 : 1) : (i ? 1 : -1);
+      const far = (upright ? innerHeight : innerWidth) / 2 + 120;
+      const a = deckActor(scene, el, {[axis]: far * out, rot: out * 11, tilt: upright ? out * 38 : out * -42, scale: .9, phase: i * 2.1, axis});
+      return Object.assign(a, {out, main: a[axis]});
+    });
+    const center = scene.value(0, 5), charge = scene.value(0, 3), vsSize = scene.value(1.9, 9, .62), vsAlpha = scene.value(0, 14);
+    scene.onPaint(t => {
+      vs.style.opacity = Math.max(0, Math.min(1, vsAlpha.now)).toFixed(3);
+      vs.style.transform = `scale(${vsSize.now.toFixed(4)})`;
+      light.style.opacity = Math.max(0, Math.min(1, charge.now * (1 + Math.sin(t / 900) * .06))).toFixed(3);
+      light.style.transform = `translate(-50%, -50%) scale(${(.55 + center.now * .45).toFixed(4)})`;
+    });
+    const rest = () => actors.forEach(a => { scene.go(a.main, 0); scene.go(a.rot, a.out * 2.5); scene.go(a.tilt, upright ? a.out * 6 : a.out * -9); scene.go(a.scale, 1); });
+    let stopRays = null;
+    try {
+      docks.forEach(d => { if (d) d.style.opacity = '0'; });
+      await artReady(root);
+      fx.anim(bg, [{opacity: 0}, {opacity: 1}], {duration: 800, easing: EASE_OUT});
+      if (fx.reduce()) {
+        rest(); actors.forEach(a => { scene.go(a.alpha, 1); a.open(1, 5, 1); });
+        scene.go(vsAlpha, 1); scene.go(vsSize, 1); scene.go(charge, .5); scene.go(center, 1);
+        scene.settle();
+        captions.forEach(el => fx.anim(el, [{opacity: 0}, {opacity: 1}], {duration: 500, easing: EASE_OUT}));
+      } else {
+        scene.start();
+        await scene.wait(260);
+        // 1) Выход: обе колоды сразу, навстречу друг другу
+        fx.sound.whoosh();
+        rest();
+        actors.forEach(a => { [a.main, a.rot, a.tilt, a.scale].forEach(v => { v.pace = 3.9; }); scene.go(a.alpha, 1, 8); a.open(.42, 3, 1); });
+        await scene.wait(1150);
+        captions.forEach((el, i) => fx.anim(el, [{opacity: 0}, {opacity: 1}], {duration: 700, delay: i * 120, easing: EASE_OUT, fill: 'both'}));
+        await scene.wait(650);
+        // 2) Отходят для разгона, между ними собирается свет
+        const [x, y] = fx.center(root.querySelector('.fx-duel-mid'));
+        const back = Math.min(54, (upright ? innerHeight * .034 : innerWidth * .045));
+        actors.forEach(a => { scene.go(a.main, a.out * back, 3.6); scene.go(a.rot, a.out * 7, 3.6); scene.go(a.tilt, a.tilt.to * 2, 3.6); scene.go(a.scale, 1.05, 3.6); a.open(.12, 3.8, 1); if (!Motion.soft()) scene.go(a.hum, .9, 2.4); });
+        scene.go(charge, .62, 2.6); scene.go(center, .7, 2.6);
+        fx.sound.charge(1.1);
+        fx.implode(x, y, {count: 44, colors: ['#ffd66e', '#ff9a3d', '#ffffff'], radius: 230, life: [.9, 1.4]});
+        await scene.wait(1150);
+        // 3) Столкновение
+        const boxes = actors.map(a => { const [cx, cy] = fx.center(a.el); return Math.abs(upright ? cy - y : cx - x) - Math.abs(a.main.now); });
+        const half = root.querySelector('.dk-mini').offsetWidth * (upright ? .7 : .5);
+        const reach = boxes.map(d => Math.max(16, d - half * .9));
+        actors.forEach((a, i) => { scene.go(a.hum, 0, 14); scene.go(a.main, -a.out * reach[i] * 1.25, 13); scene.go(a.rot, -a.out * 4, 13); scene.go(a.tilt, 0, 12); });
+        await scene.until(() => actors.every((a, i) => -a.out * a.main.now >= reach[i] * .94), 650);
+        actors.forEach((a, i) => { a.main.speed = a.out * reach[i] * 6; scene.go(a.main, 0, 6, .82); scene.go(a.rot, a.out * 2.5, 6, .8); scene.go(a.tilt, upright ? a.out * 6 : a.out * -9, 5, 1); scene.go(a.scale, 1, 5, 1); a.open(1, 7, .74, .07); scene.go(a.float, 1, 1.4); });
+        scene.go(vsAlpha, 1, 16); scene.go(vsSize, 1, 11, .6);
+        charge.now = Math.max(charge.now, .8); charge.speed = 2; scene.go(charge, .6, 2.4, 1); scene.go(center, 1.15, 6, .7);
+        fx.sound.clash();
+        fx.buzz(40);
+        fx.ring(x, y, '#ff9a3d', 420, {duration: 1500, host: root, z: -1});
+        stopRays = fx.rays(x, y, '#ffb35c', Math.min(720, Math.max(innerWidth, innerHeight) * .95), root, -1);
+        fx.burst(x, y, {count: 70, colors: ['#fff4c9', '#ffd66e', '#ff8a3d', '#ffffff'], speed: [220, 680], drag: .94, gravity: 200, size: [1.6, 3.2], life: [1, 1.8]});
+        await scene.wait(1250);
+      }
       root.querySelector('.fx-duel-text').classList.add('is-shown');
-      await fx.wait(1000);
-      stopRays();
-      await waitButton(root, root.querySelector('.fx-skip'));
-    })();
+      await fx.wait(700);
+      await pressed(root, root.querySelector('.fx-skip'));
+      // 4) Колоды улетают на свои места на столе
+      const homes = actors.map((a, i) => { const f = docks[i]?.querySelector('.dk-fan'); const b = f?.getBoundingClientRect(); return b && b.width > 4 && b.bottom > 0 && b.top < innerHeight ? b : null; });
+      root.style.pointerEvents = 'none';
+      [bg, vs, ...captions, root.querySelector('.fx-duel-text'), root.querySelector('.fx-skip')].forEach(el => fx.anim(el, [{opacity: getComputedStyle(el).opacity}, {opacity: 0}], {duration: el === bg ? 800 : 380, easing: EASE_OUT}));
+      scene.go(vsAlpha, 0, 10); scene.go(charge, 0, 6); stopRays?.(); stopRays = null;
+      if (!fx.reduce() && homes.every(Boolean)) {
+        actors.forEach((a, i) => {
+          const [cx, cy] = fx.center(a.el), own = a.el.querySelector('.dk-fan').offsetWidth;
+          scene.go(a.x, a.x.now + homes[i].left + homes[i].width / 2 - cx, 5.4, 1); scene.go(a.y, a.y.now + homes[i].top + homes[i].height / 2 - cy, 5.4, 1);
+          scene.go(a.scale, homes[i].width / own, 5.4, 1); scene.go(a.rot, 0, 5.4, 1); scene.go(a.tilt, 0, 5.4, 1); scene.go(a.float, 0, 6);
+        });
+        await scene.wait(950);
+      }
+      docks.forEach(d => { if (d) { d.style.opacity = ''; fx.anim(d, [{opacity: 0}, {opacity: 1}], {duration: 380, easing: EASE_OUT, fill: 'none'}); } });
+      await fx.anim(root, [{opacity: 1}, {opacity: 0}], {duration: 380, easing: 'linear'}).finished;
+    } finally {
+      docks.forEach(d => { if (d) d.style.opacity = ''; });
+      stopRays?.(); scene.stop(); root.remove();
+    }
   };
 
   /**

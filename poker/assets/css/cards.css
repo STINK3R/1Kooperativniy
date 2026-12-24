@@ -857,7 +857,6 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .fx-stake-text span { display: block; max-width: 340px; margin-top: 6px; font-size: 14px; color: rgba(244,239,226,.72); }
 
 /* ── Дуэль ── */
-.fx-duel { cursor: pointer; }
 .fx-duel-row { display: flex; align-items: center; justify-content: center; gap: clamp(10px, 4vw, 40px); }
 .fx-duel-side { display: grid; justify-items: center; gap: 8px; margin: 0; }
 .fx-duel-side .hc { --hc-w: clamp(118px, 22vw, 170px); box-shadow: 0 0 40px var(--hc-glow), 0 18px 40px rgba(0,0,0,.55); }

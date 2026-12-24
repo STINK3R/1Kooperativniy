@@ -27,7 +27,7 @@ export default function SellerAnalyticsPanel({ api }: { api: AdminApi }) {
       <section className={`${card} p-4 sm:p-5`}><h2 className="font-extrabold">Продавцы по обороту</h2>
         {sellers.length ? <ol className="mt-4 space-y-4">{sellers.map((s) => <li key={s.id}>
           <div className="flex items-baseline justify-between gap-3 text-sm"><b className="truncate">{s.full_name || 'Продавец'}</b><span className="shrink-0 font-bold tabular-nums">{rub(s.revenue)}</span></div>
-          <div className="mt-1.5 h-2 rounded bg-[#EDF3FA]"><div className="h-full rounded bg-[#4A86BC]" style={{ width: `${Number(s.revenue || 0) / top * 100}%` }} /></div>
+          <div className="mt-1.5 h-2 rounded bg-adm-soft"><div className="h-full rounded bg-adm-accent" style={{ width: `${Number(s.revenue || 0) / top * 100}%` }} /></div>
           <div className="mt-1 text-xs text-slate-500">{orders(s.orders_count)}{s.phone ? ` · ${s.phone}` : ''}</div></li>)}</ol> : <Empty icon={<Store size={22} />} title="Продаж пока нет" />}</section>
     </div>
   </div>;
@@ -50,12 +50,12 @@ function RevenueChart({ rows }: { rows: Row[] }) {
   const shown = days[picked ?? 29];
   return <section className={`${card} p-4 sm:p-5`}>
     <div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="font-extrabold">Оборот за 30 дней</h2><p className="text-sm text-slate-500">Всего {rub(total)}</p></div>
-      <div aria-live="polite" className="flex items-center gap-2 rounded-xl bg-[#F1F6FC] px-3 py-1.5 text-sm"><CalendarDays size={15} className="text-[#4A86BC]" /><span className="text-slate-500">{dayLabel(shown.key)}</span><b className="tabular-nums">{rub(shown.revenue)}</b>{shown.orders > 0 && <span className="text-slate-500">{orders(shown.orders)}</span>}</div></div>
+      <div aria-live="polite" className="flex items-center gap-2 rounded-xl bg-adm-hover px-3 py-1.5 text-sm"><CalendarDays size={15} className="text-adm-accent" /><span className="text-slate-500">{dayLabel(shown.key)}</span><b className="tabular-nums">{rub(shown.revenue)}</b>{shown.orders > 0 && <span className="text-slate-500">{orders(shown.orders)}</span>}</div></div>
     {total === 0 ? <p className="py-14 text-center text-sm text-slate-500">За это время продаж не было</p> : <div className="mt-7" onMouseLeave={() => setPicked(null)}>
-      <div className="flex h-40 items-end gap-[2px] border-b border-[#D9E4F2]">{days.map((d, i) => <button key={d.key} type="button" onMouseEnter={() => setPicked(i)} onFocus={() => setPicked(i)} onBlur={() => setPicked(null)} onClick={() => setPicked(i)} aria-label={`${dayLabel(d.key)}: ${rub(d.revenue)}, ${orders(d.orders)}`}
+      <div className="flex h-40 items-end gap-[2px] border-b border-adm-line">{days.map((d, i) => <button key={d.key} type="button" onMouseEnter={() => setPicked(i)} onFocus={() => setPicked(i)} onBlur={() => setPicked(null)} onClick={() => setPicked(i)} aria-label={`${dayLabel(d.key)}: ${rub(d.revenue)}, ${orders(d.orders)}`}
         className="group relative flex h-full min-w-0 flex-1 items-end justify-center outline-none">
         {i === best && <span className={`absolute whitespace-nowrap text-[11px] font-bold tabular-nums text-slate-600 ${i < 4 ? 'left-0' : i > 25 ? 'right-0' : ''}`} style={{ bottom: `calc(${d.revenue / top * 100}% + 4px)` }}>{rub(d.revenue)}</span>}
-        <span className={`w-full max-w-5 rounded-t transition-colors ${i === picked ? 'bg-[#33597F]' : 'bg-[#4A86BC] group-focus-visible:bg-[#33597F]'}`} style={{ height: d.revenue ? `max(3px, ${d.revenue / top * 100}%)` : 0 }} /></button>)}</div>
+        <span className={`w-full max-w-5 rounded-t transition-colors ${i === picked ? 'bg-adm-ink' : 'bg-adm-accent group-focus-visible:bg-adm-ink'}`} style={{ height: d.revenue ? `max(3px, ${d.revenue / top * 100}%)` : 0 }} /></button>)}</div>
       <div className="mt-1.5 flex justify-between text-[11px] tabular-nums text-slate-500"><span>{dayLabel(days[0].key)}</span><span>{dayLabel(days[15].key)}</span><span>{dayLabel(days[29].key)}</span></div></div>}
   </section>;
 }

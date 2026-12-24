@@ -74,7 +74,7 @@ export default function ResourcePanel({ kind, data, api, onRefresh, onChanged }:
       {resource.create && <button className={`${btnMain} ml-auto h-11 shrink-0`} onClick={() => setEdit({})} aria-label={`Добавить ${resource.one}`}><Plus size={17} /><span className={rows.length > 6 ? 'hidden sm:inline' : ''}>Добавить {resource.one}</span></button>}</div>
     {resource.filters && rows.length > 0 && <Tabs label="Показать" value={filter} onChange={(v) => { setFilter(v); setShown(PAGE); }} items={[{ id: 'all', label: 'Все', count: rows.length }, ...resource.filters.map((f) => ({ id: f.id, label: f.label, count: rows.filter(f.test).length }))]} />}
     {error && <Alert>{error}</Alert>}
-    {!ready ? !error && <Loading /> : <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-[#EDF3FA]">{list.slice(0, shown).map((r) => {
+    {!ready ? !error && <Loading /> : <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-adm-soft">{list.slice(0, shown).map((r) => {
       const pills = (resource.pills?.(r) || []).filter((p): p is Exclude<typeof p, false> => Boolean(p));
       const meta = (resource.meta?.(r) || []).filter(Boolean).join(' · ');
       const body = <>{resource.image && <Thumb url={r.image_url} />}
@@ -84,17 +84,17 @@ export default function ResourcePanel({ kind, data, api, onRefresh, onChanged }:
           {resource.price && <b className="mt-1 block tabular-nums sm:hidden">{resource.price(r)}</b>}</span>
         {resource.price && <b className="hidden shrink-0 tabular-nums sm:block">{resource.price(r)}</b>}</>;
       return <li key={r.id} className={`flex flex-wrap items-center gap-1 pr-2 sm:flex-nowrap ${resource.toggle && !r[resource.toggle.key] ? 'bg-slate-50' : ''}`}>
-        {opens ? <button onClick={() => setEdit(r)} className="flex min-w-0 flex-1 items-center gap-3 p-3.5 text-left hover:bg-[#F7FAFD] sm:p-4">{body}</button> : <div className="flex min-w-0 flex-1 items-center gap-3 p-3.5 sm:p-4">{body}</div>}
+        {opens ? <button onClick={() => setEdit(r)} className="flex min-w-0 flex-1 items-center gap-3 p-3.5 text-left hover:bg-adm-pale sm:p-4">{body}</button> : <div className="flex min-w-0 flex-1 items-center gap-3 p-3.5 sm:p-4">{body}</div>}
         {resource.quick?.filter((x) => x.show(r)).map((x) => <button key={x.label} disabled={busy} className={x.tone === 'good' ? btnGood : btnDanger} onClick={() => void (async () => { if (!x.reason || await confirm({ title: `${x.label}: ${resource.title(r)}?`, text: x.reason, ok: x.label, danger: x.tone === 'danger' })) await patch(r, x.body, x.done); })()}>{x.label}</button>)}
         {resource.toggle && <button disabled={busy} onClick={() => void toggle(r)} className={iconBtn} title={r[resource.toggle.key] ? resource.toggle.off : resource.toggle.on} aria-label={`${r[resource.toggle.key] ? resource.toggle.off : resource.toggle.on}: ${resource.title(r)}`}>{r[resource.toggle.key] ? <Eye size={18} /> : <EyeOff size={18} />}</button>}
         {resource.remove && !opens && <button disabled={busy} onClick={() => void remove(r)} className={iconBtn} title="Удалить" aria-label={`Удалить: ${resource.title(r)}`}><Trash2 size={17} /></button>}</li>;
     })}</ul> : <Empty icon={<Inbox size={22} />} title={rows.length ? 'Ничего не найдено' : resource.empty || 'Пока пусто'} />}
-      {list.length > shown && <div className="border-t border-[#EDF3FA] p-3 text-center"><button className={btnLine} onClick={() => setShown((v) => v + PAGE)}>Показать ещё</button></div>}</div>}
+      {list.length > shown && <div className="border-t border-adm-soft p-3 text-center"><button className={btnLine} onClick={() => setShown((v) => v + PAGE)}>Показать ещё</button></div>}</div>}
     {edit && <ResourceForm key={edit.id || 'new'} api={api} resource={resource} row={edit} refs={refs} onClose={() => setEdit(null)} onDelete={resource.remove && edit.id ? () => void remove(edit) : undefined} onSaved={async (message) => { setEdit(null); await reload(); toast(message); }} onPhotos={() => void reload()} />}
   </div>;
 }
 
 function Thumb({ url }: { url?: string | null }) {
   const [broken, setBroken] = useState(false);
-  return url && !broken ? <img src={url} alt="" loading="lazy" onError={() => setBroken(true)} className="h-14 w-14 shrink-0 rounded-xl border border-[#EDF3FA] bg-white object-contain" /> : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-[#F1F6FC] text-slate-300"><ImageOff size={18} /></span>;
+  return url && !broken ? <img src={url} alt="" loading="lazy" onError={() => setBroken(true)} className="h-14 w-14 shrink-0 rounded-xl border border-adm-soft bg-white object-contain" /> : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-adm-hover text-slate-300"><ImageOff size={18} /></span>;
 }

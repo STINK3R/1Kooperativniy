@@ -62,7 +62,7 @@ export default function PokerHeroCards({ api }: { api: AdminApi }) {
   return <section className="flex flex-col gap-4">
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1"><Tabs beside label="Раздел карточек" value={view} onChange={setView} items={[{ id: 'cards', label: 'Карты' }, { id: 'balance', label: 'Баланс' }, { id: 'player', label: 'Коллекция игрока' }]} /></div>
-      <button type="button" onClick={() => void load()} className={`${iconBtn} border border-[#C5D4EB] bg-white`} aria-label="Обновить"><RefreshCw size={16} /></button>
+      <button type="button" onClick={() => void load()} className={`${iconBtn} border border-adm-border bg-white`} aria-label="Обновить"><RefreshCw size={16} /></button>
     </div>
     {error && <Alert onClose={() => setError('')}>{error}</Alert>}
     {!data ? !error && <Loading /> : <>
@@ -109,9 +109,9 @@ function Catalog({ api, data, busy, run, onError }: { api: AdminApi; data: Row; 
     </div>
     {!wanted && <Tabs label="Фракция" value={faction} onChange={setFaction} items={factions.map((f) => ({ id: String(f.key), label: `${f.icon} ${f.name}`, count: byFaction[f.key]?.length || 0 }))} />}
     <p className="text-sm text-slate-500">{wanted ? `Найдено карт: ${list.length}` : <>Фракция усиливает: <b className="text-slate-700">{current?.combo}</b></>}{noArt ? ` · без рисунка: ${noArt}` : ''}</p>
-    <div className={`${box} min-w-0 divide-y divide-[#EEF3FA] overflow-hidden`}>
+    <div className={`${box} min-w-0 divide-y divide-adm-soft overflow-hidden`}>
       {list.length === 0 && <Empty icon={<Sparkles size={22} />} title={wanted ? 'Ничего не нашлось' : 'Карт во фракции нет'} />}
-      {list.map((c) => <button key={c.id} type="button" onClick={() => setEditId(c.id)} className="flex w-full items-center gap-3 p-3 text-left transition hover:bg-[#F7FAFD] sm:px-4">
+      {list.map((c) => <button key={c.id} type="button" onClick={() => setEditId(c.id)} className="flex w-full items-center gap-3 p-3 text-left transition hover:bg-adm-pale sm:px-4">
         <CardFace card={c} faction={factionOf(c.faction)} size="sm" />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold text-slate-800">{c.name}<Rarity rarity={c.rarity} name={rarityName(c.rarity)} />
@@ -156,7 +156,7 @@ function CardEditor({ api, card, faction, data, busy, run, onError, onClose }: {
   return <Modal title={card ? card.name : 'Новая карта'} subtitle={faction ? `${faction.name}${faction.combo ? ` · усиливает: ${faction.combo}` : ''}` : undefined} onClose={onClose} busy={busy}
     footer={<><button type="button" onClick={onClose} disabled={busy} className={btnLine}>Закрыть</button><button type="button" disabled={busy || String(form.name).trim().length < 2} onClick={() => void save()} className={btnMain}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} {card ? 'Сохранить карту' : 'Добавить карту'}</button></>}>
     <div className="space-y-4">
-    {card && <div className="flex items-center gap-3 rounded-xl bg-[#F7FAFD] p-3">
+    {card && <div className="flex items-center gap-3 rounded-xl bg-adm-pale p-3">
       <CardFace card={card} faction={faction} />
       <div className="min-w-0 flex-1 space-y-2 text-xs text-slate-500">
         <div>Код: <b className="text-slate-700">{card.code}</b></div>
@@ -230,14 +230,14 @@ function PerkEditor({ api, card, busy, run, onError }: { api: AdminApi; card: Ro
       {perk && mode === 'edit' && <button onClick={() => { setMode('new'); setForm({ ...EMPTY_PERK }); setImage(''); }} className={btnLine}><RefreshCw size={14} /> Заменить новым</button>}
       {perk && mode === 'new' && <button onClick={() => { setMode('edit'); setImage(''); setForm({ title: perk.title, shop: perk.shop, description: perk.description, code: perk.code, valid_until: perk.valid_until }); }} className={btnLine}>Отмена</button>}
     </div>
-    {perk && mode === 'edit' && <div className={`rounded-xl p-2.5 text-xs ${perk.expired ? 'bg-red-50 text-red-700' : 'bg-[#F7FAFD] text-slate-500'}`}>
+    {perk && mode === 'edit' && <div className={`rounded-xl p-2.5 text-xs ${perk.expired ? 'bg-red-50 text-red-700' : 'bg-adm-pale text-slate-500'}`}>
       {perk.expired ? 'Срок вышел: игроки бонус не видят. Продлите дату или замените новым.' : <>Получили: <b className="text-slate-700">{perk.got}</b> · код открывали: <b className="text-slate-700">{perk.opened}</b> · карта ещё у них: <b className="text-slate-700">{perk.holding}</b></>}</div>}
     {perk && mode === 'new' && <div className="rounded-xl bg-amber-50 p-2.5 text-xs text-amber-900">У тех, кто получал прежний бонус, карта останется пустой. Новый достанется тем, у кого бонуса с этой карты ещё не было.</div>}
     <Field label="Что даёт"><input className={input} value={form.title} maxLength={60} onChange={(e) => set('title', e.target.value)} placeholder="Скидка 15%" /></Field>
     <Field label="Где действует"><input className={input} value={form.shop} maxLength={60} onChange={(e) => set('shop', e.target.value)} placeholder="Магазин или мероприятие" /></Field>
     <Field label="Как использовать" hint="Видно под картой, когда она перевёрнута"><textarea className={area} value={form.description} maxLength={300} onChange={(e) => set('description', e.target.value)} placeholder="Покажите код на кассе до оплаты" /></Field>
-    <div className="flex items-center gap-3 rounded-xl bg-[#F7FAFD] p-3">
-      <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#C5D4EB] bg-white text-slate-300">{shown ? <img src={shown} alt="Код" className="h-full w-full object-contain" /> : <ImagePlus size={22} />}</span>
+    <div className="flex items-center gap-3 rounded-xl bg-adm-pale p-3">
+      <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-adm-border bg-white text-slate-300">{shown ? <img src={shown} alt="Код" className="h-full w-full object-contain" /> : <ImagePlus size={22} />}</span>
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap gap-2">
           <label className={`${btnLine} cursor-pointer bg-white ${busy ? 'pointer-events-none opacity-50' : ''}`}><ImagePlus size={15} /> {hasImage ? 'Другая картинка' : 'Картинка с кодом'}
@@ -280,7 +280,7 @@ function Balance({ data, busy, run }: { data: Row; busy: boolean; run: RunFn }) 
       <Field label="Удача героя, раз" hint="За школу и столько же за основную часть">{num('hero_luck_uses')}</Field>
       <Field label="Потолок удачи, %">{num('hero_luck_cap')}</Field></div></section>
     <section className={`${box} p-4 sm:p-5`}><h3 className="font-extrabold">Редкости</h3>
-      <div className="mt-4 divide-y divide-[#EEF3FA]">{rarities.map((r) => <div key={r.key} className="grid grid-cols-2 gap-3 py-4 first:pt-0 last:pb-0 lg:grid-cols-[8rem_repeat(4,minmax(0,1fr))] lg:items-end">
+      <div className="mt-4 divide-y divide-adm-soft">{rarities.map((r) => <div key={r.key} className="grid grid-cols-2 gap-3 py-4 first:pt-0 last:pb-0 lg:grid-cols-[8rem_repeat(4,minmax(0,1fr))] lg:items-end">
         <div className="col-span-2 flex items-center gap-2 lg:col-span-1 lg:mb-2 lg:block"><Rarity rarity={r.key} name={r.name} /><span className="text-xs text-slate-500 lg:mt-1 lg:block">{weightSum > 0 ? (Number(form[`hero_weight_${r.key}`] || 0) * 100 / weightSum).toFixed(1).replace('.', ',') : 0}% карт в паках</span></div>
         <Field label="Вес в паке">{num(`hero_weight_${r.key}`)}</Field>
         <Field label="Главная карта, %">{num(`hero_base_${r.key}`)}</Field>
@@ -292,7 +292,7 @@ function Balance({ data, busy, run }: { data: Row; busy: boolean; run: RunFn }) 
       <p>Для каждой комбинации отдельно: самая сильная карта колоды на эту комбинацию даёт процент «Главная карта», остальные карты колоды на неё же дают «Ещё одна в колоде». Плюс до трёх лучших карт той же фракции, оставшихся в коллекции, плюс каждая легендарная, которая в колоду не вошла. Итог не выше потолка.</p>
       <p>Изменения действуют на новые паки и новые ставки. Уже поставленные колоды доигрывают со своим шансом.</p>
     </section>
-    <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex justify-end rounded-2xl border border-[#D9E4F2] bg-white/95 p-3 shadow-lg backdrop-blur lg:bottom-4"><button disabled={busy || weightSum <= 0} className={`${btnMain} w-full sm:w-auto`}><Save size={15} /> Сохранить баланс</button></div>
+    <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex justify-end rounded-2xl border border-adm-line bg-white/95 p-3 shadow-lg backdrop-blur lg:bottom-4"><button disabled={busy || weightSum <= 0} className={`${btnMain} w-full sm:w-auto`}><Save size={15} /> Сохранить баланс</button></div>
   </form>;
 }
 

@@ -497,6 +497,12 @@ function admin_route_slug(): string
     return $slug;
 }
 
+/** Админка игры — отдельная страница в админке RefSale (её отдаёт nginx, не PHP). */
+function admin_panel_url(): string
+{
+    return app_url('/admin');
+}
+
 function admin_url(string $section = 'dashboard'): string
 {
     $url = '/control/' . rawurlencode(admin_route_slug()) . '/';

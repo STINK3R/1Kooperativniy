@@ -587,8 +587,8 @@ function cadmin_overview(PDO $pdo): array
     $noArt = 0;
     foreach ($pdo->query('SELECT code FROM hero_cards WHERE is_active=1')->fetchAll(PDO::FETCH_COLUMN) as $code) if (hero_card_art_url((string)$code) === '') $noArt++;
     $todo = [];
-    if ($claims > 0) $todo[] = ['tone' => 'warn', 'text' => 'Призы ждут отправки: ' . $claims, 'go' => 'tournaments'];
-    if ($stuck > 0) $todo[] = ['tone' => 'bad', 'text' => 'Матчи турнира ждут решения: ' . $stuck, 'go' => 'tournaments'];
+    if ($claims > 0) $todo[] = ['tone' => 'warn', 'text' => 'Призы ждут отправки: ' . $claims, 'go' => 'tournaments', 'count' => $claims];
+    if ($stuck > 0) $todo[] = ['tone' => 'bad', 'text' => 'Матчи турнира ждут решения: ' . $stuck, 'go' => 'tournaments', 'count' => $stuck];
     if (setting('maintenance_mode', '0') === '1') $todo[] = ['tone' => 'bad', 'text' => 'Игра закрыта на обслуживание', 'go' => 'settings'];
     if (setting('bot_tables_enabled', '1') !== '1') $todo[] = ['tone' => 'info', 'text' => 'Игра с ИИ выключена', 'go' => 'settings'];
     if (!hero_cards_enabled()) $todo[] = ['tone' => 'info', 'text' => 'Карточки героев выключены', 'go' => 'cards'];

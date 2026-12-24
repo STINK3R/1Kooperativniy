@@ -334,9 +334,31 @@
 .fx-stake-card { --mw: clamp(104px, 30vw, 170px); }
 .fx-stake-card .dk-fan, .fx-duel-side .dk-fan { --step: calc(var(--mw) * .3); }
 .fx-stake .dk-mini, .fx-duel .dk-mini { box-shadow: inset 0 0 0 calc(var(--mw) * .03) var(--hc-frame), 0 14px 34px rgba(0, 0, 0, .55); }
-.fx-duel-side { --mw: clamp(70px, 18.5vw, 128px); }
-.fx-duel-side .dk-fan { --step: calc(var(--mw) * .2); }
-.fx-duel-side figcaption { margin-top: 12px; }
+.fx-stake-card { transform-origin: 50% 60%; }
+/* Начало боя. Фон — отдельный слой: в конце он тает, а колоды ещё летят к столу */
+.fx-duel { background: none; overflow: hidden; }
+.fx-duel-bg { position: absolute; inset: 0; z-index: -2; background: radial-gradient(circle at 50% 45%, rgba(46, 38, 16, .96), rgba(8, 11, 9, .985) 52%, rgba(3, 6, 5, .99)); }
+.fx-duel-row { gap: clamp(14px, 4.5vw, 64px); }
+.fx-duel-side { --mw: clamp(62px, min(12.5vw, 25dvh), 150px); gap: 0; }
+.fx-duel-side .dk-fan { --step: calc(var(--mw) * .3); }
+.fx-duel-deck { position: relative; z-index: 1; display: block; }
+.fx-duel-side figcaption { display: grid; gap: 1px; max-width: 220px; margin-top: 26px; overflow: visible; font-weight: 400; line-height: 1.3; }
+.fx-duel-side figcaption b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 800; color: #f4efe2; }
+.fx-duel-side figcaption small { font-size: 13px; font-weight: 600; color: rgba(244, 239, 226, .6); }
+.fx-duel-mid { position: relative; display: grid; place-items: center; }
+.fx-duel-mid .fx-vs { font-size: clamp(34px, 6vw, 62px); will-change: transform, opacity; }
+/* Свет между колодами — за картами */
+.fx-duel-light { position: absolute; left: 50%; top: 50%; z-index: -1; width: min(86vw, 620px); aspect-ratio: 1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 206, 120, .5), rgba(255, 150, 60, .2) 42%, transparent); }
+.fx-stake-card .fx-duel-light { width: 210%; aspect-ratio: 1.5; translate: -50% -50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 55%, transparent), color-mix(in srgb, var(--c) 16%, transparent) 48%, transparent); }
+@media (max-width: 640px) and (orientation: portrait) {
+  .fx-duel { gap: 12px; }
+  .fx-duel-row { flex-direction: column-reverse; gap: clamp(6px, 1.6dvh, 14px); }
+  .fx-duel-side { --mw: clamp(64px, min(27vw, 15.5dvh), 124px); }
+  .fx-duel-side .dk-fan { --step: calc(var(--mw) * .36); }
+  .fx-duel-side.is-other figcaption { order: -1; margin: 0 0 24px; }
+  .fx-duel-side.is-mine figcaption { margin-top: 38px; }
+}
 @media (max-width: 640px) { .fx-stake-card .dk-fan { --step: calc(var(--mw) * .38); } }
 
 /* ───────────── Итог партии ───────────── */
