@@ -11,7 +11,7 @@ from flask import Flask, request, send_from_directory, g
 from flask_cors import CORS
 
 from .config import UPLOAD_DIR, FRONTEND_DIST, BASE_DIR
-from .auth import admin_token_refresh, ADMIN_TOKEN_REFRESH, _create_admin_token, _verify_admin_token
+from .auth import admin_token_refresh, _verify_admin_token
 
 
 _CLOSED_AUTH_PATHS = {
@@ -160,6 +160,18 @@ def create_app():
     def _admin_token_refresh(response):
         return admin_token_refresh(response)
 
+    # ── Broken numbers ─────────────────────────────
+    # "NaN" is a valid number for Python and for a NUMERIC column, but not in
+    # JSON: one such price and the whole catalogue stopped loading.
+    @app.before_request
+    def refuse_broken_numbers():
+        from flask import jsonify
+        from .utils import broken_number
+        if request.method in {"POST", "PUT", "PATCH"} and request.path.startswith("/api/") and request.is_json:
+            label = broken_number(request.get_json(silent=True))
+            if label:
+                return jsonify({"error": f"{label}: нужно обычное число от нуля"}), 400
+
     # ── Admin auth guard (app-level, protects all blueprints) ──
     @app.before_request
     def admin_auth_guard():
@@ -170,6 +182,9 @@ def create_app():
         ):
             if not _verify_admin_token():
                 return jsonify({"error": "Unauthorized"}), 401
+            from .audit import too_many_fields
+            if request.method != "GET" and too_many_fields():
+                return jsonify({"error": "Слишком много полей в запросе"}), 400
             # Admin APIs use an HttpOnly cookie in the React panel. SameSite
             # helps, and this origin check closes CSRF from sibling origins
             # and clients that can otherwise attach that cookie.
@@ -184,6 +199,11 @@ def create_app():
         # are closed (the old members are not carried over)
         if path in _CLOSED_AUTH_PATHS:
             return jsonify({"error": "Вход и регистрация — через аккаунт RefSale", "refsale_login": True}), 410
+
+    # ── Register of admin actions (kept by RefSale) ─
+    from . import audit
+    app.before_request(audit.before_request)
+    app.after_request(audit.after_request)
 
     # ── Static file routes ─────────────────────────
     @app.route("/")

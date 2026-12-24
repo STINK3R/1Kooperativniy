@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Gift, ImageOff, ImagePlus, Loader2, Minus, Package, Plus, RefreshCw, Save, Sparkles } from 'lucide-react';
+import { newRequestId } from './requestId';
 import type { AdminApi, Row } from './types';
 import { useDialogs } from './dialogsContext';
 import { Alert, Empty, Field, Loading, Modal, Pill, SearchBox, Tabs, Toggle } from './ui';
@@ -315,10 +316,14 @@ function Player({ api, data, busy, run }: { api: AdminApi; data: Row; busy: bool
     finally { setLoading(false); }
   }, [api]);
 
+  const grant = useRef<{ what: string; id: string } | null>(null);
   const act = async (payload: Row, question?: Question) => {
     if (!player) return;
-    const result = await run({ ...payload, user: String(player.user.id) }, question);
-    if (result) await find(String(player.user.id));
+    // Тот же номер, пока выдача не подтвердилась: повтор после обрыва не выдаст второй раз
+    const what = `${payload.action}:${payload.card_id || ''}:${player.user.id}`;
+    if (grant.current?.what !== what) grant.current = { what, id: newRequestId() };
+    const result = await run({ ...payload, request_id: grant.current.id, user: String(player.user.id) }, question);
+    if (result) { grant.current = null; await find(String(player.user.id)); }
   };
 
   const owned: Row[] = player?.owned || [];

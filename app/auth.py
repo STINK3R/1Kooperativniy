@@ -5,12 +5,14 @@ Two token families share one signing key, so every payload carries an explicit
 ``typ`` and each verifier refuses the other family — otherwise a user token
 would validate as an admin token (same signature, same secret).
 
-  • admin — issued by /api/admin/login, 1 h TTL, auto-refreshed.
+  • admin — made by /api/admin/sso/exchange from a RefSale admin session, 1 h
+            TTL, auto-refreshed. Lives only as long as that RefSale session.
   • user  — issued by /api/login and /api/register, 30 day TTL. Everything the
             API does on behalf of a member is keyed off this token, never off a
             user_id supplied by the client.
 """
 
+import html
 import json
 import secrets
 import time
@@ -66,15 +68,23 @@ def _create_admin_token(admin_info: dict) -> str:
     return _encode({
         "typ": "admin",
         "iss": "refsale_sso",
-        "id": admin_info.get("id", 0),
-        "u": admin_info.get("username", "admin"),
+        "id": 0,
+        "u": admin_info.get("username") or admin_info.get("u") or "admin",
+        "n": str(admin_info.get("display_name") or admin_info.get("n") or "")[:120],
+        "sid": str(admin_info.get("sid") or ""),  # the RefSale session behind it
         "ts": now,
         "auth": int(admin_info.get("auth") or now),
     })
 
 
+ADMIN_COOKIE = "kokonkoop_admin_session"
+# Only our own admin pages send it. A page of another site cannot, and an admin
+# who shops here in the same browser stays an ordinary member for the shop.
+ADMIN_HEADER = "X-Admin-Request"
+
+
 def _verify_admin_token() -> bool:
-    token_str = _bearer_token("X-Admin-Token") or request.cookies.get("kokonkoop_admin_session", "")
+    token_str = request.cookies.get(ADMIN_COOKIE, "") if request.headers.get(ADMIN_HEADER) == "1" else ""
     if not token_str:
         return False
     payload = _decode(token_str)
@@ -84,8 +94,33 @@ def _verify_admin_token() -> bool:
         return False
     if time.time() - payload.get("auth", payload.get("ts", 0)) > ADMIN_SESSION_MAX:
         return False
+    # Signed out, password changed or the admin removed in RefSale: ends here too
+    from .refsale_sso import admin_session_alive
+    alive, sure = admin_session_alive(str(payload.get("sid") or ""))
+    if not alive:
+        return False
     g.admin_payload = payload
+    g.admin_may_refresh = sure
     return True
+
+
+def set_admin_cookie(response, token: str):
+    response.set_cookie(
+        ADMIN_COOKIE, token, max_age=ADMIN_TOKEN_TTL, httponly=True,
+        secure=bool(request.is_secure or request.headers.get("X-Forwarded-Proto") == "https"),
+        samesite="Strict", path="/kokonkoop/",
+    )
+    return response
+
+
+def account_name(cur, user_id, claimed: str = "") -> str:
+    """Whose words these are: a member's name comes from the account, only a
+    guest names themselves."""
+    if not user_id:
+        return claimed
+    cur.execute("SELECT full_name FROM coop_users WHERE id = %s", (user_id,))
+    name = ((cur.fetchone() or {}).get("full_name") or "").strip()[:255] or "Участник"
+    return html.escape(html.unescape(name), quote=True)  # stored escaped, like every chat text
 
 
 def is_admin_request() -> bool:
@@ -103,19 +138,9 @@ def admin_token_refresh(response):
     """Auto-refresh admin token if older than 30 min."""
     try:
         payload = getattr(g, 'admin_payload', None)
-        if payload:
-            age = time.time() - payload.get("ts", 0)
-            if age > ADMIN_TOKEN_REFRESH:
-                new_token = _create_admin_token(payload)
-                if request.cookies.get("kokonkoop_admin_session"):
-                    response.set_cookie(
-                        "kokonkoop_admin_session", new_token,
-                        max_age=ADMIN_TOKEN_TTL, httponly=True,
-                        secure=bool(request.is_secure or request.headers.get("X-Forwarded-Proto") == "https"),
-                        samesite="Strict", path="/kokonkoop/",
-                    )
-                else:
-                    response.headers['X-Admin-Token-Refresh'] = new_token
+        if payload and getattr(g, 'admin_may_refresh', False):
+            if time.time() - payload.get("ts", 0) > ADMIN_TOKEN_REFRESH:
+                set_admin_cookie(response, _create_admin_token(payload))
     except Exception:
         pass
     return response

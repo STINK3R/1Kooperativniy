@@ -50,7 +50,8 @@ def _row_to_dict(row):
         elif isinstance(v, memoryview):
             d[k] = bytes(v).decode('utf-8', errors='replace')
         elif isinstance(v, Decimal):
-            d[k] = float(v)
+            # NaN cannot be written in JSON: one bad price broke the whole list
+            d[k] = float(v) if v.is_finite() else None
         elif k == 'items' and isinstance(v, (list, dict)):
             d[k] = json.dumps(v, ensure_ascii=False)
     return d

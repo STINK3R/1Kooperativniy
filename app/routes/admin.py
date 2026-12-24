@@ -14,8 +14,8 @@ from flask import Blueprint, g, request, jsonify
 from .. import poker_bridge
 
 from ..db import get_db, _row_to_dict, _rows_to_list
-from ..utils import rate_limited, rate_limited_auth, hash_password, safe_update, safe_insert, sanitize_string, validate_upload
-from ..auth import ADMIN_TOKEN_TTL, _create_admin_token, _verify_admin_token, invalidate_user_tokens
+from ..utils import delete_unused_uploads, is_picture_url, rate_limited, rate_limited_auth, hash_password, safe_update, safe_insert, sanitize_string, validate_upload
+from ..auth import ADMIN_COOKIE, ADMIN_HEADER, _create_admin_token, _verify_admin_token, invalidate_user_tokens, set_admin_cookie
 from ..email_service import email_order_status_change, email_user_approved, email_user_blocked
 from ..config import UPLOAD_DIR
 
@@ -88,56 +88,60 @@ def _deactivate_order_subscriptions(cur, order_id, user_id, table="coop_orders")
 # ── Login ──────────────────────────────────────
 @bp.route("/api/admin/sso/exchange", methods=["POST"])
 def api_admin_sso_exchange():
-    """Exchange a RefSale admin session for a short-lived HttpOnly coop cookie.
+    """Open the admin pages with the RefSale admin session of this browser.
 
-    The RefSale token is verified by RefSale itself over the private backend
-    network. Browser-supplied identity or role fields are never trusted.
+    RefSale's cookie comes with this one request only (its path) and is checked
+    by RefSale itself over the private backend network. Our own cookie carries
+    that session's id and ends together with it.
     """
-    if rate_limited_auth():
+    if request.headers.get(ADMIN_HEADER) != "1":
+        return jsonify({"error": "Запрос отклонён"}), 403
+    if rate_limited(40, "admin-sso"):
         return jsonify({"error": "Слишком много попыток. Подождите минуту."}), 429
-    source_token = str((request.json or {}).get("source_token") or "").strip()
-    if not source_token or len(source_token) > 8192:
-        return jsonify({"error": "Откройте админку RefSale в этом браузере"}), 401
-    try:
+    source_token = (request.cookies.get("refsale_admin") or "").strip()
+    source = None
+    if source_token and len(source_token) <= 8192:
         import urllib.request
         import urllib.error
         from ..refsale_sso import REFSALE_API
-        req = urllib.request.Request(
-            f"{REFSALE_API}/api/admin/sso/me",
-            headers={"Authorization": f"Bearer {source_token}", "Accept": "application/json"},
-        )
-        with urllib.request.urlopen(req, timeout=5) as response:
-            result = json.loads(response.read() or b"{}")
-        source_admin = result.get("admin") if isinstance(result, dict) else None
-        if not isinstance(source_admin, dict) or not source_admin.get("username"):
-            return jsonify({"error": "Сессия администратора RefSale недействительна"}), 401
-        admin = {
-            "id": 0,
-            "username": str(source_admin["username"])[:100],
-            "display_name": str(source_admin.get("display_name") or source_admin["username"])[:255],
-            "source": "refsale",
-        }
-        response = jsonify({"admin": admin})
-        response.set_cookie(
-            "kokonkoop_admin_session", _create_admin_token(admin),
-            max_age=ADMIN_TOKEN_TTL, httponly=True,
-            secure=bool(request.is_secure or request.headers.get("X-Forwarded-Proto") == "https"),
-            samesite="Strict", path="/kokonkoop/",
-        )
-        return response
-    except urllib.error.HTTPError as e:
-        if e.code in (401, 403):
-            return jsonify({"error": "Войдите в админку RefSale"}), 401
-        return jsonify({"error": "Не удалось проверить сессию RefSale"}), 502
-    except Exception as e:
-        print(f"[admin sso] RefSale verification failed: {e}")
-        return jsonify({"error": "Админка RefSale сейчас недоступна"}), 503
+        try:
+            req = urllib.request.Request(
+                f"{REFSALE_API}/api/admin/sso/me",
+                headers={"Authorization": f"Bearer {source_token}", "Accept": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=5) as response:
+                result = json.loads(response.read() or b"{}")
+            source = result.get("admin") if isinstance(result, dict) else None
+        except urllib.error.HTTPError as e:
+            if e.code not in (401, 403):
+                return jsonify({"error": "Не удалось проверить вход в RefSale"}), 502
+        except Exception as e:
+            print(f"[admin sso] RefSale verification failed: {e}")
+            return jsonify({"error": "Админка RefSale сейчас недоступна"}), 503
+    if isinstance(source, dict) and source.get("username") and source.get("sid"):
+        admin = {"username": str(source["username"])[:100],
+                 "display_name": str(source.get("display_name") or source["username"])[:120]}
+        token = _create_admin_token({**admin, "sid": str(source["sid"]), "auth": source.get("auth")})
+        return set_admin_cookie(jsonify({"admin": admin}), token)
+    # RefSale's cookie lasts an hour after the last action there. Someone who
+    # worked here longer is still signed in: their session is asked about anyway
+    if _verify_admin_token():
+        p = g.admin_payload
+        return jsonify({"admin": {"username": p.get("u"), "display_name": p.get("n") or p.get("u")}})
+    return jsonify({"error": "Сначала войдите в админку RefSale в этом браузере."}), 401
 
 
 @bp.route("/api/admin/sso/logout", methods=["POST"])
 def api_admin_sso_logout():
+    if _verify_admin_token():
+        from ..refsale_sso import close_admin_session
+        if not close_admin_session(str(g.admin_payload.get("sid") or "")):
+            return jsonify({"error": "Не удалось выйти: RefSale не отвечает. Повторите."}), 503
+        g.admin_may_refresh = False
     response = jsonify({"ok": True})
-    response.delete_cookie("kokonkoop_admin_session", path="/kokonkoop/")
+    response.delete_cookie(ADMIN_COOKIE, path="/kokonkoop/")
+    for path in ("/api/", "/kokonkoop/api/admin/"):
+        response.delete_cookie("refsale_admin", path=path)
     return response
 
 
@@ -212,6 +216,7 @@ _SHOP_SETTINGS = (
     "quick_orders_enabled", "referral_reward_amount", "referral_referred_bonus", "hero_video_url", "telegram_admin_chat_ids",
 )
 _AMOUNT_SETTINGS = {"referral_reward_amount", "referral_referred_bonus"}
+_CHARTER_SETTINGS = {"coop_charter_text", "coop_charter_url", "coop_charter_version"}
 
 
 @bp.route("/api/admin/settings")
@@ -230,6 +235,9 @@ def api_admin_save_settings():
     d = request.json or {}
     if not isinstance(d, dict) or len(d) > 50 or not all(isinstance(k, str) and re.fullmatch(r"[a-z0-9_]{1,64}", k) for k in d):
         return jsonify({"error": "Некорректные настройки"}), 400
+    foreign = d.keys() - set(_SHOP_SETTINGS) - _CHARTER_SETTINGS
+    if foreign:
+        return jsonify({"error": f"Эту настройку нельзя изменить здесь: {', '.join(sorted(foreign)[:3])}"}), 400
     for key in _AMOUNT_SETTINGS & d.keys():
         # The shop turns these into numbers at checkout and on registration
         if not re.fullmatch(r"\d{1,7}(\.\d{1,2})?", str(d[key])):
@@ -482,14 +490,7 @@ def api_delete_product(pid):
                 if row.get("url"):
                     urls_to_delete.append(row["url"])
             cur.execute("DELETE FROM coop_products WHERE id = %s", (pid,))
-        for url in urls_to_delete:
-            if url and url.startswith("/uploads/"):
-                fpath = os.path.join(UPLOAD_DIR, url.replace("/uploads/", ""))
-                if os.path.exists(fpath):
-                    try:
-                        os.remove(fpath)
-                    except:
-                        pass
+            delete_unused_uploads(cur, urls_to_delete)
         return jsonify({"ok": True})
     except Exception as e:
         print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
@@ -514,8 +515,8 @@ def api_add_product_image(pid):
         d = request.json or {}
         url = d.get("url", "")
         is_main = d.get("is_main", False)
-        if not url:
-            return jsonify({"error": "URL required"}), 400
+        if not is_picture_url(url):
+            return jsonify({"error": "Нужна загруженная картинка или ссылка https://"}), 400
         with get_db() as cur:
             cur.execute("SELECT COUNT(*) as cnt FROM coop_product_images WHERE product_id = %s", (pid,))
             cnt = cur.fetchone()["cnt"]
@@ -574,13 +575,7 @@ def api_delete_product_image(img_id):
                     cur.execute("UPDATE coop_products SET image_url = %s WHERE id = %s", (nxt["url"], pid))
                 else:
                     cur.execute("UPDATE coop_products SET image_url = NULL WHERE id = %s", (pid,))
-        if url and url.startswith("/uploads/"):
-            fpath = os.path.join(UPLOAD_DIR, url.replace("/uploads/", ""))
-            if os.path.exists(fpath):
-                try:
-                    os.remove(fpath)
-                except:
-                    pass
+            delete_unused_uploads(cur, [url])
         return jsonify({"ok": True})
     except Exception as e:
         print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
@@ -730,34 +725,6 @@ def api_delete_music(mid):
     try:
         with get_db() as cur:
             cur.execute("DELETE FROM coop_music WHERE id = %s", (mid,))
-        return jsonify({"ok": True})
-    except Exception as e:
-        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
-        return jsonify({"error": "Ошибка сервера"}), 500
-
-
-# ── CRUD: admins ───────────────────────────────
-@bp.route("/api/admin/admins", methods=["POST"])
-def api_add_admin():
-    d = request.json or {}
-    try:
-        pw = d.get("password", "")
-        pw_hashed = hash_password(pw) if pw else ""
-        with get_db() as cur:
-            cur.execute("INSERT INTO coop_admins (username, display_name, password) VALUES (%s, %s, %s) RETURNING *",
-                        (d.get("username", ""), d.get("display_name", ""), pw_hashed))
-            result = _row_to_dict(cur.fetchone())
-        return jsonify(result)
-    except Exception as e:
-        print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")
-        return jsonify({"error": "Ошибка сервера"}), 500
-
-
-@bp.route("/api/admin/admins/<int:aid>", methods=["DELETE"])
-def api_delete_admin(aid):
-    try:
-        with get_db() as cur:
-            cur.execute("DELETE FROM coop_admins WHERE id = %s", (aid,))
         return jsonify({"ok": True})
     except Exception as e:
         print(f"[app/routes/admin.py] {request.method} {request.path}: {e}")

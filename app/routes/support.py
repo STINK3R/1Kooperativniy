@@ -10,7 +10,7 @@ from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
 from ..utils import rate_limited, sanitize_string, sanitize_image_urls
-from ..auth import auth_user_id, require_self, claimed_user_id, is_admin_request
+from ..auth import account_name, auth_user_id, require_self, claimed_user_id, is_admin_request
 
 bp = Blueprint('support', __name__)
 
@@ -63,7 +63,7 @@ def api_create_ticket():
         with get_db() as cur:
             cur.execute(
                 "INSERT INTO coop_support_tickets (user_id, user_name, subject) VALUES (%s, %s, %s) RETURNING *",
-                (user_id, user_name, subject)
+                (user_id, user_name := account_name(cur, user_id, user_name), subject)
             )
             ticket = _row_to_dict(cur.fetchone())
             cur.execute(
@@ -137,6 +137,10 @@ def api_add_ticket_message(tid):
                 return err
             # Derived from the token, never taken from the request body.
             sender_type = 'admin' if is_admin_request() else 'user'
+            if sender_type == 'user':
+                cur.execute("SELECT user_id, user_name FROM coop_support_tickets WHERE id = %s", (tid,))
+                ticket = cur.fetchone() or {}
+                sender_name = account_name(cur, ticket.get("user_id"), ticket.get("user_name") or sender_name)
             cur.execute(
                 "INSERT INTO coop_support_messages (ticket_id, sender_type, sender_name, text, images) VALUES (%s, %s, %s, %s, %s) RETURNING *",
                 (tid, sender_type, sender_name, text, images)

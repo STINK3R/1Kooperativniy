@@ -2,12 +2,14 @@
 VIP API routes — public VIP endpoints + admin VIP management.
 """
 
+import hashlib
 import json
+import math
 
 from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
-from ..utils import rate_limited, safe_update, safe_insert
+from ..utils import is_upload_url, rate_limited, safe_update, safe_insert
 from ..auth import require_auth, claimed_user_id
 from ..email_service import (
     email_vip_order_confirmation, email_vip_order_status_change,
@@ -803,22 +805,31 @@ def _ensure_seller_schema(cur):
     """)
 
 
-def _filter_seller_fields(d):
+def _filter_seller_fields(d, before=None):
     """Normalize + whitelist seller product fields."""
     safe = {}
+    # Photos: files uploaded here. An outside address could show the admin one
+    # picture and buyers another; one saved long ago stays until it is replaced.
+    before = before or {}
+    kept = {before.get('image_url')} | set(_url_list(before.get('gallery_urls')))
+    own = lambda url: is_upload_url(url) or (isinstance(url, str) and url and url in kept)
     for k, v in d.items():
         if k in _SELLER_PRODUCT_COLS:
-            if k == 'gallery_urls' and isinstance(v, list):
-                safe[k] = json.dumps(v, ensure_ascii=False)
+            if k == 'gallery_urls':
+                safe[k] = json.dumps([u for u in _url_list(v) if own(u)][:7], ensure_ascii=False)
+            elif k == 'image_url':
+                safe[k] = v if own(v) else None
             elif k in ('price', 'pack_weight_kg'):
                 try:
-                    safe[k] = float(v) if v not in (None, '') else None
+                    number = float(v) if v not in (None, '') else None
+                    if number is None or math.isfinite(number):
+                        safe[k] = number
                 except (TypeError, ValueError):
                     pass
             elif k in ('category_id', 'subcategory_id', 'pack_quantity', 'stock_quantity'):
                 try:
                     safe[k] = int(v) if v not in (None, '') else None
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
                     pass
             elif k in ('is_available', 'is_adult', 'is_vip', 'requires_variant'):
                 safe[k] = bool(v)
@@ -895,6 +906,28 @@ def require_seller():
 _MODERATED_FIELDS = ('name', 'price', 'description', 'image_url', 'gallery_urls', 'category_id', 'subcategory_id', 'is_adult', 'is_vip')
 
 
+def _url_list(value) -> list:
+    """The gallery is kept as JSON text; anything else in it is no gallery."""
+    try:
+        value = json.loads(value) if isinstance(value, str) else value
+    except (TypeError, ValueError):
+        return []
+    return [u for u in value if isinstance(u, str)] if isinstance(value, list) else []
+
+
+def _review_key(product) -> str:
+    """Changes whenever the seller changes what the admin approves."""
+    seen = []
+    for key in _MODERATED_FIELDS:
+        value = product.get(key)
+        if key == 'gallery_urls':
+            value = _url_list(value)
+        elif key == 'price':
+            value = f"{float(value or 0):.2f}"
+        seen.append(value or '')
+    return hashlib.sha256(json.dumps(seen, ensure_ascii=False, default=str).encode()).hexdigest()[:24]
+
+
 def _needs_moderation(before, changes):
     """Did the seller change anything a buyer judges the product by?"""
     for key in _MODERATED_FIELDS:
@@ -905,12 +938,7 @@ def _needs_moderation(before, changes):
             if abs(float(old or 0) - float(new or 0)) > 0.005:
                 return True
         elif key == 'gallery_urls':
-            def urls(v):
-                try:
-                    return list(json.loads(v) if isinstance(v, str) else v or [])
-                except (TypeError, ValueError):
-                    return []
-            if urls(old) != urls(new):
+            if _url_list(old) != _url_list(new):
                 return True
         elif (old or '') != (new or ''):
             return True
@@ -962,20 +990,20 @@ def api_seller_update_product(pid):
     # Seller cannot change own approval_status/moderation_note
     d.pop('approval_status', None)
     d.pop('moderation_note', None)
-    safe = _filter_seller_fields(d)
-    if not safe:
-        return jsonify({"error": "Нечего обновлять"}), 400
     try:
         with get_db() as cur:
             _ensure_seller_schema(cur)
-            if 'is_vip' in safe and safe['is_vip'] and not _is_vip_seller(cur, user_id):
-                safe['is_vip'] = False
             # A product the admin approved must stay the product he saw: a changed
             # name, price, text or photo is checked again. Stock and on/off are not.
-            cur.execute("SELECT * FROM coop_seller_products WHERE id = %s AND seller_id = %s", (pid, user_id))
+            cur.execute("SELECT * FROM coop_seller_products WHERE id = %s AND seller_id = %s FOR UPDATE", (pid, user_id))
             before = _row_to_dict(cur.fetchone())
             if not before:
                 return jsonify({"error": "Товар не найден"}), 404
+            safe = _filter_seller_fields(d, before)
+            if not safe:
+                return jsonify({"error": "Нечего обновлять"}), 400
+            if 'is_vip' in safe and safe['is_vip'] and not _is_vip_seller(cur, user_id):
+                safe['is_vip'] = False
             if _needs_moderation(before, safe):
                 safe['approval_status'] = 'pending'
             updates = ', '.join([f"{k} = %s" for k in safe.keys()])
@@ -1173,6 +1201,8 @@ def api_admin_list_seller_products():
                 ORDER BY p.created_at DESC
             """)
             prods = _rows_to_list(cur.fetchall())
+        for p in prods:
+            p["review_key"] = _review_key(p)
         return jsonify(prods or [])
     except Exception as e:
         print(f"[app/routes/vip.py] {request.method} {request.path}: {e}")
@@ -1183,11 +1213,18 @@ def api_admin_list_seller_products():
 def api_admin_update_seller_product(pid):
     """Admin can update anything including approval_status/moderation_note."""
     d = request.json or {}
-    safe = _filter_seller_fields(d)
-    if not safe:
-        return jsonify({"error": "Нечего обновлять"}), 400
     try:
         with get_db() as cur:
+            cur.execute("SELECT * FROM coop_seller_products WHERE id = %s FOR UPDATE", (pid,))
+            before = _row_to_dict(cur.fetchone())
+            if not before:
+                return jsonify({"error": "Товар не найден"}), 404
+            safe = _filter_seller_fields(d, before)
+            if not safe:
+                return jsonify({"error": "Нечего обновлять"}), 400
+            # Approval counts for the version on the admin's screen only
+            if safe.get("approval_status") == "approved" and d.get("review_key") != _review_key(before):
+                return jsonify({"error": "Продавец изменил товар, пока вы его смотрели. Проверьте новую версию."}), 409
             updates = ', '.join([f"{k} = %s" for k in safe.keys()])
             params = list(safe.values()) + [pid]
             cur.execute(

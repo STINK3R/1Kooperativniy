@@ -51,7 +51,7 @@ export default function AdminApp() {
 }
 
 function AdminShell() {
-  const { confirm } = useDialogs();
+  const { confirm, toast } = useDialogs();
   const { api, state, error: denied, name: adminName, logout } = useAdminSession();
   const authorized = state === 'ready';
   const [error, setError] = useState('');
@@ -131,7 +131,7 @@ function AdminShell() {
       <button onClick={() => void refresh()} disabled={refreshing} className={iconBtn} aria-label="Обновить данные" title="Обновить данные"><RefreshCw size={18} className={refreshing ? 'animate-spin' : ''} /></button>
       <a href="/admin" className={iconBtn} aria-label="Все разделы админки RefSale" title="Все разделы админки RefSale"><ArrowLeft size={18} /></a>
       {adminName && <span className="hidden max-w-44 truncate text-sm font-semibold text-slate-600 sm:block">{adminName}</span>}
-      <button onClick={() => void confirm({ title: 'Выйти из админки?', text: 'Закроется и админка RefSale в этом браузере.', ok: 'Выйти' }).then((yes) => { if (yes) void logout(); })} className={iconBtn} aria-label="Выйти" title="Выйти"><LogOut size={18} /></button></div></header>;
+      <button onClick={() => void confirm({ title: 'Выйти из админки?', text: 'Закроется и админка RefSale в этом браузере.', ok: 'Выйти' }).then((yes) => { if (yes) logout().catch((e: Error) => toast(e.message, 'bad')); })} className={iconBtn} aria-label="Выйти" title="Выйти"><LogOut size={18} /></button></div></header>;
 
   return <>
     <AdminFrame header={header} title={current.label} nav={NAV} current={tab} badges={badges} onGo={go} person={adminName} search

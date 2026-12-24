@@ -17,11 +17,18 @@ export type ResourceDef = {
   filters?: Array<{ id: string; label: string; test: (row: Row) => boolean }>;
   toggle?: { key: string; on: string; off: string; ask?: (row: Row) => string | null };
   quick?: Array<{ label: string; tone: 'good' | 'danger'; show: (row: Row) => boolean; body: Row; done: string; reason?: string }>;
+  /** Все фото, которые увидит покупатель: показываются в карточке перед проверкой */
+  pictures?: (row: Row) => string[];
   items?: boolean; photos?: boolean; usages?: boolean; removeText?: string; empty?: string;
 };
 
 const at = (path: string) => (id: number) => `${path}/${id}`;
 const t = (value: unknown) => unescapeHtml(value);
+const sellerPictures = (r: Row): string[] => {
+  let gallery: unknown = r.gallery_urls;
+  if (typeof gallery === 'string') try { gallery = JSON.parse(gallery); } catch { gallery = []; }
+  return [...new Set([r.image_url, ...(Array.isArray(gallery) ? gallery : [])].filter((u): u is string => typeof u === 'string' && u !== ''))];
+};
 const name: ResourceField = { key: 'name', label: 'Название', required: true };
 const description: ResourceField = { key: 'description', label: 'Описание', type: 'textarea' };
 const image: ResourceField = { key: 'image_url', label: 'Фото', type: 'image' };
@@ -95,7 +102,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
   publicChat: { one: 'сообщение', list: '/api/admin/public-chat', remove: at('/api/admin/public-chat'), fields: [], title: (r) => t(r.user_name) || 'Участник', text: (r) => t(r.text), meta: (r) => [dateLabel(r.created_at)], empty: 'В чате пока тихо' },
   music: { one: 'трек', hint: 'Плеер на сайте. Чтобы поправить трек, удалите его и добавьте заново.', dataKey: 'music', create: '/api/admin/music', remove: at('/api/admin/music'), fields: [{ key: 'title', label: 'Название', required: true }, { key: 'artist', label: 'Исполнитель' }, { key: 'url', label: 'Аудиофайл', type: 'audio', required: true }, { key: 'duration', label: 'Длительность', placeholder: '3:25', hint: 'Определится сама по файлу' }, { key: 'sort_order', label: 'Место в списке', type: 'number', min: 0 }], title: (r) => t(r.title), meta: (r) => [t(r.artist), r.duration] },
   sellers: { one: 'продавца', hint: 'Сделать продавцом можно в карточке участника, в разделе «Участники».', list: '/api/admin/sellers', update: (id) => `/api/admin/users/${id}/seller`, fields: [], title: (r) => t(r.full_name) || 'Продавец', price: (r) => money(r.revenue), meta: (r) => [r.phone, `товаров: ${num(r.products_count)}`, `заказов: ${num(r.orders_count)}`], pills: (r) => [r.is_vip_seller && ['VIP', 'violet'], r.is_blocked && ['Доступ закрыт', 'bad']], quick: [{ label: 'Снять статус', tone: 'danger', show: () => true, body: { is_seller: false }, done: 'Кабинет продавца закрыт.', reason: 'Кабинет продавца закроется, его товары не удалятся.' }] },
-  sellerProducts: { one: 'товар', list: '/api/admin/seller/products', update: at('/api/admin/seller/products'), remove: at('/api/admin/seller/products'), image: true,
+  sellerProducts: { one: 'товар', list: '/api/admin/seller/products', update: at('/api/admin/seller/products'), remove: at('/api/admin/seller/products'), image: true, pictures: sellerPictures,
     fields: [{ key: 'approval_status', label: 'Проверка', type: 'select', required: true, options: [['pending', 'Ждёт проверки'], ['approved', 'Одобрен'], ['rejected', 'Отклонён']] }, { key: 'moderation_note', label: 'Что исправить продавцу', type: 'textarea', when: (f) => f.approval_status === 'rejected' }, price, name, description, { key: 'is_available', label: 'В продаже', type: 'boolean' }],
     title: (r) => t(r.name), price: (r) => money(r.price), meta: (r) => [t(r.seller_name), t(r.description)], pills: (r) => [r.approval_status === 'pending' ? ['Ждёт проверки', 'warn'] : r.approval_status === 'rejected' ? ['Отклонён', 'bad'] : ['Одобрен', 'ok'], !r.is_available && ['Не продаётся', 'mute'], r.is_vip && ['VIP', 'violet']],
     filters: [{ id: 'pending', label: 'Ждут проверки', test: (r) => r.approval_status === 'pending' }, { id: 'approved', label: 'Одобрены', test: (r) => r.approval_status === 'approved' }, { id: 'rejected', label: 'Отклонены', test: (r) => r.approval_status === 'rejected' }],

@@ -29,7 +29,7 @@ export default function PokerAdminApp() {
 }
 
 function PokerShell() {
-  const { confirm } = useDialogs();
+  const { confirm, toast } = useDialogs();
   const { api, state, error, name, logout } = useAdminSession();
   const [section, setSection] = useState(readSection);
   const [badges, setBadges] = useState<Record<string, number>>({});
@@ -81,7 +81,7 @@ function PokerShell() {
     {name && <span className="hidden max-w-44 truncate text-sm font-semibold opacity-70 md:block">{name}</span>}
     <a href="/admin" className={top} aria-label="Все разделы админки RefSale"><ArrowLeft size={16} /><span className="max-sm:hidden">Разделы</span></a>
     <a href="/poker/" className={top} target="_blank" rel="noopener" aria-label="Открыть игру"><ArrowUpRight size={16} /><span className="max-sm:hidden">В игру</span></a>
-    <button onClick={() => void confirm({ title: 'Выйти из админки?', text: 'Закроется и админка RefSale в этом браузере.', ok: 'Выйти' }).then((yes) => { if (yes) void logout(); })} className={top} aria-label="Выйти"><LogOut size={16} /></button>
+    <button onClick={() => void confirm({ title: 'Выйти из админки?', text: 'Закроется и админка RefSale в этом браузере.', ok: 'Выйти' }).then((yes) => { if (yes) logout().catch((e: Error) => toast(e.message, 'bad')); })} className={top} aria-label="Выйти"><LogOut size={16} /></button>
   </div></header>;
 
   return <AdminFrame header={header} title={current.label} nav={NAV} current={current.id} badges={badges} onGo={go} person={name}

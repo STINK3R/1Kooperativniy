@@ -48,8 +48,9 @@ export default function ResourcePanel({ kind, data, api, onRefresh, onChanged }:
   const patch = async (row: Row, body: Row, done: string) => {
     if (!resource.update) return;
     setBusy(true);
-    try { await api(resource.update(Number(row.id)), { method: 'PATCH', body: JSON.stringify(body) }); await reload(); toast(done); }
-    catch (e) { toast((e as Error).message, 'bad'); }
+    // Ключ говорит серверу, какую версию товара видел админ: одобряется только она
+    try { await api(resource.update(Number(row.id)), { method: 'PATCH', body: JSON.stringify(row.review_key ? { ...body, review_key: row.review_key } : body) }); await reload(); toast(done); }
+    catch (e) { toast((e as Error).message, 'bad'); if (row.review_key) await reload(); }
     finally { setBusy(false); }
   };
   const toggle = async (row: Row) => {

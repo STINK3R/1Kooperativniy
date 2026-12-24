@@ -167,3 +167,51 @@ def is_approved(uid: int) -> bool:
     ok = bool(row and row["ok"])
     _approved[uid] = (ok, now)
     return ok
+
+
+# ── Admin sessions ─────────────────────────────────────────────────────────
+# The cooperative's and the game's admin pages are opened by a RefSale admin
+# session and end with it: sid -> (open, asked at, last time it was confirmed).
+_admin_sessions: dict[str, tuple[bool, float, float]] = {}
+ADMIN_ASK_EVERY = 30
+ADMIN_GRACE = 600  # RefSale restarting must not throw an admin out mid-work
+
+
+def refsale_internal(path: str, data: dict, timeout: float = 4) -> dict:
+    """A call to RefSale's backend over the private network."""
+    req = urllib.request.Request(
+        f"{REFSALE_API}{path}", data=json.dumps(data, ensure_ascii=False, default=str).encode(), method="POST",
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        result = json.loads(r.read() or b"{}")
+    return result if isinstance(result, dict) else {}
+
+
+def admin_session_alive(sid: str) -> tuple[bool, bool]:
+    """(may go on, RefSale confirmed it)."""
+    if not sid:
+        return False, False
+    now = time.time()
+    hit = _admin_sessions.get(sid)
+    if hit and now - hit[1] < ADMIN_ASK_EVERY:
+        return hit[0], True
+    try:
+        alive = refsale_internal("/api/internal/admin-session", {"sid": sid}).get("active") is True
+    except Exception as e:
+        print(f"[refsale sso] admin session check failed: {e}")
+        return bool(hit and hit[0] and now - hit[2] < ADMIN_GRACE), False
+    if len(_admin_sessions) > 1000:
+        _admin_sessions.clear()
+    _admin_sessions[sid] = (alive, now, now if alive else 0)
+    return alive, True
+
+
+def close_admin_session(sid: str) -> bool:
+    """Sign out everywhere: RefSale's admin, the cooperative's and the game's."""
+    _admin_sessions.pop(sid, None)
+    try:
+        return refsale_internal("/api/internal/admin-session", {"sid": sid, "close": True}).get("active") is False
+    except Exception as e:
+        print(f"[refsale sso] admin sign-out failed: {e}")
+        return False

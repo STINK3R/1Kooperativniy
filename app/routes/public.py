@@ -1171,7 +1171,7 @@ def api_cancel_order(oid):
         return err
     try:
         with get_db() as cur:
-            cur.execute("SELECT * FROM coop_orders WHERE id = %s LIMIT 1", (oid,))
+            cur.execute("SELECT * FROM coop_orders WHERE id = %s FOR UPDATE", (oid,))
             o = cur.fetchone()
             if not o:
                 return jsonify({"error": "Заказ не найден"}), 404
@@ -1207,7 +1207,7 @@ def api_modify_order(oid):
         return jsonify({"error": "Пустой заказ"}), 400
     try:
         with get_db() as cur:
-            cur.execute("SELECT * FROM coop_orders WHERE id = %s LIMIT 1", (oid,))
+            cur.execute("SELECT * FROM coop_orders WHERE id = %s FOR UPDATE", (oid,))
             o = cur.fetchone()
             if not o:
                 return jsonify({"error": "Заказ не найден"}), 404

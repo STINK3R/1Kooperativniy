@@ -59,7 +59,8 @@ export default function ResourceForm({ api, resource, row, refs, onClose, onDele
     try {
       // При правке уходит только изменённое: лишние поля могли бы заново запустить письма и отмены
       const send = row.id ? changed : visible.filter((f) => f.type === 'boolean' || String(form[f.key] ?? '').trim() !== '');
-      const body = Object.fromEntries(send.map((f) => [f.key, toServer(f, form[f.key])]));
+      const body: Row = Object.fromEntries(send.map((f) => [f.key, toServer(f, form[f.key])]));
+      if (row.review_key) body.review_key = row.review_key;
       const path = row.id ? resource.update?.(Number(row.id)) : resource.create;
       if (!path) throw new Error('Эту запись нельзя изменить');
       const result = await api(path, { method: row.id ? 'PATCH' : 'POST', body: JSON.stringify(body) });
@@ -110,11 +111,18 @@ export default function ResourceForm({ api, resource, row, refs, onClose, onDele
     {fields.length > 0 && <button className={btnMain} disabled={Boolean(busy) || (Boolean(row.id) && !dirty)} onClick={() => void save()}>{busy === 'save' && <Loader2 size={16} className="animate-spin" />}{row.id ? 'Сохранить' : 'Добавить'}</button>}</> : undefined}>
     <div className="space-y-5">
       {resource.items && row.id && <OrderBody resource={resource} row={row} />}
+      {resource.pictures && row.id && <Pictures urls={resource.pictures(row)} />}
       {resource.photos && row.id && <Photos api={api} product={row} onChanged={onPhotos} />}
       {visible.length > 0 && <div className="grid gap-4 sm:grid-cols-2">{visible.map(control)}</div>}
       {resource.usages && row.id && <Usages api={api} id={Number(row.id)} />}
       {error && <Alert>{error}</Alert>}
     </div></Modal>;
+}
+
+/** Все фото товара: одобряются вместе с текстом, поэтому видны до решения. */
+function Pictures({ urls }: { urls: string[] }) {
+  if (!urls.length) return <p className="text-sm text-slate-500">Фото нет.</p>;
+  return <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{urls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" title="Открыть крупно" className="aspect-square overflow-hidden rounded-xl border border-adm-line bg-white"><img src={u} alt={`Фото ${i + 1} из ${urls.length}`} loading="lazy" className="h-full w-full object-contain" /></a>)}</div>;
 }
 
 function OrderBody({ resource, row }: { resource: ResourceDef; row: Row }) {

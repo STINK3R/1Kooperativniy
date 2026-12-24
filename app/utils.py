@@ -4,6 +4,7 @@ Shared utilities: rate limiting, password hashing, address normalization, securi
 
 import os
 import re as _re
+import math
 import time
 import hashlib
 import html as _html
@@ -161,6 +162,29 @@ def _find_forum_by_normalized_address(cur, address: str):
 import re as _re_sql
 
 _SAFE_COL_RE = _re_sql.compile(r'^[a-z_][a-z0-9_]*$')
+
+
+_AMOUNTS = {
+    "price": "Цена", "promo_price": "Цена по акции", "purchase_price": "Цена закупки", "discount_amount": "Скидка",
+    "min_order_amount": "Сумма заказа", "pack_weight_kg": "Вес упаковки", "total": "Сумма",
+}
+
+
+def broken_number(body) -> str | None:
+    """The first amount in a request that is not an ordinary number, in words."""
+    if not isinstance(body, dict):
+        return None
+    for key, label in _AMOUNTS.items():
+        value = body.get(key)
+        if value is None or value == "" or isinstance(value, bool):
+            continue
+        try:
+            number = float(value) if isinstance(value, (int, float, str)) else None
+        except ValueError:
+            number = None
+        if number is None or not math.isfinite(number) or not 0 <= number < 100_000_000:
+            return label
+    return None
 
 
 def safe_update(cur, table: str, allowed_cols: set, data: dict, where_col: str, where_val, returning: bool = True):
@@ -363,11 +387,41 @@ def sanitize_image_urls(value, max_items: int = MAX_ATTACHED_IMAGES) -> str:
         if not isinstance(item, str):
             continue
         url = item.strip()
-        if not url.startswith("/uploads/"):
-            continue
-        if ".." in url or "\\" in url or "\n" in url or "\r" in url:
-            continue
-        if len(url) > 300:
-            continue
-        clean.append(url)
+        if is_upload_url(url):
+            clean.append(url)
     return _json.dumps(clean, ensure_ascii=False)
+
+
+# A file right in the uploads folder: no sub-folders, so nothing that could be
+# read as a path elsewhere ("/uploads//app/server.py" once passed for a photo)
+_UPLOAD_URL = _re_sql.compile(r"/uploads/[^/\\\x00-\x1f?#%]{1,280}")
+
+
+def is_upload_url(url) -> bool:
+    return isinstance(url, str) and bool(_UPLOAD_URL.fullmatch(url)) and ".." not in url
+
+
+def is_picture_url(url) -> bool:
+    """What an admin may set as a picture: an uploaded file or a web address."""
+    return is_upload_url(url) or (isinstance(url, str) and len(url) <= 1000 and bool(_re_sql.fullmatch(r"https?://[^\s\"'<>\\]+", url)))
+
+
+def delete_unused_uploads(cur, urls):
+    """Remove the files of deleted product photos, except those another
+    product still shows. Anything that is not a plain uploaded file is left alone."""
+    from .config import UPLOAD_DIR
+    for url in {u for u in urls if is_upload_url(u)}:
+        cur.execute(
+            """SELECT 1 FROM coop_products WHERE image_url = %(u)s UNION ALL
+               SELECT 1 FROM coop_product_images WHERE url = %(u)s UNION ALL
+               SELECT 1 FROM coop_vip_products WHERE image_url = %(u)s UNION ALL
+               SELECT 1 FROM coop_seller_products WHERE image_url = %(u)s OR POSITION(%(u)s IN COALESCE(gallery_urls, '')) > 0 LIMIT 1""",
+            {"u": url})
+        if cur.fetchone():
+            continue
+        try:
+            os.remove(os.path.join(UPLOAD_DIR, os.path.basename(url)))
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            print(f"[uploads] could not remove {os.path.basename(url)}: {e}")

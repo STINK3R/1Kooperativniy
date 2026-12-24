@@ -13,7 +13,7 @@ from flask import Blueprint, request, jsonify
 
 from ..db import get_db, _row_to_dict, _rows_to_list
 from ..utils import rate_limited, sanitize_string, sanitize_image_urls
-from ..auth import require_auth, require_self
+from ..auth import account_name, require_auth, require_self
 from ..email_service import email_order_new_message
 
 bp = Blueprint('order_chat', __name__)
@@ -86,7 +86,6 @@ def post_order_message(order_id):
     if err:
         return err
     d = request.json or {}
-    sender_name = sanitize_string(d.get("sender_name") or "", 255)
     text = sanitize_string(d.get("text") or "", 2000)
     images = sanitize_image_urls(d.get("images"))
     if not text.strip() and images == "[]":
@@ -105,7 +104,7 @@ def post_order_message(order_id):
             cur.execute(
                 "INSERT INTO coop_order_messages (order_id, sender_type, sender_name, text, images) "
                 "VALUES (%s, 'user', %s, %s, %s) RETURNING *",
-                (order_id, sender_name, text, images)
+                (order_id, account_name(cur, user_id), text, images)
             )
             msg = _row_to_dict(cur.fetchone())
         return jsonify(msg), 201

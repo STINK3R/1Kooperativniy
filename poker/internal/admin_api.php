@@ -25,6 +25,33 @@ function internal_reply(int $code, array $data): never
     exit;
 }
 
+/**
+ * Выдача монет, паков и карт приходит с номером запроса. Связь может оборваться
+ * уже после выдачи: повтор с тем же номером ничего не выдаст второй раз.
+ */
+function internal_once(PDO $pdo, array $in, callable $do): array
+{
+    $id = (string)($in['request_id'] ?? '');
+    if (!preg_match('/^[a-zA-Z0-9-]{16,64}$/', $id)) throw new RuntimeException('Обновите страницу админки и повторите.');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS admin_requests (
+        request_id VARCHAR(64) NOT NULL PRIMARY KEY,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_admin_requests_at (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    $pdo->exec('DELETE FROM admin_requests WHERE created_at < NOW() - INTERVAL 30 DAY');
+    $claim = $pdo->prepare('INSERT IGNORE INTO admin_requests (request_id) VALUES (?)');
+    $claim->execute([$id]);
+    if ($claim->rowCount() === 0) return ['message' => 'Уже выполнено с первого раза, повторно не начислено.', 'repeated' => true];
+    try {
+        return $do();
+    } catch (Throwable $e) {
+        // Ничего не выдано: тот же запрос можно отправить снова
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        $pdo->prepare('DELETE FROM admin_requests WHERE request_id=?')->execute([$id]);
+        throw $e;
+    }
+}
+
 $secret = (string)(app_config()['sso']['secret'] ?? '');
 $body = (string)file_get_contents('php://input');
 $ts = (int)($_SERVER['HTTP_X_COOP_TIMESTAMP'] ?? 0);
@@ -92,8 +119,10 @@ try {
         case 'hero_player':
             internal_reply(200, hadmin_player($pdo, (string)($in['user'] ?? '')));
         case 'hero_action':
-            $result = hadmin_action($pdo, (string)($in['action'] ?? ''), $in);
-            error_log('[poker internal] hero ' . (string)($in['action'] ?? '') . ' by ' . $admin);
+            $action = (string)($in['action'] ?? '');
+            $run = static fn(): array => hadmin_action($pdo, $action, $in);
+            $result = in_array($action, ['give_pack', 'give_card'], true) ? internal_once($pdo, $in, $run) : $run();
+            error_log('[poker internal] hero ' . $action . ' by ' . $admin . ': ' . ($result['message'] ?? ''));
             internal_reply(200, ['ok' => true] + $result);
         // Клуб: сводка, игроки, столы, чат, каталоги, настройки
         case 'club_overview':
@@ -111,8 +140,10 @@ try {
         case 'club_player':
             internal_reply(200, cadmin_player($pdo, (int)($in['id'] ?? 0)));
         case 'club_action':
-            $result = cadmin_action($pdo, (string)($in['action'] ?? ''), $in);
-            error_log('[poker internal] club ' . (string)($in['action'] ?? '') . ' by ' . $admin . ': ' . $result['message']);
+            $action = (string)($in['action'] ?? '');
+            $run = static fn(): array => cadmin_action($pdo, $action, $in);
+            $result = $action === 'player_balance' ? internal_once($pdo, $in, $run) : $run();
+            error_log('[poker internal] club ' . $action . ' by ' . $admin . ': ' . $result['message']);
             internal_reply(200, ['ok' => true] + $result);
     }
     internal_reply(400, ['error' => 'Неизвестная операция']);

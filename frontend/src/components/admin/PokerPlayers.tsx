@@ -5,6 +5,7 @@ import { useDialogs } from './dialogsContext';
 import { Alert, Empty, Field, Loading, Modal, Pill, SearchBox, Tabs, Toggle } from './ui';
 import { btnDanger, btnGood, btnLine, btnMain, card, input, num, plural } from './uiStyles';
 import { useLoad } from './useLoad';
+import { newRequestId } from './requestId';
 
 const ACTION = '/api/admin/poker/club/action';
 
@@ -88,10 +89,12 @@ function BalanceDialog({ field, sign, player, onClose, onSave }: { field: 'coins
   const [reason, setReason] = useState('');
   const [notify, setNotify] = useState(sign > 0);
   const [busy, setBusy] = useState(false);
+  // Один номер на одно окно: повтор после обрыва связи не начислит второй раз
+  const [requestId] = useState(newRequestId);
   const value = Number(amount), have = Number(player[field]);
   const word = field === 'coins' ? 'монеты' : 'кости';
   const wrong = amount !== '' && (!Number.isSafeInteger(value) || value <= 0) ? 'Нужно целое число больше нуля' : sign < 0 && value > have ? `У игрока только ${num(have)}` : '';
-  const save = async () => { setBusy(true); await onSave({ field, amount: value * sign, reason: reason.trim(), notify: notify ? 1 : 0 }); setBusy(false); };
+  const save = async () => { setBusy(true); await onSave({ request_id: requestId, field, amount: value * sign, reason: reason.trim(), notify: notify ? 1 : 0 }); setBusy(false); };
   return <Modal title={`${sign > 0 ? 'Начислить' : 'Списать'} ${word}`} subtitle={player.username} onClose={onClose} busy={busy} footer={<><button className={btnLine} onClick={onClose}>Отмена</button><button className={btnMain} disabled={busy || !amount || Boolean(wrong)} onClick={() => void save()}>{sign > 0 ? 'Начислить' : 'Списать'}{amount && !wrong ? ` ${num(value)}` : ''}</button></>}>
     <div className="space-y-4"><Field label="Сколько" hint={wrong || (amount ? `Станет: ${num(have + value * sign)}` : `Сейчас: ${num(have)}`)}><input autoFocus inputMode="numeric" className={input} value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, '').slice(0, 9))} /></Field>
       <div className="flex flex-wrap gap-2">{(field === 'coins' ? [500, 1000, 5000, 10000] : [10, 50, 100, 500]).map((v) => <button key={v} type="button" className={btnLine} onClick={() => setAmount(String(v))}>{num(v)}</button>)}</div>
