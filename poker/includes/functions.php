@@ -38,6 +38,17 @@ function asset_version(): string
     return preg_replace('/[^0-9A-Za-z._-]/','',app_version()) ?: '1.5.0';
 }
 
+/**
+ * Адрес файла из assets. Версия у каждого файла своя — время его изменения: после обновления
+ * игры браузер качает заново только то, что изменилось, а во время самого обновления старый файл
+ * не запоминается под новым адресом.
+ */
+function asset_url(string $path): string
+{
+    $time = @filemtime(dirname(__DIR__) . $path);
+    return app_url($path) . '?v=' . ($time ? base_convert((string)$time, 10, 36) : asset_version());
+}
+
 function app_url(string $path = ''): string
 {
     $base = rtrim((string)(app_config()['app']['base_url'] ?? ''), '/');

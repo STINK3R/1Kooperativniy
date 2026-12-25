@@ -93,7 +93,8 @@ window.TableFx = (() => {
       shades.push({n: face.n, faces: [el, under], shade: [el.lastElementChild, under.lastElementChild], seen: true});
     });
     die.appendChild(wrap);
-    die.classList.add('is-cubed');
+    // is-css прячет картинку лежащей кости: иначе под летящим кубиком видна вторая
+    die.classList.add('is-cubed', 'is-css');
     return {die, wrap, cube, shadow: wrap.firstElementChild, shades, size, restShadow: shadow};
   }
 
@@ -226,7 +227,7 @@ window.TableFx = (() => {
     const started = performance.now();
     const remove = fade => {
       items.forEach(it => {
-        it.die.classList.remove('is-cubed');
+        it.die.classList.remove('is-cubed', 'is-css');
         if (it.real) {
           it.cube.style.transform = it.shadow.style.transform = it.shadow.style.opacity = '';
           window.Dice3D.stop(it.real);

@@ -51,7 +51,7 @@ render_header((string)$t['title'], 'tournaments');
     <section class="tn-panel" data-t-panel="rules" hidden></section>
 </div>
 <script type="application/json" id="tournamentState"><?= json_encode($state, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
-<script src="<?= e(app_url('/assets/js/cards.js')) ?>?v=<?= e(asset_version()) ?>"></script>
-<script src="<?= e(app_url('/assets/js/deck.js')) ?>?v=<?= e(asset_version()) ?>"></script>
-<script src="<?= e(app_url('/assets/js/tournaments.js')) ?>?v=<?= e(asset_version()) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/cards.js')) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/deck.js')) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/tournaments.js')) ?>"></script>
 <?php render_footer(); ?>

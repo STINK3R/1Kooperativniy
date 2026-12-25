@@ -184,5 +184,5 @@ if ($playsNow) echo push_optin_html('Уведомления о турнире', 
 </div>
 <?php endif; ?>
 </div>
-<script src="<?= e(app_url('/assets/js/tournaments.js')) ?>?v=<?= e(asset_version()) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/tournaments.js')) ?>"></script>
 <?php render_footer(); ?>

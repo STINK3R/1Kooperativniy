@@ -97,19 +97,19 @@ function render_header(string $title, string $active = ''): void
     <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
     <?php if ($user): ?><meta name="pw-user" content="<?= e((string)$user['username']) ?>"><?php endif; ?>
     <title><?= e($title) ?> — <?= e($appName) ?></title>
-    <link rel="icon" href="<?= e(app_url('/favicon.ico')) ?>?v=<?= e(asset_version()) ?>" sizes="any">
-    <link rel="icon" type="image/svg+xml" href="<?= e(app_url('/assets/favicon.svg')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="icon" type="image/png" sizes="32x32" href="<?= e(app_url('/assets/favicon-32.png')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="apple-touch-icon" sizes="180x180" href="<?= e(app_url('/assets/apple-touch-icon.png')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="stylesheet" href="<?= e(app_url('/assets/css/base.css')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="stylesheet" href="<?= e(app_url('/assets/css/club.css')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="stylesheet" href="<?= e(app_url('/assets/css/cards.css')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="stylesheet" href="<?= e(app_url('/assets/css/deck.css')) ?>?v=<?= e(asset_version()) ?>">
-    <?php if ($active === 'lobby'): ?><link rel="stylesheet" href="<?= e(app_url('/assets/css/lobby.css')) ?>?v=<?= e(asset_version()) ?>"><link rel="stylesheet" href="<?= e(app_url('/assets/css/tutorial.css')) ?>?v=<?= e(asset_version()) ?>"><?php endif; ?>
+    <link rel="icon" href="<?= e(asset_url('/favicon.ico')) ?>" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="<?= e(asset_url('/assets/favicon.svg')) ?>">
+    <link rel="icon" type="image/png" sizes="32x32" href="<?= e(asset_url('/assets/favicon-32.png')) ?>">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= e(asset_url('/assets/apple-touch-icon.png')) ?>">
+    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/base.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/club.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/cards.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/deck.css')) ?>">
+    <?php if ($active === 'lobby'): ?><link rel="stylesheet" href="<?= e(asset_url('/assets/css/lobby.css')) ?>"><link rel="stylesheet" href="<?= e(asset_url('/assets/css/tutorial.css')) ?>"><?php endif; ?>
     <?php /* Must precede every script: app.js and the per-page bundles read
        window.APP_BASE at load time to prefix their API calls. */ ?>
     <script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
-    <script src="<?= e(app_url('/assets/js/app.js')) ?>?v=<?= e(asset_version()) ?>"></script>
+    <script src="<?= e(asset_url('/assets/js/app.js')) ?>"></script>
     <?php pokerwars_run_hook('head', $user); ?>
 </head>
 <body class="page-club page-<?= e($active !== '' ? $active : 'public') ?>" style="--club-accent:<?= e($accent) ?>;--club-accent-2:<?= e($accentSecondary) ?>">
@@ -208,16 +208,16 @@ function render_table_header(string $title): void
     <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
     <?php $pwUser = current_user(); if ($pwUser): ?><meta name="pw-user" content="<?= e((string)$pwUser['username']) ?>"><?php endif; ?>
     <title><?= e($title) ?> — <?= e($appName) ?></title>
-    <link rel="icon" href="<?= e(app_url('/favicon.ico')) ?>?v=<?= e(asset_version()) ?>" sizes="any">
-    <link rel="icon" type="image/svg+xml" href="<?= e(app_url('/assets/favicon.svg')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="apple-touch-icon" sizes="180x180" href="<?= e(app_url('/assets/apple-touch-icon.png')) ?>?v=<?= e(asset_version()) ?>">
+    <link rel="icon" href="<?= e(asset_url('/favicon.ico')) ?>" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="<?= e(asset_url('/assets/favicon.svg')) ?>">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= e(asset_url('/assets/apple-touch-icon.png')) ?>">
     <?php /* base.css: эффекты ников, меню игрока, превью скинов; app.css столу не нужен. */ ?>
-    <link rel="stylesheet" href="<?= e(app_url('/assets/css/base.css')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="stylesheet" href="<?= e(app_url('/assets/css/table.css')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="stylesheet" href="<?= e(app_url('/assets/css/cards.css')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="stylesheet" href="<?= e(app_url('/assets/css/deck.css')) ?>?v=<?= e(asset_version()) ?>">
-    <script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
-    <script src="<?= e(app_url('/assets/js/app.js')) ?>?v=<?= e(asset_version()) ?>"></script>
+    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/base.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/table.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/cards.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/deck.css')) ?>">
+    <script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>; window.APP_BUILD = <?= json_encode(asset_version()) ?>;</script>
+    <script src="<?= e(asset_url('/assets/js/app.js')) ?>"></script>
     <?php pokerwars_run_hook('head', $user); ?>
 </head>
 <body class="page-table" style="--club-accent:<?= e($accent) ?>;--club-accent-2:<?= e($accentSecondary) ?>">
@@ -330,20 +330,20 @@ function render_legacy_header(string $title, string $active = ''): void
     <meta name="theme-color" content="#050806">
     <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
     <title><?= e($title) ?> — <?= e($appName) ?></title>
-    <link rel="icon" href="<?= e(app_url('/favicon.ico')) ?>?v=<?= e(asset_version()) ?>" sizes="any">
-    <link rel="icon" type="image/svg+xml" href="<?= e(app_url('/assets/favicon.svg')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="icon" type="image/png" sizes="32x32" href="<?= e(app_url('/assets/favicon-32.png')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="apple-touch-icon" sizes="180x180" href="<?= e(app_url('/assets/apple-touch-icon.png')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="stylesheet" href="<?= e(app_url('/assets/css/app.css')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="stylesheet" href="<?= e(app_url('/assets/css/cards.css')) ?>?v=<?= e(asset_version()) ?>">
-    <link rel="stylesheet" href="<?= e(app_url('/assets/css/deck.css')) ?>?v=<?= e(asset_version()) ?>">
+    <link rel="icon" href="<?= e(asset_url('/favicon.ico')) ?>" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="<?= e(asset_url('/assets/favicon.svg')) ?>">
+    <link rel="icon" type="image/png" sizes="32x32" href="<?= e(asset_url('/assets/favicon-32.png')) ?>">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= e(asset_url('/assets/apple-touch-icon.png')) ?>">
+    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/app.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/cards.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/deck.css')) ?>">
     <?php /* Must precede every script: app.js and the per-page bundles read
        window.APP_BASE at load time to prefix their API calls. Upstream emits
        it at the end of <body>, which is harmless only when the game runs at
        the domain root — mounted under /poker those calls went to /api/... and
        hit the cooperative's backend instead. */ ?>
     <script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
-    <script src="<?= e(app_url('/assets/js/app.js')) ?>?v=<?= e(asset_version()) ?>"></script>
+    <script src="<?= e(asset_url('/assets/js/app.js')) ?>"></script>
     <?php pokerwars_run_hook('head', $user); ?>
 </head>
 <body class="<?= e($pageClass) ?>" style="--club-accent:<?= e($accent) ?>;--club-accent-2:<?= e($accentSecondary) ?>">

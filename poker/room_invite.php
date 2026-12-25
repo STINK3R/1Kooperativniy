@@ -98,8 +98,8 @@ render_header('Приглашение за стол','lobby');
             <?= csrf_field() ?><input type="hidden" name="token" value="<?= e($token) ?>"><input type="hidden" name="action" value="accept"><input type="hidden" name="deck" value="">
             <button class="cl-btn is-primary is-block is-glow"><?= game_icon('cards') ?>Собрать колоду и сесть</button>
         </form>
-        <script src="<?= e(app_url('/assets/js/cards.js')) ?>?v=<?= e(asset_version()) ?>"></script>
-        <script src="<?= e(app_url('/assets/js/deck.js')) ?>?v=<?= e(asset_version()) ?>"></script>
+        <script src="<?= e(asset_url('/assets/js/cards.js')) ?>"></script>
+        <script src="<?= e(asset_url('/assets/js/deck.js')) ?>"></script>
         <script>
         document.getElementById('inviteDeckForm').addEventListener('submit', async event => {
           const form = event.currentTarget;

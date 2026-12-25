@@ -391,6 +391,7 @@
       if (rollInFlight) return;
       lastState = data;
       if (data.live && !['finished', 'cancelled'].includes(data.room?.status)) liveConnect(data.live);
+      if (data.build && window.APP_BUILD && data.build !== window.APP_BUILD) renewWhenQuiet(data.build);
       if (data.server_time) serverClockOffsetMs = Date.parse(data.server_time) - Date.now();
       turnDeadlineMs = data.turn?.deadline_at ? Date.parse(data.turn.deadline_at) : 0;
       const signatureTurn = data.turn ? {...data.turn} : null;
@@ -416,6 +417,30 @@
       if (stateRequest === controller) stateRequest = null;
     }
   }
+  let renewTimer = 0;
+  /**
+   * Игру обновили, пока стол был открыт: здесь остались старые анимации, а сервер уже новый.
+   * Перезагружаем страницу сами, один раз на выпуск и только когда игрок ничего не делает:
+   * ход чужой, окон и анимаций нет, сообщение не набирают. Партия хранится на сервере.
+   */
+  function renewWhenQuiet(build) {
+    const key = 'pw_renewed_' + build;
+    try { if (renewTimer || sessionStorage.getItem(key)) return; } catch (_) { return; }
+    const quiet = () => {
+      const room = lastState?.room;
+      const waiting = room?.status === 'waiting' || (room?.status === 'playing' && Number(room.current_player_id) !== userId);
+      return waiting && !rollInFlight && !remoteRoll && !resultShown && !heldDirty && !connectionLost
+        && !$('#roomChatInput')?.value
+        && !document.querySelector('.fx-stage, .fx-luck, .dkb-sheet, .dk-luck-pop, [role="alertdialog"], .gt-modal:not([hidden])');
+    };
+    // Не у всех сразу: на сервер в минуту обновления и так приходит много запросов
+    renewTimer = window.setTimeout(function attempt() {
+      if (!quiet()) { renewTimer = window.setTimeout(attempt, 1500); return; }
+      try { sessionStorage.setItem(key, '1'); } catch (_) { return; }
+      location.reload();
+    }, 4000 + Math.random() * 6000);
+  }
+
   const maxPlayers = Math.max(2, Math.min(4, Number(root.dataset.maxPlayers || 2)));
   const categoryLabels = {ones:'Единицы',twos:'Двойки',threes:'Тройки',fours:'Четвёрки',fives:'Пятёрки',sixes:'Шестёрки',poker:'Покер',four_kind:'Каре',full_house:'Фул-хаус',large_straight:'Длинный стрит',small_straight:'Короткий стрит',chance:'Любая'};
   // A real minus sign: the hyphen from toLocaleString() reads as a dash next to big digits.
@@ -597,6 +622,7 @@
     Array.from(tray.classList).filter(name => name.startsWith('material-')).forEach(name => tray.classList.remove(name));
     tray.classList.add('material-' + String(skin.material || 'classic').replace(/[^a-z0-9_-]/gi,''));
     tray.dataset.skinName = skin.name || 'Классические кости';
+    players.forEach(player => window.Dice3D?.warm(player.dice_skin));
   }
 
   function renderRoundHud(turn) {

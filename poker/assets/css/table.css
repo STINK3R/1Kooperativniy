@@ -458,6 +458,7 @@ body.is-offline .gt-turn-sub { color: #ffb4b4; }
 .gt-die-rest { background-size: 400% 200%; }
 .gt-die-roll { background-size: 1400% 1200%; opacity: 0; }
 .gt-die:not(.has-3d) > :is(.gt-die-3d, .gt-die-ground) { display: none; }
+.gt-die.is-css > :is(.gt-die-3d, .gt-die-ground) { visibility: hidden; }
 .gt-die-ground {
   position: absolute; inset: 10% -4% -20%; border-radius: 34%; pointer-events: none;
   background: radial-gradient(closest-side, rgba(0, 0, 0, .72), rgba(0, 0, 0, .42) 52%, rgba(0, 0, 0, .12) 80%, transparent);

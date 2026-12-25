@@ -297,6 +297,10 @@
     }
   }
 
+  // Свои кости скачиваем ещё в лобби: первый бросок за столом начнётся с готовыми картинками
+  const warmDice = () => { try { window.Dice3D?.warm(JSON.parse(document.getElementById('myDice').textContent)); } catch (_) {} };
+  if (!navigator.connection?.saveData) window.addEventListener('load', () => (window.requestIdleCallback || (f => setTimeout(f, 1200)))(warmDice), {once: true});
+
   if (window.PokerWarsScheduler) {
     window.PokerWarsScheduler(loadRooms, 5000, 30000);
     window.PokerWarsScheduler(loadChat, 4000, 30000);

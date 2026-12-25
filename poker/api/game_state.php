@@ -179,6 +179,8 @@ $myAbandonmentReward = (int)$rewardStmt->fetchColumn();
 json_response([
     'ok' => true,
     'server_time' => date(DATE_ATOM),
+    // Номер выпуска: стол, открытый до обновления игры, сам перейдёт на новый (game.js)
+    'build' => asset_version(),
     // Пропуск на мгновенные обновления этого стола (нет — стол опрашивается как раньше)
     'live' => live_enabled() ? live_token($roomId, (int)$user['id']) : null,
     'turn_seconds' => game_turn_seconds($room),

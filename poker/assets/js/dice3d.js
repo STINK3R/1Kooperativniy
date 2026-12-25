@@ -21,13 +21,16 @@ window.Dice3D = (() => {
     'galaxy|21123e|f4efff|6951a8|b36cff': 'galaxy-void',
     /* скины:конец */
   };
+  // Отпечаток картинок (scripts/build-poker-dice.js): адрес меняется, только когда сменились
+  // сами картинки. По номеру версии игры их пришлось бы качать заново после каждого обновления
+  const PICS = '6af6a427ff';
   const STEPS = [0, 1.2, 3, 5.5, 9, 13.5, 19, 25.5, 33, 41, 50, 60, 70, 80]; // как в dice-render.js
   const ROWS = 12;
   // Какая грань видна за четверть оборота до этой: качение вокруг осей X и Y
   const BEFORE = {x: {1: 4, 2: 4, 3: 1, 4: 6, 5: 4, 6: 4}, y: {1: 5, 2: 1, 3: 5, 4: 5, 5: 6, 6: 2}};
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const here = document.currentScript?.src || '';
-  const url = file => new URL(file, here || location.href).href + (here.includes('?') ? here.slice(here.indexOf('?')) : '');
+  const url = file => new URL(file, here || location.href).href + '?v=' + PICS;
 
   const items = new Map();
   const sets = new Map(); // ключ скина → {rest, roll}: Promise<адрес картинки | null>
@@ -68,6 +71,15 @@ window.Dice3D = (() => {
     const [rest, roll] = await Promise.all([save(made.rest), save(made.roll)]);
     return {rest: rest && await load(rest, 1), roll: roll && await load(roll, 1)};
   };
+  /** Скачать кости заранее: свои — ещё в лобби, соперника — до его первого броска. */
+  function warm(skin) {
+    if (!skin) return;
+    const c = (v, d) => (/^#?([0-9a-f]{6})$/i.exec(v || '') || [0, d])[1].toLowerCase();
+    const key = [String(skin.material || 'classic'), c(skin.face, 'f3e9d4'), c(skin.pip, '17130e'), c(skin.edge, 'c8a566'), c(skin.glow, 'ddba68')].join('|');
+    if (!ATLAS[key]) return; // набор со своими цветами рисует само устройство: только когда он нужен
+    const set = setOf({key});
+    set.rest().then(set.roll);
+  }
   function setOf(skin) {
     if (!sets.has(skin.key)) {
       const slug = ATLAS[skin.key];
@@ -105,6 +117,7 @@ window.Dice3D = (() => {
       item.host.classList.toggle('has-3d', Boolean(rest));
       if (!rest) return;
       item.rest.style.backgroundImage = `url("${rest}")`;
+      item.shown = skin.key;
       settle(item);
     };
     if (item.busy) item.later = put; else put();
@@ -121,7 +134,7 @@ window.Dice3D = (() => {
     const el = make('gt-die-3d'), ground = make('gt-die-ground'), rest = make('gt-die-rest'), roll = make('gt-die-roll');
     el.append(roll, rest);
     host.prepend(ground, el);
-    const item = {host, el, ground, rest, roll, key: '', ready: false, busy: false, later: null};
+    const item = {host, el, ground, rest, roll, key: '', shown: '', ready: false, flip: false, busy: false, later: null};
     items.set(host, item);
     return item;
   }
@@ -152,15 +165,23 @@ window.Dice3D = (() => {
 
   /** Кость катится: грань value видна через angle градусов (0…90). sharp — насколько проступает чёткая картинка. */
   function pose(item, axis, value, angle, sharp = 0) {
+    if (item.flip) {
+      // Набор для качения ещё качается: переворачиваем картинки лежащей кости, грань за гранью
+      const near = angle < 45, a = angle * Math.PI / 180;
+      showFace(item, near ? value : BEFORE[axis][value]);
+      item.rest.style.transform = `scale${axis === 'y' ? 'X' : 'Y'}(${(near ? Math.cos(a) : Math.sin(a)).toFixed(3)})`;
+      return;
+    }
     let col = 0;
     while (col < STEPS.length - 1 && angle > (STEPS[col] + STEPS[col + 1]) / 2) col++;
     cell(item.roll, col, (axis === 'y' ? 6 : 0) + value - 1, STEPS.length, ROWS);
     item.rest.style.opacity = sharp.toFixed(3);
     item.roll.style.opacity = '1';
   }
-  const start = item => { item.busy = true; };
+  const start = item => { item.busy = true; item.flip = !item.ready; };
   const stop = item => {
     item.busy = false;
+    item.rest.style.transform = '';
     const later = item.later;
     item.later = null;
     if (later) later(); else settle(item);
@@ -169,8 +190,8 @@ window.Dice3D = (() => {
   const init = () => { document.querySelectorAll('.gt-dice').forEach(tray => mount(tray, '.gt-die')); preview(document); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   return {
-    mount, preview, pose, start, stop, showFace, BEFORE,
+    mount, preview, warm, pose, start, stop, showFace, BEFORE,
     /** Кость, готовая катиться картинками, или null — тогда бросок рисует CSS-кубик. */
-    of: host => { const item = items.get(host); return item && item.ready && item.key === skinOf(host).key ? item : null; },
+    of: host => { const item = items.get(host); return item && host.classList.contains('has-3d') && item.shown === item.key && item.key === skinOf(host).key ? item : null; },
   };
 })();

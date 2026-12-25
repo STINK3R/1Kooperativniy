@@ -234,7 +234,7 @@ $tabs = [
         <?php endforeach; ?>
     </div>
 <?php endif; ?>
-<script src="<?= e(app_url('/assets/js/dice3d.js')) ?>?v=<?= e(asset_version()) ?>"></script>
-<script src="<?= e(app_url('/assets/js/shop.js')) ?>?v=<?= e(asset_version()) ?>"></script>
-<script src="<?= e(app_url('/assets/js/media.js')) ?>?v=<?= e(asset_version()) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/dice3d.js')) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/shop.js')) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/media.js')) ?>"></script>
 <?php render_footer(); ?>

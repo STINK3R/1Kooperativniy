@@ -252,9 +252,9 @@ $isCreator = (int)$room['creator_id'] === (int)$user['id'];
     </div>
 </div>
 
-<script src="<?= e(app_url('/assets/js/cards.js')) ?>?v=<?= e(asset_version()) ?>"></script>
-<script src="<?= e(app_url('/assets/js/deck.js')) ?>?v=<?= e(asset_version()) ?>"></script>
-<script src="<?= e(app_url('/assets/js/dice3d.js')) ?>?v=<?= e(asset_version()) ?>"></script>
-<script src="<?= e(app_url('/assets/js/tablefx.js')) ?>?v=<?= e(asset_version()) ?>"></script>
-<script src="<?= e(app_url('/assets/js/game.js')) ?>?v=<?= e(asset_version()) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/cards.js')) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/deck.js')) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/dice3d.js')) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/tablefx.js')) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/game.js')) ?>"></script>
 <?php render_table_footer(); ?>

@@ -190,5 +190,5 @@ $giftsLeft = max(0, $giftDailyLimit - $sentToday);
         </div>
     </div>
 </div>
-<script src="<?= e(app_url('/assets/js/friends.js')) ?>?v=<?= e(asset_version()) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/friends.js')) ?>"></script>
 <?php render_footer(); ?>
