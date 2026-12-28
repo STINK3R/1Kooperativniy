@@ -27,6 +27,9 @@ if ($cardRoomIds) {
 }
 $online = (int)db()->query("SELECT COUNT(*) FROM users WHERE last_seen >= DATE_SUB(NOW(), INTERVAL 5 MINUTE) AND is_banned = 0")->fetchColumn();
 $active = user_room((int)$user['id']);
+// Идущие партии для зрителей: первые три и общее число
+$watch = [];
+try { $watch = watchable_rooms(db(), (int)$user['id']); } catch (Throwable $ignored) {}
 try { hero_cards_reconcile_user(db(), (int)$user['id']); } catch (Throwable $ignored) {}
 
 json_response([
@@ -52,6 +55,7 @@ json_response([
         'card_stakes' => (int)($r['card_stakes'] ?? 0) === 1,
         'card_count' => $deckSize[(int)$r['id']] ?? 0,
     ], $rooms),
+    'live' => ['rooms' => array_slice($watch, 0, 3), 'total' => count($watch)],
     'online' => $online,
     'active_room_id' => $active ? (int)$active['id'] : null,
 ]);

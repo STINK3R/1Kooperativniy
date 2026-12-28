@@ -39,11 +39,14 @@ function live_token(int $roomId, int $userId, int $ttl = 21600): string
     return $payload . '.' . hash_hmac('sha256', $payload, live_key());
 }
 
-/** Отметить, что стол изменился: state — само состояние, chat — чат стола. */
+/**
+ * Отметить, что стол изменился: state — само состояние, chat — чат стола,
+ * cheer-<реакция>-<место> — реакция зрителя (сама и есть всё сообщение).
+ */
 function live_publish(int $roomId, string $kind = 'state'): void
 {
     static $queue = null;
-    if ($roomId <= 0 || !in_array($kind, ['state', 'chat'], true) || !live_enabled()) return;
+    if ($roomId <= 0 || !preg_match('/^(state|chat|cheer-[a-z]{2,10}-[0-4])$/', $kind) || !live_enabled()) return;
     if ($queue === null) {
         $queue = [];
         register_shutdown_function(static function () use (&$queue): void {

@@ -8,9 +8,14 @@ if (!$room) json_response(['ok' => false, 'error' => 'Стол не найден
 
 $stmt = db()->prepare('SELECT 1 FROM game_players WHERE room_id = ? AND user_id = ?');
 $stmt->execute([$roomId, (int)$user['id']]);
-if (!$stmt->fetchColumn()) json_response(['ok' => false, 'error' => 'Нет доступа к партии.'], 403);
+$spectator = !$stmt->fetchColumn();
+if ($spectator) {
+    $denied = spectator_denied(db(), $room, (int)$user['id']);
+    if ($denied !== null) json_response(['ok' => false, 'error' => $denied], 403);
+    if (!spectator_touch(db(), $roomId, (int)$user['id'])) json_response(['ok' => false, 'error' => 'Свободных мест для зрителей не осталось. Загляните чуть позже.'], 403);
+}
 
-if (!empty($room['tournament_match_id'])) {
+if (!$spectator && !empty($room['tournament_match_id'])) {
     // Турнирный стол: игрок открыл стол — он на месте; оба на месте — отсчёт и старт
     try { tournament_mark_present(db(), $room, (int)$user['id']); if (tournament_check_ready_room(db(), $roomId)) live_publish($roomId); } catch (Throwable $ignored) {}
     try { tournaments_tick(); } catch (Throwable $ignored) {}
@@ -191,6 +196,7 @@ json_response([
         'entry_fee'=>(int)$room['entry_fee'],'ruleset'=>(string)($room['ruleset']??'legacy'),'max_players' => (int)($room['max_players'] ?? 2), 'total_rounds'=>room_effective_total_rounds($room), 'creator_id' => (int)$room['creator_id'],
         'finish_reason' => (string)($room['finish_reason'] ?? 'normal'),
         'card_stakes' => (int)($room['card_stakes'] ?? 0) === 1,
+        'card_training' => (int)($room['card_training'] ?? 0) === 1,
         'winner_id' => !empty($room['winner_id']) ? (int)$room['winner_id'] : null,
         'celebration_until' => !empty($room['celebration_until']) ? date(DATE_ATOM,strtotime((string)$room['celebration_until'])) : null,
         'started_at' => (string)($room['started_at'] ?? ''),
@@ -211,6 +217,8 @@ json_response([
     'winner_ids' => $winnerIds,
     'my_abandonment_reward' => $myAbandonmentReward,
     'hero_cards' => hero_room_state(db(), $room, (int)$user['id']),
+    'spectator' => $spectator,
+    'spectators' => spectators_enabled() ? spectators_state(db(), $roomId, (int)$user['id']) : null,
     'gif_catalog_sent' => $wantsGifCatalog,
     'combo_gif_items' => array_map(static fn($g) => [
         'id'=>(int)$g['id'],'set_id'=>(int)$g['set_id'],'slot_no'=>(int)$g['slot_no'],'set_name'=>(string)$g['set_name'],'price_dice'=>(int)($g['price_dice']??0),

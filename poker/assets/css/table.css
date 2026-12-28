@@ -689,6 +689,8 @@ body.is-offline .gt-turn-sub { color: #ffb4b4; }
 .gt-btn-hint:disabled .game-icon { color: inherit; }
 .gt-btn-text { min-height: 44px; background: none; color: var(--gt-muted); font-weight: 600; font-size: 14px; }
 .gt-btn-text:hover { color: #ffb4b4; }
+.gt-btn.is-busy { opacity: .6; pointer-events: none; }
+.gt-result-lobby { margin-bottom: 10px; }
 
 /* Ожидание старта */
 
@@ -1178,6 +1180,7 @@ body.page-table [hidden] { display: none !important; }
 .gt-tn-badge b { font-weight: 650; }
 .gt-tn-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 #tnSeries b { color: var(--gt-text); }
+#tnSeries i { font-style: normal; }
 .gt-tn-countdown { display: grid; justify-items: center; gap: 2px; width: 100%; }
 .gt-tn-countdown b { font: 800 34px/1 var(--gt-font); color: var(--gt-gold); font-variant-numeric: tabular-nums; }
 .gt-tn-countdown small { color: var(--gt-faint); font-size: 12.5px; }
@@ -1218,3 +1221,59 @@ body.page-table [hidden] { display: none !important; }
 /* Плавный вход за стол и обратно: та же смена, что между разделами клуба */
 @view-transition { navigation: auto; }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+
+/* ───────────── Зрители ───────────── */
+.gt-viewers { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; color: var(--gt-text); }
+.gt-viewers .game-icon { width: 14px; height: 14px; color: var(--gt-green); }
+.gt-viewers b { font-size: 12px; font-weight: 700; }
+a.gt-bar-leave { text-decoration: none; }
+.gt-seat-fans { position: absolute; right: -8px; bottom: -6px; display: inline-flex; align-items: center; gap: 2px; height: 17px; padding: 0 5px; border-radius: 99px; background: #e5486b; box-shadow: 0 0 0 2px #0b1f18; color: #fff; font: 700 10.5px/1 var(--gt-font); font-variant-numeric: tabular-nums; }
+.gt-seat-fans::before { content: "♥"; font-size: 9px; }
+.gt-chat-fan { padding: 1px 6px; border-radius: 99px; background: rgba(52, 211, 153, .13); color: #8ff0c6; font-size: 10.5px; font-style: normal; font-weight: 600; }
+
+/* Панель болельщика вместо кнопок хода */
+.gt-fans { display: grid; gap: 10px; width: 100%; max-width: 620px; margin: 0 auto; }
+.gt-fans-sides { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.gt-fans-sides button {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 50px; padding: 0 14px;
+  border: 1px solid var(--gt-line-2); border-radius: 15px; background: rgba(0, 0, 0, .2);
+  color: var(--gt-text); font-size: 15px; font-weight: 650; cursor: pointer;
+  transition: border-color .35s ease, background .35s ease, box-shadow .35s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.gt-fans-sides span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt-fans-sides .game-icon { color: #ff7d98; transition: fill .35s ease; }
+.gt-fans-sides button.is-on { border-color: rgba(255, 110, 142, .7); background: rgba(229, 72, 107, .16); box-shadow: 0 0 24px rgba(229, 72, 107, .2); }
+.gt-fans-sides button.is-on .game-icon { fill: #ff5f82; }
+.gt-fans-cheers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.gt-fans-cheers button {
+  height: 48px; padding: 0; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .06);
+  font-size: 23px; line-height: 1; cursor: pointer; transition: background .25s ease;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.gt-fans button:focus-visible { outline: 2px solid var(--gt-gold); outline-offset: 2px; }
+@media (hover: hover) { .gt-fans-cheers button:hover { background: rgba(255, 255, 255, .13); } .gt-fans-sides button:hover { border-color: rgba(255, 110, 142, .5); } }
+
+/* Реакции зрителей: поверх стола, но ничего не перекрывают для нажатий */
+.gt-cheers { position: absolute; inset: 0; z-index: 22; overflow: hidden; pointer-events: none; }
+.gt-cheers > span { position: absolute; font-size: 27px; line-height: 1; opacity: 0; will-change: transform, opacity; transform: translate(-50%, 0); }
+
+.gt-result-cards:has(> .gt-result-foe:nth-child(2)) { display: grid; gap: 0; }
+@media (max-width: 640px) {
+  .gt-bar-round small { display: block; line-height: 1; }
+  .gt-bar-round #stageName { display: none; }
+  .gt-bar-title { overflow: hidden; }
+  #tnSeries i { display: none; }
+  .gt-viewers { margin-left: 0; }
+  .gt-fans { gap: 8px; }
+  .gt-fans-sides { gap: 8px; }
+  .gt-fans-sides button { height: 48px; padding: 0 10px; font-size: 14.5px; }
+  .gt-fans-cheers { gap: 6px; }
+  .gt-fans-cheers button { height: 46px; font-size: 22px; }
+  .gt-cheers > span { font-size: 24px; }
+}
+@media (max-width: 374px) { .gt-fans-sides button { gap: 5px; padding: 0 8px; } .gt-fans-sides .game-icon { width: 16px; height: 16px; } }
+@media (max-height: 520px) and (orientation: landscape) {
+  .gt-fans { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: none; }
+  .gt-fans-sides button, .gt-fans-cheers button { height: 42px; }
+}

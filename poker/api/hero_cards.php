@@ -26,4 +26,4 @@ json_response([
     'ok' => true,
     'combos' => array_map(static fn($k, $v) => ['key' => $k, 'name' => $v['name']], array_keys($catalog), $catalog),
     'luck_cap' => hero_luck_cap(),
-] + hero_deck_builder($pdo, $userId));
+] + hero_deck_builder($pdo, $userId, ($_GET['mode'] ?? '') === 'training'));

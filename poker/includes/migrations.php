@@ -940,6 +940,60 @@ function apply_stage1534_migration(PDO $pdo): void
     $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)')->execute(['schema_version', '1.5.34']);
 }
 
+/**
+ * 1.5.40: тренировка на картах против ИИ, зрители за чужими столами и «пригласи друга».
+ */
+function apply_stage1540_migration(PDO $pdo): void
+{
+    $has = $pdo->query("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='game_rooms' AND column_name='card_training'");
+    if ((int)$has->fetchColumn() === 0) $pdo->exec('ALTER TABLE game_rooms ADD COLUMN card_training TINYINT(1) NOT NULL DEFAULT 0 AFTER card_stakes');
+    // Кто сейчас смотрит стол и за кого болеет
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS room_spectators (
+            room_id BIGINT UNSIGNED NOT NULL,
+            user_id BIGINT UNSIGNED NOT NULL,
+            supports_user_id BIGINT UNSIGNED NULL,
+            joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_action_at DATETIME(3) NULL,
+            PRIMARY KEY (room_id,user_id),
+            KEY idx_room_spectators_seen (room_id,last_seen),
+            KEY idx_room_spectators_last (last_seen),
+            CONSTRAINT fk_room_spectators_room FOREIGN KEY (room_id) REFERENCES game_rooms(id) ON DELETE CASCADE,
+            CONSTRAINT fk_room_spectators_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    // Личная ссылка игрока и те, кто по ней пришёл. invited_id уникален: одного друга засчитываем один раз
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS referral_codes (
+            user_id BIGINT UNSIGNED NOT NULL,
+            code VARCHAR(16) NOT NULL,
+            clicks INT UNSIGNED NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id),
+            UNIQUE KEY uq_referral_code (code),
+            CONSTRAINT fk_referral_codes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS referrals (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            inviter_id BIGINT UNSIGNED NOT NULL,
+            invited_id BIGINT UNSIGNED NOT NULL,
+            status ENUM('waiting','paid','limit','same_device') NOT NULL DEFAULT 'waiting',
+            packs TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            paid_at DATETIME NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_referral_invited (invited_id),
+            KEY idx_referrals_inviter (inviter_id,status,paid_at),
+            CONSTRAINT fk_referrals_inviter FOREIGN KEY (inviter_id) REFERENCES users(id) ON DELETE CASCADE,
+            CONSTRAINT fk_referrals_invited FOREIGN KEY (invited_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)')->execute(['schema_version', '1.5.40']);
+}
+
 function apply_stage1533_migration(PDO $pdo): void
 {
     $pdo->exec(
@@ -1012,18 +1066,19 @@ function run_migrations(): void
         $stamps = $pdo->query("SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('schema_version','combo_gif_library_stamp')")
             ->fetchAll(PDO::FETCH_KEY_PAIR);
         $installedVersion = (string)(($stamps['schema_version'] ?? '') ?: '0.0.0');
-        if(version_compare($installedVersion,'1.5.34','>=')){combo_gif_refresh_if_changed($pdo, (string)($stamps['combo_gif_library_stamp'] ?? ''));return;}
-        if(version_compare($installedVersion,'1.5.33','>=')){apply_stage1534_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.32','>=')){apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.31','>=')){apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.30','>=')){apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.29','>=')){apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.28','>=')){apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.27','>=')){apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.26','>=')){apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.25','>=')){apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.21','>=')){apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);return;}
-        if(version_compare($installedVersion,'1.5.13','>=')){apply_stage1520_migration($pdo);apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.40','>=')){combo_gif_refresh_if_changed($pdo, (string)($stamps['combo_gif_library_stamp'] ?? ''));return;}
+        if(version_compare($installedVersion,'1.5.34','>=')){apply_stage1540_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.33','>=')){apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.32','>=')){apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.31','>=')){apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.30','>=')){apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.29','>=')){apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.28','>=')){apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.27','>=')){apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.26','>=')){apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.25','>=')){apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.21','>=')){apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}
+        if(version_compare($installedVersion,'1.5.13','>=')){apply_stage1520_migration($pdo);apply_stage1525_migration($pdo);apply_stage1526_migration($pdo);apply_stage1527_migration($pdo);apply_stage1528_migration($pdo);apply_stage1529_migration($pdo);apply_stage1530_migration($pdo);apply_stage1531_migration($pdo);apply_stage1532_migration($pdo);apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.7','>=')){apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.3','>=')){apply_stage157_migration($pdo);apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.0','>=')){apply_stage153_migration($pdo);apply_stage157_migration($pdo);apply_stage1513_migration($pdo);apply_stage1520_migration($pdo);return;}

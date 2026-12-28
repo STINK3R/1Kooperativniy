@@ -6,6 +6,8 @@
 
   const roomId = Number(root.dataset.roomId || 0);
   const userId = Number(root.dataset.userId || 0);
+  // Зритель: видит стол и чат, болеет, но ничего на столе не нажимает
+  const spectator = root.dataset.spectator === '1';
   const leavePenaltyPercent = Number(root.dataset.leavePenalty || 50);
   const turnDisplaySeconds = Math.max(10, Number(root.dataset.turnDisplaySeconds || 30));
   const tableMusicAvailable = root.dataset.tableMusicEnabled !== '0';
@@ -40,6 +42,8 @@
   const readStorage = (key) => { try { return localStorage.getItem(key); } catch (_) { return null; } };
   const writeStorage = (key, value) => { try { localStorage.setItem(key, value); } catch (_) {} };
   let soundEnabled = readStorage('pokerwars_room_chat_sound') !== 'off';
+  // Игрок может скрыть зрителей: счётчик, реакции и их сообщения
+  let fansHidden = !spectator && readStorage('pokerwars_hide_fans') === 'on';
   let musicEnabled = tableMusicAvailable && readStorage('pokerwars_table_music_v2') !== 'off';
   let audioContext = null;
   let musicGestureBound = false;
@@ -378,7 +382,7 @@
         signal: controller.signal
       });
       const data = await response.json();
-      if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось загрузить игровой стол.');
+      if (!response.ok || !data.ok) throw Object.assign(new Error(data.error || 'Не удалось загрузить игровой стол.'), {status: response.status});
       if (data.gif_catalog_sent) {
         gifCatalog = {combo_gif_items: data.combo_gif_items || [], gif_selections: data.gif_selections || []};
         preloadReactionArt(gifCatalog);
@@ -404,11 +408,15 @@
         document.body.classList.remove('is-offline');
         lastStateSignature = '';
       }
-      if (signature === lastStateSignature) return;
+      // Болельщики меняются часто: обновляем их отдельно, стол из-за них не перерисовываем
+      if (signature === lastStateSignature) { renderFans(data); return; }
       lastStateSignature = signature;
       render(data);
+      renderFans(data);
     } catch (error) {
       if (error.name === 'AbortError') return;
+      // Зрителю закрыли доступ (блокировка, выключили просмотр): возвращаем к списку партий
+      if (spectator && error.status === 403) { window.PokerUI?.flashNext?.(error.message, 'info'); location.href = root.dataset.back || base + '/lobby.php'; return; }
       connectionLost = true;
       document.body.classList.add('is-offline');
       const status = $('#turnStatus');
@@ -472,7 +480,29 @@
       otherCount: Number(other.count),
       otherLabel: rival?.username || 'Соперник',
       loss: Number(heroState.loss || 2),
+      training: Boolean(heroState.training),
     });
+  }
+
+  /**
+   * Тренировка с ИИ: он тоже тратит удачу, но кнопку не нажимает. По счётчикам
+   * видно, что удача сыграла; говорим об этом, когда его кости уже упали.
+   */
+  let rivalLuck = null, rivalLuckNote = '';
+  function noteRivalLuck(players) {
+    const other = heroState?.training ? (heroState.others || [])[0] : null;
+    if (!other || other.luck_used === undefined) return;
+    const now = {used: Number(other.luck_used), fired: Number(other.luck_fired)};
+    if (rivalLuck && now.used > rivalLuck.used) {
+      const name = players.find(player => Number(player.user_id) === Number(other.user_id))?.username || 'ИИ';
+      rivalLuckNote = now.fired > rivalLuck.fired ? `${name} применяет удачу: бросок сделан дважды, остался лучший.` : `${name} пробует удачу, но она не сработала.`;
+    }
+    rivalLuck = now;
+  }
+  function sayRivalLuck() {
+    if (!rivalLuckNote) return;
+    showToast(rivalLuckNote, 'info');
+    rivalLuckNote = '';
   }
 
   function render(data) {
@@ -515,7 +545,7 @@
       const series = $('#tnSeries');
       if (series) {
         series.hidden = Number(tournament.best_of) !== 3;
-        series.innerHTML = `Счёт <b>${Number(tournament.wins_me)}:${Number(tournament.wins_rival)}</b>`;
+        series.innerHTML = tournament.viewer ? `<i>Счёт </i><b>${Number(tournament.wins1)}:${Number(tournament.wins2)}</b>` : `<i>Счёт </i><b>${Number(tournament.wins_me)}:${Number(tournament.wins_rival)}</b>`;
       }
     }
     setText('#activePlayersCount', data.active_count);
@@ -525,6 +555,7 @@
     const meNow = players.find(player => Number(player.user_id) === userId);
     if (collectorAtStart === null && meNow) collectorAtStart = Boolean(meNow.collector);
     maybeShowDuel(room, players);
+    noteRivalLuck(players);
     renderSeats(players, room);
     renderBattle(players, room, myTurn);
     renderDiceSkin(players, room);
@@ -539,7 +570,8 @@
     renderTurnStatus(activePlayers, room, myTurn, turn);
     captureNewCelebrations(activePlayers, scores);
 
-    if (remoteRolled) showRemoteRoll(turn, remoteRolls, rules);
+    if (remoteRolled) showRemoteRoll(turn, remoteRolls, rules).then(sayRivalLuck);
+    else if (!remoteRoll) sayRivalLuck();
     tableFx?.paintSeats();
     if (room.status === 'playing') tableFx?.handover(Number(room.current_player_id || 0), myTurn);
     if (myTurn && !wasMyTurn && turnSeen) playTurnSound();
@@ -723,6 +755,7 @@
     const strip = $('#battleStrip'), mineBox = $('#battleMine'), foeBox = $('#battleFoe');
     const P = window.PokerCards;
     if (!strip || !mineBox || !foeBox) return;
+    if (spectator) { renderBattleForFans(players, room, strip, mineBox, foeBox); return; }
     const mine = heroState?.mine;
     const other = (heroState?.others || [])[0];
     const show = Boolean(P?.fan && mine?.cards?.length && room.status !== 'waiting');
@@ -746,11 +779,35 @@
     mineBox.classList.toggle('is-turn', room.status === 'playing' && myTurn);
     foeBox.classList.toggle('is-turn', room.status === 'playing' && !myTurn);
   }
-  $('#battleMine')?.addEventListener('click', () => window.PokerCards?.deckInfo?.(heroState));
-  $('#battleFoe')?.addEventListener('click', () => {
+  /** Зритель видит, что карты в бою есть и сколько их, но не какие: иначе можно подсказать игроку. */
+  function renderBattleForFans(players, room, strip, leftBox, rightBox) {
+    const P = window.PokerCards;
+    const seated = [...players].sort((a, b) => Number(a.seat_no) - Number(b.seat_no));
+    const decks = seated.map(player => (heroState?.others || []).find(entry => Number(entry.user_id) === Number(player.user_id))).filter(Boolean);
+    const show = Boolean(P?.fan && decks.length === 2 && room.status !== 'waiting');
+    strip.classList.toggle('has-cards', show);
+    leftBox.hidden = rightBox.hidden = $('#battleVs').hidden = !show;
+    if (!show) return;
+    [leftBox, rightBox].forEach((box, index) => {
+      const count = Number(decks[index].count);
+      if (box.dataset.count !== String(count)) {
+        box.dataset.count = String(count);
+        box.dataset.owner = String(decks[index].user_id);
+        box.innerHTML = `${P.fan([], {back: true, count})}<small>${count} ${P.cardsWord(count)}</small>`;
+      }
+      box.classList.toggle('is-turn', room.status === 'playing' && Number(room.current_player_id) === Number(decks[index].user_id));
+    });
+  }
+  const deckOwner = id => lastState?.players?.find(player => Number(player.user_id) === Number(id))?.username || 'Игрок';
+  $('#battleMine')?.addEventListener('click', event => {
+    if (spectator) window.PokerCards?.foeInfo?.(Number(event.currentTarget.dataset.count), deckOwner(event.currentTarget.dataset.owner), 0, false, true);
+    else window.PokerCards?.deckInfo?.(heroState);
+  });
+  $('#battleFoe')?.addEventListener('click', event => {
+    if (spectator) { window.PokerCards?.foeInfo?.(Number(event.currentTarget.dataset.count), deckOwner(event.currentTarget.dataset.owner), 0, false, true); return; }
     const other = (heroState?.others || [])[0];
     const rival = lastState?.players?.find(player => Number(player.user_id) === Number(other?.user_id));
-    if (other) window.PokerCards?.foeInfo?.(Number(other.count), rival?.username || 'Соперник', Number(heroState.loss || 2));
+    if (other) window.PokerCards?.foeInfo?.(Number(other.count), rival?.username || 'Соперник', Number(heroState.loss || 2), Boolean(heroState.training));
   });
 
   function renderLuckButton(turn, myTurn, roomStatus) {
@@ -836,7 +893,7 @@
       }
       if (!timeoutRefreshPending) {
         timeoutRefreshPending = true;
-        window.setTimeout(() => loadState(), 350);
+        window.setTimeout(() => loadState(), spectator ? 1200 + Math.random() * 2500 : 350);
       }
     }
   }
@@ -965,7 +1022,9 @@
   function renderTournamentWaiting(t) {
     const both = t.present_me && t.present_rival;
     setText('#waitingTitle', both ? 'Оба на месте' : 'Сбор на матч');
-    setText('#waitingText', both
+    setText('#waitingText', spectator
+      ? `${t.stage} · ${t.title}. ${both ? 'Сейчас начнётся.' : 'Ждём, когда игроки сядут за стол.'}`
+      : both
       ? `${t.stage} · ${t.title}. Первым ходит тот, кому выпал жребий.`
       : `${t.stage} · ${t.title}. Ждём соперника. Не придёт до конца отсчёта — победа ваша.`);
     const box = $('#tnCountdown');
@@ -980,7 +1039,7 @@
       box.classList.toggle('is-start', both);
       box.innerHTML = both
         ? `<b>${left}</b><small>до начала матча</small>`
-        : `<b>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b><small>до неявки соперника</small>`;
+        : `<b>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b><small>${spectator ? 'на сбор игроков' : 'до неявки соперника'}</small>`;
       if (left === 0 && !asked) { asked = true; loadState(); }
     };
     tick();
@@ -1261,7 +1320,9 @@
     const standings = $('#resultStandings');
     if (!overlay || !title || !text || !standings) return;
 
-    if (data.tournament) {
+    if (spectator) {
+      showFanResult(data, title, text);
+    } else if (data.tournament) {
       showTournamentResult(data, title, text);
     } else if (data.room.status === 'cancelled') {
       title.textContent = 'Партия отменена';
@@ -1281,8 +1342,10 @@
       text.textContent=(won?'Лучший результат за столом — ваша доля банка начислена.':'Победитель: '+names+'.')+` Ваш итог от среднего: ${delta>=0?'+':''}${formatNumber(delta)}.`;
     }
 
+    // Соперник вышел раньше времени — победитель всё равно первый, даже с меньшим счётом
+    const isWinner = player => (data.winner_ids || []).includes(Number(player.user_id)) ? 1 : 0;
     standings.innerHTML = '';
-    [...data.players].sort((a, b) => Number(b.total_score) - Number(a.total_score)).forEach((player, index) => {
+    [...data.players].sort((a, b) => isWinner(b) - isWinner(a) || Number(b.total_score) - Number(a.total_score)).forEach((player, index) => {
       const item = document.createElement('div');
       item.innerHTML = `<span>${index + 1}</span><b></b><strong data-value="${Number(player.total_score || 0)}">${num(player.total_score)}</strong>`;
       const name = item.querySelector('b');
@@ -1293,6 +1356,7 @@
     celebrationQueue = [];
     if (celebrationVisible) hideCelebration();
     renderHeroResult(data);
+    offerRematch(data);
     overlay.hidden = false;
     const wonMatch = data.room.status !== 'cancelled' && data.winner_ids.includes(userId);
     tableFx?.result(overlay, {won: wonMatch});
@@ -1302,6 +1366,55 @@
     if (typeof stopStatePolling === 'function') { stopStatePolling(); stopStatePolling = null; }
     if (typeof stopLive === 'function') stopLive();
     if (turnRingTimer) { window.clearInterval(turnRingTimer); turnRingTimer = 0; }
+  }
+
+  /** После партии с ИИ главная кнопка — «Сыграть ещё»: та же длина и ставка, та же колода. */
+  function offerRematch(data) {
+    const primary = $('#resultPrimary');
+    if (!primary || spectator || data.tournament || !data.players.some(player => player.is_bot) || primary.dataset.again) return;
+    const cards = Boolean(data.room.card_training);
+    const lobby = document.createElement('a');
+    lobby.className = 'gt-btn gt-btn-ghost gt-btn-wide gt-result-lobby';
+    lobby.href = primary.href;
+    lobby.textContent = 'В лобби';
+    primary.before(lobby);
+    primary.dataset.again = '1';
+    primary.textContent = cards ? 'Ещё бой этой колодой' : 'Сыграть ещё';
+    primary.addEventListener('click', async event => {
+      event.preventDefault();
+      if (primary.classList.contains('is-busy')) return;
+      primary.classList.add('is-busy');
+      const deck = (data.hero_cards?.mine?.cards || []).map(card => ({id: card.id, combo: card.combo}));
+      try {
+        const next = await api('/api/ai_table.php', {method: 'POST', body: JSON.stringify({kind: cards ? 'cards' : 'coins', deck, total_rounds: Number(data.room.total_rounds) <= 6 ? 6 : 12, entry_fee: Number(data.room.entry_fee)})});
+        location.href = `${base}/game.php?room=${next.room_id}`;
+      } catch (error) { showToast(error.message, 'error'); primary.classList.remove('is-busy'); }
+    });
+  }
+
+  /** Итог для зрителя: кто победил и что смотреть дальше. */
+  function showFanResult(data, title, text) {
+    const primary = $('#resultPrimary');
+    const t = data.tournament;
+    const winners = data.players.filter(player => data.winner_ids.includes(Number(player.user_id)));
+    const names = winners.map(player => player.username).join(', ');
+    if (data.room.status === 'cancelled') {
+      title.textContent = 'Партия отменена';
+      text.textContent = 'Стол закрыли без результата.';
+    } else if (winners.length > 1) {
+      title.textContent = 'Ничья';
+      text.textContent = `Поровну очков: ${names}.`;
+    } else {
+      title.textContent = `Победа: ${names || '—'}`;
+      const support = Number(data.spectators?.mine || 0);
+      const mood = !support ? '' : winners.some(player => Number(player.user_id) === support) ? ' Вы болели не зря!' : ' В следующий раз повезёт и вашему игроку.';
+      text.textContent = (data.room.finish_reason === 'abandonment' ? 'Соперник вышел из партии.' : t ? `${t.stage} · ${t.title}.` : 'Партия сыграна до конца.') + mood;
+    }
+    if (t?.next_room_id && primary) {
+      if (data.room.status !== 'cancelled') text.textContent = `Счёт серии ${Number(t.wins1)}:${Number(t.wins2)}. Следующая игра начнётся за новым столом.`;
+      primary.href = `${base}/game.php?room=${Number(t.next_room_id)}`;
+      primary.textContent = 'Смотреть дальше';
+    }
   }
 
   /* Итог турнирного стола: дальше / выбыл / чемпион / следующая игра серии */
@@ -1348,6 +1461,12 @@
     const box = $('#resultCards');
     const hero = data.hero_cards;
     if (!box) return;
+    if (spectator && window.PokerCards && hero?.others?.some(entry => entry.cards?.length)) {
+      // Партия кончилась — колоды открываются и для зрителей
+      box.innerHTML = hero.others.map(entry => `<div class="gt-result-foe"><span>Колода: ${escapeHtml(deckOwner(entry.user_id))}</span><div>${(entry.cards || []).map(card => `<span title="${escapeHtml(card.name)}">${window.PokerCards.mini(card)}<small>${escapeHtml(card.combo_name)}</small></span>`).join('')}</div></div>`).join('');
+      box.hidden = false;
+      return;
+    }
     if (!hero || !hero.mine || !window.PokerCards) { box.hidden = true; return; }
     const P = window.PokerCards;
     const mine = hero.mine;
@@ -1361,7 +1480,8 @@
     const gone = (mine.cards || []).filter(card => card.status === 'lost');
     const gained = (other?.cards || []).filter(card => card.status === 'lost');
     const stay = (mine.cards || []).length - gone.length;
-    const shown = mine.status === 'won' ? gained : mine.status === 'lost' ? gone : (mine.cards || []);
+    // Тренировка: карты не переходили, крупно их показывать незачем
+    const shown = hero.training ? [] : mine.status === 'won' ? gained : mine.status === 'lost' ? gone : (mine.cards || []);
     const doubles = gained.filter(card => card.burned).length;
     let line = 'Подсчитываем итог по картам…';
     if (mine.status === 'won') {
@@ -1370,6 +1490,9 @@
       if (doubles) line += ` ${doubles === 1 ? 'Одна карта' : count(doubles)} у вас уже ${doubles === 1 ? 'была' : 'были'}, повтор не добавляется.`;
     } else if (mine.status === 'lost') {
       line = `Сопернику: ${count(gone.length)}.${stay > 0 ? ` Остальные (${stay}) вернулись в коллекцию.` : ''}`;
+    } else if (hero.training && settled) {
+      const used = Number(mine.luck_used || 0), fired = Number(mine.luck_fired || 0);
+      line = `Тренировка: все карты остались у вас. ${used ? `Удача сработала ${fired} из ${used}.` : 'Удачу вы не применяли, попробуйте кнопку «Удача» в следующей партии.'}`;
     } else if (mine.status === 'returned') {
       line = 'Ничья или отмена — все карты вернулись владельцам.';
     }
@@ -1380,7 +1503,7 @@
     heroResultKey = key;
     // Карты соперника после боя открыты: видно, чем он играл
     const reveal = settled && other?.cards?.length ? `<div class="gt-result-foe"><span>В колоде соперника ${other.cards.length === 1 ? 'была' : 'были'}</span><div>${other.cards.map(card => `<span title="${safe(card.name)}: ${safe(card.combo_name)}">${P.mini(card)}<small>${safe(card.combo_name)}</small></span>`).join('')}</div></div>` : '';
-    box.innerHTML = `<div class="gt-result-cards-row" data-count="${shown.length}">${shown.map(card => P.flipCard(card, {flipped: !(animate && mine.status === 'won'), comboName: card.combo_name})).join('')}</div><p>${safe(line)}</p>${perkLine}${reveal}<a class="gt-btn gt-btn-ghost gt-btn-wide" href="${base}/collection.php">Коллекция</a>`;
+    box.innerHTML = `<div class="gt-result-cards-row" data-count="${shown.length}">${shown.map(card => P.flipCard(card, {flipped: !(animate && mine.status === 'won'), comboName: card.combo_name})).join('')}</div><p>${safe(line)}</p>${perkLine}${reveal}${hero.training ? '' : `<a class="gt-btn gt-btn-ghost gt-btn-wide" href="${base}/collection.php">Коллекция</a>`}`;
     box.hidden = false;
     const els = [...box.querySelectorAll('.gt-result-cards-row .pk-card')];
     if (!animate) {
@@ -1407,23 +1530,24 @@
       const data = await response.json();
       if (!response.ok || !data.ok) return;
       showChatModeration(data.warning, data.mute);
-      const signature = JSON.stringify(data.messages || []);
+      const signature = JSON.stringify([data.messages || [], fansHidden]);
       if (signature === lastChatSignature) return;
       lastChatSignature = signature;
       const box = $('#roomChatMessages');
       const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 70;
       box.innerHTML = '';
       let newestId = lastChatId;
-      let shouldNotify = false;
+      let shouldNotify = false, shouldSound = false;
+      const messages = (data.messages || []).filter(message => !(message.spectator && fansHidden));
 
-      if (!data.messages.length) box.innerHTML = '<p class="gt-empty">Сообщений пока нет. Поздоровайтесь!</p>';
-      data.messages.forEach(message => {
+      if (!messages.length) box.innerHTML = '<p class="gt-empty">Сообщений пока нет. Поздоровайтесь!</p>';
+      messages.forEach(message => {
         const messageId = Number(message.id || 0);
         newestId = Math.max(newestId, messageId);
-        if (chatInitialized && messageId > lastChatId && Number(message.user_id) !== userId) shouldNotify = true;
+        if (chatInitialized && messageId > lastChatId && Number(message.user_id) !== userId) { shouldNotify = true; if (!message.spectator || spectator) shouldSound = true; }
         const item = document.createElement('article');
         item.className = 'chat-message gt-chat-msg';
-        item.innerHTML = `<header><button class="chat-profile-link player-action-trigger" type="button" aria-haspopup="menu" aria-expanded="false"></button><time></time></header><p></p>`;
+        item.innerHTML = `<header><button class="chat-profile-link player-action-trigger" type="button" aria-haspopup="menu" aria-expanded="false"></button>${message.spectator ? '<em class="gt-chat-fan">зритель</em>' : ''}<time></time></header><p></p>`;
         const name = item.querySelector('button');
         name.textContent = message.username;
         name.dataset.playerId = String(message.user_id);
@@ -1436,7 +1560,8 @@
       });
 
       if (shouldNotify) {
-        playChatSound();
+        // Болельщики пишут часто: игрока за столом звуком не отвлекаем, хватит точки на кнопке чата
+        if (shouldSound) playChatSound();
         if (!chatIsVisible()) setChatUnread(true);
       }
       lastChatId = newestId;
@@ -1716,6 +1841,142 @@
     };
   }
 
+  /* ───── Зрители: счётчик, «болею за», реакции ───── */
+  const CHEERS = {clap: '👏', fire: '🔥', love: '❤️', wow: '😱', laugh: '😂', luck: '🍀'};
+  const CHEERS_ON_TABLE = 7;
+  const ownCheers = [];
+
+  function renderFans(data) {
+    const info = data?.spectators;
+    const count = Number(info?.count || 0);
+    const chip = $('#viewers');
+    if (chip) { chip.hidden = !count || fansHidden; chip.querySelector('b').textContent = String(count); }
+    $$('.gt-seat[data-user-id]').forEach(seat => {
+      const fans = fansHidden ? 0 : Number(info?.fans?.[seat.dataset.userId] || 0);
+      let badge = seat.querySelector('.gt-seat-fans');
+      if (!fans) { badge?.remove(); return; }
+      if (!badge) {
+        badge = document.createElement('i');
+        badge.className = 'gt-seat-fans';
+        seat.querySelector('.gt-avatar')?.append(badge);
+      }
+      badge.textContent = String(fans);
+      badge.title = `Болеют: ${fans}`;
+    });
+    if (spectator) renderFanSides(data);
+  }
+
+  function renderFanSides(data) {
+    const box = $('#fanSides');
+    if (!box) return;
+    const seated = data.players.filter(player => !player.left).sort((a, b) => Number(a.seat_no) - Number(b.seat_no));
+    const mine = Number(data.spectators?.mine || 0);
+    const key = JSON.stringify([seated.map(player => player.user_id), mine]);
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.replaceChildren(...seated.map(player => {
+      const button = document.createElement('button');
+      const on = Number(player.user_id) === mine;
+      button.type = 'button';
+      button.className = on ? 'is-on' : '';
+      button.setAttribute('aria-pressed', String(on));
+      button.innerHTML = `${iconSvg('heart')}<span></span>`;
+      button.querySelector('span').textContent = player.username;
+      button.addEventListener('click', () => chooseSide(on ? 0 : Number(player.user_id)));
+      return button;
+    }));
+  }
+
+  async function chooseSide(playerId) {
+    try {
+      const result = await api('/api/spectate.php', {method: 'POST', body: JSON.stringify({room_id: roomId, action: 'support', user_id: playerId})});
+      if (!lastState) return;
+      lastState.spectators = result.spectators;
+      renderFans(lastState);
+      const seat = seatOf(playerId);
+      if (seat) { ownCheers.push({key: `love-${seat}`, at: Date.now()}); floatCheer('love', seat); }
+    } catch (error) { showToast(error.message, 'info'); }
+  }
+
+  const seatOf = playerId => Number(lastState?.players?.find(player => Number(player.user_id) === Number(playerId))?.seat_no || 0);
+
+  /** Своя реакция видна сразу; когда она вернётся по общему каналу — второй раз не показываем. */
+  function receiveCheer(code, seat) {
+    const now = Date.now();
+    while (ownCheers.length && now - ownCheers[0].at > 5000) ownCheers.shift();
+    const own = ownCheers.findIndex(item => item.key === `${code}-${seat}`);
+    if (own >= 0) { ownCheers.splice(own, 1); return; }
+    floatCheer(code, seat);
+  }
+
+  /** Реакция всплывает к месту игрока (или у края стола, если болеют за всех) и мягко тает. */
+  function floatCheer(code, seat) {
+    const layer = $('#cheers');
+    if (!layer || !CHEERS[code] || fansHidden || document.hidden || layer.childElementCount >= CHEERS_ON_TABLE) return;
+    const player = lastState?.players?.find(item => Number(item.seat_no) === seat);
+    const target = player && document.querySelector(`.gt-seat[data-user-id="${Number(player.user_id)}"]`);
+    const area = layer.getBoundingClientRect();
+    if (!area.width) return;
+    const calm = document.documentElement.classList.contains('motion-calm');
+    const item = document.createElement('span');
+    item.textContent = CHEERS[code];
+    let x, y, rise;
+    if (target) {
+      const rect = target.getBoundingClientRect();
+      x = rect.left - area.left + rect.width * (.2 + Math.random() * .6);
+      y = rect.bottom - area.top + 74;
+      rise = 66;
+    } else {
+      x = Math.random() < .5 ? 22 + Math.random() * 26 : area.width - 22 - Math.random() * 26;
+      y = area.height - 40;
+      rise = Math.min(190, area.height * .34);
+    }
+    item.style.left = `${Math.max(16, Math.min(area.width - 16, x))}px`;
+    item.style.top = `${y}px`;
+    layer.append(item);
+    const sway = (Math.random() < .5 ? -1 : 1) * (7 + Math.random() * 9);
+    const frames = calm
+      ? [{opacity: 0}, {opacity: 1, offset: .25}, {opacity: 1, offset: .7}, {opacity: 0}]
+      : [
+        {opacity: 0, transform: 'translate(-50%, 0) scale(.6)'},
+        {opacity: 1, transform: `translate(calc(-50% + ${sway * .5}px), ${-rise * .28}px) scale(1.06)`, offset: .2},
+        {opacity: 1, transform: `translate(calc(-50% + ${sway}px), ${-rise * .68}px) scale(1)`, offset: .62},
+        {opacity: 0, transform: `translate(calc(-50% + ${sway * .4}px), ${-rise}px) scale(.92)`},
+      ];
+    const move = item.animate(frames, {duration: 3400 + Math.random() * 500, easing: 'cubic-bezier(.33, .1, .35, 1)', fill: 'both'});
+    move.onfinish = move.oncancel = () => item.remove();
+  }
+
+  let cheerReadyAt = 0;
+  $$('[data-cheer]').forEach(button => button.addEventListener('click', async () => {
+    const now = Date.now();
+    if (now < cheerReadyAt || !lastState) return;
+    cheerReadyAt = now + 1000;
+    const code = button.dataset.cheer, seat = seatOf(lastState.spectators?.mine);
+    button.animate?.([{transform: 'scale(1)'}, {transform: 'scale(1.18)', offset: .35}, {transform: 'scale(1)'}], {duration: 420, easing: 'cubic-bezier(.3, .7, .3, 1)'});
+    ownCheers.push({key: `${code}-${seat}`, at: now});
+    floatCheer(code, seat);
+    try { await api('/api/spectate.php', {method: 'POST', body: JSON.stringify({room_id: roomId, action: 'cheer', code})}); }
+    catch (_) { ownCheers.pop(); }
+  }));
+
+  const fansToggle = $('#fansToggle');
+  function updateFansToggle() {
+    if (!fansToggle) return;
+    fansToggle.setAttribute('aria-pressed', String(!fansHidden));
+    fansToggle.classList.toggle('is-muted', fansHidden);
+    fansToggle.querySelector('span').textContent = fansHidden ? 'Зрители: скрыты' : 'Зрители: показаны';
+  }
+  fansToggle?.addEventListener('click', () => {
+    fansHidden = !fansHidden;
+    writeStorage('pokerwars_hide_fans', fansHidden ? 'on' : 'off');
+    updateFansToggle();
+    if (fansHidden) $('#cheers')?.replaceChildren();
+    if (lastState) renderFans(lastState);
+    loadChat();
+  });
+  updateFansToggle();
+
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>'"]/g, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;'}[character]));
   }
@@ -1835,9 +2096,12 @@
       if (wasOff) { pokeState(); pokeChat(); }
     });
     source.addEventListener('room', event => {
-      let kind = 'state';
-      try { kind = JSON.parse(event.data).kind || 'state'; } catch (_) {}
-      if (kind === 'chat') pokeChat(); else pokeState();
+      let news = {kind: 'state'};
+      try { news = JSON.parse(event.data); } catch (_) {}
+      if (news.kind === 'cheer') { receiveCheer(String(news.code || ''), Number(news.seat || 0)); return; }
+      // Зрителей может быть много: их запросы разносим по времени, игроки спрашивают сразу
+      const poke = news.kind === 'chat' ? pokeChat : pokeState;
+      if (spectator) window.setTimeout(poke, Math.random() * 700); else poke();
     });
     source.onerror = () => {
       // Поток оборвался: сразу спросить стол и до возвращения потока опрашивать часто
@@ -1865,7 +2129,14 @@
     if (document.hidden) liveHideTimer = window.setTimeout(stopLive, 60000);
     else liveConnect();
   });
+  /** Ход бота и конец таймера вызывают опросы игроков; зрители лишь подстраховывают — реже и вразнобой. */
+  function fanPollDelay() {
+    if (!liveOk) return 3000 + Math.random() * 800;
+    const left = turnDeadlineMs ? turnDeadlineMs - (Date.now() + serverClockOffsetMs) : LIVE_POLL_MS;
+    return Math.max(2500, Math.min(LIVE_POLL_MS, left + 1500)) + Math.random() * 2500;
+  }
   function statePollDelay() {
+    if (spectator) return fanPollDelay();
     if (!liveOk || !lastState) return FAST_POLL_MS;
     const room = lastState.room || {};
     const t = lastState.tournament;

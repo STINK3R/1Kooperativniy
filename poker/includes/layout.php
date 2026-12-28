@@ -22,6 +22,7 @@ function club_nav_items(): array
     return [
         'lobby' => ['/lobby.php', 'dice', 'Играть'],
         'tournaments' => ['/tournaments.php', 'trophy', 'Турниры'],
+        'watch' => ['/watch.php', 'eye', 'Смотреть'],
         'missions' => ['/missions.php', 'missions', 'Задания'],
         'collection' => ['/collection.php', 'cards', 'Коллекция'],
         'rating' => ['/rating.php', 'rating', 'Рейтинг'],
@@ -38,7 +39,7 @@ function club_nav_items(): array
 function club_nav_groups(): array
 {
     return [
-        'Игра' => ['lobby', 'tournaments', 'missions'],
+        'Игра' => spectators_enabled() ? ['lobby', 'watch', 'tournaments', 'missions'] : ['lobby', 'tournaments', 'missions'],
         'Карты и вещи' => ['collection', 'shop', 'inventory'],
         'Клуб' => ['friends', 'rating', 'leagues', 'seasons'],
     ];
@@ -105,6 +106,7 @@ function render_header(string $title, string $active = ''): void
     <link rel="stylesheet" href="<?= e(asset_url('/assets/css/club.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset_url('/assets/css/cards.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset_url('/assets/css/deck.css')) ?>">
+    <?php if (in_array($active, ['lobby', 'watch'], true)): ?><link rel="stylesheet" href="<?= e(asset_url('/assets/css/watch.css')) ?>"><?php endif; ?>
     <?php if ($active === 'lobby'): ?><link rel="stylesheet" href="<?= e(asset_url('/assets/css/lobby.css')) ?>"><link rel="stylesheet" href="<?= e(asset_url('/assets/css/tutorial.css')) ?>"><?php endif; ?>
     <?php /* Must precede every script: app.js and the per-page bundles read
        window.APP_BASE at load time to prefix their API calls. */ ?>
@@ -258,7 +260,7 @@ function render_footer(): void
     $nav = club_nav_items();
     // «Играть» — в середине и крупнее: главное действие под большим пальцем
     $tabs = ['collection', 'missions', 'lobby', 'shop'];
-    $more = ['tournaments', 'friends', 'inventory', 'profile', 'rating', 'leagues', 'seasons'];
+    $more = spectators_enabled() ? ['tournaments', 'watch', 'friends', 'inventory', 'profile', 'rating', 'leagues', 'seasons'] : ['tournaments', 'friends', 'inventory', 'profile', 'rating', 'leagues', 'seasons'];
     $badgeHosts = ['friends' => 'friends', 'missions' => 'missions', 'tournaments' => 'tournament', 'leagues' => 'leagues', 'collection' => 'collection'];
     ?>
 <?php pokerwars_run_hook('before_main_end', $user); ?>

@@ -259,6 +259,7 @@
 .dkb-item.is-in .hc { outline: 2px solid #ffe08a; outline-offset: 2px; }
 .dkb-item.is-in .dkb-gain { color: #ffe08a; }
 .dkb-item.is-off { opacity: .42; }
+.dkb-item.is-trial .hc-rarity { background: rgba(143, 240, 198, .16); color: #8ff0c6; }
 
 .dkb-foot { display: grid; gap: 10px; padding: 12px 22px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(255, 255, 255, .08); background: #0f1816; }
 .dkb-foot > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }

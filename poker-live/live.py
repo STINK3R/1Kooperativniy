@@ -8,7 +8,7 @@ A browser at a table keeps one connection here:
 When something changes at a table (a roll, a score, a bot move, a player
 joining, a chat message), the PHP game sends one small UDP datagram
 
-    "<room>:<kind>:<unix time>:<signature>"   kind = state | chat
+    "<room>:<kind>:<unix time>:<signature>"   kind = state | chat | cheer-<code>-<seat>
 
 and every browser watching that table gets
 
@@ -17,7 +17,8 @@ and every browser watching that table gets
 
 and then fetches the new state through the game's usual API. No game data
 passes through here, only "table N changed", so a lost datagram costs at most
-one slow poll on the client.
+one slow poll on the client. A spectator's reaction is the one message that is
+complete in itself: {"kind": "cheer", "code": "fire", "seat": 2}.
 
 Passes and datagrams are signed with a key derived from SERVER_SECRET (the
 same derivation as poker/includes/live.php). A pass names one table and one
@@ -25,10 +26,12 @@ player and expires after a few hours. Only the standard library is used.
 """
 import asyncio
 import base64
+import collections
 import hashlib
 import hmac
 import json
 import os
+import re
 import signal
 import time
 import urllib.parse
@@ -40,9 +43,43 @@ UDP_PORT = int(os.environ.get("LIVE_UDP_PORT", "8091"))
 MAX_CLIENTS = int(os.environ.get("LIVE_MAX_CLIENTS", "5000"))
 PER_USER = 3          # tabs of one player at once (the game closes hidden ones)
 PING_SECONDS = 20     # keeps proxies and mobile networks from closing an idle stream
-QUEUE_SIZE = 8        # a client this far behind just refetches once
+CHEERS_KEPT = 6       # a slow client only gets the latest reactions of a burst
+KIND = re.compile(r"state|chat|cheer-[a-z]{2,10}-[0-4]")
 
-rooms: dict[int, set[asyncio.Queue]] = {}
+
+class Inbox:
+    """What one browser still has to be told.
+
+    state and chat are flags (ten changes in a row are still one refetch), so
+    any number of reactions can never push a table update out of the queue.
+    """
+
+    __slots__ = ("flags", "cheers", "ready")
+
+    def __init__(self) -> None:
+        self.flags: set[str] = set()
+        self.cheers: collections.deque[str] = collections.deque(maxlen=CHEERS_KEPT)
+        self.ready = asyncio.Event()
+
+    def put(self, kind: str) -> None:
+        if kind.startswith("cheer-"):
+            self.cheers.append(kind)
+        else:
+            self.flags.add(kind)
+        self.ready.set()
+
+    def take(self) -> list[dict]:
+        events = [{"kind": kind} for kind in sorted(self.flags)]
+        for cheer in self.cheers:
+            _, code, seat = cheer.split("-")
+            events.append({"kind": "cheer", "code": code, "seat": int(seat)})
+        self.flags.clear()
+        self.cheers.clear()
+        self.ready.clear()
+        return events
+
+
+rooms: dict[int, set[Inbox]] = {}
 per_user: dict[int, int] = {}
 stats = {"clients": 0, "published": 0, "bad_packets": 0}
 streams: set[asyncio.StreamWriter] = set()
@@ -69,11 +106,8 @@ def check_pass(token: str) -> tuple[int, int] | None:
 
 
 def broadcast(room: int, kind: str) -> None:
-    for q in list(rooms.get(room, ())):
-        try:
-            q.put_nowait(kind)
-        except asyncio.QueueFull:
-            pass  # far behind: it will fetch the state anyway
+    for inbox in rooms.get(room, ()):
+        inbox.put(kind)
 
 
 class Publisher(asyncio.DatagramProtocol):
@@ -82,7 +116,7 @@ class Publisher(asyncio.DatagramProtocol):
             room, kind, ts, sig = data.decode("ascii").split(":")
             msg = f"{room}:{kind}:{ts}"
             good = hmac.new(KEY, b"pub:" + msg.encode(), hashlib.sha256).hexdigest()[:32]
-            if (not hmac.compare_digest(good, sig) or kind not in ("state", "chat")
+            if (not hmac.compare_digest(good, sig) or not KIND.fullmatch(kind)
                     or abs(time.time() - int(ts)) > 30):
                 raise ValueError
         except Exception:
@@ -126,8 +160,8 @@ async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> 
     if stats["clients"] >= MAX_CLIENTS or per_user.get(user, 0) >= PER_USER:
         return await reply(writer, 503)
 
-    q: asyncio.Queue = asyncio.Queue(maxsize=QUEUE_SIZE)
-    rooms.setdefault(room, set()).add(q)
+    inbox = Inbox()
+    rooms.setdefault(room, set()).add(inbox)
     per_user[user] = per_user.get(user, 0) + 1
     stats["clients"] += 1
     streams.add(writer)
@@ -138,16 +172,13 @@ async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> 
                      b"retry: 3000\nevent: hello\ndata: {}\n\n")
         await writer.drain()
         while True:
-            get = asyncio.ensure_future(q.get())
-            done, _ = await asyncio.wait({get, gone}, timeout=PING_SECONDS, return_when=asyncio.FIRST_COMPLETED)
-            if get in done:
-                kinds = {get.result()}
-                while not q.empty():
-                    kinds.add(q.get_nowait())  # a burst of changes — one event per kind
-                for kind in sorted(kinds):
-                    writer.write(f'event: room\ndata: {{"kind":"{kind}"}}\n\n'.encode())
+            news = asyncio.ensure_future(inbox.ready.wait())
+            done, _ = await asyncio.wait({news, gone}, timeout=PING_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+            if news in done:
+                for event in inbox.take():
+                    writer.write(f"event: room\ndata: {json.dumps(event, separators=(',', ':'))}\n\n".encode())
             else:
-                get.cancel()
+                news.cancel()
                 if gone in done:
                     break
                 writer.write(b": ping\n\n")
@@ -159,7 +190,7 @@ async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> 
         streams.discard(writer)
         watchers = rooms.get(room)
         if watchers is not None:
-            watchers.discard(q)
+            watchers.discard(inbox)
             if not watchers:
                 rooms.pop(room, None)
         per_user[user] -= 1

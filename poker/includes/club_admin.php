@@ -433,6 +433,11 @@ function cadmin_setting_groups(): array
             $num('bot_think_seconds', 'Думает над ходом, сек', 1, 12, 3),
             $num('bot_tables_target', 'Столов наготове', 1, 20, 5, 'Чем больше, тем быстрее старт, когда играют сразу многие'),
         ]],
+        ['key' => 'spectators', 'title' => 'Зрители', 'hint' => 'Любую идущую партию можно смотреть вживую', 'fields' => [
+            $bool('spectators_enabled', 'Смотреть чужие партии можно', 1),
+            $bool('spectators_chat_enabled', 'Зрители пишут в чат стола', 1, 'Игрок может скрыть зрителей у себя в меню стола'),
+            $num('spectators_limit', 'Зрителей у одного стола', 5, 1000, 100),
+        ]],
         ['key' => 'social', 'title' => 'Чат и друзья', 'hint' => '', 'fields' => [
             $bool('lobby_chat_enabled', 'Общий чат в лобби', 1),
             $bool('notification_center_enabled', 'Колокольчик с уведомлениями', 1),

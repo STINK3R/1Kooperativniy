@@ -143,6 +143,7 @@
 .lb-choice.is-chips label { flex: 1 0 auto; }
 
 .lb-ai { display: grid; gap: 20px; padding: 20px; border: 1px solid rgba(79, 216, 196, .18); border-radius: 22px; background: linear-gradient(180deg, rgba(79, 216, 196, .06), transparent 60%), var(--cl-s1); }
+.lb-choice.is-tiles.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .lb-ai-note { font-size: 13.5px; color: var(--cl-muted); text-align: center; }
 
 .lb-create { width: min(520px, 100%); }
@@ -224,6 +225,9 @@
   .lb-ai { gap: 15px; padding: 14px; border-radius: 20px; }
   .lb-ai .is-tiles label > span { min-height: 56px; padding: 8px 13px; }
   .lb-choice.is-tiles label > span { padding: 11px 13px; }
+  .lb-choice.is-three { gap: 8px; }
+  .lb-choice.is-three label > span { padding: 8px 10px !important; }
+  .lb-choice.is-three b { font-size: 15px; }
   .lb-choice.is-tiles small { font-size: 12.5px; }
   .lb-create .cl-form-row { grid-template-columns: 3fr 2fr; }
   .lb-custom { flex: 1 1 84px !important; }

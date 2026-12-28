@@ -1569,6 +1569,7 @@ function tournament_public_state(PDO $pdo, array $t, int $userId): array
                 'best_of' => (int)$m['best_of'], 'wins1' => (int)$m['wins1'], 'wins2' => (int)$m['wins2'], 'game_no' => (int)$m['game_no'],
                 'room_round' => $m['status'] === 'playing' ? (int)$m['room_round'] : null,
                 'mine' => $userId > 0 && ($p1 === $userId || $p2 === $userId),
+                'watch' => $m['status'] === 'playing' && $m['room_status'] === 'playing' && $userId > 0 && $p1 !== $userId && $p2 !== $userId && spectators_enabled() ? (int)$m['room_id'] : null,
             ];
             if ($item['mine'] && in_array($m['status'], ['ready', 'playing'], true)) {
                 $myMatch = $item + ['room_id' => (int)$m['room_id'], 'deadline' => $m['ready_deadline_at'] ? date(DATE_ATOM, strtotime((string)$m['ready_deadline_at'])) : null, 'stage' => tournament_round_name($r, $roundsTotal)];
@@ -1709,6 +1710,7 @@ function tournament_room_state(PDO $pdo, array $room, int $userId): ?array
     if (!$t) return null;
     $rounds = tournament_bracket_rounds((int)$t['bracket_size']);
     $me = $userId === (int)$m['player1_id'] ? 1 : 2;
+    $viewer = !in_array($userId, [(int)$m['player1_id'], (int)$m['player2_id']], true);
     $entry = tournament_entry($pdo, (int)$t['id'], $userId);
     $next = null;
     if ($m['status'] === 'finished' && (int)$m['winner_id'] === $userId && $m['next_match_id']) {
@@ -1728,7 +1730,13 @@ function tournament_room_state(PDO $pdo, array $room, int $userId): ?array
         'reason' => (string)$m['result_reason'], 'reason_label' => tournament_reason_label((string)$m['result_reason']),
         'place' => $entry && $entry['place'] !== null ? tournament_place_label((int)$entry['place']) : '', 'prize' => $entry ? (int)$entry['prize_coins'] : 0,
         'champion' => $entry && $entry['status'] === 'champion', 'tiebreak' => $tb,
-    ];
+    ] + ($viewer ? [
+        // Зрителю: чей счёт серии слева и справа и кто прошёл дальше
+        'viewer' => true, 'player1_id' => (int)$m['player1_id'], 'player2_id' => (int)$m['player2_id'],
+        'wins1' => (int)$m['wins1'], 'wins2' => (int)$m['wins2'],
+        'match_winner_id' => $m['status'] === 'finished' ? (int)$m['winner_id'] : null,
+        'final' => (int)$m['round_no'] === $rounds,
+    ] : []);
 }
 
 /** Трофеи игрока для профиля. */

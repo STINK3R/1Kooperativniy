@@ -34,6 +34,7 @@
       if (!data.ok) throw new Error(data.error);
       onlineCount.innerHTML = '<span class="cl-dot is-on"></span>';
       onlineCount.append('Онлайн: ' + data.online);
+      showLive(data.live || {});
       const signature = JSON.stringify([data.rooms, data.active_room_id]);
       if (signature === roomsSignature) return;
       roomsSignature = signature;
@@ -44,6 +45,16 @@
     } catch (error) {
       if (!roomsSignature) roomList.innerHTML = '<div class="lb-empty"><b>Не удалось загрузить столы</b><small>Проверьте связь, список обновится сам.</small></div>';
     }
+  }
+
+  /** «Сейчас играют»: до трёх партий, остальные — на своей странице. Никто не играет — блока нет. */
+  function showLive(live) {
+    const section = document.querySelector('[data-live]');
+    if (!section) return;
+    const rooms = live.rooms || [];
+    section.hidden = !rooms.length;
+    section.querySelector('[data-live-all]').textContent = Number(live.total) > rooms.length ? `Все партии: ${Number(live.total)}` : 'Все партии';
+    window.PokerWatch?.paint(section.querySelector('[data-live-list]'), rooms);
   }
 
   function renderRooms() {
@@ -148,20 +159,32 @@
   if (saved === 'ai') setMode('ai', false); else if (modeTabs.length) setMode('people', false);
 
   const aiForm = document.getElementById('aiForm');
+  const aiKind = () => (aiForm?.elements.format.value === 'cards' ? 'cards' : 'coins');
+  if (new URLSearchParams(location.search).get('kind') === 'cards') { const tile = aiForm?.querySelector('[name="format"][value="cards"]'); if (tile) tile.checked = true; }
   const aiNote = () => {
     const note = aiForm?.querySelector('[data-ai-note]');
     if (!note) return;
     const fee = Number(aiForm.elements.entry_fee.value);
-    note.textContent = fee ? `Победите — заберёте банк ${(fee * 2).toLocaleString('ru-RU')} монет. Карты героев в игре с ИИ не участвуют.` : 'Монеты и карты не рискуют: спокойная тренировка.';
+    const cards = aiKind() === 'cards';
+    const bank = fee ? `Победите — заберёте банк ${(fee * 2).toLocaleString('ru-RU')} монет.` : '';
+    note.textContent = cards ? `Карты героев работают как в настоящем бою, но остаются у вас. ${bank || 'Можно спокойно разобраться с удачей.'}` : (bank || 'Без ставки: спокойная тренировка.');
+    aiForm.classList.toggle('is-cards', cards);
+    aiForm.querySelector('[type="submit"] span').textContent = cards ? 'Собрать колоду' : 'Играть с ИИ';
   };
   aiForm?.addEventListener('change', aiNote);
   aiNote();
   aiForm?.addEventListener('submit', async event => {
     event.preventDefault();
     const button = aiForm.querySelector('[type="submit"]');
+    const values = {kind: aiKind(), total_rounds: aiForm.elements.format.value === '6' ? 6 : 12, entry_fee: Number(aiForm.elements.entry_fee.value)};
+    if (values.kind === 'cards') {
+      const choice = await window.PokerCards?.pick({training: true, ok: 'В бой', text: 'Соперник возьмёт столько же карт такой же силы.'});
+      if (!choice) return;
+      values.deck = choice.deck;
+    }
     button.classList.add('is-busy');
     try {
-      const data = await api('/api/ai_table.php', {method:'POST', body:JSON.stringify({total_rounds: Number(aiForm.elements.total_rounds.value), entry_fee: Number(aiForm.elements.entry_fee.value)})});
+      const data = await api('/api/ai_table.php', {method:'POST', body:JSON.stringify(values)});
       go(data.room_id);
     } catch (error) { window.PokerUI.toast(error.message, 'error'); button.classList.remove('is-busy'); }
   });

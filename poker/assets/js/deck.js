@@ -112,7 +112,8 @@
    */
   const pick = async (options = {}) => {
     let data;
-    try { data = await request('/api/hero_cards.php'); }
+    const training = Boolean(options.training);
+    try { data = await request('/api/hero_cards.php' + (training ? '?mode=training' : '')); }
     catch (error) { window.PokerUI?.toast(error.message, 'error'); return null; }
     const all = data.options || [];
     const rules = data.rules || {cap: 48, legend_bonus: 3, max: 5, loss: 2, uses: 1};
@@ -133,13 +134,14 @@
       let deck = [];
       let stage = 'all';
       let last = null;
-      try { last = JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch (_) { /* хранилище закрыто */ }
+      const lastKey = LAST_KEY + (training ? '_ai' : '');
+      try { last = JSON.parse(localStorage.getItem(lastKey) || localStorage.getItem(LAST_KEY) || 'null'); } catch (_) { /* хранилище закрыто */ }
       const byId = new Map(all.map(card => [Number(card.id), card]));
       const remembered = (Array.isArray(last) ? last : []).filter(d => d && byId.has(Number(d.id))).slice(0, rules.max)
         .map(d => ({card: byId.get(Number(d.id)), combo: byId.get(Number(d.id)).rarity === 'legendary' ? (comboName[d.combo] ? d.combo : null) : byId.get(Number(d.id)).combo})).filter(d => d.combo);
 
       const sheet = openSheet('is-builder', `
-        <header class="dkb-head"><div><h2>Боевая колода</h2><p>${esc(options.text || `Возьмите до ${rules.max} ${plural(rules.max, 'карты', 'карт', 'карт')}. Одна комбинация — сила, разные — выбор.`)}</p></div>
+        <header class="dkb-head"><div><h2>${training ? 'Колода для тренировки' : 'Боевая колода'}</h2><p>${esc(options.text || `Возьмите до ${rules.max} ${plural(rules.max, 'карты', 'карт', 'карт')}. Одна комбинация — сила, разные — выбор.`)}</p></div>
           <button type="button" class="dkb-x" data-x aria-label="Закрыть">×</button></header>
         <div class="dkb-tray"><div class="dkb-slots" style="--slots:${rules.max}">${Array.from({length: rules.max}, (_, i) => `<button type="button" class="dkb-slot" data-slot="${i}"></button>`).join('')}</div>
           <div class="dkb-power" aria-live="polite"></div></div>
@@ -170,7 +172,7 @@
       comboKeys.sort((a, b) => potential[b] - potential[a]);
       const legends = all.filter(card => card.rarity === 'legendary');
       const listEl = $('.dkb-list');
-      const group = (key, title, note, cards, tag) => `<section class="dkb-group" data-group="${esc(key)}" data-stage-of="${tag}"><h3><b>${esc(title)}</b><small>${esc(note)}</small></h3><div class="dkb-cards">${cards.map(card => `<div class="dkb-item" data-id="${Number(card.id)}">${html(card, {button: true, comboName: card.rarity === 'legendary' ? 'Любая на выбор' : card.combo_name})}<span class="dkb-gain"></span></div>`).join('')}</div></section>`;
+      const group = (key, title, note, cards, tag) => `<section class="dkb-group" data-group="${esc(key)}" data-stage-of="${tag}"><h3><b>${esc(title)}</b><small>${esc(note)}</small></h3><div class="dkb-cards">${cards.map(card => `<div class="dkb-item${card.trial ? ' is-trial' : ''}" data-id="${Number(card.id)}">${html(card.trial ? {...card, rarity_name: 'Пробная'} : card, {button: true, comboName: card.rarity === 'legendary' ? 'Любая на выбор' : card.combo_name})}<span class="dkb-gain"></span></div>`).join('')}</div></section>`;
       listEl.innerHTML = comboKeys.map(combo => group(combo, comboName[combo] || combo, `до ${potential[combo]}%`, all.filter(c => c.combo === combo && c.rarity !== 'legendary').sort((a, b) => b.base - a.base), SCHOOL.includes(combo) ? 'school' : 'main')).join('')
         + (legends.length ? group('legend', 'Легендарные', 'усилят любую комбинацию', legends, 'any') : '');
 
@@ -207,7 +209,8 @@
         ok.disabled = !deck.length;
         ok.textContent = deck.length ? `${options.ok || 'Поставить'} · ${deck.length} ${cardsWord(deck.length)}` : 'Добавьте карту';
         const give = Math.min(rules.loss, deck.length);
-        $('.dkb-risk').innerHTML = !deck.length ? 'Можно начать и с одной карты' : deck.length === 1 ? 'Проиграете — эта карта уйдёт сопернику' : `Проиграете — <b>${give} из ${deck.length}</b> уйдут сопернику`;
+        $('.dkb-risk').innerHTML = training ? (all.some(card => card.trial) ? 'Карты не рискуют. Пробные даются только на эту партию' : 'Карты не рискуют: после партии все останутся у вас')
+          : !deck.length ? 'Можно начать и с одной карты' : deck.length === 1 ? 'Проиграете — эта карта уйдёт сопернику' : `Проиграете — <b>${give} из ${deck.length}</b> уйдут сопернику`;
         $('[data-preset="clear"]').hidden = !deck.length;
       };
 
@@ -316,7 +319,7 @@
         }
         if (event.target.closest('[data-ok]') && deck.length) {
           const chosen = deck.map(d => ({id: Number(d.card.id), combo: d.combo}));
-          try { localStorage.setItem(LAST_KEY, JSON.stringify(chosen)); } catch (_) { /* не запомним, и ладно */ }
+          try { localStorage.setItem(lastKey, JSON.stringify(chosen)); } catch (_) { /* не запомним, и ладно */ }
           const chances = deckChances(deck, data);
           sheet.close({deck: chosen, loss: rules.loss, cards: deck.map(d => ({...d.card, combo: d.combo, combo_name: comboName[d.combo], luck: chances[d.combo].luck}))});
         }
@@ -341,14 +344,14 @@
       <div class="dkb-body"><div class="dkb-rows">${mine.cards.map(card => `<div class="dkb-row${targets.has(card.combo) && mine.luck_available ? ' is-now' : ''}">${mini(card)}<div><b>${esc(card.name)}</b><span>Усиливает «${esc(card.combo_name)}»</span>
         <small>${targets.has(card.combo) ? (mine.luck_available ? 'Можно применить сейчас' : 'Удача этого этапа потрачена') : SCHOOL.includes(card.combo) ? 'Работает в школе, пока строка открыта' : 'Работает во второй части, пока строка открыта'}</small></div><strong>${Number(card.luck)}%</strong></div>`).join('')}</div>
         <p class="dkb-explain">${icon('sparkles')}<span>Кнопка «Удача» бросает кости дважды и оставляет лучший бросок. Процент — шанс, что это сработает. По одному разу в школе и в комбинациях.</span></p>
-        <p class="dkb-explain">${icon('warning')}<span>Проиграете — ${mine.cards.length === 1 ? 'эта карта уйдёт' : `${Math.min(hero.loss || 2, mine.cards.length)} ${cardsWord(Math.min(hero.loss || 2, mine.cards.length))} из ${mine.cards.length} уйдут`} сопернику. Выиграете — заберёте ${Math.min(hero.loss || 2, Number(hero.others?.[0]?.count || hero.loss || 2))} из его колоды.</span></p></div>`, 'Ваша колода');
+        ${hero.training ? `<p class="dkb-explain">${icon('cards')}<span>Это тренировка с ИИ: после партии все карты останутся у вас. У соперника столько же карт такой же силы.</span></p>` : `<p class="dkb-explain">${icon('warning')}<span>Проиграете — ${mine.cards.length === 1 ? 'эта карта уйдёт' : `${Math.min(hero.loss || 2, mine.cards.length)} ${cardsWord(Math.min(hero.loss || 2, mine.cards.length))} из ${mine.cards.length} уйдут`} сопернику. Выиграете — заберёте ${Math.min(hero.loss || 2, Number(hero.others?.[0]?.count || hero.loss || 2))} из его колоды.</span></p>`}</div>`, 'Ваша колода');
     sheet.root.querySelector('.dkb-x').focus({preventScroll: true});
   };
 
-  const foeInfo = (count, name, loss) => {
+  const foeInfo = (count, name, loss, training = false, watching = false) => {
     const sheet = openSheet('is-note', `<div class="dkb-note"><div class="dkb-note-fan">${fan([], {back: true, count})}</div><h2>Колода-загадка</h2>
       <p>У игрока ${esc(name)} в бою ${count} ${cardsWord(count)}. Какие комбинации они усиливают, вы узнаете после партии.</p>
-      <p>Победите — заберёте ${Math.min(loss || 2, count)} ${cardsAcc(Math.min(loss || 2, count))} отсюда.</p>
+      ${watching ? '' : `<p>${training ? 'Колода ИИ равна вашей по силе, но усиливает другие комбинации. Это тренировка: карты ни к кому не переходят.' : `Победите — заберёте ${Math.min(loss || 2, count)} ${cardsAcc(Math.min(loss || 2, count))} отсюда.`}</p>`}
       <div class="dkb-note-actions"><button type="button" class="dkb-btn is-main" data-x>Понятно</button></div></div>`, 'Колода соперника');
     sheet.root.querySelector('.dkb-btn').focus({preventScroll: true});
   };
@@ -527,7 +530,7 @@
    * сталкиваются и раскрываются; после «Играть» каждая улетает на своё место на столе.
    * На вертикальном экране соперник сверху, свои карты снизу — так они крупнее.
    */
-  const duel = async ({mine, mineLabel, otherCount, otherLabel, loss}) => {
+  const duel = async ({mine, mineLabel, otherCount, otherLabel, loss, training}) => {
     const cards = Array.isArray(mine) ? mine : [mine];
     const theirs = Math.max(1, Number(otherCount) || 1);
     const take = Math.min(loss || 2, theirs);
@@ -540,7 +543,7 @@
         ${side('is-mine', fan(cards, {labels: true}), mineLabel, cards.length)}
         <span class="fx-duel-mid"><i class="fx-duel-light" aria-hidden="true"></i><b class="fx-vs" aria-hidden="true">VS</b></span>
         ${side('is-other', fan([], {back: true, count: theirs}), otherLabel, theirs)}
-      </div><p class="fx-duel-text">Победитель заберёт ${take} ${cardsAcc(take)} соперника</p><button type="button" class="fx-skip" style="visibility:hidden">Играть</button>`;
+      </div><p class="fx-duel-text">${training ? 'Тренировка: все карты останутся у вас' : `Победитель заберёт ${take} ${cardsAcc(take)} соперника`}</p><button type="button" class="fx-skip" style="visibility:hidden">Играть</button>`;
     const bg = root.querySelector('.fx-duel-bg');
     const vs = root.querySelector('.fx-vs');
     const light = root.querySelector('.fx-duel-light');

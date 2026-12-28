@@ -121,9 +121,10 @@ render_header('Играть', 'lobby');
             <?php if ($aiOn): ?>
             <section class="lb-panel" id="panelAi" data-panel="ai" role="tabpanel" aria-labelledby="modeAi" hidden>
                 <form class="lb-ai" id="aiForm">
-                    <fieldset class="lb-choice is-tiles"><legend>Длина партии</legend>
-                        <label><input type="radio" name="total_rounds" value="12" checked><span><b>Полная</b><small>12 раундов<span class="cl-long">: школа и комбинации</span></small></span></label>
-                        <label><input type="radio" name="total_rounds" value="6"><span><b>Быстрая</b><small>6 раундов<span class="cl-long">: только школа</span></small></span></label>
+                    <fieldset class="lb-choice is-tiles<?= $cardsOn ? ' is-three' : '' ?>"><legend>Партия</legend>
+                        <label><input type="radio" name="format" value="12" checked><span><b>Полная</b><small>12 раундов</small></span></label>
+                        <label><input type="radio" name="format" value="6"><span><b>Быстрая</b><small>6 раундов</small></span></label>
+                        <?php if ($cardsOn): ?><label class="is-cards"><input type="radio" name="format" value="cards"><span><b>На карты</b><small>Тренировка</small></span></label><?php endif; ?>
                     </fieldset>
                     <fieldset class="lb-choice is-chips"><legend>Ставка, монет</legend>
                         <?php foreach (AI_TABLE_FEES as $fee): ?>
@@ -133,6 +134,13 @@ render_header('Играть', 'lobby');
                     <button class="cl-btn is-primary is-lg is-glow is-block" type="submit"><?= game_icon('dice') ?><span>Играть с ИИ</span></button>
                     <p class="lb-ai-note" data-ai-note></p>
                 </form>
+            </section>
+            <?php endif; ?>
+
+            <?php if (spectators_enabled()): ?>
+            <section class="wt-live" data-live hidden aria-label="Сейчас играют">
+                <div class="wt-head"><h2>Сейчас играют</h2><a href="<?= e(app_url('/watch.php')) ?>" data-live-all>Все партии</a></div>
+                <div class="wt-list" data-live-list></div>
             </section>
             <?php endif; ?>
         </div>
@@ -215,6 +223,7 @@ render_header('Играть', 'lobby');
 <script src="<?= e(asset_url('/assets/js/deck.js')) ?>"></script>
 <script src="<?= e(asset_url('/assets/js/dice3d.js')) ?>"></script>
 <script type="application/json" id="myDice"><?= json_encode(active_dice_skin_for_user((int)$user['id']), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script src="<?= e(asset_url('/assets/js/watch.js')) ?>"></script>
 <script src="<?= e(asset_url('/assets/js/lobby.js')) ?>"></script>
 <script type="application/json" id="guideData"><?= json_encode($guide, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <script src="<?= e(asset_url('/assets/js/tutorial.js')) ?>"></script>

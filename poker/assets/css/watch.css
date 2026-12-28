@@ -1,0 +1,49 @@
+/*
+ * «Сейчас играют»: строки идущих партий — в лобби, на странице просмотра.
+ * Как спортивное табло: игроки со счётом друг под другом, ниже одна тихая строка о партии.
+ */
+.wt-list { display: grid; gap: 10px; }
+.wt-page .wt-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.wt-row {
+  --w: #34d399;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px;
+  padding: 13px 14px 13px 16px; border: 1px solid var(--cl-line); border-radius: 18px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--w) 8%, transparent), transparent 50%), var(--cl-s1);
+  color: var(--cl-text); text-decoration: none;
+  transition: border-color .3s ease, background-color .3s ease;
+}
+.wt-row.is-tournament { --w: #f5a524; }
+.wt-row.is-cards { --w: #c084fc; }
+.wt-row.is-ai { --w: #4fd8c4; }
+.wt-row.is-new { animation: wtIn .55s cubic-bezier(.23, 1, .32, 1) backwards; animation-delay: calc(var(--i, 0) * 50ms); }
+@keyframes wtIn { from { opacity: 0; transform: translateY(10px); } }
+.wt-players { display: grid; gap: 3px; min-width: 0; }
+.wt-player { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 12px; }
+.wt-player span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15.5px; font-weight: 650; }
+.wt-player b { font-size: 17px; font-weight: 750; font-variant-numeric: tabular-nums; color: var(--cl-muted); }
+.wt-player.is-top b { color: var(--cl-text); }
+.wt-meta { grid-column: 1; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; color: var(--cl-muted); }
+.wt-meta span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.wt-meta .is-kind { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--w) 78%, #fff); font-weight: 600; }
+.wt-meta .game-icon { width: 15px; height: 15px; }
+.wt-go { grid-column: 2; grid-row: 1 / span 2; }
+@media (hover: hover) { .wt-row:hover { border-color: color-mix(in srgb, var(--w) 45%, transparent); background-color: var(--cl-s2); } }
+.wt-row:focus-visible { outline: 2px solid var(--cl-gold); outline-offset: 2px; }
+
+.wt-live { margin-top: 26px; }
+.wt-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
+.wt-head h2 { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 700; }
+.wt-head h2::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 4px rgba(52, 211, 153, .16); }
+.wt-head a { font-size: 14px; font-weight: 600; color: var(--cl-gold); white-space: nowrap; }
+.wt-page .cl-tabs { margin-bottom: 16px; }
+
+@media (max-width: 640px) {
+  .wt-live { margin-top: 20px; }
+  .wt-live .wt-row:nth-child(n + 3) { display: none; }
+  .wt-row { gap: 6px 12px; padding: 11px 11px 11px 14px; }
+  .wt-player span { font-size: 15px; }
+  .wt-player b { font-size: 16px; }
+  .wt-meta { gap: 2px 10px; font-size: 12.5px; }
+}
+.motion-calm .wt-row { animation: none; }
+@media (prefers-reduced-motion: reduce) { .wt-row { animation: none; } }

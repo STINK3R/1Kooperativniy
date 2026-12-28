@@ -300,8 +300,9 @@
     else if (m.status === 'ready') note = '<span>сбор игроков</span><span class="cl-tag is-gold">скоро</span>';
     else if (m.reason_label) note = `<span class="tn-reason">${esc(m.reason_label)}</span>`;
     const empty = !m.p1 && !m.p2 && m.status === 'finished';
+    const watch = m.watch ? `<a class="tn-watch" href="${base}/game.php?room=${Number(m.watch)}">${icon('eye')}Смотреть</a>` : '';
     return `<article class="tn-match is-${m.status}${m.mine ? ' is-mine' : ''}${empty ? ' is-void' : ''}">
-      ${note ? `<div class="tn-match-note">${note}</div>` : ''}${side(m.p1, m.score1, 1)}${side(m.p2, m.score2, 2)}</article>`;
+      ${note ? `<div class="tn-match-note">${note}</div>` : ''}${side(m.p1, m.score1, 1)}${side(m.p2, m.score2, 2)}${watch}</article>`;
   };
 
   const renderBracket = () => {

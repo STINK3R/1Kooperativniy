@@ -400,7 +400,7 @@ function start_waiting_room(PDO $pdo, array $room): array
     if (hero_room_allows_cards($room)) {
         $staked = $pdo->prepare("SELECT COUNT(*) FROM hero_card_stakes WHERE room_id=? AND user_id=? AND status='active'");
         foreach ($players as $player) {
-            if (user_is_bot($pdo, (int)$player['user_id'])) throw new RuntimeException('В бою на карты играют только живые игроки.');
+            if (!hero_room_is_training($room) && user_is_bot($pdo, (int)$player['user_id'])) throw new RuntimeException('В бою на карты играют только живые игроки.');
             $staked->execute([(int)$room['id'], (int)$player['user_id']]);
             if ((int)$staked->fetchColumn() === 0) throw new RuntimeException('Игрок ' . $player['username'] . ' ещё не собрал колоду.');
         }
@@ -1055,8 +1055,13 @@ function process_bot_game_turn(PDO $pdo, int $roomId, bool $force = false): bool
         }
 
         if ($rollsUsed < MAX_ROLLS) {
+            $before = $dice;
             $dice = roll_dice($dice,$held);
             $rollsUsed++;
+            if ($rollsUsed > 1 && hero_room_is_training($room)) {
+                $luck = hero_bot_luck($pdo,$room,$currentId,$before,$held,$dice,$rollsUsed,(string)$strategy['category_key']);
+                if ($luck) $dice = $luck['dice'];
+            }
             $strategy = room_uses_classic_rules($room)
                 ? bot_classic_strategy($pdo,$room,$currentId,$dice,$rollsUsed)
                 : bot_legacy_strategy($dice,$rollsUsed);
