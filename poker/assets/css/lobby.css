@@ -258,3 +258,5 @@
   .lb-modes, .lb-side > *, .lb-hello, .lb-room, .lb-panel.is-entering, .lb-bot-eyes { animation: none; }
 }
 .motion-calm .lb-modes, .motion-calm .lb-side > *, .motion-calm .lb-hello, .motion-calm .lb-room, .motion-calm .lb-panel.is-entering, .motion-calm .lb-bot-eyes, .motion-calm .lb-tile.is-hot::before { animation: none; }
+.lb-empty-link { min-height: 40px; padding: 0 12px; border: 0; background: none; color: var(--cl-gold); font: 600 14.5px var(--cl-font, inherit); cursor: pointer; }
+.lb-side > :nth-child(3) { animation-delay: .26s; }

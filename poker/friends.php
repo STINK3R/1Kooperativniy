@@ -94,6 +94,13 @@ $giftsLeft = max(0, $giftDailyLimit - $sentToday);
         <p><?= count($friends) ?> в списке · <?= $onlineFriends ?> в сети<?= $unreadDialogs > 0 ? ' · ' . $unreadDialogs . ' непрочитанных' : '' ?></p>
     </div>
 </header>
+<?php if (referral_enabled()): ?>
+<button class="iv-row" type="button" data-invite-open<?= ($_GET['invite'] ?? '') === '1' ? ' data-invite-auto' : '' ?>>
+    <span class="iv-row-icon"><?= game_icon('gift') ?></span>
+    <span class="iv-row-copy"><b>Позовите друга</b><small>+<?= referral_packs() ?> <?= e(hero_packs_word(referral_packs())) ?> карточек вам</small></span>
+    <?= game_icon('chevron') ?>
+</button>
+<?php endif; ?>
 <div class="cl-messenger" data-friends>
     <section class="cl-card cl-people">
         <div class="cl-card-body" style="padding-bottom:6px">
@@ -191,4 +198,5 @@ $giftsLeft = max(0, $giftDailyLimit - $sentToday);
     </div>
 </div>
 <script src="<?= e(asset_url('/assets/js/friends.js')) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/invite.js')) ?>"></script>
 <?php render_footer(); ?>

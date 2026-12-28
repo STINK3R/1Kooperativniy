@@ -19,7 +19,9 @@ $base = rtrim((string)(app_config()['app']['base_url'] ?? '/poker'), '/');
 $tokenUrl = (string)(app_config()['sso']['token_url'] ?? '/kokonkoop/api/poker/token');
 $ssoUrl = $base . '/sso.php';
 $back = $base . '/';
-$login = '/?auth=login&next=' . rawurlencode($back);
+// Пришёл по приглашению друга — скорее всего, аккаунта ещё нет: открываем сразу регистрацию
+$invited = referral_clean_code($_COOKIE[REFERRAL_COOKIE] ?? '') !== '' && empty($_COOKIE[REFERRAL_SEEN_COOKIE]);
+$login = '/?auth=' . ($invited ? 'register' : 'login') . '&next=' . rawurlencode($back);
 
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');

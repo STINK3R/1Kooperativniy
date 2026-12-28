@@ -247,10 +247,11 @@
 
   const done = {
     title: 'Вы готовы играть',
-    text: 'Вернуться к обучению можно в любой момент: меню, «Как играть».',
+    text: 'Вернуться к обучению можно в любой момент из меню.',
     mount(stage, ui) {
       const items = [
         data.ai && ['ai', 'dice', 'Сыграть с ИИ', 'Соперник садится сразу, можно без ставки', true],
+        data.ai && hasCards && ['cards', 'cards', 'Бой на карты с ИИ', 'Тренировка: карты никто не теряет', false],
         data.pack && ['pack', 'gift', 'Открыть пак героев', 'Он уже лежит у вас в коллекции', !data.ai],
         ['people', 'friends', 'К столам с людьми', 'Создать свой или сесть к другим', !data.ai && !data.pack],
       ].filter(Boolean);
@@ -263,7 +264,10 @@
         if (!go) return;
         await ui.finish();
         if (go === 'pack') location.href = `${base}/collection.php`;
-        else document.querySelector(`[data-mode="${go}"]`)?.click();
+        else {
+          document.querySelector(`[data-mode="${go === 'cards' ? 'ai' : go}"]`)?.click();
+          if (go === 'cards') document.querySelector('#aiForm [name="format"][value="cards"]')?.click();
+        }
       };
       ui.main(null);
     },

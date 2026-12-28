@@ -95,7 +95,7 @@ render_header('Играть', 'lobby');
                         </svg>
                         <span class="lb-die is-a"></span><span class="lb-die is-b"></span>
                     </span>
-                    <span class="lb-mode-copy"><b>С ИИ</b><small>Соперник садится сразу</small><em>Без ожидания</em></span>
+                    <span class="lb-mode-copy"><b>С ИИ</b><small>Соперник садится сразу</small><em><?= $cardsOn ? 'Обычная или на карты' : 'Без ожидания' ?></em></span>
                 </button>
             </div>
             <?php endif; ?>
@@ -175,6 +175,14 @@ render_header('Играть', 'lobby');
                 </a>
             </section>
 
+            <?php if (referral_enabled()): ?>
+            <button class="iv-row" type="button" data-invite-open>
+                <span class="iv-row-icon"><?= game_icon('gift') ?></span>
+                <span class="iv-row-copy"><b>Позовите друга</b><small>+<?= referral_packs() ?> <?= e(hero_packs_word(referral_packs())) ?> карточек вам</small></span>
+                <?= game_icon('chevron') ?>
+            </button>
+            <?php endif; ?>
+
             <?php if (setting('lobby_chat_enabled', '1') === '1'): ?>
             <section class="cl-card cl-chat" id="clubChat">
                 <div class="cl-card-head"><h2>Чат клуба</h2></div>
@@ -224,6 +232,7 @@ render_header('Играть', 'lobby');
 <script src="<?= e(asset_url('/assets/js/dice3d.js')) ?>"></script>
 <script type="application/json" id="myDice"><?= json_encode(active_dice_skin_for_user((int)$user['id']), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <script src="<?= e(asset_url('/assets/js/watch.js')) ?>"></script>
+<script src="<?= e(asset_url('/assets/js/invite.js')) ?>"></script>
 <script src="<?= e(asset_url('/assets/js/lobby.js')) ?>"></script>
 <script type="application/json" id="guideData"><?= json_encode($guide, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <script src="<?= e(asset_url('/assets/js/tutorial.js')) ?>"></script>

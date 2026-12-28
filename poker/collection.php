@@ -86,7 +86,7 @@ render_header($title, 'collection');
         <?php if ($pack): ?>
             <div class="cc-pack is-ready<?= !empty($pack['expires_at']) ? ' has-until' : '' ?>">
                 <span class="cc-pack-box" aria-hidden="true" data-pack-still>🎁</span>
-                <?php $packTitle = ['prize' => 'Призовой пак', 'admin' => 'Пак в подарок'][(string)($pack['source'] ?? '')] ?? 'Пак недели готов'; ?>
+                <?php $packTitle = ['prize' => 'Призовой пак', 'admin' => 'Пак в подарок', 'referral' => 'Пак за друга'][(string)($pack['source'] ?? '')] ?? 'Пак недели готов'; ?>
                 <div><b><?= e($packTitle) ?><?= $packCount > 1 ? ' · ещё ' . ($packCount - 1) . ' ' . e(hero_packs_word($packCount - 1)) . ' ждут' : '' ?></b><br><small><?= hero_pack_size() ?> карт · минимум одна новая</small>
                     <?php if (!empty($pack['expires_at'])): $packUntil = strtotime((string)$pack['expires_at']); ?>
                         <small class="cc-pack-until<?= $packUntil - time() < 172800 ? ' is-urgent' : '' ?>"><?= game_icon('history') ?>Открыть до <?= e(tournament_date_label($packUntil)) ?> · <?= e(tournament_left_label($packUntil)) ?></small>
@@ -102,6 +102,7 @@ render_header($title, 'collection');
             <div class="cc-pack is-waiting">
                 <span class="cc-pack-box" aria-hidden="true">🎁</span>
                 <div><b>Следующий пак</b><br><small><?= $nextPackAt ? e(date('d.m в H:i', $nextPackAt)) : 'скоро' ?></small></div>
+                <?php if (referral_enabled()): ?><button class="cl-btn" type="button" data-invite-open><?= game_icon('gift') ?>+<?= referral_packs() ?> <?= e(hero_packs_word(referral_packs())) ?> за друга</button><?php endif; ?>
             </div>
         <?php endif; ?>
     <?php endif; ?>
@@ -111,9 +112,9 @@ render_header($title, 'collection');
 <details class="cc-rules-box"<?= ($stakeStats['won'] + $stakeStats['lost']) === 0 ? ' open' : '' ?>>
 <summary><?= game_icon('sparkles') ?>Как работают карты</summary>
 <section class="cc-rules">
-    <div class="cc-rule"><b>Ставка карты</b>На столе «на карту» (1 на 1, 12 раундов) каждый ставит карту. Победитель забирает карту соперника и оставляет свою.</div>
+    <div class="cc-rule"><b>Бой на карты</b>1 на 1, 12 раундов. Каждый берёт колоду до <?= hero_deck_max() ?> карт. Победитель забирает из колоды соперника <?= hero_loss_cards() ?> и сохраняет свою. С ИИ — тренировка: карты ни к кому не переходят.</div>
     <div class="cc-rule"><b>Удача героя</b>Раз в школе и раз в покерной части бросок делается дважды и остаётся лучший — с шансом, который даёт карта.</div>
-    <div class="cc-rule"><b>Сила фракции</b>Карты той же фракции в коллекции добавляют шанс. Сама поставленная карта весит больше: эпическая сильнее обычной.</div>
+    <div class="cc-rule"><b>Сила фракции</b>Карты той же фракции в коллекции добавляют шанс. Сама карта в колоде весит больше: эпическая сильнее обычной.</div>
 </section>
 </details>
 <?php endif; ?>
@@ -163,4 +164,5 @@ render_header($title, 'collection');
 <script src="<?= e(asset_url('/assets/js/cards.js')) ?>"></script>
 <script src="<?= e(asset_url('/assets/js/deck.js')) ?>"></script>
 <?php endif; ?>
+<script src="<?= e(asset_url('/assets/js/invite.js')) ?>"></script>
 <?php render_footer(); ?>

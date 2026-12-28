@@ -311,6 +311,8 @@ function run_scheduled_maintenance(bool $force = false): array
         } catch (Throwable $ignored) {}
     }
     try { $result['notifications']=$pdo->exec("DELETE FROM notifications WHERE is_read=1 AND created_at<DATE_SUB(NOW(),INTERVAL 90 DAY)"); } catch (Throwable $ignored) {}
+    // Награды за друзей, которые ждали первой партии
+    if (function_exists('referrals_settle_waiting')) { try { $result['referrals'] = referrals_settle_waiting($pdo); } catch (Throwable $e) { error_log('referrals: ' . $e->getMessage()); } }
     if (function_exists('spectators_cleanup')) { try { $result['spectators'] = spectators_cleanup($pdo); } catch (Throwable $ignored) {} }
     try { $result['login_attempts']=$pdo->exec("DELETE FROM login_attempts WHERE attempted_at<DATE_SUB(NOW(),INTERVAL 30 DAY)"); } catch (Throwable $ignored) {}
     try { $result['audit_logs']=$pdo->exec("DELETE FROM admin_audit_logs WHERE created_at<DATE_SUB(NOW(),INTERVAL 365 DAY)"); } catch (Throwable $ignored) {}

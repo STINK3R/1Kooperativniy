@@ -214,4 +214,5 @@ if (!$player) {
 }
 
 login_user($playerId);
+referral_on_login($pdo, $playerId, !$player);
 redirect('/lobby.php');

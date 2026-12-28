@@ -438,6 +438,12 @@ function cadmin_setting_groups(): array
             $bool('spectators_chat_enabled', 'Зрители пишут в чат стола', 1, 'Игрок может скрыть зрителей у себя в меню стола'),
             $num('spectators_limit', 'Зрителей у одного стола', 5, 1000, 100),
         ]],
+        ['key' => 'referral', 'title' => 'Приглашения друзей', 'hint' => 'Паки карточек за друга, который пришёл в игру по ссылке', 'fields' => [
+            $bool('referral_enabled', 'Награда за приглашённых включена', 1),
+            $num('referral_packs', 'Паков за друга', 1, 10, 2),
+            $num('referral_monthly_limit', 'Оплачиваемых друзей в месяц на игрока', 1, 1000, 10, 'Защита от накрутки'),
+            $bool('referral_after_game', 'Награда после первой партии друга', 0, 'Выключено — паки приходят сразу после регистрации. Включите, если появятся пустые аккаунты ради паков'),
+        ]],
         ['key' => 'social', 'title' => 'Чат и друзья', 'hint' => '', 'fields' => [
             $bool('lobby_chat_enabled', 'Общий чат в лобби', 1),
             $bool('notification_center_enabled', 'Колокольчик с уведомлениями', 1),
@@ -528,7 +534,7 @@ function cadmin_rooms(PDO $pdo, string $status = ''): array
     };
     // Пустые столы ИИ, которые ждут игрока, — техническая заготовка, в списке они только мешают
     $rows = $pdo->query(
-        "SELECT r.id, r.name, r.status, r.entry_fee, r.total_rounds, r.current_round, r.max_players, r.card_stakes, r.tournament_match_id, r.created_at, r.finished_at, r.finish_reason, w.username AS winner
+        "SELECT r.id, r.name, r.status, r.entry_fee, r.total_rounds, r.current_round, r.max_players, r.card_stakes, r.card_training, r.tournament_match_id, r.created_at, r.finished_at, r.finish_reason, w.username AS winner
          FROM game_rooms r JOIN users c ON c.id=r.creator_id LEFT JOIN users w ON w.id=r.winner_id
          WHERE $where AND NOT (c.is_bot=1 AND r.status IN ('waiting','cancelled'))
          ORDER BY FIELD(r.status,'playing','waiting') DESC, r.id DESC LIMIT 80"
@@ -540,11 +546,12 @@ function cadmin_rooms(PDO $pdo, string $status = ''): array
             $players[(int)$p['room_id']][] = ['id' => (int)$p['id'], 'name' => (string)$p['username'], 'bot' => (int)$p['is_bot'] === 1, 'score' => (int)$p['total_score'], 'left' => $p['left_at'] !== null];
         }
     }
+    $viewers = $rows ? $pdo->query("SELECT room_id,COUNT(*) FROM room_spectators WHERE room_id IN ($ids) AND last_seen>=NOW()-INTERVAL " . SPECTATOR_SEEN_SECONDS . " SECOND GROUP BY room_id")->fetchAll(PDO::FETCH_KEY_PAIR) : [];
     $names = ['waiting' => 'Ждёт игроков', 'playing' => 'Идёт', 'finished' => 'Сыграна', 'cancelled' => 'Отменена'];
     return ['rooms' => array_map(static fn(array $r): array => [
         'id' => (int)$r['id'], 'name' => (string)$r['name'], 'status' => (string)$r['status'], 'status_name' => $names[$r['status']] ?? '',
         'entry_fee' => (int)$r['entry_fee'], 'rounds' => (int)$r['total_rounds'], 'round' => (int)$r['current_round'], 'seats' => (int)$r['max_players'],
-        'cards' => (int)$r['card_stakes'] === 1, 'tournament' => !empty($r['tournament_match_id']), 'winner' => (string)($r['winner'] ?? ''),
+        'cards' => (int)$r['card_stakes'] === 1, 'training' => (int)$r['card_training'] === 1, 'viewers' => $viewers[(int)$r['id']] ?? 0, 'tournament' => !empty($r['tournament_match_id']), 'winner' => (string)($r['winner'] ?? ''),
         'at' => date('d.m H:i', strtotime((string)($r['finished_at'] ?: $r['created_at']))), 'players' => $players[(int)$r['id']] ?? [],
     ], $rows)];
 }
@@ -659,19 +666,31 @@ function cadmin_player_get(PDO $pdo, int $id, bool $lock = false): array
     return $u;
 }
 
+/** Кто привёл игрока и скольких привёл он сам: сразу видно, если кто-то накручивает паки. */
+function cadmin_player_referral(PDO $pdo, int $id): array
+{
+    $stmt = $pdo->prepare('SELECT u.id,u.username FROM referrals r JOIN users u ON u.id=r.inviter_id WHERE r.invited_id=?');
+    $stmt->execute([$id]);
+    $by = $stmt->fetch();
+    $stmt = $pdo->prepare('SELECT COUNT(*) friends,COALESCE(SUM(packs),0) packs FROM referrals WHERE inviter_id=?');
+    $stmt->execute([$id]);
+    $own = $stmt->fetch();
+    return ['invited_by' => $by ? (string)$by['username'] : '', 'invited' => (int)$own['friends'], 'invited_packs' => (int)$own['packs']];
+}
+
 function cadmin_player(PDO $pdo, int $id): array
 {
     $u = cadmin_player_get($pdo, $id);
     $games = $pdo->prepare(
-        "SELECT r.id, r.name, r.status, r.entry_fee, r.winner_id, r.card_stakes, COALESCE(r.finished_at,r.created_at) at, p.total_score,
+        "SELECT r.id, r.name, r.status, r.entry_fee, r.winner_id, r.card_stakes, r.card_training, COALESCE(r.finished_at,r.created_at) at, p.total_score,
                 (SELECT GROUP_CONCAT(o.username SEPARATOR ', ') FROM game_players op JOIN users o ON o.id=op.user_id WHERE op.room_id=r.id AND op.user_id<>p.user_id) rivals
          FROM game_players p JOIN game_rooms r ON r.id=p.room_id WHERE p.user_id=? AND r.status IN ('playing','finished') ORDER BY r.id DESC LIMIT 12"
     );
     $games->execute([$id]);
     $league = league_info((int)$u['rating']);
     return [
-        'player' => cadmin_player_row($u) + ['league' => (string)($league['name'] ?? $league['short'] ?? ''), 'collector' => !empty($u['hero_collector_at'])],
-        'games' => array_map(static fn(array $g): array => ['id' => (int)$g['id'], 'name' => (string)$g['name'], 'rivals' => (string)($g['rivals'] ?? ''), 'fee' => (int)$g['entry_fee'], 'cards' => (int)$g['card_stakes'] === 1,
+        'player' => cadmin_player_row($u) + ['league' => (string)($league['name'] ?? $league['short'] ?? ''), 'collector' => !empty($u['hero_collector_at'])] + cadmin_player_referral($pdo, $id),
+        'games' => array_map(static fn(array $g): array => ['id' => (int)$g['id'], 'name' => (string)$g['name'], 'rivals' => (string)($g['rivals'] ?? ''), 'fee' => (int)$g['entry_fee'], 'cards' => (int)$g['card_stakes'] === 1, 'training' => (int)$g['card_training'] === 1,
             'score' => (int)$g['total_score'], 'result' => $g['status'] === 'playing' ? 'playing' : ((int)$g['winner_id'] === $id ? 'win' : 'loss'), 'at' => date('d.m H:i', strtotime((string)$g['at']))], $games->fetchAll()),
     ];
 }

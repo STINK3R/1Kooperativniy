@@ -69,7 +69,7 @@
     const filtered = rooms.filter(room => roomFilter === 'all' || (roomFilter === 'cards') === Boolean(room.card_stakes));
     roomList.innerHTML = '';
     if (!filtered.length) {
-      roomList.innerHTML = `<div class="lb-empty"><b>Сейчас никто не ждёт</b><small>Создайте стол, и он появится у всех игроков.${root.dataset.ai === '1' ? ' А пока можно размяться с ИИ.' : ''}</small>${root.dataset.ai === '1' ? '<button class="cl-btn" type="button" data-to-ai>Сыграть с ИИ</button>' : ''}</div>`;
+      roomList.innerHTML = `<div class="lb-empty"><b>Сейчас никто не ждёт</b><small>Создайте стол, и он появится у всех игроков.${root.dataset.ai === '1' ? ' А пока можно размяться с ИИ.' : ''}</small>${root.dataset.ai === '1' ? '<button class="cl-btn" type="button" data-to-ai>Сыграть с ИИ</button>' : ''}${document.querySelector('[data-invite-open]') ? '<button class="lb-empty-link" type="button" data-invite-open>Позвать друга</button>' : ''}</div>`;
       return;
     }
     const fragment = document.createDocumentFragment();
