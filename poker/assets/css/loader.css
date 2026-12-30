@@ -1,0 +1,144 @@
+/*
+ * Загрузчик. Файл маленький и отдельный: он — единственное, чего ждёт первый кадр.
+ * Кость — полоса из 48 кадров (8 × 6): сдвигаются только transform и opacity,
+ * поэтому она катится ровно, даже пока страница разбирает скрипты.
+ */
+html { background-color: #070b0a; }
+.ld {
+  --f: 116px;
+  --turn: 900ms;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(90vmax 70vmax at 50% 42%, #10231c 0%, #0a1411 46%, #070b0a 100%);
+  color: #f4efe2;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ld[hidden] { display: none; }
+.ld-in { display: grid; justify-items: center; opacity: 0; transition: opacity .28s ease-out; }
+.ld.is-on .ld-in { opacity: 1; }
+.ld.is-now .ld-in { transition: none; }
+
+/* Ряд костей */
+.ld-dice { position: relative; display: flex; justify-content: center; }
+.ld-die { position: relative; flex: none; width: var(--f); height: var(--f); margin: 0 calc(var(--f) * -.14); }
+.ld-hop, .ld-cut { position: absolute; inset: 0; }
+.ld-hop { animation: ldHop var(--turn) var(--at, 0ms) infinite; will-change: transform; }
+.ld-cut { overflow: hidden; opacity: 0; transition: opacity .25s ease-out; }
+.has-art .ld-cut { opacity: 1; }
+.is-now .ld-cut { transition: none; }
+.ld-row { position: absolute; left: 0; top: 0; width: 800%; height: 600%; animation: ldRow var(--turn) var(--at, 0ms) steps(6) infinite; }
+.ld-film {
+  position: absolute; inset: 0;
+  background: url("../fx/loader-die.webp") 0 0 / 100% 100% no-repeat;
+  animation: ldFilm calc(var(--turn) / 6) var(--at, 0ms) steps(8) infinite;
+}
+.ld-floor {
+  position: absolute; left: 20%; right: 20%; bottom: 3%; height: 15%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, .62), transparent);
+  animation: ldFloor var(--turn) var(--at, 0ms) infinite;
+}
+.ld-wave {
+  position: absolute; left: 50%; bottom: 10.5%; width: 118%; height: 34%;
+  margin: 0 0 -17% -59%;
+  border: 1.5px solid rgba(230, 190, 104, .85);
+  border-radius: 50%;
+  opacity: 0;
+  animation: ldWave var(--turn) var(--at, 0ms) cubic-bezier(.2, .6, .35, 1) infinite;
+}
+@keyframes ldHop {
+  0% { transform: translateY(0) scale(1.07, .91); animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
+  12% { transform: translateY(-14%) scale(.98, 1.03); animation-timing-function: cubic-bezier(.2, .55, .45, 1); }
+  50% { transform: translateY(-52%); animation-timing-function: cubic-bezier(.55, 0, .8, .45); }
+  90% { transform: translateY(-9%) scale(.98, 1.03); animation-timing-function: linear; }
+  100% { transform: translateY(0) scale(1.07, .91); }
+}
+@keyframes ldRow { to { transform: translateY(-100%); } }
+@keyframes ldFilm { to { transform: translateX(-100%); } }
+@keyframes ldFloor {
+  0%, 100% { transform: scale(1); opacity: 1; animation-timing-function: cubic-bezier(.2, .6, .45, 1); }
+  50% { transform: scale(.62); opacity: .42; animation-timing-function: cubic-bezier(.55, 0, .8, .4); }
+}
+@keyframes ldWave {
+  0% { transform: scale(.42); opacity: .75; }
+  72%, 100% { transform: scale(1.15); opacity: 0; }
+}
+/* Кость легла: шестёрка сверху, короткий отскок */
+.ld-die.is-down :is(.ld-row, .ld-film, .ld-floor) { animation: none; }
+.ld-die.is-down .ld-hop { animation: ldLand .52s both; }
+.ld-die.is-down .ld-wave { animation: ldWave .85s cubic-bezier(.2, .6, .35, 1) both; }
+.ld-die.is-still :is(.ld-hop, .ld-wave) { animation: none; }
+@keyframes ldLand {
+  0% { transform: translateY(0) scale(1.1, .87); animation-timing-function: cubic-bezier(.2, .6, .4, 1); }
+  34% { transform: translateY(-15%) scale(.985, 1.02); animation-timing-function: cubic-bezier(.55, 0, .8, .5); }
+  66% { transform: translateY(0) scale(1.035, .965); }
+  100% { transform: none; }
+}
+
+.ld-label { min-height: 1.4em; margin: 26px 24px 0; color: rgba(244, 239, 226, .74); font-size: 15px; font-weight: 550; letter-spacing: .01em; }
+
+/* Стол: пять костей волной */
+.ld[data-look="table"] { --f: clamp(70px, 20vw, 108px); }
+
+/* ───────────── Большая заставка при входе ───────────── */
+.ld[data-look="splash"] { --f: clamp(80px, min(22.5vw, 17vh), 136px); --turn: 920ms; cursor: pointer; }
+.ld-stage { position: relative; display: grid; justify-items: center; padding-top: calc(var(--f) * 1.42); }
+.ld-light, .ld-rays { position: absolute; left: 50%; top: calc(var(--f) * 1.02); width: calc(var(--f) * 7); height: calc(var(--f) * 7); margin: calc(var(--f) * -3.5) 0 0 calc(var(--f) * -3.5); border-radius: 50%; opacity: 0; transition: opacity 1s ease-out; }
+.ld-light { background: radial-gradient(closest-side, rgba(255, 214, 120, .34), rgba(230, 190, 104, .12) 46%, transparent 74%); }
+.ld-rays {
+  background: repeating-conic-gradient(rgba(255, 220, 140, .15) 0 7deg, transparent 7deg 20deg);
+  -webkit-mask: radial-gradient(closest-side, #000 12%, transparent 86%);
+  mask: radial-gradient(closest-side, #000 12%, transparent 86%);
+  animation: ldSpin 40s linear infinite;
+}
+@keyframes ldSpin { to { transform: rotate(360deg); } }
+.is-finale :is(.ld-light, .ld-rays) { opacity: 1; }
+
+.ld-fan { position: absolute; left: 50%; top: 0; width: 0; height: 0; transition: transform .9s cubic-bezier(.2, 1.1, .3, 1); }
+.is-finale .ld-fan { transform: translateY(calc(var(--f) * -.09)) scale(1.05); }
+.ld-card {
+  position: absolute;
+  left: calc(var(--f) * -.5); top: calc(var(--f) * .14);
+  width: var(--f); height: calc(var(--f) * 1.4);
+  border-radius: calc(var(--f) * .085);
+  background: #0d3527 url("../img/card-back.webp") center / 100% 100% no-repeat;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .5);
+  transform: translate(calc((var(--i) - 2) * var(--f) * .56), calc((var(--i) - 2) * (var(--i) - 2) * var(--f) * .055)) rotate(calc((var(--i) - 2) * 8.5deg));
+  opacity: 0;
+}
+.ld-card.is-in { opacity: 1; animation: ldDeal .78s cubic-bezier(.16, .9, .24, 1) backwards; }
+.ld-card.is-still { animation: none; }
+@keyframes ldDeal {
+  0% { opacity: 0; transform: translate(0, 118%) rotate(calc((var(--i) - 2) * -5deg)) scale(.66); }
+  28% { opacity: 1; }
+}
+
+.ld-title { margin: 24px 16px 0; font: 700 clamp(30px, 8.6vw, 50px)/1.1 "Club Display", Georgia, "Times New Roman", serif; letter-spacing: .005em; opacity: 0; }
+.ld-title span { display: inline-block; white-space: pre; background: linear-gradient(180deg, #fff3cf, #e6be68 78%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.is-finale .ld-title { opacity: 1; }
+.is-finale .ld-title span { animation: ldLetter .7s calc(var(--n) * 28ms) cubic-bezier(.16, 1, .3, 1) backwards; }
+@keyframes ldLetter { from { opacity: 0; transform: translateY(.42em); } }
+.ld-tip { max-width: 330px; min-height: 2.9em; margin: 12px 24px 0; color: rgba(244, 239, 226, .7); font-size: 15px; line-height: 1.45; opacity: 0; transition: opacity .5s ease-out; }
+.ld-tip.is-in { opacity: 1; }
+
+/* Спокойный режим: без прыжков и вращения */
+.ld.is-calm :is(.ld-hop, .ld-row, .ld-film, .ld-floor, .ld-rays, .ld-card, .ld-title span) { animation: none; }
+.ld.is-calm .ld-wave { animation: ldCalm 2.4s ease-in-out infinite; }
+.ld.is-calm .ld-die.is-down .ld-wave { animation: none; }
+.ld.is-calm .ld-die { opacity: .45; transition: opacity .4s; }
+.ld.is-calm:not([data-look="splash"]) .ld-die, .ld.is-calm .ld-die.is-down { opacity: 1; }
+.ld.is-calm .ld-card { transition: opacity .5s; }
+@keyframes ldCalm { 0%, 100% { transform: scale(.8); opacity: 0; } 50% { transform: scale(1); opacity: .5; } }
+
+/* Плавная смена страниц (включает её строка в <head>, см. includes/loader.php) */
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
+/* Под загрузчиком панели не выделяем: их снимки рисуются поверх него */
+html.ld-cover :is(.cl-side, .cl-top, .cl-tabbar) { view-transition-name: none !important; }

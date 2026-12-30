@@ -55,7 +55,7 @@
 .rw-tap { position: absolute; z-index: 7; left: 50%; top: 54%; width: calc(var(--rw-size) * 1.1); height: calc(var(--rw-size) * 1.1); margin: calc(var(--rw-size) * -.55) 0 0 calc(var(--rw-size) * -.55); border: 0; background: none; cursor: pointer; border-radius: 28px; }
 .rw-tap[hidden] { display: none; }
 
-.rw-loot { position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(46% + var(--rw-size) * .02 - var(--drop) * .55); display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 14px 26px; pointer-events: none; }
+.rw-loot { position: absolute; z-index: 3; left: 0; width: 100%; transform-origin: 50% 100%; bottom: calc(46% + var(--rw-size) * .02 - var(--drop) * .55); display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 14px 26px; pointer-events: none; }
 .rw.is-shown .rw-loot { pointer-events: auto; }
 .rw-item { display: grid; justify-items: center; gap: 3px; min-width: 92px; max-width: 210px; text-align: center; opacity: 0; }
 .rw-art { position: relative; display: grid; place-items: center; height: 104px; min-width: 104px; margin-bottom: 6px; }
@@ -67,12 +67,12 @@
 .rw-item.is-thing b, .rw-item.is-gifs b, .rw-item.is-skin b, .rw-item.is-nick b, .rw-item.is-card b { font-size: clamp(17px, 4.8vw, 21px); color: #f4efe2; }
 
 .rw-coin { position: absolute; left: 50%; bottom: 8px; width: 74px; height: 74px; margin-left: -37px; background: url("../fx/coin-spin.webp") 0 0 / 600% 400% no-repeat; }
-.rw-coin:nth-child(1) { transform: translate(-32px, 2px) rotate(-14deg) scale(.86); }
-.rw-coin:nth-child(2) { transform: translate(32px, 2px) rotate(12deg) scale(.86); }
-.rw-coin:nth-child(3) { transform: translateY(-14px); }
+.rw-art > .rw-coin:nth-child(1) { transform: translate(-32px, 2px) rotate(-14deg) scale(.86); }
+.rw-art > .rw-coin:nth-child(2) { transform: translate(32px, 2px) rotate(12deg) scale(.86); }
+.rw-art > .rw-coin:nth-child(3) { transform: translateY(-14px); }
 .rw-die { position: absolute; left: 50%; bottom: 10px; width: 76px; height: 76px; margin-left: -38px; background: url("../fx/dice-spin.webp") 0 0 / 600% 400% no-repeat; }
-.rw-die:nth-child(1) { transform: translate(-25px, -8px) rotate(-10deg) scale(.9); }
-.rw-die:nth-child(2) { transform: translate(23px, 4px) rotate(14deg); background-position: 60% 0; }
+.rw-art > .rw-die:nth-child(1) { transform: translate(-25px, -8px) rotate(-10deg) scale(.9); }
+.rw-art > .rw-die:nth-child(2) { transform: translate(23px, 4px) rotate(14deg); background-position: 60% 0; }
 .rw-xp { display: grid; place-items: center; width: 74px; height: 74px; border-radius: 22px; transform: rotate(-6deg); background: linear-gradient(160deg, #34d399, #0b7a55); color: #04140d; font: 900 26px/1 Inter, system-ui, sans-serif; }
 .rw-back { position: absolute; left: 50%; bottom: 0; width: 66px; aspect-ratio: 3 / 4.2; margin-left: -33px; border-radius: 9px; background: #0c2a1f url("../img/card-back.webp") center / cover; box-shadow: 0 6px 16px rgba(0, 0, 0, .5); transform-origin: 50% 110%; }
 .rw-back:nth-child(1) { transform: rotate(-17deg); }
@@ -90,6 +90,11 @@
 .rw-loot.is-many { gap: 10px 18px; }
 .rw-loot.is-many .rw-art { height: 78px; min-width: 84px; zoom: .8; }
 .rw-loot.is-many .rw-item b { font-size: 19px; }
+.rw-loot.is-tight { gap: 8px 14px; }
+.rw-loot.is-tight .rw-art { zoom: .66; }
+.rw-loot.is-tight .rw-item b { font-size: 21px; }
+.rw-loot.is-tight.is-many .rw-item b { font-size: 18px; }
+.rw-loot.is-tight .rw-until { margin-top: 2px; }
 
 .rw-actions { position: relative; z-index: 6; display: grid; justify-items: center; gap: 4px; width: min(100%, 340px); min-height: 104px; align-content: start; }
 .rw-main { width: 100%; height: 54px; border-radius: 16px; font-size: 17px; }
@@ -113,6 +118,7 @@
   position: fixed; z-index: 45; left: 50%; bottom: 26px; display: flex; align-items: center; gap: 12px; max-width: min(94vw, 420px); padding: 8px 20px 8px 10px;
   border: 1px solid rgba(255, 214, 110, .45); border-radius: 20px; background: #15201b; color: #f4efe2; text-align: left; cursor: pointer; box-shadow: 0 14px 40px rgba(0, 0, 0, .55);
   transform: translateX(-50%); animation: rwPill .7s cubic-bezier(.16, 1, .3, 1) both; font: 500 14px/1.3 Inter, system-ui, sans-serif;
+  width: max-content;
 }
 .rw-pill b { display: block; font-size: 15px; font-weight: 700; }
 .rw-pill small { color: rgba(244, 239, 226, .66); font-size: 13px; }
@@ -121,7 +127,7 @@
 @keyframes rwPill { from { opacity: 0; transform: translate(-50%, 40px); } }
 @keyframes rwNudge { 0%, 70%, 100% { transform: none; } 76% { transform: rotate(-7deg) translateY(-2px); } 84% { transform: rotate(6deg) translateY(-3px); } 92% { transform: rotate(-3deg); } }
 .motion-calm .rw-pill-box { animation: none; }
-@media (max-width: 1023px) { .rw-pill { bottom: calc(78px + env(safe-area-inset-bottom)); } }
+@media (max-width: 1023px) { .rw-pill { bottom: calc(104px + env(safe-area-inset-bottom)); } }
 
 /* ── Строка задания после «Забрать» ── */
 .rw-done { animation: rwDone .5s cubic-bezier(.16, 1, .3, 1); }

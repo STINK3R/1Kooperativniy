@@ -1778,8 +1778,6 @@ body.page-club {
 @media (hover: hover) { .cl-btn.is-primary:not(:disabled):hover { transform: translateY(-2px); } }
 
 /* Переход между разделами: содержимое мягко сменяется, меню стоит на месте */
-@view-transition { navigation: auto; }
-::view-transition-group(root) { animation-duration: .22s; }
 .cl-side { view-transition-name: cl-side; }
 .cl-top { view-transition-name: cl-top; }
 .cl-tabbar { view-transition-name: cl-tabbar; }

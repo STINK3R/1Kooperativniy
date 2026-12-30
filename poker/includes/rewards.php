@@ -156,3 +156,17 @@ function pull_gain(): ?array
     unset($_SESSION['_gain']);
     return is_array($gain) ? $gain : null;
 }
+
+/**
+ * Одно нажатие — одно действие. Ответ потерялся по дороге, браузер повторил запрос с той же
+ * меткой attempt — игрок получит прошлый результат, а не второй пак или второе списание.
+ */
+function once_per_attempt(string $scope, mixed $attempt, callable $action): array
+{
+    $key = is_string($attempt) && preg_match('/^[A-Za-z0-9-]{8,64}$/', $attempt) === 1 ? $attempt : '';
+    $last = $_SESSION['_attempts'][$scope] ?? null;
+    if ($key !== '' && is_array($last) && ($last['key'] ?? '') === $key) return $last['result'];
+    $result = $action();
+    if ($key !== '') $_SESSION['_attempts'][$scope] = ['key' => $key, 'result' => $result];
+    return $result;
+}

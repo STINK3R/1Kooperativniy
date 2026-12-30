@@ -263,7 +263,7 @@
         const go = event.target.closest('[data-go]')?.dataset.go;
         if (!go) return;
         await ui.finish();
-        if (go === 'pack') location.href = `${base}/collection.php`;
+        if (go === 'pack') window.PokerGo(`${base}/collection.php`);
         else {
           document.querySelector(`[data-mode="${go === 'cards' ? 'ai' : go}"]`)?.click();
           if (go === 'cards') document.querySelector('#aiForm [name="format"][value="cards"]')?.click();
@@ -371,7 +371,8 @@
       if (dx < 0 && action === ui.next) go(index + 1);
       if (dx > 0) go(index - 1);
     }, {passive: true});
-    fx.anim(root, [{opacity: 0}, {opacity: 1}], {duration: fx.reduce() ? 1 : 420, easing: OUT, fill: 'none'});
+    // Из-под загрузчика обучение выходит сразу целым: лобби под ним не просвечивает
+    fx.anim(root, [{opacity: 0}, {opacity: 1}], {duration: fx.reduce() || window.PokerLoader?.covering() ? 1 : 420, easing: OUT, fill: 'none'});
     go(0);
   };
 

@@ -11,6 +11,8 @@ $message=trim(preg_replace('/\s+/u',' ',(string)($data['message']??''))??'');
 if(mb_strlen($message)>180) json_response(['ok'=>false,'error'=>'Сообщение слишком длинное.'],422);
 $pdo=db();
 try{
+    // Повтор того же нажатия после обрыва связи не отправит второй подарок
+    $sent=once_per_attempt('gift',$data['attempt']??null,static function() use($pdo,$user,$friendId,$giftId,$message): array {
     $pdo->beginTransaction();
     // Lock the sender first: the daily limit below is then counted with no parallel gift in flight.
     $stmt=$pdo->prepare('SELECT dice_currency FROM users WHERE id=? FOR UPDATE');$stmt->execute([(int)$user['id']]);$senderDice=(int)$stmt->fetchColumn();
@@ -30,6 +32,8 @@ try{
     reward_add($pdo, $friendId, 'gift', 'Подарок от ' . (string)$user['username'], $message !== '' ? '«' . $message . '»' : (string)$gift['title'],
         [['type' => 'coins', 'amount' => (int)$gift['reward_coins']], ['type' => 'dice', 'amount' => (int)$gift['reward_dice']]], '', '', 'gift:' . $sentId);
     $pdo->commit();
+    return ['message'=>'Подарок отправлен.'];
+    });
     current_user(true);
-    json_response(['ok'=>true,'message'=>'Подарок отправлен.']);
+    json_response(['ok'=>true]+$sent);
 }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();json_response(['ok'=>false,'error'=>public_error_message($e)],422);}

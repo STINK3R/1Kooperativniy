@@ -36,6 +36,7 @@ require_once __DIR__ . '/spectators.php';
 require_once __DIR__ . '/referrals.php';
 require_once __DIR__ . '/rewards.php';
 require_once __DIR__ . '/avatars.php';
+require_once __DIR__ . '/loader.php';
 require_once __DIR__ . '/migrations.php';
 run_migrations();
 process_season_rollover();

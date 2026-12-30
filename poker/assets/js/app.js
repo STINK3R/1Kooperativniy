@@ -1,3 +1,6 @@
+/** Переход из скрипта: загрузчик успевает появиться и там, где браузер не сообщает об уходе (iPhone). Без адреса — обновить страницу. */
+window.PokerGo = url => { window.PokerLoader?.leave(url || location.href); if (url) location.href = url; else location.reload(); };
+
 (() => {
   /** In-page replacements for window.alert / window.confirm: they keep the page's look,
    *  work inside fullscreen and never block polling or timers. */
@@ -508,8 +511,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const button = event.target.closest('[data-player-action]');
     if (!button || !activeData) return;
     const action = button.dataset.playerAction;
-    if (action === 'profile') { location.href = base + '/profile.php?id=' + activeData.id; return; }
-    if (action === 'message') { location.href = base + '/friends.php?open=' + activeData.id; return; }
+    if (action === 'profile') { window.PokerGo(base + '/profile.php?id=' + activeData.id); return; }
+    if (action === 'message') { window.PokerGo(base + '/friends.php?open=' + activeData.id); return; }
     if (action === 'mention') {
       const input = activeData.mentionTarget ? document.querySelector(activeData.mentionTarget) : null;
       if (input) {

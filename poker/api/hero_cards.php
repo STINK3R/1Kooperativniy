@@ -11,7 +11,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $action = (string)($data['action'] ?? '');
     try {
         if ($action !== 'open_pack') throw new RuntimeException('Неизвестное действие.');
-        $result = hero_pack_open($pdo, $userId);
+        $result = once_per_attempt('pack', $data['attempt'] ?? null, static fn(): array => hero_pack_open($pdo, $userId));
         json_response(['ok' => true, 'cards' => $result['cards'], 'collector' => $result['collector']]);
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();

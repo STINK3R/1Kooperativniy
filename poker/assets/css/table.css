@@ -977,6 +977,12 @@ body.is-offline .gt-turn-sub { color: #ffb4b4; }
 }
 .gt-result { isolation: isolate; }
 @keyframes gt-rays { to { transform: rotate(360deg); } }
+/* Выигранные монеты */
+.gt-result-prize { display: inline-flex; align-items: center; gap: 9px; margin: 2px 0 16px; padding: 7px 18px 7px 8px; border: 1px solid rgba(230, 190, 104, .34); border-radius: 999px; background: linear-gradient(180deg, rgba(230, 190, 104, .17), rgba(230, 190, 104, .07)); }
+.gt-result-prize[hidden] { display: none; }
+.gt-result-prize .rw-coin { position: static; flex: none; width: 34px; height: 34px; margin: 0; transform: none; }
+.gt-result-prize b { min-width: 2.6em; color: #ffe3a3; font: 750 22px/1 var(--gt-serif); font-variant-numeric: lining-nums tabular-nums; text-align: left; }
+.gt-result-prize span { color: var(--gt-muted); font-size: 14px; }
 .gt-result-standings { display: grid; gap: 6px; margin: 4px 0 20px; text-align: left; }
 .gt-result-standings > div { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: rgba(255, 255, 255, .04); }
 .gt-result-standings > div:first-child { background: rgba(230, 190, 104, .12); }
@@ -1232,8 +1238,6 @@ body.page-table [hidden] { display: none !important; }
 .gt-stage:has(.gt-combo-pop) .gt-hint { opacity: 0; }
 
 /* Плавный вход за стол и обратно: та же смена, что между разделами клуба */
-@view-transition { navigation: auto; }
-@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 
 /* ───────────── Зрители ───────────── */
 .gt-viewers { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; color: var(--gt-text); }

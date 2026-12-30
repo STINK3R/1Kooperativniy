@@ -47,7 +47,7 @@
   setInterval(tickCountdowns, 1000);
   document.addEventListener('DOMContentLoaded', tickCountdowns);
 
-  let onChanged = () => window.location.reload();
+  let onChanged = () => window.PokerGo();
 
   const PIN = '<svg class="game-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
   const REGION_TEXT = {

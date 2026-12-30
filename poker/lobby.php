@@ -236,5 +236,5 @@ render_header('Играть', 'lobby');
 <script src="<?= e(asset_url('/assets/js/lobby.js')) ?>"></script>
 <script type="application/json" id="guideData"><?= json_encode($guide, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <script src="<?= e(asset_url('/assets/js/tutorial.js')) ?>"></script>
-<?php if ($showGuide): ?><script>window.PokerGuide?.open({first: <?= (int)($user['tutorial_seen'] ?? 1) === 0 ? 'true' : 'false' ?>});</script><?php endif; ?>
+<?php if ($showGuide): ?><script>(window.PokerLoader?.done || Promise.resolve()).then(() => window.PokerGuide?.open({first: <?= (int)($user['tutorial_seen'] ?? 1) === 0 ? 'true' : 'false' ?>}));</script><?php endif; ?>
 <?php render_footer(); ?>

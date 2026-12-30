@@ -328,7 +328,16 @@
       const q = selector => root.querySelector(selector);
       const main = q('.rw-main'), later = q('.rw-later'), parts = [q('.rw-back-part'), q('.rw-front'), q('.rw-lid')], lid = q('.rw-lid img');
       const items = [...root.querySelectorAll('.rw-item')], before = document.activeElement;
-      let opened = false, closed = false, idle = 0;
+      let opened = false, closed = false, idle = 0, size = 1;
+      /** Наград много или телефон низкий: сначала уменьшаем картинки, потом всё вместе, чтобы не заходили на заголовок. */
+      const fit = () => {
+        const loot = q('.rw-loot'), free = loot.getBoundingClientRect().bottom - q('.rw-head').getBoundingClientRect().bottom - 14;
+        for (const [tight, scale] of [[0, 1], [0, .94], [1, 1], [1, .94], [1, .88], [1, .82], [1, .76], [1, .7], [1, .6]]) {
+          size = scale; loot.classList.toggle('is-tight', Boolean(tight));
+          loot.style.width = `${100 / size}%`; loot.style.left = `${(1 - 1 / size) * 50}%`; loot.style.scale = size;
+          if (loot.offsetHeight * size <= free) break;
+        }
+      };
 
       const close = result => {
         if (closed) return;
@@ -376,9 +385,10 @@
         play(q('.rw-floor'), [{transform: 'none'}, {transform: 'translateY(var(--drop)) scale(.74)'}], {duration: 1200, easing: IN_OUT});
         await sleep(calm() ? 0 : 330);
         // Награда поднимается из коробки: сначала вверх, потом на своё место
+        fit();
         const mouth = [box.left + box.width / 2, box.top + box.height * .56];
         await Promise.all(items.map((el, i) => {
-          const [x, y] = middle(el), dx = mouth[0] - x, dy = mouth[1] - y, count = el.querySelector('[data-count]');
+          const [x, y] = middle(el), dx = (mouth[0] - x) / size, dy = (mouth[1] - y) / size, count = el.querySelector('[data-count]');
           setTimeout(() => sound.pop(), calm() ? 0 : i * 210 + 160);
           if (count && !calm()) roll(count, Number(count.dataset.count), 420 + i * 210);
           return play(el, [
@@ -396,7 +406,7 @@
         main.focus({preventScroll: true});
       };
 
-      main.addEventListener('click', () => { if (!opened) { open(); return; } if (reward.link) { window.PokerLoader?.leave?.(reward.link); location.href = reward.link; return; } close('done'); });
+      main.addEventListener('click', () => { if (!opened) { open(); return; } if (reward.link) { window.PokerGo(reward.link); return; } close('done'); });
       later.addEventListener('click', () => close(opened ? 'done' : more ? 'all' : 'later'));
       q('.rw-tap').addEventListener('click', open);
       document.addEventListener('keydown', onKey, true);
@@ -489,7 +499,7 @@
     const ready = tasks.filter(t => t.completed && !t.claimed).length;
     document.querySelectorAll('[data-nav-badge="missions"] .cl-badge').forEach(el => { if (ready) el.textContent = String(ready); else el.remove(); });
     // Появилось новое (наступил следующий день, выполнено ещё одно) — обновим страницу целиком
-    if (stale && !document.querySelector('.rw')) location.reload();
+    if (stale && !document.querySelector('.rw')) window.PokerGo();
   }
   async function claim(button) {
     const row = button.closest('[data-task]');
@@ -531,7 +541,7 @@
   /* ───────────── Сверка с сервером: вернулись назад, развернули вкладку ───────────── */
   let checked = Date.now();
   async function refresh() {
-    if (!document.getElementById('rewardData')?.dataset.live || showing || document.querySelector('[data-task][data-busy]')) return;
+    if (!document.getElementById('rewardData')?.dataset.boxes || showing || document.querySelector('[data-task][data-busy]')) return;
     checked = Date.now();
     let now;
     try { now = await request('/api/rewards.php', null, 1); } catch (_) { return; }
@@ -548,7 +558,7 @@
   document.addEventListener('poker:rewards', event => { if (Number(event.detail) !== queue.length && !showing) refresh(); });
 
   const start = async () => {
-    if (!document.getElementById('rewardData')?.dataset.live) return;
+    if (!document.getElementById('rewardData')?.dataset.boxes) return;
     if ($('[data-claim-task]') || data.gain) { loadSprite('coins'); if ($('.cl-task .is-dice')) loadSprite('dice'); }
     await (window.PokerLoader?.done || Promise.resolve());
     if (data.gain) {
@@ -561,6 +571,8 @@
     await sleep(450);
     if (busyScreen() || document.hidden) showPill(); else present();
   };
-  window.PokerRewards = {collect, pour, wallet, present, refresh};
+  /** Метка нажатия: повтор запроса с ней не сделает действие второй раз. */
+  const attempt = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12).padEnd(10, '0');
+  window.PokerRewards = {request, attempt, collect, pour, wallet, present, refresh};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

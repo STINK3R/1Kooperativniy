@@ -35,7 +35,7 @@
         const accepting = actionButton.dataset.friendAction === 'accept';
         await api('/api/friend_action.php',{method:'POST',body:JSON.stringify({action:actionButton.dataset.friendAction,friendship_id:Number(row.dataset.requestId)})});
         window.PokerUI.flashNext(accepting ? 'Заявка принята — теперь вы друзья.' : 'Заявка отклонена.', accepting ? 'success' : 'info');
-        location.reload();
+        window.PokerGo();
       }
       catch(e){ window.PokerUI.toast(e.message, 'error'); actionButton.disabled = false; }
       return;
@@ -63,8 +63,8 @@
       if (!giftFriendId) return;
       catalogButton.disabled = true;
       try {
-        const result = await api('/api/gift_send.php',{method:'POST',body:JSON.stringify({friend_id:giftFriendId,gift_id:Number(catalogButton.dataset.giftId),message:document.getElementById('giftMessage')?.value||''})});
-        window.PokerUI.flashNext(result.message || 'Подарок отправлен.', 'success'); location.reload();
+        const result = await window.PokerRewards.request('/api/gift_send.php',{attempt:window.PokerRewards.attempt(),friend_id:giftFriendId,gift_id:Number(catalogButton.dataset.giftId),message:document.getElementById('giftMessage')?.value||''});
+        window.PokerUI.flashNext(result.message || 'Подарок отправлен.', 'success'); window.PokerGo();
       } catch(e) { window.PokerUI.toast(e.message, 'error'); catalogButton.disabled = false; }
       return;
     }
@@ -73,7 +73,7 @@
       event.stopPropagation();
       const row = removeButton.closest('[data-friend-id]');
       if (!await window.PokerUI.confirm('Переписка сохранится, но дарить подарки и видеть его в списке друзей вы больше не сможете.', { title: 'Удалить ' + (row.dataset.friendName || 'игрока') + ' из друзей?', ok: 'Удалить', danger: true })) return;
-      try { await api('/api/friend_action.php',{method:'POST',body:JSON.stringify({action:'remove',friendship_id:Number(row.dataset.friendshipId)})}); window.PokerUI.flashNext('Игрок удалён из друзей.', 'info'); location.reload(); }
+      try { await api('/api/friend_action.php',{method:'POST',body:JSON.stringify({action:'remove',friendship_id:Number(row.dataset.friendshipId)})}); window.PokerUI.flashNext('Игрок удалён из друзей.', 'info'); window.PokerGo(); }
       catch(e){ window.PokerUI.toast(e.message, 'error'); }
       return;
     }

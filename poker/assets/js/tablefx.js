@@ -508,7 +508,7 @@ window.TableFx = (() => {
   }
 
   /* ── Итог партии: по очереди, чтобы всё успеть прочитать ── */
-  function result(overlay, {won}) {
+  function result(overlay, {won, prize = 0}) {
     const card = overlay?.querySelector('.gt-result');
     if (!card || still()) return;
     const icon = card.querySelector('.gt-result-icon');
@@ -519,14 +519,21 @@ window.TableFx = (() => {
     const up = (el, delay) => play(el, [{opacity: 0, transform: 'translateY(14px)'}, {opacity: 1, transform: 'none'}], {duration: 560, delay, easing: EASE_OUT, fill: 'backwards'});
     up(card.querySelector('#resultTitle'), 480);
     up(card.querySelector('#resultText'), 600);
+    // Банк: монеты высыпаются из кубка, число растёт, пока они падают в копилку
+    const box = card.querySelector('#resultPrize'), later = prize > 0 ? 420 : 0;
+    if (prize > 0 && box) {
+      const value = box.querySelector('b'), show = n => { value.textContent = '+' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0'); };
+      up(box, 760);
+      if (window.PokerRewards) { show(0); setTimeout(() => window.PokerRewards.pour({from: icon, to: box.querySelector('i'), coins: prize, onPart: part => show(prize * part)}), 1300); }
+    }
     [...card.querySelectorAll('#resultStandings > div')].forEach((row, i) => {
-      const delay = 780 + i * 130, strong = row.querySelector('strong');
+      const delay = 780 + later + i * 130, strong = row.querySelector('strong');
       up(row, delay);
       countUp(strong, Number(strong?.dataset.value || 0), {duration: 900, delay});
     });
     const rows = card.querySelectorAll('#resultStandings > div').length;
-    up(card.querySelector('#resultCards'), 860 + rows * 130);
-    up(card.querySelector('#resultPrimary'), 960 + rows * 130);
+    up(card.querySelector('#resultCards'), 860 + later + rows * 130);
+    up(card.querySelector('#resultPrimary'), 960 + later + rows * 130);
   }
   /** Праздник победителя. */
   function cheer(big) {
@@ -537,7 +544,7 @@ window.TableFx = (() => {
       const [x, y] = center(icon);
       fx.burst?.(x, y, {count: big ? 80 : 46, colors: ['#ffd66e', '#fff4c9', '#e6be68'], speed: [200, 640]});
       fx.ring?.(x, y, '#ffd66e', big ? 320 : 220);
-      fx.confetti?.(big ? 140 : 80);
+      fx.confetti?.(big ? 140 : 48); // из кубка ещё сыплются монеты выигрыша
     }, 620);
   }
 

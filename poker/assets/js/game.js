@@ -413,6 +413,9 @@
   }
 
   let rollInFlight = false;
+  // Стол открываем, когда на нём уже всё стоит: загрузчик ждёт первое состояние партии
+  let tableDrawn = () => {};
+  window.PokerLoader?.hold('table', new Promise(resolve => { tableDrawn = resolve; }));
   async function loadState() {
     if (stateRequest) stateRequest.abort();
     const controller = new AbortController();
@@ -462,13 +465,14 @@
     } catch (error) {
       if (error.name === 'AbortError') return;
       // Зрителю закрыли доступ (блокировка, выключили просмотр): возвращаем к списку партий
-      if (spectator && error.status === 403) { window.PokerUI?.flashNext?.(error.message, 'info'); location.href = root.dataset.back || base + '/lobby.php'; return; }
+      if (spectator && error.status === 403) { window.PokerUI?.flashNext?.(error.message, 'info'); window.PokerGo(root.dataset.back || base + '/lobby.php'); return; }
       connectionLost = true;
       document.body.classList.add('is-offline');
       const status = $('#turnStatus');
       if (status) status.textContent = 'Нет связи с сервером. Пытаемся восстановить соединение…';
     } finally {
       if (stateRequest === controller) stateRequest = null;
+      tableDrawn();
     }
   }
   let renewTimer = 0;
@@ -491,7 +495,7 @@
     renewTimer = window.setTimeout(function attempt() {
       if (!quiet()) { renewTimer = window.setTimeout(attempt, 1500); return; }
       try { sessionStorage.setItem(key, '1'); } catch (_) { return; }
-      location.reload();
+      window.PokerGo();
     }, 4000 + Math.random() * 6000);
   }
 
@@ -522,14 +526,14 @@
     const key = 'pw_duel_' + roomId;
     try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (_) { return; }
     const rival = players.find(player => Number(player.user_id) === Number(other.user_id));
-    fxApi.duel({
+    (window.PokerLoader?.done || Promise.resolve()).then(() => fxApi.duel({
       mine: mine.cards,
       mineLabel: 'Ваша колода',
       otherCount: Number(other.count),
       otherLabel: rival?.username || 'Соперник',
       loss: Number(heroState.loss || 2),
       training: Boolean(heroState.training),
-    });
+    }));
   }
 
   /**
@@ -881,8 +885,9 @@
   function holdReason() {
     if (celebrationVisible) return {button: 'итог хода', banner: 'Смотрим итог прошлого хода'};
     const others = (lastState?.players || []).filter(player => !player.left && !player.is_bot && Number(player.user_id) !== userId && !(hold?.seen || []).includes(Number(player.user_id)));
+    if (!others.length) return {button: 'итог хода', banner: 'Смотрим итог прошлого хода'};
     if (others.length > 1) return {button: 'игроков', banner: 'Игроки смотрят итог прошлого хода'};
-    return {button: 'соперника', banner: `${others[0]?.username || 'Соперник'} смотрит итог прошлого хода`};
+    return {button: 'соперника', banner: `${others[0].username || 'Соперник'} смотрит итог прошлого хода`};
   }
 
   // One button records the result. The old Plus / Minus switch asked the player to
@@ -1315,15 +1320,15 @@
     const finished = ['finished', 'cancelled'].includes(String(lastState?.room?.status || ''));
     const t = lastState?.tournament;
     if (t) {
-      if (finished) { location.href = t.url; return; }
+      if (finished) { window.PokerGo(t.url); return; }
       if (!await askConfirm('Это техническое поражение: вы выбудете из турнира, а соперник пройдёт дальше. Взнос не возвращается.', { title: 'Сдаться?', ok: 'Сдаться', danger: true })) return;
       try {
         await api('/api/room_leave.php', {method: 'POST', body: JSON.stringify({room_id: roomId})});
-        location.href = t.url;
+        window.PokerGo(t.url);
       } catch (error) { showToast(error.message, 'error'); }
       return;
     }
-    if (finished) { location.href = base + '/lobby.php'; return; }
+    if (finished) { window.PokerGo(base + '/lobby.php'); return; }
     const message = playing
       ? `Покинуть начавшуюся партию? Вы потеряете ставку и заплатите штраф ${leavePenaltyPercent}% ставки.`
       : 'Вы вернётесь в лобби, а место за столом освободится.';
@@ -1331,7 +1336,7 @@
     try {
       const result = await api('/api/room_leave.php', {method: 'POST', body:JSON.stringify({room_id:roomId})});
       if (Number(result.extra_penalty) > 0) window.PokerUI?.flashNext('Штраф за досрочный выход: ' + formatNumber(result.extra_penalty) + ' монет.', 'info');
-      location.href = base + '/lobby.php';
+      window.PokerGo(base + '/lobby.php');
     } catch (error) {
       showToast(error.message, 'error');
     }
@@ -1399,7 +1404,7 @@
       const won = data.winner_ids.includes(userId);
       title.textContent = won ? 'Победа без боя' : 'Партия завершена';
       text.textContent = won
-        ? 'Соперник покинул стол. Ставка возвращена, компенсация: ' + formatNumber(data.my_abandonment_reward || 0) + ' монет.'
+        ? 'Соперник покинул стол. Ваша ставка вернулась' + (Number(data.my_abandonment_reward) > 0 ? ' вместе с компенсацией.' : '.')
         : 'Партия завершена из-за досрочного выхода игрока.';
     } else {
       const won = data.winner_ids.includes(userId);
@@ -1407,7 +1412,7 @@
       title.textContent = won ? 'Победа!' : 'Партия завершена';
       const average=Number(data.average_score||0);
       const me=data.players.find(player=>Number(player.user_id)===userId);const delta=Number(me?.total_score||0)-average;
-      text.textContent=(won?'Лучший результат за столом — ваша доля банка начислена.':'Победитель: '+names+'.')+` Ваш итог от среднего: ${delta>=0?'+':''}${formatNumber(delta)}.`;
+      text.textContent=(won?(Number(data.my_prize)>0?(data.winner_ids.length>1?'Лучший результат за столом: банк разделён поровну.':'Лучший результат за столом: банк ваш.'):'Лучший результат за столом.'):'Победитель: '+names+'.')+` Ваш итог от среднего: ${delta>=0?'+':''}${formatNumber(delta)}.`;
     }
 
     // Соперник вышел раньше времени — победитель всё равно первый, даже с меньшим счётом
@@ -1425,9 +1430,14 @@
     if (celebrationVisible) hideCelebration();
     renderHeroResult(data);
     offerRematch(data);
+    const prize = Number(data.my_prize || 0), prizeBox = $('#resultPrize');
+    if (prizeBox) {
+      prizeBox.hidden = prize <= 0;
+      prizeBox.querySelector('b').textContent = '+' + formatNumber(prize);
+    }
     overlay.hidden = false;
     const wonMatch = data.room.status !== 'cancelled' && data.winner_ids.includes(userId);
-    tableFx?.result(overlay, {won: wonMatch});
+    tableFx?.result(overlay, {won: wonMatch, prize});
     if (wonMatch && !data.tournament) tableFx?.cheer(false);
     // The match is over: stop polling the table and the turn ring instead of hammering the
     // server (and the phone battery) forever on a finished room.
@@ -1455,7 +1465,7 @@
       const deck = (data.hero_cards?.mine?.cards || []).map(card => ({id: card.id, combo: card.combo}));
       try {
         const next = await api('/api/ai_table.php', {method: 'POST', body: JSON.stringify({kind: cards ? 'cards' : 'coins', deck, total_rounds: Number(data.room.total_rounds) <= 6 ? 6 : 12, entry_fee: Number(data.room.entry_fee)})});
-        location.href = `${base}/game.php?room=${next.room_id}`;
+        window.PokerGo(`${base}/game.php?room=${next.room_id}`);
       } catch (error) { showToast(error.message, 'error'); primary.classList.remove('is-busy'); }
     });
   }

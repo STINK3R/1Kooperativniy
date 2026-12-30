@@ -180,6 +180,13 @@ if ($wantsGifCatalog) {
 $rewardStmt = db()->prepare('SELECT COALESCE(SUM(ar.reward_coins), 0) FROM abandonment_rewards ar JOIN abandonment_events ae ON ae.id = ar.event_id WHERE ae.room_id = ? AND ar.recipient_id = ?');
 $rewardStmt->execute([$roomId, (int)$user['id']]);
 $myAbandonmentReward = (int)$rewardStmt->fetchColumn();
+// Сколько монет эта партия принесла мне: доля банка, а при уходе соперника — своя ставка и компенсация
+$myPrize = 0;
+if ($room['status'] === 'finished' && empty($room['tournament_match_id']) && in_array((int)$user['id'], $winnerIds, true)) {
+    $myPrize = ($room['finish_reason'] ?? 'normal') === 'abandonment'
+        ? (int)$room['entry_fee'] + $myAbandonmentReward
+        : intdiv((int)$room['entry_fee'] * count($activePlayers), max(1, count($winnerIds)));
+}
 
 json_response([
     'ok' => true,
@@ -218,6 +225,7 @@ json_response([
     'average_score'=>count($activePlayers)?round(array_sum(array_map(static fn($p)=>(int)$p['total_score'],$activePlayers))/count($activePlayers),2):0,
     'winner_ids' => $winnerIds,
     'my_abandonment_reward' => $myAbandonmentReward,
+    'my_prize' => $myPrize,
     'hero_cards' => hero_room_state(db(), $room, (int)$user['id']),
     'spectator' => $spectator,
     'spectators' => spectators_enabled() ? spectators_state(db(), $roomId, (int)$user['id']) : null,

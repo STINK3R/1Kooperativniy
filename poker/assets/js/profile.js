@@ -23,7 +23,7 @@
       });
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось выполнить действие.');
-      location.reload();
+      window.PokerGo();
     } catch (error) { window.PokerUI.toast(error.message, 'error'); }
   });
 })();

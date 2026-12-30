@@ -24,7 +24,7 @@
     return data;
   }
 
-  const go = roomId => { location.href = base + '/game.php?room=' + roomId; };
+  const go = roomId => { window.PokerGo(base + '/game.php?room=' + roomId); };
   const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many; };
 
   async function loadRooms() {

@@ -88,6 +88,23 @@ function render_header(string $title, string $active = ''): void
     };
     $coins = $user ? number_format((int)$user['coins'], 0, ',', ' ') : '0';
     $dice = $user ? number_format((int)$user['dice_currency'], 0, ',', ' ') : '0';
+    // Стили и app.js: знакомой странице — в <head>, остальным — после загрузчика, чтобы он показался раньше них
+    $known = loader_page_known();
+    ob_start();
+    ?>
+<link rel="stylesheet" href="<?= e(asset_url('/assets/css/base.css')) ?>">
+<link rel="stylesheet" href="<?= e(asset_url('/assets/css/club.css')) ?>">
+<link rel="stylesheet" href="<?= e(asset_url('/assets/css/cards.css')) ?>">
+<link rel="stylesheet" href="<?= e(asset_url('/assets/css/deck.css')) ?>">
+<?php if ($user): ?><link rel="stylesheet" href="<?= e(asset_url('/assets/css/rewards.css')) ?>"><?php endif; ?>
+<?php if (in_array($active, ['lobby', 'watch'], true)): ?><link rel="stylesheet" href="<?= e(asset_url('/assets/css/watch.css')) ?>"><?php endif; ?>
+<?php if ($active === 'lobby'): ?><link rel="stylesheet" href="<?= e(asset_url('/assets/css/lobby.css')) ?>"><link rel="stylesheet" href="<?= e(asset_url('/assets/css/tutorial.css')) ?>"><?php endif; ?>
+<?php /* Must precede every script: app.js and the per-page bundles read
+   window.APP_BASE at load time to prefix their API calls. */ ?>
+<script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
+<script src="<?= e(asset_url('/assets/js/app.js')) ?>"></script>
+<?php
+    $styles = (string)ob_get_clean();
     ?>
 <!doctype html>
 <html lang="ru">
@@ -102,20 +119,11 @@ function render_header(string $title, string $active = ''): void
     <link rel="icon" type="image/svg+xml" href="<?= e(asset_url('/assets/favicon.svg')) ?>">
     <link rel="icon" type="image/png" sizes="32x32" href="<?= e(asset_url('/assets/favicon-32.png')) ?>">
     <link rel="apple-touch-icon" sizes="180x180" href="<?= e(asset_url('/assets/apple-touch-icon.png')) ?>">
-    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/base.css')) ?>">
-    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/club.css')) ?>">
-    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/cards.css')) ?>">
-    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/deck.css')) ?>">
-    <?php if ($user): ?><link rel="stylesheet" href="<?= e(asset_url('/assets/css/rewards.css')) ?>"><?php endif; ?>
-    <?php if (in_array($active, ['lobby', 'watch'], true)): ?><link rel="stylesheet" href="<?= e(asset_url('/assets/css/watch.css')) ?>"><?php endif; ?>
-    <?php if ($active === 'lobby'): ?><link rel="stylesheet" href="<?= e(asset_url('/assets/css/lobby.css')) ?>"><link rel="stylesheet" href="<?= e(asset_url('/assets/css/tutorial.css')) ?>"><?php endif; ?>
-    <?php /* Must precede every script: app.js and the per-page bundles read
-       window.APP_BASE at load time to prefix their API calls. */ ?>
-    <script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
-    <script src="<?= e(asset_url('/assets/js/app.js')) ?>"></script>
+    <?php loader_head($known); if ($known) echo $styles; ?>
     <?php pokerwars_run_hook('head', $user); ?>
 </head>
 <body class="page-club page-<?= e($active !== '' ? $active : 'public') ?>" style="--club-accent:<?= e($accent) ?>;--club-accent-2:<?= e($accentSecondary) ?>">
+<?php loader_body('club', $known); if (!$known) echo $styles; ?>
 <div class="cl-shell">
 <?php if ($user): ?>
     <aside class="cl-side" aria-label="Разделы">
@@ -194,7 +202,7 @@ function reward_page_data(?array $user, bool $table = false): void
     if (!$table) foreach (['green', 'ruby', 'violet'] as $tone) $art += [$tone . 'Body' => "gift-$tone-body", $tone . 'Lid' => "gift-$tone-lid"];
     $data = ['art' => array_map(static fn(string $name): string => asset_url('/assets/fx/' . $name . '.webp'), $art), 'coins' => (int)$user['coins'], 'dice' => (int)$user['dice_currency']];
     if (!$table) $data += ['rewards' => rewards_pending(db(), (int)$user['id']), 'gain' => pull_gain()];
-    echo '<script type="application/json" id="rewardData"' . ($table ? '' : ' data-live="1"') . '>' . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script>'
+    echo '<script type="application/json" id="rewardData"' . ($table ? '' : ' data-boxes="1"') . '>' . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script>'
         . '<script src="' . e(asset_url('/assets/js/rewards.js')) . '"></script>';
 }
 
@@ -226,16 +234,19 @@ function render_table_header(string $title): void
     <link rel="icon" href="<?= e(asset_url('/favicon.ico')) ?>" sizes="any">
     <link rel="icon" type="image/svg+xml" href="<?= e(asset_url('/assets/favicon.svg')) ?>">
     <link rel="apple-touch-icon" sizes="180x180" href="<?= e(asset_url('/assets/apple-touch-icon.png')) ?>">
-    <?php /* base.css: эффекты ников, меню игрока, превью скинов; app.css столу не нужен. */ ?>
-    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/base.css')) ?>">
-    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/table.css')) ?>">
-    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/cards.css')) ?>">
-    <link rel="stylesheet" href="<?= e(asset_url('/assets/css/deck.css')) ?>">
-    <script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>; window.APP_BUILD = <?= json_encode(asset_version()) ?>;</script>
-    <script src="<?= e(asset_url('/assets/js/app.js')) ?>"></script>
+    <?php loader_head(); ?>
     <?php pokerwars_run_hook('head', $user); ?>
 </head>
 <body class="page-table" style="--club-accent:<?= e($accent) ?>;--club-accent-2:<?= e($accentSecondary) ?>">
+<?php loader_body('table'); ?>
+<?php /* base.css: эффекты ников, меню игрока, превью скинов; app.css столу не нужен. */ ?>
+<link rel="stylesheet" href="<?= e(asset_url('/assets/css/base.css')) ?>">
+<link rel="stylesheet" href="<?= e(asset_url('/assets/css/table.css')) ?>">
+<link rel="stylesheet" href="<?= e(asset_url('/assets/css/cards.css')) ?>">
+<link rel="stylesheet" href="<?= e(asset_url('/assets/css/deck.css')) ?>">
+<link rel="stylesheet" href="<?= e(asset_url('/assets/css/rewards.css')) ?>">
+<script>window.APP_BASE = <?= json_encode(rtrim((string)(app_config()['app']['base_url'] ?? ''), '/'), JSON_UNESCAPED_SLASHES) ?>; window.APP_BUILD = <?= json_encode(asset_version()) ?>;</script>
+<script src="<?= e(asset_url('/assets/js/app.js')) ?>"></script>
 <?php
 }
 
@@ -304,6 +315,7 @@ function render_footer(): void
 <?php endif; ?>
 <?php pokerwars_run_hook('before_footer', $user); ?>
 <?php pokerwars_run_hook('after_footer', $user); ?>
+<?php loader_end(); ?>
 </body>
 </html>
 <?php

@@ -574,7 +574,7 @@
     try {
       docks.forEach(d => { if (d) d.style.opacity = '0'; });
       await artReady(root);
-      fx.anim(bg, [{opacity: 0}, {opacity: 1}], {duration: 800, easing: EASE_OUT});
+      fx.anim(bg, [{opacity: 0}, {opacity: 1}], {duration: window.PokerLoader?.covering() ? 1 : 800, easing: EASE_OUT});
       if (fx.reduce()) {
         rest(); actors.forEach(a => { scene.go(a.alpha, 1); a.open(1, 5, 1); });
         scene.go(vsAlpha, 1); scene.go(vsSize, 1); scene.go(charge, .5); scene.go(center, 1);

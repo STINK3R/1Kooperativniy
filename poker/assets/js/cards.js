@@ -1044,7 +1044,8 @@
 
     // Запрос идёт сразу, пока пак поднимается и игрок рвёт его
     const started = Date.now();
-    const dataPromise = request('/api/hero_cards.php', {method: 'POST', body: JSON.stringify({action: 'open_pack'})}).then(d => ({d}), e => ({e}));
+    const reliable = window.PokerRewards;
+    const dataPromise = (reliable ? reliable.request('/api/hero_cards.php', {action: 'open_pack', attempt: reliable.attempt()}) : request('/api/hero_cards.php', {method: 'POST', body: JSON.stringify({action: 'open_pack'})})).then(d => ({d}), e => ({e}));
 
     // Нажатие, пока пак ещё влетает, не теряется: пак откроется, как только будет готов
     let earlyTap = false;
@@ -1502,7 +1503,7 @@
     });
     const done = options.done
       ? () => { stopDust(); fx.setSpeed(1); fx.anim(root, [{opacity: 1}, {opacity: 0}], {duration: 400}).finished.then(() => root.remove()); button.disabled = false; options.done(); }
-      : () => { stopDust(); window.PokerUI?.flashNext?.(fresh ? `В коллекции +${fresh}` : 'Все карты пака уже были в коллекции', 'success'); location.reload(); };
+      : () => { stopDust(); window.PokerUI?.flashNext?.(fresh ? `В коллекции +${fresh}` : 'Все карты пака уже были в коллекции', 'success'); window.PokerGo(); };
     closeBtn.addEventListener('click', done);
   };
 

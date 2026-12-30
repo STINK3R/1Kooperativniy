@@ -283,12 +283,14 @@ $backUrl = $spectator ? ($tState ? (string)$tState['url'] : app_url('/watch.php'
         <span class="gt-result-icon"><?= game_icon('trophy') ?></span>
         <h2 id="resultTitle">Партия завершена</h2>
         <p id="resultText"></p>
+        <div id="resultPrize" class="gt-result-prize" hidden><i class="rw-coin" aria-hidden="true"></i><b></b><span>монет</span></div>
         <div id="resultStandings" class="gt-result-standings"></div>
         <div id="resultCards" class="gt-result-cards" hidden></div>
         <a id="resultPrimary" class="gt-btn gt-btn-roll gt-btn-wide" href="<?= e($tState ? $tState['url'] : $backUrl) ?>"><?= $tState ? 'К сетке' : ($spectator ? 'Другие партии' : 'В лобби') ?></a>
     </div>
 </div>
 
+<?php if (!$spectator) reward_page_data($user, true); ?>
 <script src="<?= e(asset_url('/assets/js/cards.js')) ?>"></script>
 <script src="<?= e(asset_url('/assets/js/deck.js')) ?>"></script>
 <script src="<?= e(asset_url('/assets/js/dice3d.js')) ?>"></script>

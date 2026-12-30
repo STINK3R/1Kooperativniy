@@ -31,17 +31,19 @@ header('Cache-Control: no-store');
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Вход в игру</title>
+<?php loader_head(); foreach (['css/base.css', 'css/club.css', 'css/cards.css', 'js/app.js', 'js/cards.js'] as $next): /* лобби откроется сразу после входа */ ?>
+<link rel="prefetch" href="<?= e(asset_url('/assets/' . $next)) ?>">
+<?php endforeach; ?>
 <style>
-body{font-family:system-ui,-apple-system,sans-serif;background:radial-gradient(120% 80% at 50% 0%,#11201a 0%,#070b0a 60%);color:#f3efe4;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center}
-.box{max-width:420px}.spin{width:34px;height:34px;border:3px solid #ffffff33;border-top-color:#e2b85c;border-radius:50%;margin:0 auto 18px;animation:s 0.9s linear infinite}
-@keyframes s{to{transform:rotate(360deg)}}h1{font-size:19px;margin:0 0 8px}p{color:#f7f4eaaa;font-size:14px;line-height:1.5}
-a.btn{display:inline-block;margin:6px;padding:11px 18px;border-radius:12px;background:linear-gradient(180deg,#f0d088,#d6a548);color:#1a1405;font-weight:700;text-decoration:none}
+body{font-family:system-ui,-apple-system,sans-serif;background:radial-gradient(90vmax 70vmax at 50% 42%,#10231c 0%,#0a1411 46%,#070b0a 100%) fixed;color:#f3efe4;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;box-sizing:border-box;text-align:center}
+.box{max-width:420px}h1{font-size:20px;margin:0 0 8px}p{color:#f7f4eac0;font-size:15px;line-height:1.5}#actions{margin-top:18px}
+a.btn{display:inline-block;margin:6px;padding:12px 20px;border-radius:12px;background:linear-gradient(180deg,#f0d088,#d6a548);color:#1a1405;font-weight:700;text-decoration:none}
 a.alt{background:transparent;color:#f7f4ea;border:1px solid #ffffff2a}
 </style>
 </head>
 <body>
+<?php loader_body('enter'); ?>
 <div class="box">
-  <div class="spin" id="spin"></div>
   <h1 id="title">Входим в игру аккаунтом RefSale…</h1>
   <p id="text">Секунду.</p>
   <div id="actions"></div>
@@ -53,7 +55,7 @@ a.alt{background:transparent;color:#f7f4ea;border:1px solid #ffffff2a}
 (function () {
   var tokenUrl = <?= json_encode($tokenUrl) ?>, login = <?= json_encode($login) ?>;
   function show(title, text, links) {
-    document.getElementById('spin').style.display = 'none';
+    window.PokerLoader.fail();
     document.getElementById('title').textContent = title;
     document.getElementById('text').textContent = text;
     var box = document.getElementById('actions');

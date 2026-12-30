@@ -104,7 +104,13 @@ window.Dice3D = (() => {
     item.roll.style.opacity = '0';
   }
 
-  async function dress(item, withRoll) {
+  // Кости, которые прямо сейчас одеваются: их ждёт загрузчик
+  const dressing = new Set();
+  const dress = (item, withRoll) => {
+    const job = dressItem(item, withRoll).catch(() => {}).finally(() => dressing.delete(job));
+    dressing.add(job);
+  };
+  async function dressItem(item, withRoll) {
     const skin = skinOf(item.host);
     if (item.key === skin.key) { settle(item); return; }
     item.key = skin.key;
@@ -191,7 +197,13 @@ window.Dice3D = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   return {
     mount, preview, warm, pose, start, stop, showFace, BEFORE,
+    /** Все кости, видимые сейчас, нарисованы. */
+    ready: async () => {
+      await new Promise(r => setTimeout(r, 60)); // наблюдатель за прокруткой успевает назвать видимые
+      while (dressing.size) await Promise.all([...dressing]);
+    },
     /** Кость, готовая катиться картинками, или null — тогда бросок рисует CSS-кубик. */
     of: host => { const item = items.get(host); return item && host.classList.contains('has-3d') && item.shown === item.key && item.key === skinOf(host).key ? item : null; },
   };
 })();
+window.PokerLoader?.hold('dice', window.Dice3D?.ready());

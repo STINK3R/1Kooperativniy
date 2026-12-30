@@ -24,7 +24,7 @@
       });
       const data = await response.json().catch(() => ({ok:false,error:'Сервер вернул неверный ответ.'}));
       if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось создать заказ.');
-      if (data.redirect_url) { location.href = data.redirect_url; return; }
+      if (data.redirect_url) { window.PokerGo(data.redirect_url); return; }
       if (data.form_action && data.form_fields) { submitProviderForm(data.form_action, data.form_fields); return; }
       window.PokerUI.toast((data.message || 'Заказ создан.') + ' Номер заказа: ' + data.order_no, 'success');
     } catch (error) {
