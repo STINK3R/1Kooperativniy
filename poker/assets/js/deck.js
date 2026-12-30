@@ -193,7 +193,7 @@
         const rows = Object.entries(chances).sort((a, b) => b[1].luck - a[1].luck);
         $('.dkb-power').innerHTML = rows.length
           ? rows.map(([combo, c]) => `<span class="dkb-chip${c.capped || c.luck >= rules.cap ? ' is-max' : ''}" style="--p:${Math.round(c.luck / rules.cap * 100)}%"><b>${esc(comboName[combo])}</b><i>${c.luck}%</i></span>`).join('')
-          : '<span class="dkb-empty">Шанс удачи появится здесь, когда вы добавите карту</span>';
+          : '<span class="dkb-empty">Сила комбинаций появится здесь, когда вы добавите карту</span>';
         root.querySelectorAll('.dkb-item').forEach(item => {
           const card = byId.get(Number(item.dataset.id));
           const inside = has(card);
@@ -331,7 +331,7 @@
 
   /* ───────────── Колода во время партии ───────────── */
 
-  /** Своя колода: что даёт каждая карта и на что удача сработает сейчас. */
+  /** Своя колода: что даёт каждая карта, помогает ли она сейчас и сколько уже помогла. */
   const deckInfo = hero => {
     const mine = hero?.mine;
     if (!mine?.cards?.length) return;
@@ -339,11 +339,13 @@
     const left = [];
     if (mine.luck_school_left > 0) left.push('в школе');
     if (mine.luck_main_left > 0) left.push('в комбинациях');
+    const times = n => `${n} ${plural(n, 'раз', 'раза', 'раз')}`;
     const sheet = openSheet('is-info', `
-      <header class="dkb-head"><div><h2>Ваша колода</h2><p>${left.length ? `Удача ещё ждёт: ${left.join(' и ')}.` : 'Удача в этой партии уже использована.'}</p></div><button type="button" class="dkb-x" data-x aria-label="Закрыть">×</button></header>
-      <div class="dkb-body"><div class="dkb-rows">${mine.cards.map(card => `<div class="dkb-row${targets.has(card.combo) && mine.luck_available ? ' is-now' : ''}">${mini(card)}<div><b>${esc(card.name)}</b><span>Усиливает «${esc(card.combo_name)}»</span>
-        <small>${targets.has(card.combo) ? (mine.luck_available ? 'Можно применить сейчас' : 'Удача этого этапа потрачена') : SCHOOL.includes(card.combo) ? 'Работает в школе, пока строка открыта' : 'Работает во второй части, пока строка открыта'}</small></div><strong>${Number(card.luck)}%</strong></div>`).join('')}</div>
-        <p class="dkb-explain">${icon('sparkles')}<span>Кнопка «Удача» бросает кости дважды и оставляет лучший бросок. Процент — шанс, что это сработает. По одному разу в школе и в комбинациях.</span></p>
+      <header class="dkb-head"><div><h2>Ваша колода</h2><p>${left.length ? `Кнопка «Удача» ещё есть: ${left.join(' и ')}.` : 'Кнопка «Удача» в этой партии уже сыграла.'}</p></div><button type="button" class="dkb-x" data-x aria-label="Закрыть">×</button></header>
+      <div class="dkb-body"><div class="dkb-rows">${mine.cards.map(card => `<div class="dkb-row${targets.has(card.combo) ? ' is-now' : ''}">${mini(card)}<div><b>${esc(card.name)}</b><span>Усиливает «${esc(card.combo_name)}»</span>
+        <small>${targets.has(card.combo) ? 'Помогает сейчас' : SCHOOL.includes(card.combo) ? 'Помогает в школе, пока строка открыта' : 'Помогает во второй части, пока строка открыта'}${Number(card.helped) ? ` · помогла ${times(Number(card.helped))}` : ''}</small></div><strong>${Number(card.luck)}%</strong></div>`).join('')}</div>
+        <p class="dkb-explain">${icon('sparkles')}<span>Процент — шанс, что карта поможет броску: кости перебросятся сами, и останется лучший вариант для её комбинации. Так на каждом броске, пока строка открыта.</span></p>
+        <p class="dkb-explain">${icon('dice')}<span>Кнопка «Удача» срабатывает всегда: ещё ${times(Number(mine.luck_tries || 5))} бросает кости и оставляет лучшее. По одному разу в школе и в комбинациях.</span></p>
         ${hero.training ? `<p class="dkb-explain">${icon('cards')}<span>Это тренировка с ИИ: после партии все карты останутся у вас. У соперника столько же карт такой же силы.</span></p>` : `<p class="dkb-explain">${icon('warning')}<span>Проиграете — ${mine.cards.length === 1 ? 'эта карта уйдёт' : `${Math.min(hero.loss || 2, mine.cards.length)} ${cardsWord(Math.min(hero.loss || 2, mine.cards.length))} из ${mine.cards.length} уйдут`} сопернику. Выиграете — заберёте ${Math.min(hero.loss || 2, Number(hero.others?.[0]?.count || hero.loss || 2))} из его колоды.</span></p>`}</div>`, 'Ваша колода');
     sheet.root.querySelector('.dkb-x').focus({preventScroll: true});
   };
@@ -357,6 +359,51 @@
   };
 
   /**
+   * Карты крупно, по одной: листаются стрелками, пальцем и по миниатюрам. Открывается
+   * после партии — разобрать, чем играл соперник и насколько каждая карта ему помогла.
+   */
+  const viewCards = (cards, index = 0, title = 'Колода соперника') => {
+    if (!cards?.length) return;
+    let at = Math.max(0, Math.min(cards.length - 1, index));
+    const many = cards.length > 1;
+    const arrow = (step, label, path) => many ? `<button type="button" class="dkb-view-step" data-step="${step}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>` : '<span></span>';
+    const sheet = openSheet('is-view', `
+      <header class="dkb-head"><div><h2>${esc(title)}</h2><p data-count></p></div><button type="button" class="dkb-x" data-x aria-label="Закрыть">×</button></header>
+      <div class="dkb-view"><div class="dkb-view-stage">${arrow(-1, 'Предыдущая карта', 'M15 5l-7 7 7 7')}<div class="dkb-view-card"></div>${arrow(1, 'Следующая карта', 'M9 5l7 7-7 7')}</div>
+        <div class="dkb-view-text" aria-live="polite"></div>
+        ${many ? `<div class="dkb-view-tabs">${cards.map((card, i) => `<button type="button" data-at="${i}" aria-label="${esc(card.name)}">${mini(card)}</button>`).join('')}</div>` : ''}</div>`, title);
+    const $ = selector => sheet.root.querySelector(selector);
+    const box = $('.dkb-view-card');
+    const show = (next, dir = 0) => {
+      at = (next + cards.length) % cards.length;
+      const card = cards[at], power = Number(card.luck || 0), helped = Number(card.helped || 0);
+      const combo = card.combo_name || '';
+      $('[data-count]').textContent = many ? `Карта ${at + 1} из ${cards.length}` : 'Одна карта';
+      box.innerHTML = html(card, {comboName: combo});
+      const same = cards.filter(other => other.combo === card.combo).length;
+      $('.dkb-view-text').innerHTML = `<dl><div><dt>Усиливает</dt><dd>${esc(combo)}</dd></div><div><dt>Сила в бою</dt><dd class="is-power">${power}%</dd></div><div><dt>Помогла</dt><dd>${helped ? `${helped} ${plural(helped, 'раз', 'раза', 'раз')}` : 'ни разу'}</dd></div></dl>`
+        + (same > 1 ? `<p>На «${esc(combo)}» в колоде ${same} ${cardsWord(same)}, поэтому сила общая.</p>` : '');
+      sheet.root.querySelectorAll('[data-at]').forEach((b, i) => { b.classList.toggle('is-active', i === at); b.setAttribute('aria-current', String(i === at)); });
+      if (dir && !fx.reduce()) fx.anim(box.firstElementChild, [{opacity: 0, transform: `translateX(${dir * 34}px)`}, {opacity: 1, transform: 'none'}], {duration: 420, easing: EASE_OUT, fill: 'none'});
+    };
+    sheet.root.addEventListener('click', event => {
+      const step = event.target.closest('[data-step]'), tab = event.target.closest('[data-at]');
+      if (step) { fx.sound.flip(); show(at + Number(step.dataset.step), Number(step.dataset.step)); }
+      else if (tab && Number(tab.dataset.at) !== at) { fx.sound.flip(); show(Number(tab.dataset.at), Number(tab.dataset.at) > at ? 1 : -1); }
+    });
+    sheet.root.addEventListener('keydown', event => { if (many && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) { const d = event.key === 'ArrowLeft' ? -1 : 1; show(at + d, d); } });
+    let from = null;
+    $('.dkb-view-stage').addEventListener('pointerdown', event => { from = event.clientX; });
+    sheet.root.addEventListener('pointerup', event => {
+      const moved = from === null ? 0 : event.clientX - from;
+      from = null;
+      if (many && Math.abs(moved) > 40) show(at + (moved < 0 ? 1 : -1), moved < 0 ? 1 : -1);
+    });
+    show(at);
+    $('.dkb-x').focus({preventScroll: true});
+  };
+
+  /**
    * На какую комбинацию потратить удачу. Одна подходящая — сразу она, без вопроса.
    * Возвращает ключ комбинации или null, если передумали.
    */
@@ -367,7 +414,7 @@
     pop.className = 'dk-luck-pop';
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', 'На что потратить удачу');
-    pop.innerHTML = `<b>На что удача?</b>${targets.map(t => `<button type="button" data-combo="${esc(t.combo)}"><span>${esc(t.name)}</span><i>${Number(t.luck)}%</i></button>`).join('')}`;
+    pop.innerHTML = `<b>На что удача?</b>${targets.map(t => `<button type="button" data-combo="${esc(t.combo)}"><span>${esc(t.name)}</span></button>`).join('')}`;
     document.body.appendChild(pop);
     const r = anchor.getBoundingClientRect();
     const w = pop.offsetWidth;
@@ -683,5 +730,5 @@
     await fx.wait(800);
   };
 
-  Object.assign(P, {pick, stake, duel, result, fan, mini, deckInfo, foeInfo, chooseLuck, deckChances, cardsWord, cardsAcc});
+  Object.assign(P, {pick, stake, duel, result, fan, mini, deckInfo, foeInfo, viewCards, chooseLuck, deckChances, cardsWord, cardsAcc});
 })();

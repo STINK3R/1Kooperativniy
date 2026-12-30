@@ -1058,6 +1058,7 @@ function process_bot_game_turn(PDO $pdo, int $roomId, bool $force = false): bool
             $before = $dice;
             $dice = roll_dice($dice,$held);
             $rollsUsed++;
+            if ($help = hero_help_roll($pdo,$room,$currentId,$before,$held,$dice)) $dice = $help['dice'];
             if ($rollsUsed > 1 && hero_room_is_training($room)) {
                 $luck = hero_bot_luck($pdo,$room,$currentId,$before,$held,$dice,$rollsUsed,(string)$strategy['category_key']);
                 if ($luck) $dice = $luck['dice'];

@@ -511,7 +511,8 @@
   let heroState = null;
   let tournament = null;
   let tnTimer = 0;
-  let heroCombos = new Set();
+  /** Комбинации своей колоды и их сила: {ones: 46, …} */
+  let heroCombos = new Map();
   let battleKey = '';
   let collectorAtStart = null;
   let heroResultKey = '';
@@ -537,17 +538,17 @@
   }
 
   /**
-   * Тренировка с ИИ: он тоже тратит удачу, но кнопку не нажимает. По счётчикам
-   * видно, что удача сыграла; говорим об этом, когда его кости уже упали.
+   * Тренировка с ИИ: он тоже применяет удачу, но кнопку не нажимает. По счётчику
+   * видно, что она сыграла; говорим об этом, когда его кости уже упали.
    */
   let rivalLuck = null, rivalLuckNote = '';
   function noteRivalLuck(players) {
     const other = heroState?.training ? (heroState.others || [])[0] : null;
     if (!other || other.luck_used === undefined) return;
-    const now = {used: Number(other.luck_used), fired: Number(other.luck_fired)};
-    if (rivalLuck && now.used > rivalLuck.used) {
+    const now = Number(other.luck_used);
+    if (rivalLuck !== null && now > rivalLuck) {
       const name = players.find(player => Number(player.user_id) === Number(other.user_id))?.username || 'ИИ';
-      rivalLuckNote = now.fired > rivalLuck.fired ? `${name} применяет удачу: бросок сделан дважды, остался лучший.` : `${name} пробует удачу, но она не сработала.`;
+      rivalLuckNote = `${name} применяет удачу: остался лучший бросок.`;
     }
     rivalLuck = now;
   }
@@ -603,7 +604,7 @@
     setText('#activePlayersCount', data.active_count);
 
     heroState = data.hero_cards || null;
-    heroCombos = new Set((heroState?.mine?.status === 'active' && heroState.mine.cards || []).map(card => card.combo));
+    heroCombos = new Map((heroState?.mine?.status === 'active' && heroState.mine.cards || []).map(card => [card.combo, Number(card.luck || 0)]));
     const meNow = players.find(player => Number(player.user_id) === userId);
     if (collectorAtStart === null && meNow) collectorAtStart = Boolean(meNow.collector);
     maybeShowDuel(room, players);
@@ -780,11 +781,13 @@
         played ? 'is-played' : '',
         crossed ? 'is-crossed' : '',
         !played && !school && category.valid && rollsUsed > 0 ? 'is-valid' : '',
-        heroCombos.has(category.key) ? 'is-hero' : '',
+        helpedCombo === category.key ? 'is-helped' : '',
         shown.tone
       ].filter(Boolean).join(' ');
-      const status = played ? (crossed ? 'вычеркнута' : 'записана') : 'свободна';
-      item.innerHTML = `<button class="gt-cat" type="button" title="${escapeHtml(category.description || comboDescriptions[category.key] || '')}" aria-label="${escapeHtml(category.name)}: ${status}, ${escapeHtml(shown.text)}"><span class="gt-cat-name">${escapeHtml(category.name)}</span><span class="gt-cat-points">${escapeHtml(shown.text)}</span></button>`;
+      // В ход соперника на экране его строки: своя сила там ни при чём
+      const power = played || !myTurn ? 0 : heroCombos.get(category.key) || 0;
+      const status = (played ? (crossed ? 'вычеркнута' : 'записана') : 'свободна') + (power ? `, карта помогает с шансом ${power}%` : '');
+      item.innerHTML = `<button class="gt-cat" type="button" title="${escapeHtml(category.description || comboDescriptions[category.key] || '')}" aria-label="${escapeHtml(category.name)}: ${status}, ${escapeHtml(shown.text)}"><span class="gt-cat-name">${escapeHtml(category.name)}</span><span class="gt-cat-points">${escapeHtml(shown.text)}</span>${power ? `<span class="gt-cat-power" aria-hidden="true">${power}%</span>` : ''}</button>`;
       const button = item.querySelector('button');
       button.disabled = played || !myTurn || rollsUsed < 1;
       button.setAttribute('aria-pressed', category.key === selectedCategory && !played ? 'true' : 'false');
@@ -820,16 +823,46 @@
     // Наверху веера — карта, которая может сработать сейчас
     const best = (mine.targets || [])[0]?.combo;
     const cards = [...mine.cards].sort((a, b) => Number(a.combo === best) - Number(b.combo === best) || Number(targets.has(a.combo)) - Number(targets.has(b.combo)) || Number(a.luck) - Number(b.luck));
-    const top = cards[cards.length - 1];
-    const caption = mine.luck_available ? `${(mine.targets || [])[0]?.name || top.combo_name} <b>${Number(mine.luck)}%</b>` : 'Удача использована';
-    const key = JSON.stringify([cards.map(card => [card.id, card.combo, card.luck]), caption, other?.count || 0]);
+    const key = JSON.stringify([cards.map(card => [card.id, card.combo, card.luck]), other?.count || 0]);
     if (key !== battleKey) {
       battleKey = key;
-      mineBox.innerHTML = `${P.fan(cards)}<small>${caption}</small>`;
+      window.clearTimeout(helpTimer);
+      battleCards = cards;
+      mineBox.innerHTML = `${P.fan(cards)}<small>Ваша колода</small>`;
       foeBox.innerHTML = `${P.fan([], {back: true, count: Number(other?.count || 0)})}<small>${Number(other?.count || 0)} ${P.cardsWord(Number(other?.count || 0))} · ?</small>`;
     }
     mineBox.classList.toggle('is-turn', room.status === 'playing' && myTurn);
     foeBox.classList.toggle('is-turn', room.status === 'playing' && !myTurn);
+  }
+  /**
+   * Карта сама помогла броску: в веере она плавно приподнимается, а подпись на пару секунд
+   * называет её комбинацию. Без окон поверх костей: помогает она часто.
+   */
+  let battleCards = [], helpTimer = 0, helpedCombo = '';
+  function showHelp(help) {
+    const mineBox = $('#battleMine');
+    const small = mineBox?.querySelector('small');
+    const cards = [...(mineBox?.querySelectorAll('.dk-mini') || [])];
+    if (!small || !cards.length) return;
+    const say = text => {
+      if (tableFx?.reduce?.()) { small.innerHTML = text; return; }
+      small.classList.add('is-changing');
+      window.setTimeout(() => { small.innerHTML = text; small.classList.remove('is-changing'); }, 220);
+    };
+    window.clearTimeout(helpTimer);
+    cards.forEach((el, index) => el.classList.toggle('is-helping', Number(battleCards[index]?.id) === Number(help.card_id)));
+    mineBox.classList.add('is-helped');
+    say(`<span>Помогла: </span>${escapeHtml(help.name)}`);
+    const tile = $(`#categoryList li[data-combo-key="${help.combo}"]`);
+    helpedCombo = help.combo;
+    tile?.classList.add('is-helped');
+    helpTimer = window.setTimeout(() => {
+      cards.forEach(el => el.classList.remove('is-helping'));
+      mineBox.classList.remove('is-helped');
+      helpedCombo = '';
+      $$('#categoryList li.is-helped').forEach(el => el.classList.remove('is-helped'));
+      say('Ваша колода');
+    }, 3200);
   }
   /** Зритель видит, что карты в бою есть и сколько их, но не какие: иначе можно подсказать игроку. */
   function renderBattleForFans(players, room, strip, leftBox, rightBox) {
@@ -877,8 +910,9 @@
     const expired = Boolean(turn && Number(turn.remaining_seconds) <= 0);
     const someFree = rollsUsed === 0 || held.some(value => !value);
     button.disabled = !myTurn || onHold() || rollsUsed >= 3 || expired || !someFree;
-    setText('#luckButtonDetail', `${targets.length > 1 ? 'до ' : ''}${targets[0].luck}%`);
-    button.title = `Удача героя: кости бросаются дважды, остаётся лучший бросок для «${targets[0].name}»${targets.length > 1 ? ' или другой комбинации на выбор' : ''}. Один раз в школе и один раз во второй части.`;
+    const tries = Number(mine.luck_tries || 5);
+    setText('#luckButtonDetail', `+${tries} ${tries === 1 ? 'бросок' : tries < 5 ? 'броска' : 'бросков'}`);
+    button.title = `Удача героя: свободные кости бросаются ещё ${tries} ${tries > 1 && tries < 5 ? 'раза' : 'раз'}, остаётся лучший бросок для «${targets[0].name}»${targets.length > 1 ? ' или другой комбинации на выбор' : ''}. Один раз в школе и один раз во второй части; если лучше не вышло, удача не тратится.`;
   }
 
   /** Кого ждёт бросок: свою открытую карточку, соперника или остальных игроков. */
@@ -1227,7 +1261,7 @@
     // Удача: карта героя набирает силу сразу, кости крутятся, пока она не закончит
     const tray = $('#diceArea');
     const luckFx = useLuck && window.PokerCards?.luckStart && luckCard(luckCombo)
-      ? window.PokerCards.luckStart({card: luckCard(luckCombo), anchor: tray}) : null;
+      ? window.PokerCards.luckStart({card: luckCard(luckCombo), anchor: tray, tries: Number(heroState?.mine?.luck_tries || 5)}) : null;
     if (luckFx) tray?.classList.add('is-luck-rolling');
     try {
       const data = await api('/api/game_roll.php', {method: 'POST', body: JSON.stringify({room_id: roomId, held, use_luck: useLuck, luck_combo: luckCombo})});
@@ -1243,6 +1277,7 @@
       if (!data.luck) tableFx?.combo(landed, {school: lastState?.rules?.stage === 'school'});
       if (data.luck) { if (luckFx) luckFx.finish(data.luck); else showLuckResult(data.luck); }
       else luckFx?.cancel();
+      if (data.help && !data.luck?.improved) showHelp(data.help);
     } catch (error) {
       rollInFlight = false;
       tray?.classList.remove('is-luck-rolling');
@@ -1264,23 +1299,16 @@
     const card = luckCard(luck.combo);
     const name = card?.name || 'Герой';
     const tray = $('#diceArea');
-    if (luck.fired && luck.improved) {
+    if (luck.improved) {
       tray?.classList.add('is-lucky');
       window.setTimeout(() => tray?.classList.remove('is-lucky'), 1400);
     }
     if (window.PokerCards?.luck && card) {
-      window.PokerCards.luck({card, fired: Boolean(luck.fired), improved: Boolean(luck.improved), first: luck.first, second: luck.second, anchor: tray});
+      window.PokerCards.luck({card, improved: Boolean(luck.improved), first: luck.first, second: luck.second, target: luck.target, tries: luck.tries, anchor: tray});
       return;
     }
-    if (luck.fired && luck.improved) {
-      showToast(`Удача героя! ${name}: кости переброшены, остался лучший бросок.`, 'success');
-      tray?.classList.add('is-lucky');
-      window.setTimeout(() => tray?.classList.remove('is-lucky'), 1400);
-    } else if (luck.fired) {
-      showToast(`Удача сработала, но первый бросок оказался лучше — он и остался.`, 'info');
-    } else {
-      showToast(`Удача героя не сработала. На этом этапе она потрачена.`, 'info');
-    }
+    if (luck.improved) showToast(`Удача героя! ${name}: остался лучший бросок.`, 'success');
+    else showToast('Лучше не выпало: остался ваш бросок. Удача не потрачена.', 'info');
   }
 
   $('#scoreButton')?.addEventListener('click', async () => {
@@ -1535,13 +1563,23 @@
     }
   }
 
+  /** Колода соперника в итоге: каждую карту можно открыть крупно и разобрать. */
+  const resultDeck = (cards, title) => cards?.length ? `<div class="gt-result-foe"><span>${escapeHtml(title)}<em>Нажмите на карту</em></span><div>${cards.map((card, index) => `<button type="button" data-view="${index}" aria-label="${escapeHtml(card.name)}, ${escapeHtml(card.combo_name)}: открыть">${window.PokerCards.mini(card)}<small>${escapeHtml(card.combo_name)}</small></button>`).join('')}</div></div>` : '';
+  const bindResultDeck = (el, cards, title) => el?.addEventListener('click', event => {
+    const button = event.target.closest('[data-view]');
+    if (button) window.PokerCards.viewCards(cards, Number(button.dataset.view), title);
+  });
+
   function renderHeroResult(data) {
     const box = $('#resultCards');
     const hero = data.hero_cards;
     if (!box) return;
     if (spectator && window.PokerCards && hero?.others?.some(entry => entry.cards?.length)) {
       // Партия кончилась — колоды открываются и для зрителей
-      box.innerHTML = hero.others.map(entry => `<div class="gt-result-foe"><span>Колода: ${escapeHtml(deckOwner(entry.user_id))}</span><div>${(entry.cards || []).map(card => `<span title="${escapeHtml(card.name)}">${window.PokerCards.mini(card)}<small>${escapeHtml(card.combo_name)}</small></span>`).join('')}</div></div>`).join('');
+      if (box.dataset.shown) return;
+      box.dataset.shown = '1';
+      box.innerHTML = hero.others.map(entry => resultDeck(entry.cards, `Колода: ${deckOwner(entry.user_id)}`)).join('');
+      hero.others.forEach((entry, index) => bindResultDeck(box.querySelectorAll('.gt-result-foe')[index], entry.cards, `Колода: ${deckOwner(entry.user_id)}`));
       box.hidden = false;
       return;
     }
@@ -1569,8 +1607,9 @@
     } else if (mine.status === 'lost') {
       line = `Сопернику: ${count(gone.length)}.${stay > 0 ? ` Остальные (${stay}) вернулись в коллекцию.` : ''}`;
     } else if (hero.training && settled) {
-      const used = Number(mine.luck_used || 0), fired = Number(mine.luck_fired || 0);
-      line = `Тренировка: все карты остались у вас. ${used ? `Удача сработала ${fired} из ${used}.` : 'Удачу вы не применяли, попробуйте кнопку «Удача» в следующей партии.'}`;
+      const used = Number(mine.luck_used || 0), helped = Number(mine.helped || 0);
+      const times = n => `${n} ${n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? 'раза' : 'раз'}`;
+      line = `Тренировка: все карты остались у вас. ${helped ? `Они помогли броскам ${times(helped)}${used ? `, удача — ${times(used)}` : ''}.` : used ? `Удача помогла ${times(used)}.` : ''}${used ? '' : ' Попробуйте в следующей партии кнопку «Удача».'}`;
     } else if (mine.status === 'returned') {
       line = 'Ничья или отмена — все карты вернулись владельцам.';
     }
@@ -1580,8 +1619,9 @@
     if (settled) heroResultPlayed = true;
     heroResultKey = key;
     // Карты соперника после боя открыты: видно, чем он играл
-    const reveal = settled && other?.cards?.length ? `<div class="gt-result-foe"><span>В колоде соперника ${other.cards.length === 1 ? 'была' : 'были'}</span><div>${other.cards.map(card => `<span title="${safe(card.name)}: ${safe(card.combo_name)}">${P.mini(card)}<small>${safe(card.combo_name)}</small></span>`).join('')}</div></div>` : '';
+    const reveal = settled && other?.cards?.length ? resultDeck(other.cards, 'Колода соперника') : '';
     box.innerHTML = `<div class="gt-result-cards-row" data-count="${shown.length}">${shown.map(card => P.flipCard(card, {flipped: !(animate && mine.status === 'won'), comboName: card.combo_name})).join('')}</div><p>${safe(line)}</p>${perkLine}${reveal}${hero.training ? '' : `<a class="gt-btn gt-btn-ghost gt-btn-wide" href="${base}/collection.php">Коллекция</a>`}`;
+    bindResultDeck(box.querySelector('.gt-result-foe'), other?.cards, `Колода: ${deckOwner(other?.user_id)}`);
     box.hidden = false;
     const els = [...box.querySelectorAll('.gt-result-cards-row .pk-card')];
     if (!animate) {

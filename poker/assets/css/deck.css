@@ -124,7 +124,12 @@
   font-weight: 600;
   line-height: 1.25;
 }
-.gt-deck > small b { color: #8ff0c6; font-variant-numeric: tabular-nums; }
+.gt-deck > small { transition: opacity .22s ease, color .4s ease; }
+.gt-deck > small.is-changing { opacity: 0; }
+/* Карта сама помогла броску: приподнимается из веера и мягко возвращается */
+.gt-deck.is-helped > small { max-width: none; overflow: visible; color: #8ff0c6; }
+.gt-deck .dk-mini { transition: translate .7s cubic-bezier(.23, 1, .32, 1), box-shadow .7s ease; }
+.gt-deck .dk-mini.is-helping { translate: 0 -9px; box-shadow: inset 0 0 0 calc(var(--mw, 54px) * .035) var(--hc-frame), 0 0 0 2px #3ce0a0, 0 8px 18px rgba(0, 0, 0, .5); }
 .gt-deck:focus-visible { outline: 2px solid var(--gt-gold, #e6be68); outline-offset: 2px; }
 @media (hover: hover) { .gt-deck:hover > small { color: var(--gt-text, #f4efe2); } }
 
@@ -144,6 +149,7 @@
   .gt-battle.has-cards .gt-turn { max-width: 130px; }
   .gt-battle.has-cards .gt-turn strong { font-size: 16px; }
   .gt-deck > small { font-size: 10.5px; }
+  .gt-deck > small > span { display: none; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .gt-battle { grid-column: 1; grid-row: 1; }
@@ -368,14 +374,43 @@
 .gt-result-cards-row[data-count="1"] .pk-card, .gt-result-cards-row[data-count="1"] .hc { --hc-w: 132px; }
 .gt-result-cards-row[data-count="3"] .pk-card, .gt-result-cards-row[data-count="4"] .pk-card, .gt-result-cards-row[data-count="5"] .pk-card { --hc-w: 88px; }
 .gt-result-foe { --mw: 40px; margin: 0 0 14px; padding: 10px 12px 12px; border-radius: 16px; background: rgba(255, 255, 255, .04); }
-.gt-result-foe > span { display: block; margin-bottom: 8px; font-size: 12.5px; color: rgba(244, 239, 226, .6); }
+.gt-result-foe > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; font-size: 13px; font-weight: 650; color: rgba(244, 239, 226, .86); }
+.gt-result-foe em { font-style: normal; font-weight: 500; color: rgba(244, 239, 226, .55); }
 .gt-result-foe > div { display: flex; justify-content: center; gap: 6px; }
-.gt-result-foe > div > span { display: grid; flex: 0 1 66px; align-content: start; justify-items: center; gap: 4px; min-width: 0; }
+.gt-result-foe button { display: grid; flex: 0 1 70px; align-content: start; justify-items: center; gap: 5px; min-width: 0; padding: 6px 2px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; cursor: pointer; transition: background-color .2s ease; -webkit-tap-highlight-color: transparent; }
+.gt-result-foe button .dk-mini { transition: transform .3s cubic-bezier(.23, 1, .32, 1); }
+.gt-result-foe button:focus-visible { outline: 2px solid var(--gt-gold, #e6be68); }
+.gt-result-foe button:active { background: rgba(255, 255, 255, .08); }
+@media (hover: hover) { .gt-result-foe button:hover { background: rgba(255, 255, 255, .06); } .gt-result-foe button:hover .dk-mini { transform: translateY(-3px); } }
 .gt-result-foe small { max-width: 100%; font-size: 10.5px; line-height: 1.2; color: rgba(244, 239, 226, .66); text-align: center; }
 
-.motion-calm .dkb-sheet, .motion-calm .dkb-back, .motion-calm .gt-deck::before, .motion-calm .gt-deck > .dk-fan, .motion-calm .dkb-chip::before { transition: none; }
+.motion-calm .dkb-sheet, .motion-calm .dkb-back, .motion-calm .gt-deck::before, .motion-calm .gt-deck > .dk-fan, .motion-calm .dkb-chip::before, .motion-calm .gt-deck .dk-mini, .motion-calm .gt-deck > small { transition: none; }
 
 /* Итог боя выше экрана телефона: кнопка всегда под рукой */
-.gt-result > #resultPrimary { position: sticky; bottom: 0; z-index: 3; box-shadow: 0 0 0 16px var(--gt-panel), 0 -30px 20px -8px var(--gt-panel); clip-path: inset(-34px -16px -18px); }
+.gt-result-foot { position: sticky; bottom: 0; z-index: 3; display: flex; gap: 8px; background: var(--gt-panel); box-shadow: 0 10px 0 16px var(--gt-panel), 0 -30px 20px -8px var(--gt-panel); clip-path: inset(-34px -16px -28px); }
+.gt-result-foot .gt-btn { flex: 1 1 auto; width: auto; margin: 0; }
+.gt-result-foot .gt-result-lobby { flex: 0 0 auto; padding-inline: 16px; white-space: nowrap; }
+
+/* ───────────── Карта крупно ───────────── */
+
+.dkb.is-view .dkb-sheet { width: min(430px, 100%); }
+.dkb-view { display: grid; gap: 14px; padding: 4px 16px calc(18px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+.dkb-view-stage { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 6px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.dkb-view-card { display: grid; justify-items: center; }
+.dkb-view-card .hc { --hc-w: clamp(150px, 30vh, 214px); pointer-events: none; }
+.dkb-view-step { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .07); color: inherit; cursor: pointer; }
+.dkb-view-step:hover { background: rgba(255, 255, 255, .13); }
+.dkb-view-step svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.dkb-view-text dl { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 8px; margin: 0; }
+.dkb-view-text dl > div { padding: 9px 11px; border-radius: 13px; background: rgba(255, 255, 255, .05); min-width: 0; }
+.dkb-view-text dt { font-size: 11.5px; color: rgba(244, 239, 226, .6); }
+.dkb-view-text dd { margin: 2px 0 0; font-size: 15px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.dkb-view-text dd.is-power { color: #8ff0c6; font-variant-numeric: tabular-nums; }
+.dkb-view-text p { margin: 9px 0 0; font-size: 12.5px; color: rgba(244, 239, 226, .62); text-align: center; }
+.dkb-view-tabs { --mw: 38px; display: flex; justify-content: center; gap: 6px; }
+.dkb-view-tabs button { padding: 4px; border: 0; border-radius: 10px; background: none; cursor: pointer; opacity: .5; transition: opacity .25s ease, background-color .25s ease; }
+.dkb-view-tabs button.is-active { opacity: 1; background: rgba(230, 190, 104, .22); }
+@media (max-width: 350px) { .dkb-view-text dl { grid-template-columns: 1.2fr 1fr 1fr; gap: 6px; } .dkb-view-text dl > div { padding: 8px; } .dkb-view-text dd { font-size: 13.5px; } }
+@media (max-height: 520px) and (orientation: landscape) { .dkb-view-card .hc { --hc-w: 96px; } }
 @media (max-width: 640px) { .gt-result-foe { --mw: 36px; margin-bottom: 10px; padding: 8px 8px 10px; } }
 @media (max-width: 350px) { .gt-result-foe small { font-size: 9.5px; letter-spacing: -.01em; } }

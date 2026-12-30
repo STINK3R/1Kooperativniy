@@ -167,7 +167,7 @@
     const fee = Number(aiForm.elements.entry_fee.value);
     const cards = aiKind() === 'cards';
     const bank = fee ? `Победите — заберёте банк ${(fee * 2).toLocaleString('ru-RU')} монет.` : '';
-    note.textContent = cards ? `Карты героев работают как в настоящем бою, но остаются у вас. ${bank || 'Можно спокойно разобраться с удачей.'}` : (bank || 'Без ставки: спокойная тренировка.');
+    note.textContent = cards ? `Карты героев работают как в настоящем бою, но остаются у вас. ${bank || 'Можно спокойно разобраться, как они помогают.'}` : (bank || 'Без ставки: спокойная тренировка.');
     aiForm.classList.toggle('is-cards', cards);
     aiForm.querySelector('[type="submit"] span').textContent = cards ? 'Собрать колоду' : 'Играть с ИИ';
   };

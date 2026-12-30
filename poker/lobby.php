@@ -40,7 +40,7 @@ $aiOn = setting('bot_tables_enabled', '1') === '1';
 $guide = ['cards' => [], 'pack' => (bool)$heroPack, 'ai' => $aiOn, 'name' => (string)$user['username'], 'site' => (string)setting('site_name', 'Poker Wars'), 'days' => $cardsOn ? hero_pack_interval_days() : 7, 'total' => $cardTotal];
 if ($cardsOn) {
     $guide['cards'] = hero_guide_cards(db());
-    $guide['rules'] = ['cap' => hero_luck_cap(), 'legend_bonus' => 0, 'max' => hero_deck_max(), 'loss' => hero_loss_cards(), 'uses' => hero_luck_uses()];
+    $guide['rules'] = ['cap' => hero_luck_cap(), 'legend_bonus' => 0, 'max' => hero_deck_max(), 'loss' => hero_loss_cards(), 'uses' => hero_luck_uses(), 'tries' => hero_luck_rolls()];
 }
 $taskPercent = count($tasks) ? (int)min(100, ($taskDone / count($tasks)) * 100) : 0;
 $packSub = $heroPack ? 'Внутри новые герои' : ($nextPackAt && $nextPackAt > time() ? 'Новый пак через ' . human_wait($nextPackAt - time()) : 'Новый пак раз в неделю');

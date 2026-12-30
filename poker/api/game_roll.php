@@ -37,6 +37,9 @@ try {
     if ((int)$turn['rolls_used'] === 0) $held = [false,false,false,false,false];
     $dice = roll_dice($currentDice, $held);
     $rollsUsed = (int)$turn['rolls_used'] + 1;
+    // Карты колоды помогают каждому броску сами, кнопка «Удача» — сверх этого
+    $help = room_uses_classic_rules($room) ? hero_help_roll($pdo, $room, (int)$user['id'], $currentDice, $held, $dice) : null;
+    if ($help) { $dice = $help['dice']; unset($help['dice']); }
     $luck = null;
     if ($useLuck) {
         if (!hero_room_allows_cards($room) || !room_uses_classic_rules($room)) throw new RuntimeException('Удача героя есть только в бою на карты.');
@@ -59,7 +62,7 @@ try {
     // held when the move actually passes — see advance_game().
     $pdo->commit();
     live_publish($roomId);
-    json_response(['ok' => true, 'dice' => $dice, 'held' => $held, 'rolls_used' => $rollsUsed, 'combination' => $combo, 'luck' => $luck]);
+    json_response(['ok' => true, 'dice' => $dice, 'held' => $held, 'rolls_used' => $rollsUsed, 'combination' => $combo, 'luck' => $luck, 'help' => $help]);
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     json_response(['ok' => false, 'error' => public_error_message($e)], 422);

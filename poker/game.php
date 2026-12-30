@@ -166,7 +166,7 @@ $backUrl = $spectator ? ($tState ? (string)$tState['url'] : app_url('/watch.php'
             <?php else: ?>
             <div class="gt-actions">
                 <button id="autoSelectButton" class="gt-btn gt-btn-ghost gt-btn-hint" type="button" disabled title="Подсказка: удержать подходящие кости"><?= game_icon('sparkles') ?><span>Подсказка</span></button>
-                <button id="luckButton" class="gt-btn gt-btn-luck" type="button" aria-label="Удача героя" hidden disabled title="Удача героя: бросок делается дважды, остаётся лучший">
+                <button id="luckButton" class="gt-btn gt-btn-luck" type="button" aria-label="Удача героя" hidden disabled title="Удача героя: несколько лишних бросков, остаётся лучший">
                     <span class="gt-luck-icon" aria-hidden="true">🍀</span>
                     <span class="gt-btn-copy"><b>Удача</b><small id="luckButtonDetail">—</small></span>
                 </button>
@@ -286,7 +286,7 @@ $backUrl = $spectator ? ($tState ? (string)$tState['url'] : app_url('/watch.php'
         <div id="resultPrize" class="gt-result-prize" hidden><i class="rw-coin" aria-hidden="true"></i><b></b><span>монет</span></div>
         <div id="resultStandings" class="gt-result-standings"></div>
         <div id="resultCards" class="gt-result-cards" hidden></div>
-        <a id="resultPrimary" class="gt-btn gt-btn-roll gt-btn-wide" href="<?= e($tState ? $tState['url'] : $backUrl) ?>"><?= $tState ? 'К сетке' : ($spectator ? 'Другие партии' : 'В лобби') ?></a>
+        <div class="gt-result-foot"><a id="resultPrimary" class="gt-btn gt-btn-roll gt-btn-wide" href="<?= e($tState ? $tState['url'] : $backUrl) ?>"><?= $tState ? 'К сетке' : ($spectator ? 'Другие партии' : 'В лобби') ?></a></div>
     </div>
 </div>
 

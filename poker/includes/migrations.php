@@ -1027,6 +1027,30 @@ function apply_stage1541_migration(PDO $pdo): void
     $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)')->execute(['schema_version', '1.5.41']);
 }
 
+/** Сила карт: помогают каждому броску; карты 4, 5 и 6 реже, чем 1, 2 и 3. */
+function apply_stage1542_migration(PDO $pdo): void
+{
+    $has = $pdo->query("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='hero_card_stakes' AND column_name='helped'");
+    if ((int)$has->fetchColumn() === 0) $pdo->exec('ALTER TABLE hero_card_stakes ADD COLUMN helped SMALLINT UNSIGNED NOT NULL DEFAULT 0 AFTER luck_fired');
+
+    // Меняются только прежние значения по умолчанию: то, что настроили в админке, остаётся
+    $defaults = hero_balance_defaults();
+    $old = ['hero_luck_cap' => 48, 'hero_base_common' => 10, 'hero_base_rare' => 16, 'hero_base_epic' => 24, 'hero_base_legendary' => 20,
+        'hero_support_common' => 3, 'hero_support_rare' => 5, 'hero_support_epic' => 7,
+        'hero_deck_common' => 6, 'hero_deck_rare' => 9, 'hero_deck_epic' => 12, 'hero_deck_legendary' => 12];
+    $stmt = $pdo->prepare('UPDATE settings SET setting_value=? WHERE setting_key=? AND setting_value=?');
+    foreach ($old as $key => $was) $stmt->execute([(string)$defaults[$key], $key, (string)$was]);
+
+    // Редкость только растёт: карта, которая уже есть у игрока, становится ценнее
+    $rank = ['common' => 1, 'rare' => 2, 'epic' => 3];
+    $rarity = ['care_mask' => ['common', 'rare'], 'perfume_flacon' => ['common', 'rare'], 'perfume_neroli' => ['common', 'rare'], 'perfume_patchouli' => ['rare', 'epic'],
+        'clocks_hodiki' => ['common', 'rare'], 'clocks_cuckoo' => ['common', 'epic'], 'clocks_painter' => ['rare', 'epic']];
+    $stmt = $pdo->prepare('UPDATE hero_cards SET rarity=?, sort_order=sort_order+? WHERE code=? AND rarity=?');
+    foreach ($rarity as $code => [$was, $now]) $stmt->execute([$now, ($rank[$now] - $rank[$was]) * 10, $code, $was]);
+
+    $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)')->execute(['schema_version', '1.5.42']);
+}
+
 function apply_stage1533_migration(PDO $pdo): void
 {
     $pdo->exec(
@@ -1099,7 +1123,8 @@ function run_migrations(): void
         $stamps = $pdo->query("SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('schema_version','combo_gif_library_stamp')")
             ->fetchAll(PDO::FETCH_KEY_PAIR);
         $installedVersion = (string)(($stamps['schema_version'] ?? '') ?: '0.0.0');
-        if(version_compare($installedVersion,'1.5.41','>=')){combo_gif_refresh_if_changed($pdo, (string)($stamps['combo_gif_library_stamp'] ?? ''));return;}
+        if(version_compare($installedVersion,'1.5.42','>=')){combo_gif_refresh_if_changed($pdo, (string)($stamps['combo_gif_library_stamp'] ?? ''));return;}
+        if(version_compare($installedVersion,'1.5.41','>=')){apply_stage1542_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.40','>=')){apply_stage1541_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.34','>=')){apply_stage1540_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.33','>=')){apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}

@@ -211,7 +211,7 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .cc-grid .hc { --hc-w: 100%; width: 100%; }
 .cc-sections { display: grid; gap: 14px; }
 
-.cc-rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cc-rules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .cc-rule { padding: 14px; border-radius: 14px; background: rgba(255,255,255,.03); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); font-size: 13px; color: var(--cl-muted, rgba(255,255,255,.62)); }
 .cc-rule b { display: block; margin-bottom: 4px; font-size: 14px; color: var(--cl-text, #fff); }
 
@@ -341,11 +341,26 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 @keyframes gtLuckAura { from { opacity: .35; transform: scale(.9); } to { opacity: 1; transform: scale(1.06); } }
 .gt-dice.is-lucky .gt-die { box-shadow: 0 0 0 2px #3ce0a0, 0 0 22px rgba(60,224,160,.55) !important; transition: box-shadow .3s; }
 
-.gt-category-grid li.is-hero .gt-cat-name::after {
-  content: "🍀";
-  margin-left: 5px;
-  font-size: .85em;
+/* Сила карты на открытой строке: шанс, что она поможет броску */
+.gt-cat-power {
+  position: absolute;
+  left: 10px;
+  bottom: 9px;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: rgba(60, 224, 160, .13);
+  color: #8ff0c6;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  transition: background-color .6s ease, color .6s ease;
 }
+.gt-category-grid .gt-cat { transition: border-color .6s ease, background-color .3s ease, transform .15s; }
+.gt-category-grid li.is-helped .gt-cat { border-color: rgba(60, 224, 160, .7); }
+.gt-category-grid li.is-helped .gt-cat-power { background: #3ce0a0; color: #052417; }
+@media (max-width: 640px) { .gt-cat-power { left: 7px; bottom: 7px; padding: 1px 5px; font-size: 10.5px; } }
+@media (max-width: 374px) { .gt-cat-power { left: 5px; padding: 1px 4px; font-size: 10px; } }
 
 .gt-result-cards { margin: -6px 0 18px; text-align: center; }
 .gt-result-cards p { margin: 0 0 12px; color: rgba(244,239,226,.82); font-size: 14px; }
@@ -358,8 +373,8 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
   .gt-actions.has-luck { grid-template-columns: 52px 60px minmax(0, 1.15fr) minmax(0, 1fr); }
   .gt-btn-luck { padding: 0 6px; flex-direction: column; gap: 2px; }
   .gt-btn-luck .gt-btn-copy { align-items: center; }
-  .gt-btn-luck .gt-btn-copy b { display: none; }
-  .gt-btn-luck .gt-btn-copy small { margin-top: 0; }
+  .gt-btn-luck .gt-btn-copy b { font-size: 11.5px; font-weight: 650; }
+  .gt-btn-luck .gt-btn-copy small { display: none; }
   .gt-result-cards .hc { --hc-w: 104px; }
 }
 /* «Спокойные анимации» в меню стола и в коллекции (cards.js) */
@@ -369,8 +384,9 @@ button.hc:focus-visible { outline: 2px solid #ffe08a; outline-offset: 3px; }
 .cl-hero-shelf .hc { --hc-w: 100%; width: 100%; }
 .cl-profile-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
 @media (max-width: 640px) {
-  .gt-actions.has-luck { grid-template-columns: 44px 54px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
-  .gt-actions.has-luck .gt-btn { padding: 0 8px; }
+  .gt-actions.has-luck { grid-template-columns: 44px 56px minmax(0, 1fr) minmax(0, 1.18fr); gap: 6px; }
+  .gt-actions.has-luck .gt-btn { padding: 0 6px; }
+  .gt-actions.has-luck .gt-btn-score .gt-btn-copy b { font-size: 15px; }
   .gt-actions.has-luck .gt-btn-roll .game-icon { display: none; }
   .gt-actions.has-luck .gt-btn-roll .gt-btn-copy, .gt-actions.has-luck .gt-btn-score .gt-btn-copy { align-items: center; }
 }

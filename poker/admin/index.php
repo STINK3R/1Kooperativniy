@@ -384,9 +384,9 @@ render_legacy_header('Админ-панель');
     <h2>Баланс</h2>
     <label class="check-inline"><input type="checkbox" name="hero_cards_enabled" value="1" <?= hero_cards_enabled()?'checked':'' ?>> Карточки включены</label>
     <div class="form-row"><label>Карт в паке<input type="number" name="hero_pack_size" min="3" max="10" value="<?= hero_pack_size() ?>"></label><label>Пак раз в, дней<input type="number" name="hero_pack_interval_days" min="1" max="60" value="<?= hero_pack_interval_days() ?>"></label></div>
-    <div class="form-row"><label>Редкая гарантирована каждый N-й пак<input type="number" name="hero_pack_pity" min="0" max="20" value="<?= hero_setting('hero_pack_pity') ?>"><small>0 — без гарантии</small></label><label>Потолок удачи, %<input type="number" name="hero_luck_cap" min="5" max="90" value="<?= hero_luck_cap() ?>"></label></div>
+    <div class="form-row"><label>Редкая гарантирована каждый N-й пак<input type="number" name="hero_pack_pity" min="0" max="20" value="<?= hero_setting('hero_pack_pity') ?>"><small>0 — без гарантии</small></label><label>Потолок силы, %<input type="number" name="hero_luck_cap" min="5" max="90" value="<?= hero_luck_cap() ?>"></label></div>
     <table class="hca-balance">
-        <thead><tr><th>Редкость</th><th>Шанс в паке, вес</th><th>Удача, если поставлена, %</th><th>Вклад из коллекции, %</th></tr></thead>
+        <thead><tr><th>Редкость</th><th>Шанс в паке, вес</th><th>Сила, если поставлена, %</th><th>Вклад из коллекции, %</th></tr></thead>
         <tbody>
         <?php $weightSum=0;foreach($rarityMeta as $m)$weightSum+=$m['weight'];foreach($rarityMeta as $r=>$m): ?>
         <tr><th><?= e($m['name']) ?><small><?= $weightSum>0?round($m['weight']*100/$weightSum,1):0 ?>% карт</small></th>
@@ -396,7 +396,7 @@ render_legacy_header('Админ-панель');
         <?php endforeach; ?>
         </tbody>
     </table>
-    <p class="hca-note">Удача = поставленная карта + до трёх лучших карт той же фракции из коллекции + каждая легендарная в коллекции (строка «Легендарная», последний столбец). Не выше потолка. Изменения действуют на новые ставки; уже поставленные карты доигрывают со своим шансом.</p>
+    <p class="hca-note">Сила = поставленная карта + до трёх лучших карт той же фракции из коллекции + каждая легендарная в коллекции (строка «Легендарная», последний столбец). Не выше потолка. Изменения действуют на новые ставки; уже поставленные карты доигрывают со своим шансом.</p>
     <button class="btn btn-primary btn-wide">Сохранить баланс</button>
 </form>
 

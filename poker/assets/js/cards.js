@@ -700,8 +700,8 @@
 
   /**
    * Удача героя над костями. Начинается сразу по нажатию: карта набирает силу,
-   * пока кости крутятся (минимум ~2,5 с), затем finish(итог) показывает оба броска
-   * и какой остался. Висит до нажатия (максимум 12 с).
+   * пока кости крутятся (минимум ~2,5 с), затем finish(итог) показывает, что было и
+   * что стало, а если лучше не вышло — что удача не потрачена. Висит до нажатия (максимум 12 с).
    */
   /**
    * Набор силы картой: дрожание плавно нарастает, пока его не остановят, затем
@@ -729,12 +729,12 @@
     return () => { if (!stopAt) stopAt = performance.now(); return finished; };
   };
   let luckOpen = null;
-  const luckStart = ({card, anchor}) => {
+  const luckStart = ({card, anchor, tries = 5}) => {
     luckOpen?.();
     const el = document.createElement('div');
     el.className = 'fx-luck is-rolling';
     el.setAttribute('role', 'status');
-    el.innerHTML = `${html(card)}<div class="fx-luck-text"><div class="fx-luck-line is-wait"><b>Удача героя<i class="fx-dots"><i>.</i><i>.</i><i>.</i></i></b><span>${esc(card.name)} пробует перебросить кости</span></div><div class="fx-luck-line is-result"></div><div class="fx-luck-rolls" hidden></div><small class="fx-luck-hint">Нажмите, чтобы закрыть</small></div>`;
+    el.innerHTML = `${html(card)}<div class="fx-luck-text"><div class="fx-luck-line is-wait"><b>Удача героя<i class="fx-dots"><i>.</i><i>.</i><i>.</i></i></b><span>${esc(card.name)} бросает кости ещё ${tries} ${tries % 10 === 1 && tries % 100 !== 11 ? 'раз' : tries % 10 > 1 && tries % 10 < 5 && (tries % 100 < 10 || tries % 100 > 20) ? 'раза' : 'раз'}</span></div><div class="fx-luck-line is-result"></div><div class="fx-luck-rolls" hidden></div><small class="fx-luck-hint">Нажмите, чтобы закрыть</small></div>`;
     // Над костями (низ панели — у верхнего края лотка), чтобы было видно, как они крутятся
     const r = (anchor || document.body).getBoundingClientRect();
     el.style.left = `${r.left + r.width / 2}px`;
@@ -783,12 +783,11 @@
       await fx.wait(320);
       cardEl.classList.remove('is-hitstop');
       // 2) Итог: подпись меняется плавно, затем оба броска и какой остался
-      const improved = Boolean(o.improved), fired = Boolean(o.fired);
+      const improved = Boolean(o.improved);
       el.classList.remove('is-rolling');
-      el.classList.add(improved ? 'is-good' : fired ? 'is-even' : 'is-miss');
-      res.innerHTML = improved ? `<b>Удача героя!</b><span>${esc(card.name)}: второй бросок лучше, остаётся он</span>`
-        : fired ? `<b>Удача сработала</b><span>Но первый бросок был лучше — он и остался</span>`
-        : `<b>Не повезло</b><span>Удача не сработала и на этом этапе потрачена</span>`;
+      el.classList.add(improved ? 'is-good' : 'is-even');
+      res.innerHTML = improved ? `<b>Удача героя!</b><span>${esc(card.name)}: остался лучший бросок${o.target ? ` для «${esc(o.target)}»` : ''}</span>`
+        : `<b>Лучше не выпало</b><span>Остался ваш бросок. Удача не потрачена</span>`;
       fx.anim(wait, [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(-8px)'}], {duration: 450, easing: EASE_OUT});
       fx.anim(res, [{opacity: 0, transform: 'translateY(10px)'}, {opacity: 1, transform: 'none'}], {duration: 800, delay: 250, easing: EASE_OUT, fill: 'both'});
       if (closed) return;
@@ -800,16 +799,12 @@
         fx.burst(x, y, {box, count: 46, colors: ['#3ce0a0', '#ffd66e', '#ffffff'], speed: [160, 520], drag: .95, gravity: 140, size: [1.6, 3], life: [1.2, 2]});
         fx.burst(x, y, {box, count: 14, colors: ['#3ce0a0', '#ffd66e'], kind: 'glow', speed: [30, 110], gravity: -20, size: [6, 12], life: [1.6, 2.4]});
         fx.anim(cardEl, [{scale: '1'}, {scale: '1.08', offset: .4}, {scale: '1'}], {duration: 1400, easing: EASE_IN_OUT, fill: 'none'});
-      } else if (fired) {
+      } else {
         fx.sound.flip();
         fx.aura(cardEl, '#d7ded9', {strength: .4});
-      } else {
-        fx.sound.fizzle();
-        fx.anim(cardEl, [{filter: 'grayscale(0) brightness(1)'}, {filter: 'grayscale(.85) brightness(.75)'}], {duration: 1200, easing: EASE_OUT});
-        fx.burst(x, y + 20, {count: 10, colors: ['#8c9690'], kind: 'glow', angle: -Math.PI / 2, cone: .8, speed: [20, 60], gravity: -20, size: [6, 10], alpha: .5, life: [1.6, 2.4]});
       }
-      if (fired && o.first && o.second) {
-        rolls.innerHTML = `<div class="fx-roll"><small>1-й бросок</small><span>${dieRow(o.first)}</span></div><div class="fx-roll"><small>Удача</small><span>${dieRow(o.second)}</span></div>`;
+      if (improved && o.first && o.second) {
+        rolls.innerHTML = `<div class="fx-roll"><small>Было</small><span>${dieRow(o.first)}</span></div><div class="fx-roll"><small>Стало</small><span>${dieRow(o.second)}</span></div>`;
         // Панель растёт вверх — плавно, а не скачком
         const before = el.getBoundingClientRect().top;
         rolls.hidden = false;
@@ -819,10 +814,10 @@
         rows.forEach((row, i) => fx.anim(row, [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 700, delay: 700 + i * 350, easing: EASE_OUT, fill: 'both'}));
         await fx.hold(1900);
         if (closed) return;
-        const kept = rows[improved ? 1 : 0];
+        const kept = rows[1];
         rows.forEach(row => row.classList.add(row === kept ? 'is-kept' : 'is-dropped'));
         kept.querySelector('small').insertAdjacentHTML('afterbegin', '<b class="fx-kept">✓</b>');
-        if (improved) fx.ring(...fx.center(kept), '#3ce0a0', 160, {duration: 1000});
+        fx.ring(...fx.center(kept), '#3ce0a0', 160, {duration: 1000});
       }
       // 3) Висит, пока не нажмут
       el.style.pointerEvents = 'auto';
@@ -836,11 +831,9 @@
     return {finish: o => give(o || {}), cancel: () => give({cancelled: true})};
   };
   /** Для превью и старых вызовов: сразу с известным итогом. */
-  const luck = ({card, fired, improved, anchor, first, second}) => {
+  const luck = ({card, improved, anchor, first, second, target, tries}) => {
     if (!card) return;
-    const f = first || [2, 5, 3, 6, 1];
-    const sec = second || (fired ? (improved ? [5, 5, 3, 5, 5] : [1, 2, 3, 6, 2]) : null);
-    luckStart({card, anchor}).finish({fired, improved, first: f, second: fired ? sec : null});
+    luckStart({card, anchor, tries}).finish({improved, target, first: first || [2, 5, 3, 6, 1], second: improved ? second || [5, 5, 3, 5, 5] : null});
   };
 
 

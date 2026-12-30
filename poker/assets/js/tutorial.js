@@ -166,8 +166,8 @@
   };
 
   const luck = {
-    title: 'Герои дают удачу',
-    text: `У каждого героя своя комбинация. ${hero ? `«${hero.name}» усиливает «${hero.combo_name}».` : ''} Нажмите «Удача» и посмотрите, что он умеет.`,
+    title: 'Герои помогают броскам',
+    text: `У каждого героя своя комбинация. ${hero ? `«${hero.name}» усиливает «${hero.combo_name}»` : 'Карта усиливает её'} на каждом броске. А ещё есть кнопка «Удача» — нажмите её.`,
     mount(stage, ui) {
       const line = (label, values) => `<div class="gd-luck-line"><small>${label}</small><div class="gd-dice is-tiny">${values.map(v => die(v)).join('')}</div></div>`;
       stage.innerHTML = `<div class="gd-luck"><div class="gd-luck-card">${P.html(hero, {comboName: hero.combo_name})}</div><div class="gd-luck-rolls">${line('Обычный бросок', [0, 0, 0, 0, 0])}${line('Бросок героя', [0, 0, 0, 0, 0])}</div></div>`;
@@ -185,7 +185,7 @@
         lines[0].classList.add('is-dropped');
         lines[1].classList.add('is-kept');
         fx.sound.luck();
-        ui.say('Остался лучший бросок', `Удача бросает кости дважды и оставляет лучшее. Срабатывает с шансом до ${rules.cap}%. ${rules.uses === 1 ? 'Есть один раз в «Школе» и один раз в комбинациях.' : `Есть по ${rules.uses} раза в каждой части.`}`);
+        ui.say('Остался лучший бросок', `Удача бросает кости ещё ${rules.tries} ${rules.tries > 1 && rules.tries < 5 ? 'раза' : 'раз'} и оставляет лучшее. Если лучше не вышло, она не тратится. ${rules.uses === 1 ? 'Есть один раз в «Школе» и один раз в комбинациях.' : `Есть по ${rules.uses} раза в каждой части.`}`);
         ui.main('Дальше', ui.next, true);
       };
       ui.main('🍀 Удача', cast, true);

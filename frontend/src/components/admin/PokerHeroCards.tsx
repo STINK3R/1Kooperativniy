@@ -275,11 +275,13 @@ function Balance({ data, busy, run }: { data: Row; busy: boolean; run: RunFn }) 
       <Field label="Карт в паке">{num('hero_pack_size')}</Field>
       <Field label="Новый пак раз в столько дней">{num('hero_pack_interval_days')}</Field>
       <Field label="Редкая или лучше в каждом N-м паке" hint="0: без гарантии">{num('hero_pack_pity')}</Field></div></section>
-    <section className={`${box} p-4 sm:p-5`}><h3 className="font-extrabold">Боевая колода</h3><div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <section className={`${box} p-4 sm:p-5`}><h3 className="font-extrabold">Боевая колода</h3><div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <Field label="Карт в колоде, не больше">{num('hero_deck_max')}</Field>
       <Field label="Проигравший отдаёт карт" hint="Сначала те, которых нет у победителя">{num('hero_loss_cards')}</Field>
-      <Field label="Удача героя, раз" hint="За школу и столько же за основную часть">{num('hero_luck_uses')}</Field>
-      <Field label="Потолок удачи, %">{num('hero_luck_cap')}</Field></div></section>
+      <Field label="Потолок силы, %" hint="Выше не поднимется даже лучшая колода">{num('hero_luck_cap')}</Field>
+      <Field label="Когда карта помогла, попыток" hint="Столько раз перебрасываются кости, остаётся лучшее">{num('hero_help_rolls')}</Field>
+      <Field label="Кнопка «Удача», раз" hint="За школу и столько же за основную часть">{num('hero_luck_uses')}</Field>
+      <Field label="Кнопка «Удача», бросков" hint="Срабатывает всегда, остаётся лучший">{num('hero_luck_rolls')}</Field></div></section>
     <section className={`${box} p-4 sm:p-5`}><h3 className="font-extrabold">Редкости</h3>
       <div className="mt-4 divide-y divide-adm-soft">{rarities.map((r) => <div key={r.key} className="grid grid-cols-2 gap-3 py-4 first:pt-0 last:pb-0 lg:grid-cols-[8rem_repeat(4,minmax(0,1fr))] lg:items-end">
         <div className="col-span-2 flex items-center gap-2 lg:col-span-1 lg:mb-2 lg:block"><Rarity rarity={r.key} name={r.name} /><span className="text-xs text-slate-500 lg:mt-1 lg:block">{weightSum > 0 ? (Number(form[`hero_weight_${r.key}`] || 0) * 100 / weightSum).toFixed(1).replace('.', ',') : 0}% карт в паках</span></div>
@@ -289,9 +291,10 @@ function Balance({ data, busy, run }: { data: Row; busy: boolean; run: RunFn }) 
         <Field label="Из коллекции, %">{r.key === 'legendary' ? num('hero_legend_bonus') : num(`hero_support_${r.key}`)}</Field>
       </div>)}</div></section>
     <section className={`${box} space-y-2 p-4 text-sm leading-relaxed text-slate-600 sm:p-5`}>
-      <h3 className="flex items-center gap-2 font-extrabold text-slate-800"><Sparkles size={17} className="text-amber-500" /> Как считается удача</h3>
-      <p>Для каждой комбинации отдельно: самая сильная карта колоды на эту комбинацию даёт процент «Главная карта», остальные карты колоды на неё же дают «Ещё одна в колоде». Плюс до трёх лучших карт той же фракции, оставшихся в коллекции, плюс каждая легендарная, которая в колоду не вошла. Итог не выше потолка.</p>
-      <p>Изменения действуют на новые паки и новые ставки. Уже поставленные колоды доигрывают со своим шансом.</p>
+      <h3 className="flex items-center gap-2 font-extrabold text-slate-800"><Sparkles size={17} className="text-amber-500" /> Как работает сила карт</h3>
+      <p>Сила — шанс, что карта поможет броску: кости перебросятся, и останется лучший вариант для её комбинации. Действует на каждом броске, пока строка не записана.</p>
+      <p>Сила считается для каждой комбинации отдельно: самая сильная карта колоды на эту комбинацию даёт процент «Главная карта», остальные карты колоды на неё же дают «Ещё одна в колоде». Плюс до трёх лучших карт той же фракции, оставшихся в коллекции, плюс каждая легендарная, которая в колоду не вошла. Итог не выше потолка.</p>
+      <p>Изменения действуют на новые паки и новые ставки. Уже поставленные колоды доигрывают со своей силой.</p>
     </section>
     <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex justify-end rounded-2xl border border-adm-line bg-white/95 p-3 shadow-lg backdrop-blur lg:bottom-4"><button disabled={busy || weightSum <= 0} className={`${btnMain} w-full sm:w-auto`}><Save size={15} /> Сохранить баланс</button></div>
   </form>;

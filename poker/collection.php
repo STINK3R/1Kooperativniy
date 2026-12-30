@@ -37,7 +37,7 @@ $combos = classic_category_catalog();
 // Бонусы на обороте видит только сам игрок
 $perks = $isOwn ? hero_perks_for_user($pdo, $ownerId, array_keys(array_intersect_key($owned, $cards))) : [];
 
-// Сила фракции: лучшая удача, которую даст ставка карты из неё прямо сейчас.
+// Сила фракции: лучшая сила, с которой карта из неё пойдёт в бой прямо сейчас.
 $factionLuck = [];
 if ($isOwn) {
     foreach ($owned as $cardId => $_row) {
@@ -113,8 +113,9 @@ render_header($title, 'collection');
 <summary><?= game_icon('sparkles') ?>Как работают карты</summary>
 <section class="cc-rules">
     <div class="cc-rule"><b>Бой на карты</b>1 на 1, 12 раундов. Каждый берёт колоду до <?= hero_deck_max() ?> карт. Победитель забирает из колоды соперника <?= hero_loss_cards() ?> и сохраняет свою. С ИИ — тренировка: карты ни к кому не переходят.</div>
-    <div class="cc-rule"><b>Удача героя</b>Раз в школе и раз в покерной части бросок делается дважды и остаётся лучший — с шансом, который даёт карта.</div>
-    <div class="cc-rule"><b>Сила фракции</b>Карты той же фракции в коллекции добавляют шанс. Сама карта в колоде весит больше: эпическая сильнее обычной.</div>
+    <div class="cc-rule"><b>Карты помогают сами</b>Карта усиливает свою комбинацию на каждом броске, пока строка открыта: с шансом, равным её силе, кости перебросятся и останется лучший вариант.</div>
+    <div class="cc-rule"><b>Кнопка «Удача»</b>Раз в школе и раз в покерной части: ещё несколько бросков, остаётся лучший. Срабатывает всегда, а если лучше не вышло — не тратится.</div>
+    <div class="cc-rule"><b>Что ценнее</b>Единицы, двойки и тройки собрать легко. Четвёрки, пятёрки и шестёрки реже: они приносят больше очков. Карты той же фракции в коллекции добавляют силу.</div>
 </section>
 </details>
 <?php endif; ?>
@@ -137,9 +138,9 @@ render_header($title, 'collection');
             <span class="cc-faction-icon" aria-hidden="true"><?= e($faction['icon']) ?></span>
             <div>
                 <h2><?= e($faction['name']) ?> <small class="cl-muted"><?= $have ?>/<?= count($byFaction[$key]) ?></small></h2>
-                <p>Усиливает: <?= e($comboName) ?><?= $key === 'legend' ? ' · +3% к удаче любой ставки' : '' ?></p>
+                <p>Усиливает: <?= e($comboName) ?><?= $key === 'legend' ? ' · +' . hero_setting('hero_legend_bonus') . '% к силе любой карты' : '' ?></p>
             </div>
-            <?php if ($isOwn && isset($factionLuck[$key])): ?><div class="cc-faction-meta"><b><?= (int)$factionLuck[$key] ?>%</b>удача ставки</div><?php endif; ?>
+            <?php if ($isOwn && isset($factionLuck[$key])): ?><div class="cc-faction-meta"><b><?= (int)$factionLuck[$key] ?>%</b>сила в бою</div><?php endif; ?>
         </div>
         <div class="cc-grid">
             <?php foreach ($byFaction[$key] as $id => $card):

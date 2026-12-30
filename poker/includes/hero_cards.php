@@ -28,16 +28,18 @@ function hero_balance_defaults(): array
         'hero_pack_size' => 5,
         'hero_pack_interval_days' => 7,
         'hero_pack_pity' => 3,
-        'hero_luck_cap' => 48,
+        'hero_luck_cap' => 85,
         'hero_legend_bonus' => 3,
         'hero_weight_common' => 60, 'hero_weight_rare' => 28, 'hero_weight_epic' => 10, 'hero_weight_legendary' => 2,
-        'hero_base_common' => 10, 'hero_base_rare' => 16, 'hero_base_epic' => 24, 'hero_base_legendary' => 20,
-        'hero_support_common' => 3, 'hero_support_rare' => 5, 'hero_support_epic' => 7,
+        'hero_base_common' => 30, 'hero_base_rare' => 40, 'hero_base_epic' => 52, 'hero_base_legendary' => 45,
+        'hero_support_common' => 4, 'hero_support_rare' => 6, 'hero_support_epic' => 8,
         // Боевая колода: сколько карт можно взять, сколько отдаёт проигравший,
         // сколько раз за этап работает удача и сколько добавляет вторая и следующие
         // карты той же комбинации, если они тоже в колоде.
         'hero_deck_max' => 5, 'hero_loss_cards' => 2, 'hero_luck_uses' => 1,
-        'hero_deck_common' => 6, 'hero_deck_rare' => 9, 'hero_deck_epic' => 12, 'hero_deck_legendary' => 12,
+        'hero_deck_common' => 12, 'hero_deck_rare' => 16, 'hero_deck_epic' => 20, 'hero_deck_legendary' => 20,
+        // Сколько лишних попыток делает карта, когда помогает броску, и сколько — кнопка «Удача»
+        'hero_help_rolls' => 2, 'hero_luck_rolls' => 5,
     ];
 }
 
@@ -45,7 +47,7 @@ function hero_balance_defaults(): array
 function hero_balance_limits(): array
 {
     $limits = ['hero_cards_enabled' => [0, 1], 'hero_pack_size' => [3, 10], 'hero_pack_interval_days' => [1, 60], 'hero_pack_pity' => [0, 20], 'hero_luck_cap' => [5, 90], 'hero_legend_bonus' => [0, 20]];
-    $limits += ['hero_deck_max' => [1, 5], 'hero_loss_cards' => [1, 5], 'hero_luck_uses' => [1, 3]];
+    $limits += ['hero_deck_max' => [1, 5], 'hero_loss_cards' => [1, 5], 'hero_luck_uses' => [1, 3], 'hero_help_rolls' => [1, 4], 'hero_luck_rolls' => [1, 6]];
     foreach (['common', 'rare', 'epic', 'legendary'] as $r) {
         $limits['hero_deck_' . $r] = [0, 60];
         $limits['hero_weight_' . $r] = [0, 1000];
@@ -69,10 +71,11 @@ function hero_luck_cap(): int { return hero_setting('hero_luck_cap'); }
 function hero_deck_max(): int { return hero_setting('hero_deck_max'); }
 function hero_loss_cards(): int { return min(hero_setting('hero_loss_cards'), hero_deck_max()); }
 function hero_luck_uses(): int { return hero_setting('hero_luck_uses'); }
+function hero_luck_rolls(): int { return hero_setting('hero_luck_rolls'); }
 
 function hero_rarity_meta(): array
 {
-    // base: удача, если поставлена эта карта; support: вклад этой карты, если
+    // base: сила, если поставлена эта карта; support: вклад этой карты, если
     // она лежит в коллекции, а поставлена другая карта той же фракции.
     // Поставленная карта весит больше, чем такая же в коллекции: при равной
     // сумме «эпическая + обычные» сильнее, чем «обычная + эпическая».
@@ -117,6 +120,10 @@ function hero_factions(): array
 /**
  * Справочник героев: код => [фракция, имя, редкость, значок, описание, образ для ИИ-арта].
  * Порядок внутри фракции — по редкости.
+ *
+ * Школа — лестница: единицы, двойки и тройки собрать легко, четвёрки труднее, а пятёрки
+ * и шестёрки редкие. Сила карт у них одна, но лишняя шестёрка приносит вшестеро больше
+ * очков, чем лишняя единица, поэтому дорогие строки и достаются реже.
  */
 function hero_card_definitions(): array
 {
@@ -141,18 +148,18 @@ function hero_card_definitions(): array
         'frozen_permafrost' => ['frozen', 'Король Мерзлоты', $e, '🧊', 'Правит всем, что хранится при минус восемнадцати.', 'a majestic ice-cube king with a frozen crown, blizzard cape, dramatic icy aura'],
         // Уходовая косметика — Четвёрки.
         'care_tube' => ['care', 'Тюбик Тоша', $c, '🧴', 'Всегда под рукой и всегда в хорошем настроении.', 'a cute cream tube boy with a pump cap hat, soft pastel colors'],
-        'care_mask' => ['care', 'Маска Маша', $c, '🧖', 'Десять минут — и лицо как после отпуска.', 'a relaxed sheet-mask girl with cucumber slices, bathrobe and towel turban'],
+        'care_mask' => ['care', 'Маска Маша', $r, '🧖', 'Десять минут — и лицо как после отпуска.', 'a relaxed sheet-mask girl with cucumber slices, bathrobe and towel turban'],
         'care_serum' => ['care', 'Сыворотка Сия', $r, '💧', 'Одна капля — и сияние на весь вечер.', 'a glowing serum bottle heroine with a dropper wand, shimmering droplets'],
         'care_retinol' => ['care', 'Профессор Ретинол', $e, '🧪', 'Учёный, который знает формулу молодости.', 'a genius scientist made of an amber skincare jar, lab coat, glowing formula, dramatic aura'],
         // Парфюмерия — Пятёрки.
-        'perfume_flacon' => ['perfume', 'Флакон Флёр', $c, '🌸', 'Лёгкий шлейф, который запоминают все.', 'a graceful perfume bottle girl with a flower-petal dress and a scent trail'],
-        'perfume_neroli' => ['perfume', 'Мадам Нероли', $c, '🍋', 'Цветочная дама из апельсиновой рощи.', 'an elegant citrus-blossom lady perfume bottle in an orange grove'],
-        'perfume_patchouli' => ['perfume', 'Барон Пачули', $r, '🌿', 'Глубокий, загадочный и немного дерзкий.', 'a mysterious baron perfume bottle with a top hat and dark green leaves swirling'],
+        'perfume_flacon' => ['perfume', 'Флакон Флёр', $r, '🌸', 'Лёгкий шлейф, который запоминают все.', 'a graceful perfume bottle girl with a flower-petal dress and a scent trail'],
+        'perfume_neroli' => ['perfume', 'Мадам Нероли', $r, '🍋', 'Цветочная дама из апельсиновой рощи.', 'an elegant citrus-blossom lady perfume bottle in an orange grove'],
+        'perfume_patchouli' => ['perfume', 'Барон Пачули', $e, '🌿', 'Глубокий, загадочный и немного дерзкий.', 'a mysterious baron perfume bottle with a top hat and dark green leaves swirling'],
         'perfume_oud' => ['perfume', 'Сэр Уд', $e, '🪵', 'Король восточных ароматов в золотом флаконе.', 'a regal oriental perfume bottle knight in gold, wooden oud smoke swirling, dramatic aura'],
         // Часы ручной работы — Шестёрки.
-        'clocks_hodiki' => ['clocks', 'Ходики', $c, '⏰', 'Тикают бодро и никогда не опаздывают.', 'a cheerful wall clock with pendulum legs and painted flowers'],
-        'clocks_cuckoo' => ['clocks', 'Кукушкин', $c, '🐦', 'Кукует ровно в срок, ни секундой позже.', 'a carved wooden cuckoo clock character with a little bird popping out'],
-        'clocks_painter' => ['clocks', 'Маэстро Роспись', $r, '🎨', 'Расписывает циферблаты тонкой кистью вручную.', 'an artist hand-painting an ornate clock face, beret, fine brush, colorful folk patterns'],
+        'clocks_hodiki' => ['clocks', 'Ходики', $r, '⏰', 'Тикают бодро и никогда не опаздывают.', 'a cheerful wall clock with pendulum legs and painted flowers'],
+        'clocks_cuckoo' => ['clocks', 'Кукушкин', $e, '🐦', 'Кукует ровно в срок, ни секундой позже.', 'a carved wooden cuckoo clock character with a little bird popping out'],
+        'clocks_painter' => ['clocks', 'Маэстро Роспись', $e, '🎨', 'Расписывает циферблаты тонкой кистью вручную.', 'an artist hand-painting an ornate clock face, beret, fine brush, colorful folk patterns'],
         'clocks_timekeeper' => ['clocks', 'Хранитель Времени', $e, '🕰️', 'Его часы идут даже тогда, когда всё остановилось.', 'a mystical guardian made of an ornate hand-painted wall clock, golden gears floating, dramatic aura'],
         // Фракция покера — Покер.
         'poker_cube' => ['poker', 'Кубик Куб', $c, '🎲', 'Шесть граней — шесть настроений.', 'a lively white dice cube character with pips as freckles'],
@@ -426,11 +433,12 @@ function hero_user_cards(PDO $pdo, int $userId, bool $forUpdate = false): array
 }
 
 /**
- * Удача героя для ставки.
+ * Сила комбинации, если поставить одну эту карту, %.
  *
+ * Сила — шанс, что карта поможет броску: см. hero_help_roll().
  * p = база поставленной карты + вклад до трёх лучших других карт той же фракции
  *     в коллекции + 3 за каждую легендарную в коллекции (кроме поставленной),
- *     но не больше потолка из настроек (по умолчанию 48%).
+ *     но не больше потолка из настроек (по умолчанию 85%).
  * Легендарная карта усиливает выбранную игроком комбинацию: ей помогают карты
  * фракции этой комбинации.
  */
@@ -480,13 +488,13 @@ function hero_combo_faction(string $combo): ?string
 }
 
 /**
- * Удача боевой колоды по каждой её комбинации.
+ * Сила боевой колоды по каждой её комбинации.
  *
  * $deck — [card_id => комбинация]. Для комбинации:
  *   база сильнейшей карты + вклад остальных карт колоды с той же комбинацией
  *   + до трёх лучших карт этой фракции, оставшихся в коллекции
  *   + бонус за каждую легендарную, которая в колоду не вошла,
- * но не больше потолка. Колода из одной карты даёт ровно ту же удачу, что и
+ * но не больше потолка. Колода из одной карты даёт ровно ту же силу, что и
  * одиночная ставка. То же самое считает подборщик колоды (cards.js, deckChances).
  */
 function hero_deck_chances(PDO $pdo, int $userId, array $deck, ?array $owned = null): array
@@ -919,7 +927,7 @@ function hero_room_is_training(array $room): bool
 
 /**
  * Поставить боевую колоду (1–5 карт) на стол. Вызывающий держит транзакцию и
- * блокировку стола. Возвращает удачу по комбинациям колоды.
+ * блокировку стола. Возвращает силу по комбинациям колоды.
  */
 function hero_deck_place(PDO $pdo, array $room, int $userId, array $deckInput): array
 {
@@ -966,7 +974,7 @@ function hero_deck_place(PDO $pdo, array $room, int $userId, array $deckInput): 
 
 /**
  * Колода ИИ для тренировки — зеркало колоды игрока: столько же карт, те же редкости
- * и те же проценты удачи, но на другие комбинации. Так бой честный при любой колоде.
+ * и та же сила, но на другие комбинации. Так бой честный при любой колоде.
  */
 function hero_training_bot_deck(PDO $pdo, array $room, int $botId, int $playerId): void
 {
@@ -986,8 +994,10 @@ function hero_training_bot_deck(PDO $pdo, array $room, int $botId, int $playerId
     $insert = $pdo->prepare("INSERT INTO hero_card_stakes (room_id,user_id,card_id,combo_key,luck_pct,status) VALUES (?,?,?,?,?,'active')");
     foreach ($groups as $combo => $stakes) {
         $stage = (string)($catalog[$combo]['stage'] ?? '') === 'school' ? 'school' : 'poker';
-        // Своя комбинация того же этапа; повтор игрока — только если других уже не осталось
-        usort($free[$stage], static fn($a, $b) => ($a === (string)$combo) <=> ($b === (string)$combo));
+        // Своя комбинация того же этапа и той же цены (1–3 или 4–6): иначе при равной силе
+        // ИИ с шестёрками обыгрывал бы игрока с единицами. Повтор — только если других не осталось
+        $dear = static fn(string $key): bool => in_array($key, ['fours', 'fives', 'sixes'], true);
+        usort($free[$stage], static fn($a, $b) => [$a === (string)$combo, $dear($a) !== $dear((string)$combo)] <=> [$b === (string)$combo, $dear($b) !== $dear((string)$combo)]);
         $target = array_shift($free[$stage]) ?? (string)$combo;
         foreach ($stakes as $stake) {
             $want = (string)($cards[(int)$stake['card_id']]['rarity'] ?? 'common');
@@ -1209,14 +1219,17 @@ function hero_cards_reconcile_user(PDO $pdo, int $userId): void
 
 /* ─────────────────────── Удача героя ─────────────────────── */
 
-/** «Близость» костей к комбинации: больше — лучше. */
+/**
+ * «Близость» костей к комбинации: больше — лучше. Сотни — сколько костей уже стоят как надо,
+ * единицы — сумма, и она важна только там, где за неё дают очки.
+ */
 function hero_closeness(array $dice, string $combo): int
 {
     $dice = array_map('intval', $dice);
     $counts = array_count_values($dice);
     $sum = array_sum($dice);
-    $faces = ['ones' => 1, 'twos' => 2, 'threes' => 3, 'fours' => 4, 'fives' => 5, 'sixes' => 6];
-    if (isset($faces[$combo])) return (int)($counts[$faces[$combo]] ?? 0);
+    $faces = hero_school_faces();
+    if (isset($faces[$combo])) return (int)($counts[$faces[$combo]] ?? 0) * 100;
     $sorted = array_values($counts);
     rsort($sorted);
     $top = $sorted[0] ?? 0;
@@ -1231,13 +1244,107 @@ function hero_closeness(array $dice, string $combo): int
         return $best;
     };
     return match ($combo) {
-        'poker' => $top,
-        'four_kind' => min(4, $top) * 100 + $sum,
-        'full_house' => (min(3, $top) + min(2, $second)) * 100 + $sum,
+        'poker' => $top * 100,
+        // Каре — ровно четыре: пятая такая же кость его ломает
+        'four_kind' => $top === 5 ? 399 : $top * 100 + ($top === 4 ? $sum : 0),
+        'full_house' => (min(3, $top) + min(2, $second)) * 100 + ($top === 3 && $second === 2 ? $sum : 0),
         'large_straight' => $run([[1, 2, 3, 4, 5], [2, 3, 4, 5, 6]]) * 100,
         'small_straight' => $run([[1, 2, 3, 4], [2, 3, 4, 5], [3, 4, 5, 6]]) * 100,
         default => $sum,
     };
+}
+
+function hero_school_faces(): array
+{
+    return ['ones' => 1, 'twos' => 2, 'threes' => 3, 'fours' => 4, 'fives' => 5, 'sixes' => 6];
+}
+
+/**
+ * Собирает ли игрок эту комбинацию: судим по костям, которые он отложил. Отложил две
+ * шестёрки — карта единиц в этом броске молчит и не мешает.
+ */
+function hero_combo_fits_held(string $combo, array $dice, array $held): bool
+{
+    $kept = [];
+    foreach (array_values($dice) as $i => $value) if (!empty($held[$i])) $kept[] = (int)$value;
+    if (!$kept) return true;
+    $counts = array_count_values($kept);
+    $top = max($counts);
+    $faces = hero_school_faces();
+    if (isset($faces[$combo])) return ($counts[$faces[$combo]] ?? 0) === $top;
+    return match ($combo) {
+        'poker', 'four_kind' => count($counts) === 1 || $top >= 3,
+        'full_house' => count($counts) <= 2,
+        'large_straight', 'small_straight' => $top === 1 && (!array_diff($kept, [1, 2, 3, 4, 5]) || !array_diff($kept, [2, 3, 4, 5, 6])),
+        default => min($kept) >= 4,
+    };
+}
+
+/**
+ * Чего бросок уже стоит по открытым строкам. Карта не меняет бросок на другой, если он
+ * от этого подешевеет: выпавший сам стрит или три шестёрки не пропадут ради двоек.
+ */
+function hero_roll_worth(array $dice, array $available): int
+{
+    $faces = hero_school_faces();
+    $counts = array_count_values(array_map('intval', $dice));
+    $worth = 0;
+    foreach (array_keys($available) as $key) {
+        if (isset($faces[$key])) $worth = max($worth, (($counts[$faces[$key]] ?? 0) - 2) * $faces[$key]);
+        elseif ($key !== 'chance') {
+            $score = score_classic_category($dice, (string)$key, 1);
+            if ($score['valid']) $worth = max($worth, (int)$score['points']);
+        }
+    }
+    return $worth;
+}
+
+/** Ещё $tries попыток тем же броском: лучшая для комбинации или null, если лучше не стало. */
+function hero_better_roll(array $currentDice, array $held, array $dice, string $combo, array $available, int $tries): ?array
+{
+    $best = $dice;
+    $worth = hero_roll_worth($dice, $available);
+    for ($i = 0; $i < $tries; $i++) {
+        $try = roll_dice($currentDice, $held);
+        if (hero_closeness($try, $combo) > hero_closeness($best, $combo) && hero_roll_worth($try, $available) >= $worth) $best = $try;
+    }
+    return $best === $dice ? null : array_values($best);
+}
+
+/**
+ * Карты колоды помогают каждому броску. Для каждой их комбинации, которая ещё не записана
+ * и которую игрок сейчас собирает, с шансом, равным её силе, бросок повторяется
+ * hero_help_rolls раз и остаётся лучший. За бросок помогает одна карта; какая первая —
+ * случайно, «Любая» последней: сумму легко улучшить всегда, и она забирала бы все попытки.
+ * Возвращает null, если ни одна карта не помогла.
+ */
+function hero_help_roll(PDO $pdo, array $room, int $userId, array $currentDice, array $held, array $dice): ?array
+{
+    if (!hero_room_allows_cards($room) || !in_array(false, $held, true)) return null;
+    $stakes = hero_active_stakes($pdo, (int)$room['id'], $userId);
+    if (!$stakes) return null;
+    $available = classic_available_categories($pdo, $room, $userId);
+    $order = [];
+    foreach (hero_deck_combos($stakes) as $combo => $power) {
+        if (isset($available[$combo]) && hero_combo_fits_held((string)$combo, $currentDice, $held)) $order[] = [$combo === 'chance' ? 1 : 0, random_int(0, 1000000), (string)$combo, $power];
+    }
+    sort($order);
+    foreach ($order as [, , $combo, $power]) {
+        if (random_int(1, 100) > $power) continue;
+        $better = hero_better_roll($currentDice, $held, $dice, $combo, $available, hero_setting('hero_help_rolls'));
+        if ($better === null) continue;
+        $hero = hero_stake_of($stakes, $combo);
+        $pdo->prepare('UPDATE hero_card_stakes SET helped=helped+1 WHERE id=?')->execute([(int)$hero['id']]);
+        return ['dice' => $better, 'combo' => $combo, 'name' => (string)$available[$combo]['name'], 'card_id' => (int)$hero['card_id']];
+    }
+    return null;
+}
+
+/** Карта колоды, которая отвечает за комбинацию. */
+function hero_stake_of(array $stakes, string $combo): array
+{
+    foreach ($stakes as $stake) if ((string)$stake['combo_key'] === $combo) return $stake;
+    return $stakes[0];
 }
 
 /** Боевая колода игрока за этим столом: активные ставки по порядку. */
@@ -1248,7 +1355,7 @@ function hero_active_stakes(PDO $pdo, int $roomId, int $userId, bool $forUpdate 
     return $stmt->fetchAll();
 }
 
-/** Шанс по комбинациям колоды: [combo => %], сильнейшие первыми. */
+/** Сила по комбинациям колоды: [combo => %], сильнейшие первыми. */
 function hero_deck_combos(array $stakes): array
 {
     $combos = [];
@@ -1260,7 +1367,7 @@ function hero_deck_combos(array $stakes): array
 /**
  * На что сейчас может сработать удача: комбинации колоды, которые ещё не записаны
  * и играются в этом этапе. Если таких нет, удача всё равно работает — на лучший
- * результат среди открытых строк, с шансом сильнейшей комбинации колоды.
+ * результат среди открытых строк.
  */
 function hero_luck_targets(array $stakes, array $available): array
 {
@@ -1270,11 +1377,10 @@ function hero_luck_targets(array $stakes, array $available): array
 }
 
 /**
- * Применить удачу героя к броску. Работает hero_luck_uses() раз за школу и столько
- * же за покерную часть (по умолчанию по одному): заряд тратится при нажатии, а
- * срабатывает с вероятностью p. Если сработала — незафиксированные кости бросаются
- * второй раз и остаётся лучший вариант: для выбранной комбинации колоды, а если
- * подходящих открытых комбинаций нет — по лучшим очкам среди открытых строк.
+ * Кнопка «Удача»: hero_luck_uses() раз за школу и столько же за вторую часть. Срабатывает
+ * всегда: незафиксированные кости бросаются ещё hero_luck_rolls() раза и остаётся лучший
+ * вариант — для выбранной комбинации колоды, а если подходящих открытых нет, по лучшим
+ * очкам среди открытых строк. Если лучше не стало, заряд не тратится.
  */
 function hero_luck_roll(PDO $pdo, array $room, int $userId, array $currentDice, array $held, array $firstDice, int $rollsUsed, ?string $target = null): array
 {
@@ -1288,44 +1394,39 @@ function hero_luck_roll(PDO $pdo, array $room, int $userId, array $currentDice, 
     $available = classic_available_categories($pdo, $room, $userId);
     $targets = hero_luck_targets($stakes, $available);
     $combo = $target !== null && isset($targets[$target]) ? $target : (string)array_key_first($targets);
-    $chance = (int)$targets[$combo];
-
-    // Заряд общий на всю колоду, поэтому отметка ставится на всех её картах сразу
-    $pdo->prepare("UPDATE hero_card_stakes SET $column=$column+1 WHERE room_id=? AND user_id=? AND status='active'")->execute([(int)$room['id'], $userId]);
-    $catalog = classic_category_catalog();
-    $hero = null;
-    foreach ($stakes as $stake) if ($combo === '' || (string)$stake['combo_key'] === $combo) { $hero = $stake; break; }
-    $fired = random_int(1, 100) <= $chance;
-    // first/second — оба броска, чтобы игрок видел, что сделала удача (это его же кости)
-    $result = ['used' => true, 'fired' => $fired, 'improved' => false, 'dice' => $firstDice, 'first' => array_values($firstDice), 'second' => null,
-        'target' => $combo !== '' ? (string)$catalog[$combo]['name'] : 'лучший результат', 'combo' => $combo, 'chance' => $chance, 'card_id' => (int)($hero['card_id'] ?? 0), 'stage' => $stage];
-    if (!$fired) return $result;
-
-    $second = roll_dice($currentDice, $held);
-    $result['second'] = array_values($second);
+    $tries = hero_luck_rolls();
     if ($combo !== '') {
-        $better = hero_closeness($second, $combo) > hero_closeness($firstDice, $combo);
+        $better = hero_better_roll($currentDice, $held, $firstDice, $combo, $available, $tries);
     } else {
         $score = static function (array $dice) use ($available, $rollsUsed): array {
             $best = PHP_INT_MIN;
             foreach (array_keys($available) as $key) {
-                $best = max($best, (int)(score_classic_category($dice, $key, $rollsUsed)['points'] ?? 0));
+                $best = max($best, (int)(score_classic_category($dice, (string)$key, $rollsUsed)['points'] ?? 0));
             }
             return [$best, array_sum($dice)];
         };
-        $better = $score($second) > $score($firstDice);
+        $best = $firstDice;
+        for ($i = 0; $i < $tries; $i++) {
+            $try = roll_dice($currentDice, $held);
+            if ($score($try) > $score($best)) $best = $try;
+        }
+        $better = $best === $firstDice ? null : array_values($best);
     }
-    if ($hero) $pdo->prepare('UPDATE hero_card_stakes SET luck_fired=luck_fired+1 WHERE id=?')->execute([(int)$hero['id']]);
-    if ($better) {
-        $result['dice'] = $second;
-        $result['improved'] = true;
+
+    $hero = $combo !== '' ? hero_stake_of($stakes, $combo) : $stakes[0];
+    if ($better !== null) {
+        // Заряд общий на всю колоду, поэтому отметка ставится на всех её картах сразу
+        $pdo->prepare("UPDATE hero_card_stakes SET $column=$column+1 WHERE room_id=? AND user_id=? AND status='active'")->execute([(int)$room['id'], $userId]);
+        $pdo->prepare('UPDATE hero_card_stakes SET luck_fired=luck_fired+1 WHERE id=?')->execute([(int)$hero['id']]);
     }
-    return $result;
+    // first/second — бросок до удачи и лучший из новых, чтобы игрок видел, что она сделала (это его же кости)
+    return ['fired' => true, 'improved' => $better !== null, 'dice' => $better ?? $firstDice, 'first' => array_values($firstDice), 'second' => $better,
+        'target' => $combo !== '' ? (string)classic_category_catalog()[$combo]['name'] : 'лучший результат', 'combo' => $combo, 'tries' => $tries, 'card_id' => (int)$hero['card_id'], 'stage' => $stage];
 }
 
 /**
  * Карты в состоянии стола. Своя колода — целиком, с шансами и тем, на что сейчас
- * сработает удача. Чужая — только число карт: какие они, видно после партии.
+ * сработает удача. Чужая — только число карт: какие они и сколько помогли, видно после партии.
  */
 function hero_room_state(PDO $pdo, array $room, int $viewerId): ?array
 {
@@ -1366,6 +1467,8 @@ function hero_room_state(PDO $pdo, array $room, int $viewerId): ?array
                 $pub['combo'] = $combo;
                 $pub['combo_name'] = (string)($catalog[$combo]['name'] ?? '');
                 $pub['luck'] = (int)$stake['luck_pct'];
+                $pub['helped'] = (int)$stake['helped'];
+                $pub['luck_fired'] = (int)$stake['luck_fired'];
                 $pub['status'] = (string)$stake['status'];
                 $pub['burned'] = (int)$stake['burned'] === 1;
                 if (isset($perks[(int)$stake['card_id']])) $pub['perk'] = $perks[(int)$stake['card_id']];
@@ -1376,7 +1479,6 @@ function hero_room_state(PDO $pdo, array $room, int $viewerId): ?array
             if ($training) {
                 // ИИ не нажимает кнопку «Удача» на экране: по этим счётчикам стол покажет, что он ею воспользовался
                 $entry['luck_used'] = max(array_map('intval', array_column($stakes, 'luck_school_used'))) + max(array_map('intval', array_column($stakes, 'luck_main_used')));
-                $entry['luck_fired'] = array_sum(array_map('intval', array_column($stakes, 'luck_fired')));
             }
             $out['others'][] = $entry;
             continue;
@@ -1385,9 +1487,11 @@ function hero_room_state(PDO $pdo, array $room, int $viewerId): ?array
         $uses = hero_luck_uses();
         $school = max(array_map('intval', array_column($stakes, 'luck_school_used')));
         $main = max(array_map('intval', array_column($stakes, 'luck_main_used')));
-        if ($training) $entry += ['luck_used' => $school + $main, 'luck_fired' => array_sum(array_map('intval', array_column($stakes, 'luck_fired')))];
+        $entry['luck_used'] = $school + $main;
+        $entry['helped'] = array_sum(array_map('intval', array_column($stakes, 'helped')));
         $entry['luck_school_left'] = max(0, $uses - $school);
         $entry['luck_main_left'] = max(0, $uses - $main);
+        $entry['luck_tries'] = hero_luck_rolls();
         $entry['luck_available'] = false;
         $entry['targets'] = [];
         if (!$over && $entry['status'] === 'active' && (string)$room['status'] === 'playing') {
