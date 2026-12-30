@@ -257,6 +257,7 @@ function credit_payment_order(int $orderId, string $providerPaymentId = '', arra
             ->execute([$providerPaymentId !== '' ? $providerPaymentId : $order['provider_payment_id'], json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $orderId]);
         $pdo->prepare('UPDATE users SET dice_currency = dice_currency + ? WHERE id = ?')->execute([(int)$order['dice_amount'], (int)$order['user_id']]);
         create_notification($pdo,(int)$order['user_id'],'payment','Платёж подтверждён','На баланс начислено ' . (int)$order['dice_amount'] . ' костей.','/shop.php');
+        reward_add($pdo, (int)$order['user_id'], 'payment', 'Оплата прошла', 'Спасибо за покупку!', [['type' => 'dice', 'amount' => (int)$order['dice_amount']]], '', '', 'order:' . $orderId);
         if ($ownTransaction) $pdo->commit();
         return true;
     } catch (Throwable $e) {

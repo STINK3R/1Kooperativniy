@@ -249,8 +249,7 @@ function tournament_prize_store_image(string $bytes): string
     $ext = match ($info['mime'] ?? '') { 'image/webp' => 'webp', 'image/png' => 'png', 'image/jpeg' => 'jpg', default => '' };
     if ($ext === '') throw new RuntimeException('Нужна картинка WEBP, PNG или JPG.');
     if ((int)$info[0] < 160 || (int)$info[1] < 160) throw new RuntimeException('Картинка слишком маленькая: нужно хотя бы 160×160.');
-    $dir = tournament_prize_dir();
-    if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) throw new RuntimeException('Не удалось создать папку для картинок призов.');
+    $dir = storage_dir('prizes');
     $name = bin2hex(random_bytes(10)) . '.' . $ext;
     $tmp = $dir . '/' . $name . '.part';
     if (@file_put_contents($tmp, $bytes) !== strlen($bytes) || !@rename($tmp, $dir . '/' . $name)) {
@@ -346,7 +345,7 @@ function tournament_has_item_prize(array $t): bool
  * Выдать особые призы за место. Паки — сразу в коллекцию, вещь — заявка на доставку.
  * Вызывается внутри транзакции турнира. Возвращает подписи призов для уведомлений.
  */
-function tournament_award_special(PDO $pdo, array $t, int $userId, int $place): array
+function tournament_award_special(PDO $pdo, array $t, int $userId, int $place, array &$box = []): array
 {
     $labels = [];
     $packs = 0;
@@ -359,6 +358,7 @@ function tournament_award_special(PDO $pdo, array $t, int $userId, int $place): 
                 $one ? 'Призовой пак' : 'Призовые паки', '«' . $t['title'] . '»: ' . tournament_place_label($place) . ' — ' . $r['packs'] . ' ' . hero_packs_word((int)$r['packs']) . ' карт героев. Откройте ' . ($one ? 'его' : 'их') . ' в коллекции до ' . tournament_date_label($until) . ' — потом ' . ($one ? 'он сгорит' : 'они сгорят') . '.',
                 date('Y-m-d H:i:s', $until));
             $packs += $given;
+            $box[] = ['type' => 'packs', 'amount' => $given, 'until' => 'Открыть до ' . tournament_date_label($until)];
             $labels[] = tournament_special_label($r);
             tournament_log($pdo, (int)$t['id'], 'prize', ['user_id' => $userId, 'details' => tournament_place_label($place) . ': ' . tournament_special_label($r)]);
         } else {
@@ -373,6 +373,7 @@ function tournament_award_special(PDO $pdo, array $t, int $userId, int $place): 
                     . ' до ' . tournament_date_label($until) . ' — потом приз сгорит.',
                     $t, 'item' . $place . '_' . substr(md5($r['title']), 0, 6));
             }
+            $box[] = ['type' => 'thing', 'title' => $r['title'], 'image' => $r['image'], 'until' => 'Укажите адрес до ' . tournament_date_label(time() + (int)$r['days'] * 86400)];
             $items[] = $r['title'];
             $labels[] = '«' . $r['title'] . '»';
             tournament_log($pdo, (int)$t['id'], 'prize', ['user_id' => $userId, 'details' => tournament_place_label($place) . ': ' . $r['title']]);
@@ -383,6 +384,15 @@ function tournament_award_special(PDO $pdo, array $t, int $userId, int $place): 
             ->execute([$packs, $items ? mb_substr(implode(', ', $items), 0, 160) : null, (int)$t['id'], $userId]);
     }
     return $labels;
+}
+
+/** Приз — коробкой: игрок распакует её на странице турнира. */
+function tournament_reward_box(PDO $pdo, array $t, int $userId, string $title, array $box): void
+{
+    $types = array_column(array_filter($box, static fn(array $i): bool => !isset($i['amount']) || $i['amount'] > 0), 'type');
+    [$link, $label] = in_array('thing', $types, true) ? ['/tournament.php?id=' . (int)$t['id'] . '#prize', 'Указать адрес']
+        : (in_array('packs', $types, true) ? ['/collection.php', 'Открыть паки'] : ['', '']);
+    reward_add($pdo, $userId, 'tournament', $title, '«' . $t['title'] . '»', $box, $link, $label, 'tournament:' . (int)$t['id']);
 }
 
 /** Что получил игрок: монеты, кости, паки, вещь — списком для текстов. */
@@ -1025,7 +1035,9 @@ function tournament_eliminate(PDO $pdo, array $t, int $userId, int $place, int $
         tournament_log($pdo, (int)$t['id'], 'no_prize', ['user_id' => $userId, 'details' => tournament_place_label($place) . ' без единого хода']);
         tournament_notify($pdo, $userId, 'tournament_result', 'Вы выбыли', tournament_place_label($place) . ' в «' . $t['title'] . '». Вы не сделали ни одного хода, поэтому приз за место не начислен.', $t, 'out');
     } elseif (!$disq) {
-        $special = tournament_award_special($pdo, $t, $userId, $place);
+        $box = [['type' => 'coins', 'amount' => $prize]];
+        $special = tournament_award_special($pdo, $t, $userId, $place, $box);
+        tournament_reward_box($pdo, $t, $userId, tournament_place_label($place), $box);
         $gifts = array_merge($prize > 0 ? [number_format($prize, 0, ',', ' ') . ' монет'] : [], $special);
         $msg = tournament_place_label($place) . ' в «' . $t['title'] . '»' . ($gifts ? ' · приз: ' . implode(', ', $gifts) : '') . '.';
         tournament_notify($pdo, $userId, 'tournament_result', 'Вы выбыли', $msg, $t, 'out');
@@ -1053,7 +1065,9 @@ function tournament_complete(PDO $pdo, array $t, ?int $championId): void
         $name = $pdo->prepare('SELECT username FROM users WHERE id=?');
         $name->execute([$championId]);
         $champName = (string)$name->fetchColumn();
-        $special = tournament_award_special($pdo, $t, $championId, 1);
+        $box = [['type' => 'coins', 'amount' => $prize], ['type' => 'dice', 'amount' => $dice]];
+        $special = tournament_award_special($pdo, $t, $championId, 1, $box);
+        tournament_reward_box($pdo, $t, $championId, 'Вы чемпион!', $box);
         $gifts = array_merge($prize > 0 ? [number_format($prize, 0, ',', ' ') . ' монет'] : [], $dice > 0 ? [$dice . ' костей'] : [], $special);
         tournament_notify($pdo, $championId, 'tournament_result', 'Вы чемпион!', '«' . $t['title'] . '»' . ($gifts ? ': ' . implode(', ', $gifts) : '') . '.', $t, 'champ');
         $all = $pdo->prepare("SELECT user_id FROM tournament_entries WHERE tournament_id=? AND user_id<>? AND seed IS NOT NULL");
@@ -1689,14 +1703,15 @@ function tournament_ready_match_for_user(PDO $pdo, int $userId): ?array
     $m = $stmt->fetch();
     if (!$m) return null;
     $rival = (int)$m['player1_id'] === $userId ? (int)$m['player2_id'] : (int)$m['player1_id'];
-    $name = $pdo->prepare('SELECT username,rating,level FROM users WHERE id=?');
+    $name = $pdo->prepare('SELECT username,avatar,rating,level FROM users WHERE id=?');
     $name->execute([$rival]);
     $r = $name->fetch() ?: ['username' => 'Соперник', 'rating' => 0, 'level' => 1];
     return [
         'status' => (string)$m['status'], 'room_id' => (int)$m['room_id'], 'tournament_id' => (int)$m['tid'], 'title' => (string)$m['title'],
         'stage' => tournament_round_name((int)$m['round_no'], tournament_bracket_rounds((int)$m['bracket_size'])) . ((int)$m['best_of'] === 3 ? ' · игра ' . (int)$m['game_no'] : ''),
         'deadline' => $m['ready_deadline_at'] ? date(DATE_ATOM, strtotime((string)$m['ready_deadline_at'])) : null,
-        'rival' => ['name' => (string)$r['username'], 'rating' => (int)$r['rating'], 'level' => (int)$r['level']],
+        'rival' => ['name' => (string)$r['username'], 'avatar' => avatar_clean($r['avatar'] ?? ''), 'rating' => (int)$r['rating'], 'level' => (int)$r['level']],
+        'my_avatar' => avatars_of([$userId])[$userId] ?? '',
         'url' => app_url('/game.php?room=' . (int)$m['room_id']),
     ];
 }

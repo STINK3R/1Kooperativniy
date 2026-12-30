@@ -106,6 +106,7 @@ function render_header(string $title, string $active = ''): void
     <link rel="stylesheet" href="<?= e(asset_url('/assets/css/club.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset_url('/assets/css/cards.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset_url('/assets/css/deck.css')) ?>">
+    <?php if ($user): ?><link rel="stylesheet" href="<?= e(asset_url('/assets/css/rewards.css')) ?>"><?php endif; ?>
     <?php if (in_array($active, ['lobby', 'watch'], true)): ?><link rel="stylesheet" href="<?= e(asset_url('/assets/css/watch.css')) ?>"><?php endif; ?>
     <?php if ($active === 'lobby'): ?><link rel="stylesheet" href="<?= e(asset_url('/assets/css/lobby.css')) ?>"><link rel="stylesheet" href="<?= e(asset_url('/assets/css/tutorial.css')) ?>"><?php endif; ?>
     <?php /* Must precede every script: app.js and the per-page bundles read
@@ -129,7 +130,7 @@ function render_header(string $title, string $active = ''): void
         <div class="cl-side-foot">
             <a class="cl-me<?= $navActive === 'profile' ? ' is-active' : '' ?>" href="<?= e(app_url('/profile.php')) ?>">
                 <?php $league = league_info((int)$user['rating']); ?>
-                <span class="cl-avatar league-<?= e((string)$league['class']) ?><?= !empty($user['hero_collector_at']) ? ' collector-frame' : '' ?>" style="<?= avatar_style((string)$user['username']) ?>"><?= e(mb_strtoupper(mb_substr((string)$user['username'], 0, 1))) ?><i><?= (int)$user['level'] ?></i></span>
+                <?= avatar_html($user, 'league-' . $league['class'] . (!empty($user['hero_collector_at']) ? ' collector-frame' : ''), (string)(int)$user['level'], true) ?>
                 <span class="cl-me-copy"><?= nickname_html((string)$user['username'], $user) ?><small><?= !empty($user['hero_collector_at']) ? 'Коллекционер РефСейл' : e((string)$league['short']) . ' · ' . number_format((int)$user['rating'], 0, ',', ' ') ?></small></span>
             </a>
             <div class="cl-side-links">
@@ -149,8 +150,8 @@ function render_header(string $title, string $active = ''): void
             <div class="cl-top-tools">
                 <?php if ($showWallets): ?>
                     <div class="cl-wallet" aria-label="Баланс">
-                        <a class="is-coins" href="<?= e(app_url('/shop.php?tab=currency#coin-packages')) ?>" title="Монеты — для ставок за столом"><?= game_icon('coins') ?><span><?= e($coins) ?></span></a>
-                        <a class="is-dice" href="<?= e(app_url('/shop.php?tab=currency')) ?>" title="Кости — валюта магазина"><?= game_icon('dice') ?><span><?= e($dice) ?></span></a>
+                        <a class="is-coins" href="<?= e(app_url('/shop.php?tab=currency#coin-packages')) ?>" title="Монеты — для ставок за столом"><?= game_icon('coins') ?><span data-wallet-coins><?= e($coins) ?></span></a>
+                        <a class="is-dice" href="<?= e(app_url('/shop.php?tab=currency')) ?>" title="Кости — валюта магазина"><?= game_icon('dice') ?><span data-wallet-dice><?= e($dice) ?></span></a>
                     </div>
                 <?php endif; ?>
                 <?php if ($notificationsOn): ?>
@@ -183,6 +184,18 @@ function render_header(string $title, string $active = ''): void
             </div>
 <?php endif; ?>
 <?php
+}
+
+/** Баланс, нераспакованные награды и картинки для rewards.js. За столом коробок нет, только монеты в итоге партии. */
+function reward_page_data(?array $user, bool $table = false): void
+{
+    if (!$user) return;
+    $art = ['coin' => 'coin-spin', 'dice' => 'dice-spin'];
+    if (!$table) foreach (['green', 'ruby', 'violet'] as $tone) $art += [$tone . 'Body' => "gift-$tone-body", $tone . 'Lid' => "gift-$tone-lid"];
+    $data = ['art' => array_map(static fn(string $name): string => asset_url('/assets/fx/' . $name . '.webp'), $art), 'coins' => (int)$user['coins'], 'dice' => (int)$user['dice_currency']];
+    if (!$table) $data += ['rewards' => rewards_pending(db(), (int)$user['id']), 'gain' => pull_gain()];
+    echo '<script type="application/json" id="rewardData"' . ($table ? '' : ' data-live="1"') . '>' . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script>'
+        . '<script src="' . e(asset_url('/assets/js/rewards.js')) . '"></script>';
 }
 
 /**
@@ -287,6 +300,7 @@ function render_footer(): void
         <div class="cl-more-foot"><span>Версия <?= e(app_version()) ?></span><form method="post" action="<?= e(app_url('/logout.php')) ?>" class="cl-logout-form"><?= csrf_field() ?><button type="submit"><?= game_icon('logout') ?>Выйти</button></form></div>
     </div>
 </div>
+<?php reward_page_data($user); ?>
 <?php endif; ?>
 <?php pokerwars_run_hook('before_footer', $user); ?>
 <?php pokerwars_run_hook('after_footer', $user); ?>
@@ -411,7 +425,7 @@ function render_legacy_header(string $title, string $active = ''): void
             </div>
             <?php if ($showProfile): ?>
                 <a class="pw-header-profile league-<?= e((string)$league['class']) ?>" href="<?= e(app_url('/profile.php')) ?>">
-                    <span class="pw-header-avatar"><b><?= e($userInitial) ?></b><i><?= (int)$user['level'] ?></i></span>
+                    <span class="pw-header-avatar"><b><?= e($userInitial) ?></b><?= avatar_img(avatar_of($user)) ?><i><?= (int)$user['level'] ?></i></span>
                     <span class="pw-header-profile-copy"><?= nickname_html((string)$user['username'], $user) ?><small><?= e((string)$league['short']) ?></small></span>
                     <?= game_icon('chevron') ?>
                 </a>

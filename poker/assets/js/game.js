@@ -64,6 +64,10 @@
   let celebrationVisible = false;
   let celebrationTimer = 0;
   let celebrationReady = false;
+  // Пауза между ходами: бросок закрыт, пока карточку прошлого хода не закроют все игроки или не
+  // кончится время. {id, until, seen, sent}
+  let hold = null;
+  let holdTimer = 0;
   let stopStatePolling = null;
   let stopChatPolling = null;
   // Поток мгновенных обновлений стола (см. liveConnect ниже)
@@ -85,7 +89,7 @@
       }
     });
     const data = await response.json().catch(() => ({ok: false, error: 'Сервер вернул неверный JSON.'}));
-    if (!response.ok || !data.ok) throw new Error(data.error || 'Ошибка запроса.');
+    if (!response.ok || !data.ok) throw Object.assign(new Error(data.error || 'Ошибка запроса.'), {hold: data.hold || null});
     return data;
   }
 
@@ -259,6 +263,45 @@
       }
       if (!celebrationVisible && celebrationQueue.length) showNextCelebration();
     }, 320);
+    refreshTurn();
+    settleHold();
+  }
+
+  const onHold = () => Boolean(hold && performance.now() < hold.until);
+
+  function takeHold(next) {
+    window.clearTimeout(holdTimer);
+    if (!next || !(next.ms > 0)) { hold = null; return; }
+    if (hold?.id !== next.id) hold = {id: next.id, sent: false, total: 0};
+    hold.until = performance.now() + next.ms;
+    hold.total = Math.max(hold.total, next.ms);
+    hold.seen = next.seen || [];
+    // Время вышло — кнопка открывается сама, не дожидаясь ответа сервера
+    holdTimer = window.setTimeout(refreshTurn, next.ms + 30);
+  }
+
+  /** Кнопки и подпись хода без перерисовки стола. */
+  function refreshTurn() {
+    if (!lastState?.room || rollInFlight) return;
+    const room = lastState.room, myTurn = room.status === 'playing' && Number(room.current_player_id) === userId;
+    renderControls(lastState.turn, myTurn, room.status, lastState.rules);
+    renderLuckButton(lastState.turn, myTurn, room.status);
+    renderTurnStatus((lastState.players || []).filter(player => !player.left), room, myTurn, lastState.turn);
+  }
+
+  /** Карточка прошлого хода закрыта (или её тут не было): сообщаем, что нас ждать не нужно. */
+  async function settleHold() {
+    if (spectator || !onHold() || hold.sent || celebrationVisible || celebrationQueue.length) return;
+    const mine = hold;
+    mine.sent = true;
+    try {
+      const data = await api('/api/turn_seen.php', {method: 'POST', body: JSON.stringify({room_id: roomId, hold: mine.id})});
+      if (!data.released || hold !== mine) return;
+      hold = null;
+      window.clearTimeout(holdTimer);
+      refreshTurn();
+      if (!rollInFlight) loadState();
+    } catch (_) { /* не дошло — пауза кончится по времени */ }
   }
 
   // The reaction covers only the table, never the whole screen, and any tap on it
@@ -394,6 +437,8 @@
       // Ответ пришёл посреди своего броска: стол дорисует doRoll, когда кости упадут
       if (rollInFlight) return;
       lastState = data;
+      const wasHeld = onHold();
+      takeHold(data.hold);
       if (data.live && !['finished', 'cancelled'].includes(data.room?.status)) liveConnect(data.live);
       if (data.build && window.APP_BUILD && data.build !== window.APP_BUILD) renewWhenQuiet(data.build);
       if (data.server_time) serverClockOffsetMs = Date.parse(data.server_time) - Date.now();
@@ -409,10 +454,11 @@
         lastStateSignature = '';
       }
       // Болельщики меняются часто: обновляем их отдельно, стол из-за них не перерисовываем
-      if (signature === lastStateSignature) { renderFans(data); return; }
+      if (signature === lastStateSignature) { if (wasHeld !== onHold()) refreshTurn(); settleHold(); renderFans(data); return; }
       lastStateSignature = signature;
       render(data);
       renderFans(data);
+      settleHold();
     } catch (error) {
       if (error.name === 'AbortError') return;
       // Зрителю закрыли доступ (блокировка, выключили просмотр): возвращаем к списку партий
@@ -455,6 +501,8 @@
   const num = value => formatNumber(value).replace('-', '\u2212');
   const signed = value => `${Number(value) > 0 ? '+' : ''}${num(value)}`;
   const initialOf = name => String(name || '?').trim().charAt(0).toUpperCase() || '?';
+  /** Буква ника, а поверх — аватар RefSale; не загрузился — останется буква. */
+  const faceOf = player => escapeHtml(initialOf(player.username)) + (player.avatar ? `<img src="${escapeHtml(player.avatar)}" alt="" decoding="async" onerror="this.remove()">` : '');
 
   let heroState = null;
   let tournament = null;
@@ -622,7 +670,7 @@
       seat.dataset.userId = String(player.user_id);
       const tag = active ? (isSelf ? 'Ваш ход' : 'Ходит') : isSelf ? 'Вы' : player.is_bot ? 'Компьютер' : player.collector ? 'Коллекционер' : (player.league?.short || 'Игрок');
       const total = Number(player.total_score || 0);
-      seat.innerHTML = `<span class="gt-avatar${player.collector ? ' collector-frame' : ''}" aria-hidden="true" ${player.collector ? 'title="Коллекционер РефСейл"' : ''}>${escapeHtml(initialOf(player.username))}</span><span class="gt-seat-copy"><button class="gt-seat-name player-action-trigger" type="button" aria-haspopup="menu" aria-expanded="false"></button><span class="gt-seat-tag">${escapeHtml(tag)}</span></span><b class="gt-seat-score${total < 0 ? ' is-negative' : ''}" title="Очки">${num(total)}</b>`;
+      seat.innerHTML = `<span class="gt-avatar${player.collector ? ' collector-frame' : ''}" aria-hidden="true" ${player.collector ? 'title="Коллекционер РефСейл"' : ''}>${faceOf(player)}</span><span class="gt-seat-copy"><button class="gt-seat-name player-action-trigger" type="button" aria-haspopup="menu" aria-expanded="false"></button><span class="gt-seat-tag">${escapeHtml(tag)}</span></span><b class="gt-seat-score${total < 0 ? ' is-negative' : ''}" title="Очки">${num(total)}</b>`;
       const name = seat.querySelector('.gt-seat-name');
       name.textContent = player.username;
       name.dataset.playerId = String(player.user_id);
@@ -824,9 +872,17 @@
     const rollsUsed = Number(turn?.rolls_used || 0);
     const expired = Boolean(turn && Number(turn.remaining_seconds) <= 0);
     const someFree = rollsUsed === 0 || held.some(value => !value);
-    button.disabled = !myTurn || rollsUsed >= 3 || expired || !someFree;
+    button.disabled = !myTurn || onHold() || rollsUsed >= 3 || expired || !someFree;
     setText('#luckButtonDetail', `${targets.length > 1 ? 'до ' : ''}${targets[0].luck}%`);
     button.title = `Удача героя: кости бросаются дважды, остаётся лучший бросок для «${targets[0].name}»${targets.length > 1 ? ' или другой комбинации на выбор' : ''}. Один раз в школе и один раз во второй части.`;
+  }
+
+  /** Кого ждёт бросок: свою открытую карточку, соперника или остальных игроков. */
+  function holdReason() {
+    if (celebrationVisible) return {button: 'итог хода', banner: 'Смотрим итог прошлого хода'};
+    const others = (lastState?.players || []).filter(player => !player.left && !player.is_bot && Number(player.user_id) !== userId && !(hold?.seen || []).includes(Number(player.user_id)));
+    if (others.length > 1) return {button: 'игроков', banner: 'Игроки смотрят итог прошлого хода'};
+    return {button: 'соперника', banner: `${others[0]?.username || 'Соперник'} смотрит итог прошлого хода`};
   }
 
   // One button records the result. The old Plus / Minus switch asked the player to
@@ -841,7 +897,19 @@
     const crossing = Boolean(rules && rules.stage === 'poker' && selected && !selected.valid);
     selectedOutcome = crossing ? 'negative' : 'positive';
 
-    if (rollButton) rollButton.disabled = !playing || !myTurn || rollsUsed >= 3 || expired;
+    const waiting = playing && myTurn && onHold();
+    if (rollButton) {
+      rollButton.disabled = !playing || !myTurn || rollsUsed >= 3 || expired || waiting;
+      rollButton.classList.toggle('is-waiting', waiting);
+      if (waiting) {
+        // Полоса внизу кнопки показывает, сколько ждать самое большее
+        const left = hold.until - performance.now();
+        rollButton.style.setProperty('--hold-from', (left / hold.total).toFixed(3));
+        rollButton.style.setProperty('--hold-time', `${Math.round(left)}ms`);
+      }
+      setText('#rollButtonLabel', waiting ? 'Ждём' : 'Бросить');
+      setText('#rollButtonWait', waiting ? holdReason().button : '');
+    }
     if (autoButton) autoButton.disabled = !playing || !myTurn || !turn || rollsUsed < 1 || rollsUsed >= 3 || expired;
     if (!scoreButton) return;
     const canScore = playing && myTurn && Boolean(turn) && rollsUsed >= 1 && (!rules || Boolean(selected)) && !expired;
@@ -1060,7 +1128,7 @@
       status.textContent = '';
     } else if (room.status === 'playing' && myTurn) {
       title.textContent = 'Ваш ход';
-      const step = rollsUsed < 1 ? 'Бросьте кости' : rollsUsed < 3 ? `Бросок ${rollsUsed} из 3` : 'Броски закончились — запишите результат';
+      const step = onHold() ? holdReason().banner : rollsUsed < 1 ? 'Бросьте кости' : rollsUsed < 3 ? `Бросок ${rollsUsed} из 3` : 'Броски закончились — запишите результат';
       status.innerHTML = escapeHtml(step) + timer;
     } else if (room.status === 'playing') {
       title.textContent = `Ходит ${currentPlayer?.username || 'соперник'}`;
@@ -1175,7 +1243,7 @@
       tray?.classList.remove('is-luck-rolling');
       luckFx?.cancel();
       roll?.cancel();
-      showToast(error.message, 'error');
+      if (error.hold) takeHold(error.hold); else showToast(error.message, 'error');
       await loadState();
       // loadState() skips render() when the polled state is unchanged (a rejected roll changes
       // nothing), so the button has to be restored explicitly or the turn is lost.
@@ -1284,7 +1352,7 @@
       data.friends.forEach(friend=>{
         const row=document.createElement('article');
         row.className='gt-invite-row'+(friend.available?'':' is-disabled');
-        row.innerHTML=`<span class="gt-avatar" aria-hidden="true">${escapeHtml(initialOf(friend.username))}</span><div><b>${escapeHtml(friend.username)}</b><small>${friend.online?'онлайн':'не в сети'} · ур. ${Number(friend.level)}</small>${friend.reason?`<em>${escapeHtml(friend.reason)}</em>`:''}</div><button class="gt-btn gt-btn-roll" type="button" ${friend.available?'':'disabled'}>Позвать</button>`;
+        row.innerHTML=`<span class="gt-avatar" aria-hidden="true">${faceOf(friend)}</span><div><b>${escapeHtml(friend.username)}</b><small>${friend.online?'онлайн':'не в сети'} · ур. ${Number(friend.level)}</small>${friend.reason?`<em>${escapeHtml(friend.reason)}</em>`:''}</div><button class="gt-btn gt-btn-roll" type="button" ${friend.available?'':'disabled'}>Позвать</button>`;
         row.querySelector('button').addEventListener('click',async event=>{
           const button=event.currentTarget;button.disabled=true;
           try{const result=await api('/api/room_invite.php',{method:'POST',body:JSON.stringify({action:'send',room_id:roomId,friend_id:friend.id})});showToast(result.message,'success');button.textContent='Отправлено';}

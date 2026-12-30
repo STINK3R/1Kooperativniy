@@ -7,6 +7,7 @@ import { useAuthStore, useNotificationStore } from '../../store';
 import { updateUser, fetchUserOrders, cancelOrder, generateReferralCode, fetchReferralStats } from '../../api/client';
 import type { ReferralStats } from '../../api/client';
 import { getInitials, formatPrice, formatDate } from '../../utils/format';
+import Avatar from '../ui/Avatar';
 import type { Order, User } from '../../types';
 
 export default function ProfileModal() {
@@ -128,9 +129,11 @@ function ProfileModalContent({ user, onClose, setUser }: ProfileModalContentProp
     <Modal open={true} onClose={onClose} maxWidth="max-w-lg">
       {/* Profile Header */}
       <div className="flex items-center gap-4 mb-6 pb-5 border-b border-border">
-        <div className="w-[60px] h-[60px] bg-gradient-to-br from-primary to-primary-light rounded-full flex items-center justify-center text-white text-[22px] font-bold shrink-0">
-          {getInitials(user.full_name)}
-        </div>
+        <a href="/?profile=1" title="Сменить фото в профиле RefSale" className="shrink-0 rounded-full">
+          <Avatar url={user.avatar_url} className="w-[60px] h-[60px] bg-gradient-to-br from-primary to-primary-light rounded-full flex items-center justify-center text-white text-[22px] font-bold">
+            {getInitials(user.full_name)}
+          </Avatar>
+        </a>
         <div>
           <h2 className="text-xl font-extrabold text-text mb-0.5">{user.full_name || 'Профиль'}</h2>
           <p className="text-[13px] text-muted">Управление аккаунтом</p>

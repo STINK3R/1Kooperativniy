@@ -276,8 +276,7 @@ function hero_card_store_art_bytes(string $code, string $bytes): void
     $types = [IMAGETYPE_WEBP => 'webp', IMAGETYPE_PNG => 'png', IMAGETYPE_JPEG => 'jpg'];
     if (!$info || !isset($types[$info[2]])) throw new RuntimeException('Нужна картинка WebP, PNG или JPEG.');
     if ($info[0] < 200 || $info[1] < 200) throw new RuntimeException('Картинка слишком маленькая: нужно хотя бы 200×200.');
-    $dir = hero_art_upload_dir();
-    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) throw new RuntimeException('Хранилище игры недоступно для записи.');
+    $dir = storage_dir('cards');
     $target = $dir . '/' . $code . '.' . $types[$info[2]];
     $tmp = $target . '.part';
     if (@file_put_contents($tmp, $bytes) !== strlen($bytes) || !@rename($tmp, $target)) {
@@ -735,6 +734,8 @@ function hero_grant_bonus_packs(PDO $pdo, int $userId, int $count, string $sourc
         $lastId = (int)$pdo->lastInsertId();
     }
     if ($count > 0) create_notification($pdo, $userId, 'hero_pack', $title, $text, '/collection.php', 'hero_bonus:' . $lastId);
+    // Призовые паки турнира приходят в коробке вместе с остальным призом
+    if ($count > 0 && $source !== 'prize') reward_add($pdo, $userId, 'packs', $title, $text, [['type' => 'packs', 'amount' => $count]], '/collection.php', $count === 1 ? 'Открыть пак' : 'Открыть паки', 'packs:' . $lastId);
     return $count;
 }
 
@@ -1449,6 +1450,7 @@ function hero_admin_give_card(PDO $pdo, int $userId, int $cardId): void
         if (isset(hero_user_cards($pdo, $userId, true)[$cardId])) throw new RuntimeException('Эта карта у игрока уже есть.');
         $pdo->prepare("INSERT INTO user_hero_cards (user_id,card_id,source) VALUES (?,?,'admin')")->execute([$userId, $cardId]);
         hero_log($pdo, $userId, $cardId, 'admin_give');
+        reward_add($pdo, $userId, 'card', 'Новая карта героя', 'Подарок от клуба', [['type' => 'card', 'card_id' => $cardId]], '/collection.php?card=' . $cardId, 'В коллекцию');
         create_notification($pdo, $userId, 'hero_card_won', 'Новая карта героя', 'Вам выдали карту «' . (string)$card['name'] . '».', '/collection.php', 'hero_admin_give:' . $userId . ':' . $cardId . ':' . time());
         $pdo->commit();
     } catch (Throwable $e) {

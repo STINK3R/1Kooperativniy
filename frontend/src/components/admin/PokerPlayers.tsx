@@ -1,3 +1,4 @@
+import Avatar from '../ui/Avatar';
 import { useEffect, useState } from 'react';
 import { Ban, Coins, Dices, Mail, MessageSquareOff, MessageSquareText, ShieldCheck, TriangleAlert, UserRound, Users } from 'lucide-react';
 import type { AdminApi, Row } from './types';
@@ -28,7 +29,7 @@ export default function PokerPlayers({ api, openId, onOpen }: { api: AdminApi; o
     {!data ? !error && <Loading /> : <div className={`${card} overflow-hidden`}>
       <div className="border-b border-adm-soft px-4 py-2.5 text-sm text-slate-500">{num(data.total)} {plural(data.total, 'игрок', 'игрока', 'игроков')}</div>
       {data.players.length ? <ul className="divide-y divide-adm-soft">{data.players.map((p: Row) => <li key={p.id}><button onClick={() => onOpen(p.id)} className="flex w-full items-center gap-3 p-4 text-left hover:bg-adm-pale">
-        <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-adm-soft font-bold text-adm-text">{String(p.username).slice(0, 1).toUpperCase()}{p.online && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" title="В игре" />}</span>
+        <span className="relative shrink-0"><Avatar url={p.avatar} className="grid h-11 w-11 place-items-center rounded-full bg-adm-soft font-bold text-adm-text">{String(p.username).slice(0, 1).toUpperCase()}</Avatar>{p.online && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" title="В игре" />}</span>
         <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-x-2 gap-y-1"><b className="truncate">{p.username}</b>{p.banned && <Pill tone="bad">Заблокирован</Pill>}{p.muted && <Pill tone="warn">Без чата</Pill>}</span>
           <span className="block truncate text-xs text-slate-500">Рейтинг {num(p.rating)} · побед {num(p.wins)} из {num(Number(p.wins) + Number(p.losses))} · {p.online ? 'сейчас в игре' : p.last_seen || 'ещё не заходил'}</span></span>
         <span className="shrink-0 text-right text-sm font-semibold tabular-nums"><span className="flex items-center justify-end gap-1.5">{num(p.coins)}<Coins size={14} className="text-amber-600" /></span><span className="flex items-center justify-end gap-1.5 text-slate-500">{num(p.dice)}<Dices size={14} className="text-adm-accent" /></span></span></button></li>)}</ul>

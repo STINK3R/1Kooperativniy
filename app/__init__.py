@@ -33,6 +33,8 @@ def _bootstrap_schema():
         "ALTER TABLE coop_support_tickets ADD COLUMN buyer_seen_message_id BIGINT DEFAULT 0",
         # The RefSale account a member signs in with (refsale.ru/kokonkoop)
         "ALTER TABLE coop_users ADD COLUMN refsale_user_id INTEGER DEFAULT NULL",
+        # Their picture there: one avatar for all of RefSale
+        "ALTER TABLE coop_users ADD COLUMN avatar_url TEXT DEFAULT ''",
         # Seller flags used to appear only on the first "make seller" click,
         # so the Sellers admin pages failed on a database without them.
         "ALTER TABLE coop_users ADD COLUMN is_seller BOOLEAN DEFAULT FALSE",

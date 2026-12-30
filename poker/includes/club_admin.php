@@ -321,8 +321,7 @@ function cadmin_gif_upload(array $in): array
     $info = @getimagesizefromstring($bytes);
     if (!$info || $info[2] !== IMAGETYPE_GIF) throw new RuntimeException('Нужен файл GIF.');
     if ($info[0] < 80 || $info[1] < 80 || $info[0] > 1200 || $info[1] > 1200) throw new RuntimeException('Размер гифки — от 80 до 1200 пикселей по стороне.');
-    $dir = dirname(__DIR__) . '/storage/gifs';
-    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) throw new RuntimeException('Хранилище игры недоступно для записи.');
+    $dir = storage_dir('gifs');
     $file = substr(hash('sha256', $bytes), 0, 32) . '.gif';
     if (!is_file($dir . '/' . $file)) {
         $tmp = $dir . '/' . $file . '.' . bin2hex(random_bytes(4)) . '.part';
@@ -599,6 +598,7 @@ function cadmin_overview(PDO $pdo): array
     $noArt = 0;
     foreach ($pdo->query('SELECT code FROM hero_cards WHERE is_active=1')->fetchAll(PDO::FETCH_COLUMN) as $code) if (hero_card_art_url((string)$code) === '') $noArt++;
     $todo = [];
+    if (!storage_ready()) $todo[] = ['tone' => 'bad', 'text' => 'Картинки и гифки не загрузятся: сервер не разрешает игре сохранять файлы. Нужно пересобрать её: docker compose up -d --build poker', 'go' => 'overview'];
     if ($claims > 0) $todo[] = ['tone' => 'warn', 'text' => 'Призы ждут отправки: ' . $claims, 'go' => 'tournaments', 'count' => $claims];
     if ($stuck > 0) $todo[] = ['tone' => 'bad', 'text' => 'Матчи турнира ждут решения: ' . $stuck, 'go' => 'tournaments', 'count' => $stuck];
     if (setting('maintenance_mode', '0') === '1') $todo[] = ['tone' => 'bad', 'text' => 'Игра закрыта на обслуживание', 'go' => 'settings'];
@@ -624,7 +624,7 @@ function cadmin_player_row(array $u): array
 {
     $muted = $u['chat_muted_until'] !== null && strtotime((string)$u['chat_muted_until']) > time();
     return [
-        'id' => (int)$u['id'], 'username' => (string)$u['username'], 'coop_user_id' => $u['coop_user_id'] !== null ? (int)$u['coop_user_id'] : null,
+        'id' => (int)$u['id'], 'username' => (string)$u['username'], 'avatar' => avatar_clean($u['avatar'] ?? ''), 'coop_user_id' => $u['coop_user_id'] !== null ? (int)$u['coop_user_id'] : null,
         'coins' => (int)$u['coins'], 'dice' => (int)$u['dice_currency'], 'level' => (int)$u['level'], 'rating' => (int)$u['rating'], 'wins' => (int)$u['wins'], 'losses' => (int)$u['losses'],
         'banned' => (int)$u['is_banned'] === 1, 'ban_reason' => (string)$u['ban_reason'], 'muted' => $muted ? date('d.m H:i', strtotime((string)$u['chat_muted_until'])) : '',
         'warnings' => (int)$u['chat_warning_count'], 'online' => $u['last_seen'] !== null && strtotime((string)$u['last_seen']) > time() - 300,
@@ -715,6 +715,7 @@ function cadmin_player_action(PDO $pdo, string $action, array $in): array
             $word = $field === 'coins' ? 'монет' : 'костей';
             if ($delta > 0 && !empty($in['notify'])) {
                 create_notification($pdo, $id, 'admin_bonus', 'Начисление от клуба', '+' . number_format($delta, 0, '', ' ') . ' ' . $word . ($reason !== '' ? '. ' . $reason : ''), '/lobby.php');
+                reward_add($pdo, $id, 'bonus', 'Подарок от клуба', $reason, [['type' => $field, 'amount' => $delta]]);
             }
             return ['message' => $name . ': было ' . number_format($before, 0, '', ' ') . ', стало ' . number_format($after, 0, '', ' ') . ' ' . $word . '.'];
         }

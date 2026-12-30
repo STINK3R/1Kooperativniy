@@ -135,7 +135,7 @@ def api_poker_token():
     if not user or user.get("is_blocked"):
         return jsonify({"error": "Аккаунт не найден или заблокирован"}), 403
     name = user.get("full_name") or ""
-    return jsonify({"token": create_poker_token(uid, name), "name": name})
+    return jsonify({"token": create_poker_token(uid, name, user.get("avatar_url") or ""), "name": name})
 
 
 # Only what the «Бонусы» page shows: no delivery contacts leave the game here.

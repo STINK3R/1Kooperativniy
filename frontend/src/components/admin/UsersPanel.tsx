@@ -1,3 +1,4 @@
+import Avatar from '../ui/Avatar';
 import { useState } from 'react';
 import { Check, Lock, LockOpen, Mail, MapPin, Phone, Trash2, Users } from 'lucide-react';
 import type { AdminApi, Row } from './types';
@@ -45,7 +46,7 @@ export default function UsersPanel({ api, users, onChanged }: Props) {
     <SearchBox value={query} onChange={(v) => { setQuery(v); setShown(PAGE); }} placeholder="Имя, телефон, почта или адрес" />
     <Tabs label="Кого показать" value={filter} onChange={(v) => { setFilter(v); setShown(PAGE); }} items={[{ id: 'applicants', label: 'Заявки', count: applicants }, { id: 'members', label: 'Участники', count: users.filter(test.members).length }, { id: 'vip', label: 'VIP', count: users.filter(test.vip).length }, { id: 'blocked', label: 'Закрыт доступ', count: users.filter(test.blocked).length }, { id: 'all', label: 'Все', count: users.length }]} />
     <div className={`${card} overflow-hidden`}>{list.length ? <ul className="divide-y divide-adm-soft">{list.slice(0, shown).map((u) => <li key={u.id} className="flex items-center gap-2 pr-3 hover:bg-adm-pale">
-      <button onClick={() => setOpenId(u.id)} className="flex min-w-0 flex-1 items-center gap-3 p-4 pr-1 text-left"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-adm-soft font-bold text-adm-text">{(unescapeHtml(u.full_name) || '?').slice(0, 1).toUpperCase()}</span>
+      <button onClick={() => setOpenId(u.id)} className="flex min-w-0 flex-1 items-center gap-3 p-4 pr-1 text-left"><Avatar url={u.avatar_url} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-adm-soft font-bold text-adm-text">{(unescapeHtml(u.full_name) || '?').slice(0, 1).toUpperCase()}</Avatar>
         <span className="min-w-0"><span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold">{unescapeHtml(u.full_name) || 'Без имени'}<UserPills user={u} /></span><span className="block truncate text-sm text-slate-500">{u.phone || u.email || '—'}</span></span></button>
       {isApplicant(u) && <button disabled={busy} onClick={() => void approve(u)} className={btnGood}><Check size={16} />Принять</button>}</li>)}</ul>
       : <Empty icon={<Users size={22} />} title={users.length ? 'Никого не нашлось' : 'Участников пока нет'} text={filter === 'applicants' && !q ? 'Новых заявок нет.' : undefined} />}

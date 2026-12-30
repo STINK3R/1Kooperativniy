@@ -189,6 +189,8 @@ json_response([
     // Пропуск на мгновенные обновления этого стола (нет — стол опрашивается как раньше)
     'live' => live_enabled() ? live_token($roomId, (int)$user['id']) : null,
     'turn_seconds' => game_turn_seconds($room),
+    // Прошлый ход ещё на экране: бросок ждёт, пока карточку закроют все (или кончится время)
+    'hold' => turn_hold_state($room),
     'tournament' => !empty($room['tournament_match_id']) ? tournament_room_state(db(), $room, (int)$user['id']) : null,
     'room' => [
         'id' => (int)$room['id'], 'name' => $room['name'], 'status' => $room['status'],
@@ -204,7 +206,7 @@ json_response([
     ],
     'players' => array_map(static fn($p) => [
         'user_id'=>(int)$p['user_id'],'seat_no'=>(int)$p['seat_no'],'total_score'=>(int)$p['total_score'],'school_bonus'=>(int)($p['school_bonus']??0),
-        'username' => $p['username'], 'is_bot'=>(int)($p['is_bot']??0)===1, 'nickname_color' => safe_nickname_color($p['nickname_color'] ?? '#F7F4EA'), 'nickname_style' => user_nickname_style($p), 'dice_skin' => catalog_dice_skin($p), 'level' => (int)$p['level'], 'rating' => (int)$p['rating'], 'wins' => (int)$p['wins'], 'avatar' => (string)($p['avatar'] ?? 'default.webp'), 'league' => league_info((int)$p['rating']), 'left' => $p['left_at'] !== null, 'collector' => !empty($p['hero_collector_at']),
+        'username' => $p['username'], 'avatar' => avatar_clean($p['avatar'] ?? ''), 'is_bot'=>(int)($p['is_bot']??0)===1, 'nickname_color' => safe_nickname_color($p['nickname_color'] ?? '#F7F4EA'), 'nickname_style' => user_nickname_style($p), 'dice_skin' => catalog_dice_skin($p), 'level' => (int)$p['level'], 'rating' => (int)$p['rating'], 'wins' => (int)$p['wins'], 'avatar' => (string)($p['avatar'] ?? 'default.webp'), 'league' => league_info((int)$p['rating']), 'left' => $p['left_at'] !== null, 'collector' => !empty($p['hero_collector_at']),
     ], $players),
     'active_count' => count($activePlayers),
     'scores' => array_map(static fn($s) => [

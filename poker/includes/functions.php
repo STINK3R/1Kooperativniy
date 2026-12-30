@@ -38,6 +38,25 @@ function asset_version(): string
     return preg_replace('/[^0-9A-Za-z._-]/','',app_version()) ?: '1.5.0';
 }
 
+/** Папка в хранилище игры для загрузок из админки. Не пишется — объясняем, что делать. */
+function storage_dir(string $name): string
+{
+    $dir = dirname(__DIR__) . '/storage/' . $name;
+    if ((!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) || !is_writable($dir)) {
+        throw new RuntimeException('Сервер не разрешает игре сохранять файлы. Перезапустите её на сервере: docker compose up -d --build poker');
+    }
+    return $dir;
+}
+
+/** Можно ли загружать картинки: проверка для сводки админки. */
+function storage_ready(): bool
+{
+    foreach (['cards', 'perks', 'prizes', 'gifs'] as $name) {
+        try { storage_dir($name); } catch (RuntimeException) { return false; }
+    }
+    return true;
+}
+
 /**
  * Адрес файла из assets. Версия у каждого файла своя — время его изменения: после обновления
  * игры браузер качает заново только то, что изменилось, а во время самого обновления старый файл
@@ -197,7 +216,7 @@ function user_public(array $user): array
         'wins' => (int)$user['wins'],
         'losses' => (int)$user['losses'],
         'rating' => (int)$user['rating'],
-        'avatar' => $user['avatar'] ?: 'default.webp',
+        'avatar' => avatar_of($user),
         'nickname_color' => safe_nickname_color($user['nickname_color'] ?? '#F7F4EA'),
         'nickname_style' => user_nickname_style($user),
     ];
@@ -645,6 +664,8 @@ function award_league_promotions(PDO $pdo, int $userId, int $oldRating, int $new
             '/leagues.php',
             'league:' . $seasonId . ':' . $key
         );
+        reward_add($pdo, $userId, 'league', 'Новая лига: ' . (string)$league['name'], 'Награда за рост рейтинга',
+            [['type' => 'coins', 'amount' => $coins], ['type' => 'dice', 'amount' => $dice], ['type' => 'xp', 'amount' => $xp]], '/leagues.php', 'К лигам', 'league:' . $seasonId . ':' . $key);
         $awarded[] = $league;
     }
     return $awarded;
@@ -1059,7 +1080,7 @@ function users_have_block_relation(int $userA, int $userB): bool
 function player_public_data(int $userId): ?array
 {
     try {
-        $stmt = db()->prepare("SELECT id,username,level,rating,wins,losses,last_seen,nickname_color,nickname_color_secondary,nickname_color_tertiary,nickname_effect,nickname_style_id,is_admin,is_banned FROM users WHERE id=? LIMIT 1");
+        $stmt = db()->prepare("SELECT id,username,avatar,level,rating,wins,losses,last_seen,nickname_color,nickname_color_secondary,nickname_color_tertiary,nickname_effect,nickname_style_id,is_admin,is_banned FROM users WHERE id=? LIMIT 1");
         $stmt->execute([$userId]);
         return $stmt->fetch() ?: null;
     } catch (Throwable $ignored) {

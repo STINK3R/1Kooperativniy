@@ -100,8 +100,7 @@ function hero_perk_store_image(string $data): string
     if (!$info || !isset($types[$info[2]])) throw new RuntimeException('Нужна картинка WebP, PNG или JPEG.');
     if ($info[0] < 120 || $info[1] < 60) throw new RuntimeException('Картинка слишком маленькая: код может не считаться.');
     if ($info[0] * $info[1] > 40_000_000) throw new RuntimeException('Картинка слишком большая. Уменьшите её до 4000 точек по стороне.');
-    $dir = hero_perk_dir();
-    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) throw new RuntimeException('Хранилище игры недоступно для записи.');
+    $dir = storage_dir('perks');
     $name = bin2hex(random_bytes(16)) . '.' . $types[$info[2]];
     $tmp = $dir . '/' . $name . '.part';
     if (@file_put_contents($tmp, $bytes) !== strlen($bytes) || !@rename($tmp, $dir . '/' . $name)) {

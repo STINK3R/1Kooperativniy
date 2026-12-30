@@ -258,6 +258,9 @@ html body.page-table { padding: 0 !important; margin: 0 !important; min-height: 
   font-weight: 700;
   color: var(--gt-gold);
 }
+.gt-avatar > img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #1b2622; }
+/* у того, кто ходит, вокруг аватара идёт кольцо времени */
+.gt-seat.is-active .gt-avatar > img { inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); }
 .gt-seat.is-active .gt-avatar {
   background:
     radial-gradient(closest-side, #1b2622 calc(100% - 3px), transparent calc(100% - 2px)),
@@ -669,6 +672,16 @@ body.is-offline .gt-turn-sub { color: #ffb4b4; }
 .gt-roll-pips { display: inline-flex !important; gap: 5px; margin-top: 5px !important; opacity: 1 !important; }
 .gt-roll-pips i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .85; }
 .gt-roll-pips i.is-used { opacity: .22; }
+/* Ждём, пока соперник закроет карточку прошлого хода: полоса показывает, сколько самое большее */
+.gt-roll-wait { display: none; }
+.gt-btn-roll.is-waiting { position: relative; overflow: hidden; color: var(--gt-muted); background: rgba(230, 190, 104, .09); border-color: rgba(230, 190, 104, .28); opacity: 1; cursor: default; }
+.gt-btn-roll.is-waiting .gt-roll-pips { display: none !important; }
+.gt-btn-roll.is-waiting .gt-roll-wait { display: block; }
+.gt-btn-roll.is-waiting::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--gt-gold); opacity: .75; transform-origin: 0 50%; animation: gtHold var(--hold-time, 5s) linear both; }
+.gt-btn-roll.is-waiting .game-icon { animation: gtHoldDie 1.8s cubic-bezier(.45, 0, .55, 1) infinite; }
+@keyframes gtHold { from { transform: scaleX(var(--hold-from, 1)); } to { transform: scaleX(0); } }
+@keyframes gtHoldDie { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+.motion-calm .gt-btn-roll.is-waiting .game-icon { animation: none; }
 
 .gt-btn-score {
   border-color: rgba(52, 211, 153, .5);

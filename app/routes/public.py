@@ -1410,7 +1410,7 @@ _RESERVED_NAMES = ("админ", "admin", "модератор", "админис�
 def _forum_member(cur, uid):
     if not uid:
         return None
-    cur.execute("SELECT id, full_name, address, (to_jsonb(u) ->> 'is_vip')::boolean AS is_vip FROM coop_users u WHERE id = %s LIMIT 1", (uid,))
+    cur.execute("SELECT id, full_name, address, avatar_url, (to_jsonb(u) ->> 'is_vip')::boolean AS is_vip FROM coop_users u WHERE id = %s LIMIT 1", (uid,))
     return cur.fetchone()
 
 
@@ -1472,7 +1472,9 @@ def api_forum_posts(fid):
             forum = cur.fetchone()
             if not forum or not _forum_allowed(forum, _forum_member(cur, auth_user_id())):
                 return jsonify({"error": "Нет доступа к форуму"}), 403
-            cur.execute("SELECT * FROM coop_forum_posts WHERE forum_id = %s ORDER BY created_at DESC LIMIT 100", (fid,))
+            cur.execute("""SELECT p.*, COALESCE(u.avatar_url, '') AS avatar_url FROM coop_forum_posts p
+                           LEFT JOIN coop_users u ON u.id = p.user_id
+                           WHERE p.forum_id = %s ORDER BY p.created_at DESC LIMIT 100""", (fid,))
             posts = _rows_to_list(cur.fetchall())
         return jsonify(posts or [])
     except:
@@ -1516,6 +1518,7 @@ def api_create_forum_post():
                 (forum_id, user_id, user_name, text)
             )
             result = _row_to_dict(cur.fetchone())
+            result["avatar_url"] = (member or {}).get("avatar_url") or ""
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": "Ошибка создания поста"}), 500

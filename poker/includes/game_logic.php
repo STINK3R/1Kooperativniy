@@ -1405,6 +1405,51 @@ function celebration_lock_active(array $room): bool
     return $until !== '' && strtotime($until) > time();
 }
 
+/** Пауза между ходами для экрана: номер, сколько осталось и кто уже закрыл карточку. null — паузы нет. */
+function turn_hold_state(array $room): ?array
+{
+    if (($room['status'] ?? '') !== 'playing' || !celebration_lock_active($room)) return null;
+    $until = strtotime((string)$room['celebration_until']);
+    return [
+        'id' => (string)$until,
+        'ms' => max(0, (int)round(($until - microtime(true)) * 1000)),
+        'seen' => array_map('intval', array_filter(explode(',', (string)($room['celebration_seen'] ?? '')))),
+    ];
+}
+
+/**
+ * Игрок закрыл карточку прошлого хода. Закрыли все живые игроки за столом — ждать больше
+ * нечего, и следующий бросок открывается сразу; иначе пауза кончится сама, по времени.
+ */
+function turn_hold_seen(PDO $pdo, int $roomId, int $userId, string $holdId): bool
+{
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare('SELECT * FROM game_rooms WHERE id=? FOR UPDATE');
+        $stmt->execute([$roomId]);
+        $room = $stmt->fetch();
+        $hold = $room ? turn_hold_state($room) : null;
+        $released = $hold === null;
+        if ($hold !== null && hash_equals($hold['id'], $holdId)) {
+            $stmt = $pdo->prepare('SELECT p.user_id FROM game_players p JOIN users u ON u.id=p.user_id WHERE p.room_id=? AND p.left_at IS NULL AND u.is_bot=0');
+            $stmt->execute([$roomId]);
+            $people = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+            if (in_array($userId, $people, true)) {
+                $seen = array_values(array_unique([...$hold['seen'], $userId]));
+                $released = array_diff($people, $seen) === [];
+                $pdo->prepare('UPDATE game_rooms SET celebration_seen=?, celebration_until=? WHERE id=?')
+                    ->execute([implode(',', $seen), $released ? null : $room['celebration_until'], $roomId]);
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    if ($released && $hold !== null && function_exists('live_publish')) live_publish($roomId);
+    return $released;
+}
+
 function advance_game(PDO $pdo, array $room): void
 {
     if (function_exists('live_publish')) live_publish((int)$room['id']);
@@ -1425,7 +1470,7 @@ function advance_game(PDO $pdo, array $room): void
         if (!in_array((int)$player['user_id'], $scoredIds, true)) {
             $nextId = (int)$player['user_id'];
             $lockUntil = date('Y-m-d H:i:s', time() + turn_handover_delay_seconds());
-            $pdo->prepare('UPDATE game_rooms SET current_player_id = ?, celebration_until = ? WHERE id = ?')->execute([$nextId, $lockUntil, (int)$room['id']]);
+            $pdo->prepare("UPDATE game_rooms SET current_player_id = ?, celebration_until = ?, celebration_seen = '' WHERE id = ?")->execute([$nextId, $lockUntil, (int)$room['id']]);
             create_turn_if_missing($pdo, (int)$room['id'], $round, $nextId);
             return;
         }
@@ -1443,7 +1488,7 @@ function advance_game(PDO $pdo, array $room): void
 
     $firstId = (int)$players[0]['user_id'];
     $lockUntil = date('Y-m-d H:i:s', time() + turn_handover_delay_seconds());
-    $pdo->prepare('UPDATE game_rooms SET current_round = ?, current_player_id = ?, celebration_until = ? WHERE id = ?')
+    $pdo->prepare("UPDATE game_rooms SET current_round = ?, current_player_id = ?, celebration_until = ?, celebration_seen = '' WHERE id = ?")
         ->execute([$nextRound, $firstId, $lockUntil, (int)$room['id']]);
     create_turn_if_missing($pdo, (int)$room['id'], $nextRound, $firstId);
 }

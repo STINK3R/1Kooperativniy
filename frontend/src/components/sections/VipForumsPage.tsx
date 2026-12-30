@@ -1,3 +1,4 @@
+import Avatar from '../ui/Avatar';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Crown, Globe, Heart, MapPin, MessageSquare, Send, ArrowLeft, Loader2, Lock } from 'lucide-react';
 import { useAuthStore } from '../../store';
@@ -17,7 +18,7 @@ function normalizeAddressKey(address: string): string {
 const VIP_SYSTEM_KEYS = ['vip_general', 'vip_social', 'general', 'social'];
 
 interface Forum { id: number; name: string; address_key?: string; description?: string; }
-interface ForumPost { id: number; forum_id: number; user_id?: number; user_name: string; text: string; created_at: string; }
+interface ForumPost { id: number; forum_id: number; user_id?: number; user_name: string; text: string; created_at: string; avatar_url?: string; }
 
 interface ForumCardProps {
   forum: Forum;
@@ -243,9 +244,9 @@ export default function VipForumsPage() {
               const timeStr = p.created_at ? new Date(p.created_at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
               return (
                 <div key={p.id} className={`flex items-end gap-2 ${isMe ? 'flex-row-reverse' : ''}`}>
-                  <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-[9px] font-bold shrink-0 ${isMe ? 'bg-yellow-500' : 'bg-gray-400'}`}>
+                  <Avatar url={p.avatar_url} className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-[9px] font-bold shrink-0 ${isMe ? 'bg-yellow-500' : 'bg-gray-400'}`}>
                     {initials}
-                  </div>
+                  </Avatar>
                   <div className={`flex flex-col min-w-0 ${isMe ? 'items-end' : 'items-start'}`} style={{ maxWidth: '75%' }}>
                     <div className={`text-[10px] text-muted mb-0.5 font-semibold px-1 ${isMe ? 'text-right' : ''}`}>{p.user_name}</div>
                     <div className={`inline-block px-3 py-1.5 rounded-2xl text-[13px] leading-snug ${isMe ? 'bg-yellow-500/15 text-text rounded-br-md' : 'bg-surface text-text rounded-bl-md'}`} style={{ overflowWrap: 'break-word', wordBreak: 'break-word', maxWidth: '100%' }}>

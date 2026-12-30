@@ -166,10 +166,10 @@ def create_user_token(user_id: int) -> str:
 POKER_TOKEN_TTL = 120
 
 
-def create_poker_token(user_id: int, name: str = "") -> str:
+def create_poker_token(user_id: int, name: str = "", avatar: str = "") -> str:
     return _encode({
         "typ": "poker", "uid": int(user_id), "ts": int(time.time()), "iss": TOKEN_ISSUER,
-        "name": (name or "")[:64], "jti": secrets.token_hex(16),
+        "name": (name or "")[:64], "avatar": avatar or "", "jti": secrets.token_hex(16),
     })
 
 

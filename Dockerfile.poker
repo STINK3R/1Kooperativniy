@@ -49,4 +49,11 @@ WORKDIR /var/www/poker
 # served by nginx and executed by php-fpm without duplicating 2 MB into two
 # images.
 
+# Uploads go to the poker_storage volume, which Docker creates as root; php-fpm
+# workers are www-data. The entrypoint hands the volume over on every start.
+COPY scripts/poker-entrypoint.sh /usr/local/bin/poker-entrypoint
+RUN chmod +x /usr/local/bin/poker-entrypoint
+ENTRYPOINT ["poker-entrypoint"]
+CMD ["php-fpm"]
+
 EXPOSE 9000

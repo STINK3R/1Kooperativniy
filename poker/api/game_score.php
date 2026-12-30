@@ -14,7 +14,11 @@ try {
     $pdo->beginTransaction();
     $stmt=$pdo->prepare('SELECT * FROM game_rooms WHERE id=? FOR UPDATE');$stmt->execute([$roomId]);$room=$stmt->fetch();
     if(!$room||$room['status']!=='playing') throw new RuntimeException('Партия сейчас не идёт.');
-    if(celebration_lock_active($room)) throw new RuntimeException('Подождите окончания анимации результата.');
+    // Экран в это время и сам держит кнопку в ожидании; сюда попадёт только запоздавшее нажатие
+    if ($hold = turn_hold_state($room)) {
+        $pdo->rollBack();
+        json_response(['ok' => false, 'error' => 'Соперник ещё смотрит результат прошлого хода.', 'hold' => $hold], 409);
+    }
     if((int)$room['current_player_id']!==(int)$user['id']) throw new RuntimeException('Сейчас ход другого игрока.');
     $stmt=$pdo->prepare('SELECT * FROM game_turns WHERE room_id=? AND round_no=? AND user_id=? FOR UPDATE');
     $stmt->execute([$roomId,(int)$room['current_round'],(int)$user['id']]);$turn=$stmt->fetch();

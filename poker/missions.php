@@ -24,7 +24,7 @@ render_header('Ежедневные задания', 'missions');
 <section class="cl-card">
     <div class="cl-list" data-daily-tasks>
     <?php foreach ($tasks as $task): $percent=min(100,(int)round($task['progress']/max(1,$task['target'])*100)); $ready=$task['completed'] && !$task['claimed']; ?>
-        <div class="cl-task <?= $ready ? 'is-ready' : '' ?> <?= $task['claimed'] ? 'is-claimed' : '' ?>">
+        <div class="cl-task <?= $ready ? 'is-ready' : '' ?> <?= $task['claimed'] ? 'is-claimed' : '' ?>" data-task="<?= e($task['key']) ?>">
             <span class="cl-row-icon is-tone" style="--tone:<?= icon_tone((string)$task['icon']) ?>"><?= game_icon((string)$task['icon']) ?></span>
             <div class="cl-task-main">
                 <b><?= e($task['title']) ?></b>
@@ -42,7 +42,4 @@ render_header('Ежедневные задания', 'missions');
     <?php if (!$tasks): ?><div class="cl-empty"><b>Сегодня заданий нет</b></div><?php endif; ?>
     </div>
 </section>
-<script>
-(() => { const csrf=document.querySelector('meta[name="csrf-token"]').content,base=window.APP_BASE||'';document.querySelectorAll('[data-claim-task]').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;try{const r=await fetch(base+'/api/daily_task_claim.php',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({task_key:button.dataset.claimTask})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||'Ошибка');location.reload();}catch(e){alert(e.message);button.disabled=false;}}));})();
-</script>
 <?php render_footer(); ?>

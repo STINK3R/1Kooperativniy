@@ -147,26 +147,30 @@ function push_flush(PDO $pdo, int $limit = 100, bool $cleanup = false): array
     return $result;
 }
 
-/** POST в кооператив с подписью «poker-push:время.тело». */
-function push_post(string $url, string $body, string $secret): bool
+/** POST в кооператив с подписью «назначение:время.тело». Нет ответа — статус 0. */
+function coop_request(string $url, string $purpose, string $body, string $secret, float $timeout): array
 {
     $ts = (string)time();
-    $sig = hash_hmac('sha256', 'poker-push:' . $ts . '.' . $body, $secret);
+    $sig = hash_hmac('sha256', $purpose . ':' . $ts . '.' . $body, $secret);
     $ctx = stream_context_create(['http' => [
         'method' => 'POST',
         'header' => "Content-Type: application/json\r\nX-Poker-Timestamp: $ts\r\nX-Poker-Signature: $sig\r\n",
         'content' => $body,
-        'timeout' => 10, // дольше, чем кооператив ждёт RefSale (4 с): иначе пачку отправили бы дважды
+        'timeout' => $timeout,
         'ignore_errors' => true,
     ]]);
     $response = @file_get_contents($url, false, $ctx);
     $headers = function_exists('http_get_last_response_headers') ? (http_get_last_response_headers() ?? []) : ($http_response_header ?? []);
     $status = preg_match('#^HTTP/\S+\s+(\d{3})#', (string)($headers[0] ?? ''), $m) ? (int)$m[1] : 0;
-    if ($status < 200 || $status >= 300) {
-        error_log('push_post: ' . ($status ?: 'no answer') . ' ' . mb_substr((string)$response, 0, 200));
-        return false;
-    }
-    return true;
+    if ($status < 200 || $status >= 300) error_log($purpose . ': ' . ($status ?: 'no answer') . ' ' . mb_substr((string)$response, 0, 200));
+    return ['status' => $status, 'body' => (string)$response];
+}
+
+function push_post(string $url, string $body, string $secret): bool
+{
+    // 10 секунд — дольше, чем кооператив ждёт RefSale (4 с): иначе пачку отправили бы дважды
+    $status = coop_request($url, 'poker-push', $body, $secret, 10)['status'];
+    return $status >= 200 && $status < 300;
 }
 
 /**

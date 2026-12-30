@@ -51,6 +51,7 @@ try {
             $friends[] = [
                 'id'=>$friendId,
                 'username'=>(string)$friend['username'],
+            'avatar'=>avatars_of([(int)$friend['id']])[(int)$friend['id']] ?? '',
                 'level'=>(int)$friend['level'],
                 'rating'=>(int)$friend['rating'],
                 'online'=>!empty($friend['last_seen']) && strtotime((string)$friend['last_seen']) >= time()-300,

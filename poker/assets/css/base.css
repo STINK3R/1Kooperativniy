@@ -168,6 +168,8 @@
 .tn-ready-vs > div b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tn-ready-vs > div small { color: rgba(244, 239, 226, .55); font-size: 12.5px; }
 .tn-ready-ava { width: 58px; height: 58px; display: grid; place-items: center; border-radius: 50%; font-weight: 800; font-size: 22px; background: #1a2523; border: 2px solid rgba(255, 255, 255, .14); }
+.tn-ready-ava { position: relative; overflow: hidden; }
+.tn-ready-ava > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .tn-ready-ava.is-me { border-color: #e6be68; color: #e6be68; }
 .tn-ready-vs > i { font: 800 20px/1 "Club Display", Georgia, serif; font-style: italic; color: #e6be68; }
 .tn-ready-timer { font: 800 46px/1 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .02em; }

@@ -19,6 +19,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -75,15 +76,24 @@ def _refsale_profile(uid: int, token: str) -> dict | None:
     return user
 
 
+def clean_avatar(url) -> str:
+    """A picture uploaded to RefSale by its owner, or nothing: the address goes
+    into other people's pages, here and in the game."""
+    url = str(url or "").strip()
+    return url if re.fullmatch(r"/uploads/u\d{1,10}_[A-Za-z0-9._-]{1,90}\.(?:jpe?g|png|webp|gif)", url, re.I) and len(url) <= 120 and ".." not in url else ""
+
+
 def _member_for(cur, profile: dict) -> int:
     """The cooperative member tied to this RefSale account, made on first visit."""
     rs_uid = int(profile["id"])
     cur.execute("SELECT id FROM coop_users WHERE refsale_user_id = %s LIMIT 1", (rs_uid,))
     row = cur.fetchone()
     name = (profile.get("full_name") or "").strip()[:255] or "Участник"
+    avatar = clean_avatar(profile.get("avatar_url"))
     if row:
-        cur.execute("UPDATE coop_users SET full_name = %s WHERE id = %s AND full_name IS DISTINCT FROM %s",
-                    (name, row["id"], name))
+        cur.execute("""UPDATE coop_users SET full_name = %s, avatar_url = %s
+                       WHERE id = %s AND (full_name IS DISTINCT FROM %s OR avatar_url IS DISTINCT FROM %s)""",
+                    (name, avatar, row["id"], name, avatar))
         return row["id"]
     # Email and phone are unique here; an old member may hold them — then the
     # new member goes without (the old account is not taken over).
@@ -99,9 +109,9 @@ def _member_for(cur, profile: dict) -> int:
             phone = None
     from .utils import hash_password
     cur.execute(
-        """INSERT INTO coop_users (full_name, phone, address, password, email, is_approved, refsale_user_id)
-           VALUES (%s, %s, '', %s, %s, FALSE, %s) RETURNING id""",
-        (name, phone, hash_password(secrets.token_urlsafe(24)), email, rs_uid),
+        """INSERT INTO coop_users (full_name, phone, address, password, email, is_approved, refsale_user_id, avatar_url)
+           VALUES (%s, %s, '', %s, %s, FALSE, %s, %s) RETURNING id""",
+        (name, phone, hash_password(secrets.token_urlsafe(24)), email, rs_uid, avatar),
     )
     return cur.fetchone()["id"]
 

@@ -299,6 +299,7 @@ function run_scheduled_maintenance(bool $force = false): array
         try { $result['prize_contacts_wiped'] = tournament_claims_wipe(db()); } catch (Throwable $e) { error_log('tournament_claims_wipe: '.$e->getMessage()); }
         try { $result['prizes_expiry'] = tournament_prizes_expire(db()); } catch (Throwable $e) { error_log('tournament_prizes_expire: '.$e->getMessage()); }
     }
+    try { $result['rewards_cleaned'] = rewards_cleanup(db()); } catch (Throwable $e) { error_log('rewards_cleanup: '.$e->getMessage()); }
     try {
         $result['expired_invites'] = (int)$pdo->exec("UPDATE room_invitations SET status='expired',responded_at=COALESCE(responded_at,NOW()) WHERE status='pending' AND expires_at<NOW()");
     } catch (Throwable $ignored) {}
@@ -317,6 +318,7 @@ function run_scheduled_maintenance(bool $force = false): array
     try { $result['login_attempts']=$pdo->exec("DELETE FROM login_attempts WHERE attempted_at<DATE_SUB(NOW(),INTERVAL 30 DAY)"); } catch (Throwable $ignored) {}
     try { $result['audit_logs']=$pdo->exec("DELETE FROM admin_audit_logs WHERE created_at<DATE_SUB(NOW(),INTERVAL 365 DAY)"); } catch (Throwable $ignored) {}
     $result['cache']=clear_runtime_cache();
+    try { $result['avatars'] = avatars_sync($pdo); } catch (Throwable $e) { error_log('avatars_sync: ' . $e->getMessage()); }
     // Пуши — последним шагом: сюда попадает всё, что этот проход создал
     if (function_exists('push_flush')) {
         try { $result['push'] = push_flush($pdo, 200, true); } catch (Throwable $e) { error_log('push_flush: '.$e->getMessage()); }

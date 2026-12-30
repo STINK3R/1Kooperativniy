@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             $coins=(int)round((int)$package['coins_amount']*(1+(int)$package['bonus_percent']/100));
             $pdo->prepare('UPDATE users SET dice_currency=dice_currency-?,coins=coins+? WHERE id=?')->execute([(int)$package['price_dice'],$coins,(int)$user['id']]);
             create_notification($pdo,(int)$user['id'],'shop','Набор монет приобретён','На баланс начислено '.number_format($coins,0,',',' ').' монет.','/shop.php');
-            $pdo->commit();current_user(true);flash('success','Начислено '.number_format($coins,0,',',' ').' монет.');redirect('/shop.php?tab=currency#coin-packages');
+            $pdo->commit();current_user(true);flash_gain($coins,0,'[data-coin-package="'.$packageId.'"]');flash('success','Начислено '.number_format($coins,0,',',' ').' монет.');redirect('/shop.php?tab=currency#coin-packages');
         }
 
         if (in_array($action,['buy_style','equip_style'],true)) {
@@ -41,6 +41,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
                 if((int)$balanceStmt->fetchColumn()<(int)$row['price_dice']) throw new RuntimeException('Недостаточно костей.');
                 $pdo->prepare('UPDATE users SET dice_currency=dice_currency-? WHERE id=?')->execute([(int)$row['price_dice'],(int)$user['id']]);
                 $pdo->prepare('INSERT INTO user_nickname_colors (user_id,color_id) VALUES (?,?)')->execute([(int)$user['id'],$styleId]);$owned=true;
+                reward_add($pdo,(int)$user['id'],'shop','Новый эффект ника','Уже включён: его видят все игроки',[['type'=>'nick','style_id'=>$styleId]]);
             }
             if(!$owned) throw new RuntimeException('Сначала приобретите эффект.');
             $style=catalog_nickname_style($row);
@@ -62,6 +63,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
                 if((int)$balanceStmt->fetchColumn()<(int)$row['price_dice']) throw new RuntimeException('Недостаточно костей.');
                 $pdo->prepare('UPDATE users SET dice_currency=dice_currency-? WHERE id=?')->execute([(int)$row['price_dice'],(int)$user['id']]);
                 $pdo->prepare('INSERT INTO user_dice_skins (user_id,skin_id) VALUES (?,?)')->execute([(int)$user['id'],$skinId]);$owned=true;
+                reward_add($pdo,(int)$user['id'],'shop','Новые кости','Уже на столе: их видят все игроки',[['type'=>'skin','skin_id'=>$skinId]]);
             }
             if(!$owned) throw new RuntimeException('Сначала приобретите скин.');
             $pdo->prepare('UPDATE users SET active_dice_skin_id=? WHERE id=?')->execute([$skinId,(int)$user['id']]);
@@ -81,6 +83,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
                 $pdo->prepare('UPDATE users SET dice_currency=dice_currency-? WHERE id=?')->execute([$price,(int)$user['id']]);
             }
             $pdo->prepare('INSERT IGNORE INTO user_combo_gif_sets (user_id,set_id) VALUES (?,?)')->execute([(int)$user['id'],$setId]);
+            if($price>0) reward_add($pdo,(int)$user['id'],'shop','Новые реакции','Выберите любимые в инвентаре',[['type'=>'gifs','set_id'=>$setId]],'/inventory.php?tab=gif','Настроить');
             $pdo->commit(); current_user(true); flash('success',$price>0?'GIF-набор куплен и добавлен в коллекцию.':'GIF-набор добавлен в коллекцию.'); redirect('/shop.php?tab=gif');
         }
 
@@ -226,7 +229,7 @@ $tabs = [
     <div class="cl-section-title" id="coin-packages"><h2>Монеты за кости</h2><span class="cl-muted" style="font-size:14px">Монеты нужны для ставок за столом</span></div>
     <div class="cl-grid" style="--min:220px">
         <?php foreach($coinPackages as $package): $coins=(int)round((int)$package['coins_amount']*(1+(int)$package['bonus_percent']/100)); ?>
-        <article class="cl-product">
+        <article data-coin-package="<?= (int)$package['id'] ?>" class="cl-product">
             <div class="cl-product-stage" style="height:120px"><span class="cl-currency-art is-coins"><?= game_icon('coins') ?></span><?php if((int)$package['bonus_percent']>0): ?><span class="cl-tag is-green">+<?= (int)$package['bonus_percent'] ?>%</span><?php elseif((string)$package['badge']!==''): ?><span class="cl-tag"><?= e((string)$package['badge']) ?></span><?php endif; ?></div>
             <div class="cl-product-body"><h3><?= e((string)$package['title']) ?></h3><span class="cl-amount"><?= number_format($coins,0,',',' ') ?> <small class="cl-muted" style="font-size:14px;font-weight:500">монет</small></span></div>
             <div class="cl-product-foot"><?= $price((int)$package['price_dice']) ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="buy_coin_package"><input type="hidden" name="coin_package_id" value="<?= (int)$package['id'] ?>"><button class="cl-btn is-sm is-primary" <?= (int)$user['dice_currency'] < (int)$package['price_dice'] ? 'disabled title="Недостаточно костей"' : '' ?>>Обменять</button></form></div>

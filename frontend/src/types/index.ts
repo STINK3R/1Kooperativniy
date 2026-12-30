@@ -67,6 +67,8 @@ export interface MusicTrack {
 export interface User {
   id: number;
   full_name: string;
+  /** The RefSale picture: one for every RefSale project */
+  avatar_url?: string;
   phone: string;
   email?: string;
   address: string;

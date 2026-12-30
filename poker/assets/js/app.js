@@ -301,7 +301,6 @@ document.addEventListener('DOMContentLoaded', () => {
     stopReady();
     readyRoom = match.room_id;
     const minimizedKey = 'tn-min-' + match.room_id;
-    const initial = s => (String(s || '?').trim()[0] || '?').toUpperCase();
     const me = document.querySelector('meta[name="pw-user"]')?.content || 'Вы';
     const overlay = document.createElement('div');
     overlay.className = 'tn-ready';
@@ -314,9 +313,9 @@ document.addEventListener('DOMContentLoaded', () => {
       <a class="tn-ready-go">К столу</a><button type="button" class="tn-ready-min">Свернуть</button></div>`;
     overlay.querySelector('.tn-ready-stage').textContent = match.stage + ' · ' + match.title;
     const sides = overlay.querySelectorAll('.tn-ready-vs > div');
-    sides[0].querySelector('.tn-ready-ava').textContent = initial(me);
+    face(sides[0].querySelector('.tn-ready-ava'), me, match.my_avatar);
     sides[0].querySelector('small').textContent = me;
-    sides[1].querySelector('.tn-ready-ava').textContent = initial(match.rival?.name);
+    face(sides[1].querySelector('.tn-ready-ava'), match.rival?.name, match.rival?.avatar);
     sides[1].querySelector('b').textContent = match.rival?.name || 'Соперник';
     sides[1].querySelector('small').textContent = 'рейтинг ' + Number(match.rival?.rating || 0).toLocaleString('ru-RU');
     overlay.querySelector('.tn-ready-go').href = match.url;
@@ -348,7 +347,16 @@ document.addEventListener('DOMContentLoaded', () => {
     titleTimer = window.setInterval(() => { flip = !flip; document.title = flip ? '⚔ Ваш матч готов!' : baseTitle; }, 1000);
   };
 
-  const refresh = async () => {
+  let lastRewards = 0;
+  /** Буква ника, а поверх — аватар RefSale; не загрузился — останется буква. */
+  const face = (el, name, url) => {
+    el.textContent = (String(name || '?').trim()[0] || '?').toUpperCase();
+    if (!url) return;
+    const img = new Image();
+    img.alt = ''; img.onerror = () => img.remove(); img.src = url;
+    el.appendChild(img);
+  };
+  const refresh = window.PokerCounts = async () => {
     try {
       const response = await fetch(base + '/api/notification_state.php', {headers:{'Accept':'application/json'},cache:'no-store'});
       const data = await response.json();
@@ -384,7 +392,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if (data.match) showReady(data.match); else if (readyRoom) stopReady();
 
       const newestId = Number(data.latest?.id || 0);
-      if (newestId > lastNotificationId && count > lastCount && data.latest?.type !== 'tournament_match') {
+      // Пришёл подарок: вместо обычного уведомления — коробка (rewards.js)
+      const waiting = Number(data.counts?.rewards || 0), boxed = waiting > lastRewards;
+      lastRewards = waiting;
+      document.dispatchEvent(new CustomEvent('poker:rewards', {detail: waiting}));
+      if (newestId > lastNotificationId && count > lastCount && data.latest?.type !== 'tournament_match' && !boxed) {
         showToast(data.latest?.title, data.latest?.message, data.latest?.url || '', data.latest?.type || '');
       }
       if (newestId > lastNotificationId) lastNotificationId = newestId;

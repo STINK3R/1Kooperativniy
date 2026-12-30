@@ -213,6 +213,15 @@ if (!$player) {
     $playerId = (int)$player['id'];
 }
 
+// Аватар RefSale едет в том же подписанном пропуске: один на все разделы сайта
+if (array_key_exists('avatar', $pass)) {
+    try {
+        $pdo->prepare('UPDATE users SET avatar=?,avatar_checked_at=NOW() WHERE id=?')->execute([avatar_clean($pass['avatar']), $playerId]);
+    } catch (Throwable $e) {
+        error_log('sso avatar: ' . $e->getMessage());
+    }
+}
+
 login_user($playerId);
 referral_on_login($pdo, $playerId, !$player);
 redirect('/lobby.php');

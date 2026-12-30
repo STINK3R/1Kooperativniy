@@ -1,0 +1,129 @@
+/* Награды: полёт монет в кошелёк и подарочная коробка (assets/js/rewards.js). */
+
+.rw-sky { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 2600; pointer-events: none; }
+
+.rw-plus {
+  position: fixed; z-index: 2601; pointer-events: none; padding: 4px 11px; border-radius: 999px;
+  background: #17201c; border: 1px solid rgba(255, 214, 110, .5); color: #ffd98a; box-shadow: 0 8px 22px rgba(0, 0, 0, .5);
+  font: 750 14px/1.3 Inter, Manrope, system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.rw-plus.is-dice { border-color: rgba(176, 132, 255, .55); color: #cdb8ff; }
+
+/* ── Коробка ── */
+.rw {
+  --rw-size: min(56vw, 36vh, 300px); --rw-tone: 52, 211, 153; --drop: 90px;
+  position: fixed; inset: 0; z-index: 2500; display: grid; color: #f4efe2; overflow: hidden;
+  font-family: Inter, Manrope, "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+}
+.rw.is-ruby { --rw-tone: 255, 92, 116; }
+.rw.is-violet { --rw-tone: 150, 116, 255; }
+.rw-bg { position: absolute; inset: 0; background: radial-gradient(90% 60% at 50% 56%, rgba(var(--rw-tone), .16), transparent 70%), rgba(4, 8, 7, .95); }
+.rw-stage {
+  position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; width: 100%; height: 100%;
+  padding: calc(6vh + env(safe-area-inset-top)) 18px calc(4.5vh + env(safe-area-inset-bottom));
+}
+.rw-head { position: relative; z-index: 6; text-align: center; max-width: 520px; }
+.rw-head h2 { margin: 0; font: 700 clamp(25px, 7vw, 38px)/1.14 "Club Display", Georgia, serif; text-wrap: balance; overflow-wrap: anywhere; }
+.rw-head p { margin: 8px 0 0; color: rgba(244, 239, 226, .72); font-size: 15px; line-height: 1.45; text-wrap: balance; overflow-wrap: anywhere; }
+
+.rw-scene { position: relative; width: 100%; max-width: 760px; }
+.rw-part, .rw-floor, .rw-light, .rw-rays { position: absolute; left: 50%; top: 54%; }
+.rw-part { width: var(--rw-size); height: var(--rw-size); margin: calc(var(--rw-size) / -2) 0 0 calc(var(--rw-size) / -2); transform-origin: 50% 88%; will-change: transform; pointer-events: none; }
+.rw-part img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.rw-back-part { z-index: 2; }
+.rw-front { z-index: 4; clip-path: polygon(0 46.6%, 20.7% 46.6%, 55.3% 55.2%, 78.2% 43.4%, 100% 43.4%, 100% 100%, 0 100%); }
+.rw-lid { z-index: 5; }
+.rw-lid img { transform-origin: 60% 50%; will-change: transform; }
+/* свет внутри открытой коробки: только в проёме, поверх стенок не выходит */
+.rw-mouth {
+  position: absolute; inset: 0; opacity: 0; clip-path: polygon(21.8% 45.8%, 45.8% 37.2%, 77.2% 42.8%, 55.2% 53.6%);
+  background: radial-gradient(42% 14% at 50% 47%, #fff6da, #ffd67a 45%, rgba(240, 164, 44, .75) 100%);
+}
+.rw-floor {
+  z-index: 1; width: calc(var(--rw-size) * .92); height: calc(var(--rw-size) * .2); margin: calc(var(--rw-size) * .34) 0 0 calc(var(--rw-size) * -.46);
+  border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .72), transparent);
+}
+/* свечение — только за коробкой и наградой */
+.rw-light { z-index: 0; width: 150vmin; height: 150vmin; max-width: 980px; max-height: 980px; margin: max(-75vmin, -490px) 0 0 max(-75vmin, -490px); opacity: 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 220, 140, .42), rgba(var(--rw-tone), .2) 42%, transparent 74%); }
+.rw-rays { z-index: 0; width: 170vmin; height: 170vmin; max-width: 1100px; max-height: 1100px; margin: max(-85vmin, -550px) 0 0 max(-85vmin, -550px); opacity: 0; }
+.rw-rays::before {
+  content: ""; position: absolute; inset: 0; border-radius: 50%; animation: rwTurn 46s linear infinite;
+  background: repeating-conic-gradient(rgba(255, 222, 150, .13) 0 7deg, transparent 11deg 19deg, rgba(255, 222, 150, .13) 24deg);
+  -webkit-mask: radial-gradient(closest-side, #000 12%, transparent 88%); mask: radial-gradient(closest-side, #000 12%, transparent 88%);
+}
+@keyframes rwTurn { to { transform: rotate(360deg); } }
+.rw-tap { position: absolute; z-index: 7; left: 50%; top: 54%; width: calc(var(--rw-size) * 1.1); height: calc(var(--rw-size) * 1.1); margin: calc(var(--rw-size) * -.55) 0 0 calc(var(--rw-size) * -.55); border: 0; background: none; cursor: pointer; border-radius: 28px; }
+.rw-tap[hidden] { display: none; }
+
+.rw-loot { position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(46% + var(--rw-size) * .02 - var(--drop) * .55); display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 14px 26px; pointer-events: none; }
+.rw.is-shown .rw-loot { pointer-events: auto; }
+.rw-item { display: grid; justify-items: center; gap: 3px; min-width: 92px; max-width: 210px; text-align: center; opacity: 0; }
+.rw-art { position: relative; display: grid; place-items: center; height: 104px; min-width: 104px; margin-bottom: 6px; }
+.rw-item b { font: 750 clamp(22px, 6.4vw, 30px)/1.1 "Club Display", Georgia, serif; font-variant-numeric: lining-nums tabular-nums; color: #ffe3a3; }
+.rw-item.is-dice b { color: #d8c7ff; }
+.rw-item.is-xp b { color: #a9f0d2; }
+.rw-item small { color: rgba(244, 239, 226, .74); font-size: 14px; }
+.rw-item .rw-until { margin-top: 5px; padding: 3px 9px; border-radius: 999px; background: rgba(255, 214, 110, .13); color: #ffdf9b; font-size: 12px; line-height: 1.35; }
+.rw-item.is-thing b, .rw-item.is-gifs b, .rw-item.is-skin b, .rw-item.is-nick b, .rw-item.is-card b { font-size: clamp(17px, 4.8vw, 21px); color: #f4efe2; }
+
+.rw-coin { position: absolute; left: 50%; bottom: 8px; width: 74px; height: 74px; margin-left: -37px; background: url("../fx/coin-spin.webp") 0 0 / 600% 400% no-repeat; }
+.rw-coin:nth-child(1) { transform: translate(-32px, 2px) rotate(-14deg) scale(.86); }
+.rw-coin:nth-child(2) { transform: translate(32px, 2px) rotate(12deg) scale(.86); }
+.rw-coin:nth-child(3) { transform: translateY(-14px); }
+.rw-die { position: absolute; left: 50%; bottom: 10px; width: 76px; height: 76px; margin-left: -38px; background: url("../fx/dice-spin.webp") 0 0 / 600% 400% no-repeat; }
+.rw-die:nth-child(1) { transform: translate(-25px, -8px) rotate(-10deg) scale(.9); }
+.rw-die:nth-child(2) { transform: translate(23px, 4px) rotate(14deg); background-position: 60% 0; }
+.rw-xp { display: grid; place-items: center; width: 74px; height: 74px; border-radius: 22px; transform: rotate(-6deg); background: linear-gradient(160deg, #34d399, #0b7a55); color: #04140d; font: 900 26px/1 Inter, system-ui, sans-serif; }
+.rw-back { position: absolute; left: 50%; bottom: 0; width: 66px; aspect-ratio: 3 / 4.2; margin-left: -33px; border-radius: 9px; background: #0c2a1f url("../img/card-back.webp") center / cover; box-shadow: 0 6px 16px rgba(0, 0, 0, .5); transform-origin: 50% 110%; }
+.rw-back:nth-child(1) { transform: rotate(-17deg); }
+.rw-back:nth-child(3) { transform: rotate(17deg); }
+.rw-item.is-thing .rw-art img { max-width: min(54vw, 200px); max-height: min(24vh, 180px); border-radius: 18px; object-fit: contain; }
+.rw-item.is-thing .rw-art { height: auto; }
+.rw-item.is-thing .rw-art .game-icon { width: 76px; height: 76px; color: #ffd98a; fill: none; stroke: currentColor; }
+.rw-item.is-card .rw-art { height: auto; }
+.rw-item.is-card .hc { --hc-w: 128px; }
+.rw-item.is-skin .rw-art, .rw-item.is-nick .rw-art { height: auto; min-height: 84px; font-size: 30px; }
+.rw-item.is-skin, .rw-item.is-gifs, .rw-item.is-nick { max-width: 320px; }
+.rw-item.is-gifs .rw-art { display: flex; gap: 8px; }
+.rw-item.is-gifs .rw-art img { width: 88px; height: 88px; border-radius: 14px; object-fit: cover; }
+/* много наград — мельче, в два ряда */
+.rw-loot.is-many { gap: 10px 18px; }
+.rw-loot.is-many .rw-art { height: 78px; min-width: 84px; zoom: .8; }
+.rw-loot.is-many .rw-item b { font-size: 19px; }
+
+.rw-actions { position: relative; z-index: 6; display: grid; justify-items: center; gap: 4px; width: min(100%, 340px); min-height: 104px; align-content: start; }
+.rw-main { width: 100%; height: 54px; border-radius: 16px; font-size: 17px; }
+.rw-main:disabled { opacity: 0 !important; }
+.rw-later { min-height: 44px; padding: 0 18px; border: 0; background: none; color: rgba(244, 239, 226, .66); font: 600 14.5px/1.2 Inter, system-ui, sans-serif; cursor: pointer; }
+.rw-later:hover { color: #f4efe2; }
+.rw-later[hidden] { display: none; }
+
+@media (max-height: 640px) {
+  .rw { --rw-size: min(48vw, 34vh, 230px); }
+  .rw-stage { padding-top: calc(3vh + env(safe-area-inset-top)); padding-bottom: calc(1.5vh + env(safe-area-inset-bottom)); }
+  .rw-art { height: 82px; zoom: .86; }
+  .rw-actions { min-height: 96px; }
+}
+@media (max-width: 380px) { .rw-loot { gap: 10px 12px; } .rw-item { min-width: 84px; } }
+@media (min-width: 900px) { .rw-item b { font-size: 32px; } .rw-loot { gap: 18px 44px; } }
+.motion-calm .rw-rays::before { animation: none; }
+
+/* ── Подарок пришёл, пока страница открыта ── */
+.rw-pill {
+  position: fixed; z-index: 45; left: 50%; bottom: 26px; display: flex; align-items: center; gap: 12px; max-width: min(94vw, 420px); padding: 8px 20px 8px 10px;
+  border: 1px solid rgba(255, 214, 110, .45); border-radius: 20px; background: #15201b; color: #f4efe2; text-align: left; cursor: pointer; box-shadow: 0 14px 40px rgba(0, 0, 0, .55);
+  transform: translateX(-50%); animation: rwPill .7s cubic-bezier(.16, 1, .3, 1) both; font: 500 14px/1.3 Inter, system-ui, sans-serif;
+}
+.rw-pill b { display: block; font-size: 15px; font-weight: 700; }
+.rw-pill small { color: rgba(244, 239, 226, .66); font-size: 13px; }
+.rw-pill-box { position: relative; flex: none; width: 46px; height: 46px; animation: rwNudge 3s 1s ease-in-out infinite; }
+.rw-pill-box img { position: absolute; inset: 0; width: 100%; height: 100%; }
+@keyframes rwPill { from { opacity: 0; transform: translate(-50%, 40px); } }
+@keyframes rwNudge { 0%, 70%, 100% { transform: none; } 76% { transform: rotate(-7deg) translateY(-2px); } 84% { transform: rotate(6deg) translateY(-3px); } 92% { transform: rotate(-3deg); } }
+.motion-calm .rw-pill-box { animation: none; }
+@media (max-width: 1023px) { .rw-pill { bottom: calc(78px + env(safe-area-inset-bottom)); } }
+
+/* ── Строка задания после «Забрать» ── */
+.rw-done { animation: rwDone .5s cubic-bezier(.16, 1, .3, 1); }
+.rw-done::before { content: "✓"; margin-right: 6px; }
+@keyframes rwDone { from { opacity: 0; transform: scale(.8); } }

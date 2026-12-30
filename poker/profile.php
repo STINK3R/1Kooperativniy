@@ -30,7 +30,10 @@ if (!$user) {
     flash('error','Профиль игрока не найден.');
     redirect('/lobby.php');
 }
-if ($isOwn) $user = current_user(true) + ['online'=>1];
+if ($isOwn) {
+    $user = current_user(true) + ['online'=>1];
+    $user['avatar'] = avatar_refresh_own(db(), $user);
+}
 
 $league = league_info((int)$user['rating']);
 $nextXp = xp_for_next_level((int)$user['level']);
@@ -86,7 +89,8 @@ $equippedStyleId = (int)($user['nickname_style_id'] ?? 0);
 <div data-profile-page data-profile-id="<?= $profileId ?>">
     <section class="cl-card" style="margin-bottom:18px">
         <div class="cl-profile">
-            <span class="cl-avatar is-lg league-<?= e((string)$league['class']) ?><?= $isCollector ? ' collector-frame' : '' ?>" style="<?= avatar_style((string)$user['username']) ?>"><?= e($userInitial) ?><i><?= (int)$user['level'] ?></i></span>
+            <?php $face = avatar_html($user, 'is-lg league-' . $league['class'] . ($isCollector ? ' collector-frame' : ''), (string)(int)$user['level'], $isOwn); ?>
+            <?php if ($isOwn): ?><a class="cl-avatar-edit" href="<?= e(avatar_edit_url()) ?>" aria-label="Сменить фото в профиле RefSale"><?= $face ?><span class="cl-avatar-cam"><?= game_icon('camera') ?></span></a><?php else: ?><?= $face ?><?php endif; ?>
             <div>
                 <div class="cl-profile-name"><h1><?= nickname_html((string)$user['username'],$user) ?></h1><?php if ($isCollector): ?><span class="collector-title">Коллекционер РефСейл</span><?php endif; ?></div>
                 <div class="cl-profile-meta">

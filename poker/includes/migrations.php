@@ -992,6 +992,39 @@ function apply_stage1540_migration(PDO $pdo): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
     $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)')->execute(['schema_version', '1.5.40']);
+    apply_stage1541_migration($pdo);
+}
+
+/** 1.5.41: кто уже закрыл карточку прошлого хода (следующий бросок ждёт всех, см. turn_hold_seen). */
+function apply_stage1541_migration(PDO $pdo): void
+{
+    $has = $pdo->query("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='game_rooms' AND column_name='celebration_seen'");
+    if ((int)$has->fetchColumn() === 0) $pdo->exec("ALTER TABLE game_rooms ADD COLUMN celebration_seen VARCHAR(190) NOT NULL DEFAULT '' AFTER celebration_until");
+    // Когда аватар последний раз сверяли с RefSale (includes/avatars.php)
+    $has = $pdo->query("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='users' AND column_name='avatar_checked_at'");
+    if ((int)$has->fetchColumn() === 0) $pdo->exec('ALTER TABLE users ADD COLUMN avatar_checked_at DATETIME NULL AFTER avatar');
+    // Награды, которые игрок ещё не распаковал (includes/rewards.php)
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS reward_reveals (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            user_id BIGINT UNSIGNED NOT NULL,
+            kind VARCHAR(20) NOT NULL,
+            title VARCHAR(120) NOT NULL,
+            message VARCHAR(255) NOT NULL DEFAULT '',
+            items_json TEXT NOT NULL,
+            link_url VARCHAR(255) NOT NULL DEFAULT '',
+            link_label VARCHAR(40) NOT NULL DEFAULT '',
+            event_key VARCHAR(100) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            seen_at DATETIME NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_reward_event (user_id, event_key),
+            KEY idx_reward_pending (user_id, seen_at, id),
+            KEY idx_reward_created (created_at),
+            CONSTRAINT fk_reward_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->prepare('INSERT INTO settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)')->execute(['schema_version', '1.5.41']);
 }
 
 function apply_stage1533_migration(PDO $pdo): void
@@ -1066,7 +1099,8 @@ function run_migrations(): void
         $stamps = $pdo->query("SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('schema_version','combo_gif_library_stamp')")
             ->fetchAll(PDO::FETCH_KEY_PAIR);
         $installedVersion = (string)(($stamps['schema_version'] ?? '') ?: '0.0.0');
-        if(version_compare($installedVersion,'1.5.40','>=')){combo_gif_refresh_if_changed($pdo, (string)($stamps['combo_gif_library_stamp'] ?? ''));return;}
+        if(version_compare($installedVersion,'1.5.41','>=')){combo_gif_refresh_if_changed($pdo, (string)($stamps['combo_gif_library_stamp'] ?? ''));return;}
+        if(version_compare($installedVersion,'1.5.40','>=')){apply_stage1541_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.34','>=')){apply_stage1540_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.33','>=')){apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}
         if(version_compare($installedVersion,'1.5.32','>=')){apply_stage1533_migration($pdo);apply_stage1534_migration($pdo);apply_stage1540_migration($pdo);return;}

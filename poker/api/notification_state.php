@@ -23,6 +23,7 @@ json_response([
         'leagues'=>unread_notification_count((int)$user['id'],['league_reward']),
         'friends'=>friend_request_count((int)$user['id']),
         'collection'=>$packReady,
+        'rewards'=>rewards_waiting(db(), (int)$user['id']),
     ],
     'tournament'=>['soon'=>(int)$alert['soon'],'live'=>(int)$alert['live']],
     // Готовый турнирный матч: окно «Ваш матч готов» на любой странице клуба

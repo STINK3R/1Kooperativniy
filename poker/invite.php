@@ -70,7 +70,7 @@ header('Cache-Control: no-store');
     <div class="iv-art" aria-hidden="true">
         <?php if ($cards): ?><span class="dk-fan" style="--n:<?= count($cards) ?>"><?php foreach ($cards as $i => $card) echo hero_mini_html($card, '--i:' . $i . ';--d:' . ($i - (count($cards) - 1) / 2) . ';z-index:' . (int)(10 - 2 * abs($i - (count($cards) - 1) / 2))); ?></span><?php endif; ?>
     </div>
-    <?php if ($inviter): ?><p class="iv-from"><span class="cl-avatar is-sm" style="<?= avatar_style($name) ?>"><?= e(mb_strtoupper(mb_substr($name, 0, 1))) ?></span><?= nickname_html($name, $inviter) ?> зовёт вас сыграть</p><?php endif; ?>
+    <?php if ($inviter): ?><p class="iv-from"><?= avatar_html($inviter + ['username' => $name], 'is-sm') ?><?= nickname_html($name, $inviter) ?> зовёт вас сыграть</p><?php endif; ?>
     <h1>Покер на костях</h1>
     <p class="iv-lead">Пять костей, три броска и ваша лучшая комбинация. С друзьями или с ИИ.</p>
     <a class="cl-btn is-primary is-lg is-glow" href="<?= e(app_url('/enter.php')) ?>">Играть бесплатно</a>

@@ -599,6 +599,16 @@ body.cl-lock { overflow: hidden; }
   font: 800 10px/1 var(--cl-font);
   font-style: normal;
 }
+.cl-avatar > b { font: inherit; color: inherit; }
+/* Аватар RefSale поверх буквы: кольцо лиги остаётся видно */
+.cl-avatar > img, .pw-header-avatar > img { position: absolute; inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); border-radius: 50%; object-fit: cover; background: #14201b; }
+.cl-avatar.is-lg > img { inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); }
+.cl-avatar.is-blocked { --ring: rgba(255, 122, 122, .5); filter: grayscale(.8); }
+.cl-avatar.is-online::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border: 2px solid var(--cl-s1); border-radius: 50%; background: #34d399; }
+.cl-avatar-edit { position: relative; display: block; border-radius: 50%; }
+.cl-avatar-cam { position: absolute; left: -4px; bottom: -4px; display: grid; place-items: center; width: 28px; height: 28px; border: 3px solid var(--cl-s1); border-radius: 50%; background: #24332d; color: var(--cl-text); transition: background .2s, color .2s; }
+.cl-avatar-cam .game-icon { width: 14px; height: 14px; }
+.cl-avatar-edit:hover .cl-avatar-cam, .cl-avatar-edit:focus-visible .cl-avatar-cam { background: var(--cl-gold); color: #1b1306; }
 .cl-avatar.is-lg { --size: 84px; }
 .cl-avatar.is-lg > i { min-width: 26px; height: 26px; font-size: 12px; border-width: 3px; }
 .cl-avatar.is-sm { --size: 32px; }
@@ -1144,11 +1154,11 @@ a.cl-row:hover, .cl-row.is-clickable:hover { background: rgba(255, 255, 255, .02
   .cl-task .cl-row-icon { width: 36px; height: 36px; border-radius: 11px; }
   .cl-task { grid-template-columns: 36px minmax(0, 1fr); }
   .cl-task-main p { font-size: 13px; }
-  .cl-task.is-claimed { grid-template-columns: 36px minmax(0, 1fr) auto; padding-top: 11px; padding-bottom: 11px; }
-  .cl-task.is-claimed .cl-task-main p, .cl-task.is-claimed .cl-task-progress, .cl-task.is-claimed .cl-task-reward { display: none; }
-  .cl-task.is-claimed .cl-task-main b { font-weight: 550; font-size: 14px; }
-  .cl-task.is-claimed .cl-task-end { grid-column: auto; }
-  .cl-task.is-claimed .cl-btn.is-done { height: 28px; padding: 0 10px; font-size: 12px; }
+  .cl-task.is-claimed:not(.is-fresh) { grid-template-columns: 36px minmax(0, 1fr) auto; padding-top: 11px; padding-bottom: 11px; }
+  .cl-task.is-claimed:not(.is-fresh) .cl-task-main p, .cl-task.is-claimed:not(.is-fresh) .cl-task-progress, .cl-task.is-claimed:not(.is-fresh) .cl-task-reward { display: none; }
+  .cl-task.is-claimed:not(.is-fresh) .cl-task-main b { font-weight: 550; font-size: 14px; }
+  .cl-task.is-claimed:not(.is-fresh) .cl-task-end { grid-column: auto; }
+  .cl-task.is-claimed:not(.is-fresh) .cl-btn.is-done { height: 28px; padding: 0 10px; font-size: 12px; }
 }
 
 /* ───────────── Турниры ───────────── */

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogIn, Menu, X, ChevronDown, UserPen, LogOut, Share2, ShoppingBag, ArrowLeft, Crown, CreditCard, Zap, Store, Download, Phone, MessageCircle } from 'lucide-react';
 import { useAppStore, useAuthStore, useNotificationStore, useQuickOrderStore } from '../../store';
 import { getInitials, getFirstName } from '../../utils/format';
+import Avatar from '../ui/Avatar';
 import { fetchUserSubscriptions, fetchSubscriptions, fetchOrderChatsUnread } from '../../api/client';
 import SubscriptionDetailModal from '../sections/SubscriptionDetail';
 import type { Subscription } from '../../types';
@@ -177,9 +178,9 @@ export default function Header() {
                     onClick={() => setUserDropdown(!userDropdown)}
                     className="flex items-center gap-2 px-3.5 py-1.5 bg-surface border-[1.5px] border-border rounded-full text-sm font-medium text-text hover:border-primary transition-all cursor-pointer max-sm:px-2.5 max-sm:gap-1.5"
                   >
-                    <div className="w-7 h-7 bg-gradient-to-br from-primary to-primary-light rounded-full flex items-center justify-center text-white text-xs font-bold">
+                    <Avatar url={user.avatar_url} className="w-7 h-7 shrink-0 bg-gradient-to-br from-primary to-primary-light rounded-full flex items-center justify-center text-white text-xs font-bold">
                       {getInitials(user.full_name)}
-                    </div>
+                    </Avatar>
                     <span className="max-w-[80px] truncate text-sm font-semibold max-md:hidden">
                       {getFirstName(user.full_name)}
                     </span>

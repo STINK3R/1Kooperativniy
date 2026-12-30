@@ -172,7 +172,7 @@ $backUrl = $spectator ? ($tState ? (string)$tState['url'] : app_url('/watch.php'
                 </button>
                 <button id="rollButton" class="gt-btn gt-btn-roll" type="button" disabled>
                     <?= game_icon('dice') ?>
-                    <span class="gt-btn-copy"><b>Бросить</b><small class="gt-roll-pips" aria-hidden="true"><i></i><i></i><i></i></small></span>
+                    <span class="gt-btn-copy"><b id="rollButtonLabel">Бросить</b><small class="gt-roll-pips" aria-hidden="true"><i></i><i></i><i></i></small><small class="gt-roll-wait" id="rollButtonWait"></small></span>
                     <span class="gt-visually-hidden">осталось бросков: <span id="rollsLeft">3</span></span>
                 </button>
                 <button id="scoreButton" class="gt-btn gt-btn-score" type="button" disabled>

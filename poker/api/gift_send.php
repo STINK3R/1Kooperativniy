@@ -25,7 +25,10 @@ try{
     $pdo->prepare('UPDATE users SET dice_currency=dice_currency-? WHERE id=?')->execute([(int)$gift['price_dice'],(int)$user['id']]);
     $pdo->prepare('UPDATE users SET coins=coins+?,dice_currency=dice_currency+? WHERE id=?')->execute([(int)$gift['reward_coins'],(int)$gift['reward_dice'],$friendId]);
     $pdo->prepare('INSERT INTO friend_gifts (catalog_id,sender_id,receiver_id,gift_title,price_dice,reward_coins,reward_dice,message) VALUES (?,?,?,?,?,?,?,?)')->execute([$giftId,(int)$user['id'],$friendId,(string)$gift['title'],(int)$gift['price_dice'],(int)$gift['reward_coins'],(int)$gift['reward_dice'],$message]);
+    $sentId=(int)$pdo->lastInsertId();
     create_notification($pdo,$friendId,'friend_gift','Новый подарок от ' . (string)$user['username'],(string)$gift['title'] . ': +' . number_format((int)$gift['reward_coins'],0,',',' ') . ' монет' . ((int)$gift['reward_dice']>0?' и +' . (int)$gift['reward_dice'] . ' костей':''),'/friends.php');
+    reward_add($pdo, $friendId, 'gift', 'Подарок от ' . (string)$user['username'], $message !== '' ? '«' . $message . '»' : (string)$gift['title'],
+        [['type' => 'coins', 'amount' => (int)$gift['reward_coins']], ['type' => 'dice', 'amount' => (int)$gift['reward_dice']]], '', '', 'gift:' . $sentId);
     $pdo->commit();
     current_user(true);
     json_response(['ok'=>true,'message'=>'Подарок отправлен.']);
